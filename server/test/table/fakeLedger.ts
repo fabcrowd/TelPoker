@@ -8,6 +8,7 @@ import {
   applyTimeout,
   deal,
   deriveDeck,
+  hasContractSignatureForm,
   holeCommitment,
   openHand as openEngineHand,
   postBlind,
@@ -321,6 +322,7 @@ export class FakeLedger implements ChainAdapter {
     if (call.kind !== "act") return Promise.resolve(null);
     const hand = this.core.hands.get(call.handId);
     if (hand === undefined || hand.engine.nextSeq !== call.seq) return Promise.resolve(null);
+    if (!hasContractSignatureForm(call.signature)) return Promise.resolve("BadSignature");
     try {
       applyAction(hand.engine, { pos: hand.engine.toAct as number, action: call.action as 0, amount: call.amount });
       return Promise.resolve(null);
@@ -401,7 +403,7 @@ export class FakeLedger implements ChainAdapter {
   async startAndDeal(start: HandStart): Promise<HandStarted> {
     const { handId } = start;
     const [, small, big, deal0] = await Promise.all([
-      this.startHand(handId, start.playerSeeds),
+      this.startHand(handId, start.playerSeeds, start.seedSigs),
       this.postBlind(handId, start.smallBlindSeat),
       this.postBlind(handId, start.bigBlindSeat),
       this.dealStreet(handId, 0, start.commitments),
@@ -409,10 +411,12 @@ export class FakeLedger implements ChainAdapter {
     return { small, big, blockTime: deal0.blockTime };
   }
 
-  startHand(handId: bigint, playerSeeds: Hex[]): Promise<Included> {
+  startHand(handId: bigint, playerSeeds: Hex[], seedSigs: Hex[]): Promise<Included> {
     return this.#write("startHand", () => {
       const hand = this.#hand(handId);
       if (hand.started || playerSeeds.length !== hand.snapshot.seats.length) throw new Error("BadSeedCount");
+      // Like SigLib.recover: the form only. Who signed is not checked here.
+      if (!seedSigs.every(hasContractSignatureForm)) throw new Error("BadSignature");
       hand.seeds = playerSeeds;
       hand.started = true;
       hand.lastProgress = this.#nowS();
@@ -475,6 +479,7 @@ export class FakeLedger implements ChainAdapter {
     return this.#write("act", (): ActResult => {
       const hand = this.#hand(call.handId);
       if (call.seq !== hand.engine.nextSeq) return { applied: false };
+      if (!hasContractSignatureForm(call.signature)) throw new Error("BadSignature");
       const pos = hand.engine.toAct as number;
       const event = this.#applyActed(hand, call.handId, (e) => applyAction(e, { pos, action: call.action as 0, amount: call.amount }), false, call.action, call.amount);
       return { applied: true, event, blockTime: this.#blockTime() };

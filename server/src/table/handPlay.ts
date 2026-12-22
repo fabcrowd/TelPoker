@@ -9,6 +9,7 @@ import {
   applyAction,
   applyDeal,
   applyTimeout,
+  hasContractSignatureForm,
   legalActions,
   openHand as openEngineHand,
   pokerDomain,
@@ -133,7 +134,7 @@ export class HandPlay {
   #actions: HandActionView[] = [];
   /** Seats that had a turn, from the chain's Acted events: true once one of its turns was not a timeout. */
   #turns = new Map<number, boolean>();
-  /** Seats that sent a correctly signed action in time, whether or not it reached the chain. */
+  /** Seats that sent a correctly signed action in time that the chain did not refuse, whether or not it reached the chain. */
   #present = new Set<number>();
   /** Unix seconds of the hand's last progress on the chain, as last read. */
   #lastProgress: number | null = null;
@@ -205,7 +206,10 @@ export class HandPlay {
       playerSeed: msg.playerSeed,
     });
     const signer = await recoverTypedDataAddress({ ...typed, signature: msg.signature }).catch(() => null);
-    if (signer === null || !sameAddress(signer, entry.key)) return refuse("AUTH_FAILED", "The seed is not signed by your session key.");
+    // The form counts too: startHand is sent without a simulation, and its revert would halt the table.
+    if (signer === null || !sameAddress(signer, entry.key) || !hasContractSignatureForm(msg.signature)) {
+      return refuse("AUTH_FAILED", "The seed is not signed by your session key.");
+    }
     if (this.#stage !== "seeds" || this.#seeds.has(msg.seat)) return refuse("STALE", "The seed round is over.");
     this.#seeds.set(msg.seat, { seed: msg.playerSeed, sig: msg.signature });
     if (this.#seeds.size === this.#awaiting?.size) this.#seedsDone.resolve();
@@ -255,18 +259,19 @@ export class HandPlay {
       deadline: call.deadline,
     });
     const signer = await recoverTypedDataAddress({ ...typed, signature: call.signature }).catch(() => null);
-    if (signer === null || !sameAddress(signer, snap.keys[control.pos] as Address)) {
+    if (signer === null || !sameAddress(signer, snap.keys[control.pos] as Address) || !hasContractSignatureForm(call.signature)) {
       return refuse("AUTH_FAILED", "The action is not signed by your session key.");
     }
-    this.#present.add(control.turn.seat);
     let why: string | null;
     try {
       why = await this.ctx.chain.simulate(call);
     } catch (error) {
+      this.#present.add(control.turn.seat);
       this.ctx.warn?.({ handId: this.handId.toString(), seat: control.turn.seat, reason: safeReason(error) }, "the simulation of an action failed");
       return refuse("REJECTED", "The chain did not answer. Try again.");
     }
     if (why !== null) return refuse("REJECTED", `The chain would refuse that action: ${why}`);
+    this.#present.add(control.turn.seat);
     if (control.closed || this.#control !== control) return refuse("STALE", "That turn is over.");
     control.closed = true;
     control.submitted.resolve(call);

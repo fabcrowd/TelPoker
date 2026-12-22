@@ -97,6 +97,16 @@ export function relayedCallTypedData(
   return { domain, types: relayedCallTypes, primaryType: "RelayedCall", message };
 }
 
+const HALF_CURVE_ORDER = 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0n;
+
+/** True when the contract accepts the signature's form. Mirrors contracts/src/SigLib.sol: 65 bytes, v 27 or 28, s at most half the curve order. */
+export function hasContractSignatureForm(signature: Hex): boolean {
+  if (!/^0x[0-9a-fA-F]{130}$/.test(signature)) return false;
+  const s = BigInt(`0x${signature.slice(66, 130)}`);
+  const v = Number(`0x${signature.slice(130)}`);
+  return s <= HALF_CURVE_ORDER && (v === 27 || v === 28);
+}
+
 /** abi.encode(uint32 table, uint8 seat, uint128 amount) */
 export function encodeBuyInArgs(table: number, seat: number, amount: bigint): Hex {
   return encodeAbiParameters(

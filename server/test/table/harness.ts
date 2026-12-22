@@ -25,6 +25,19 @@ export const folder: Strategy = () => ({ action: 0, amount: 0n });
 export const shover: Strategy = (l) => (l.raiseMax !== null ? { action: 3, amount: BigInt(l.raiseMax) } : callStation(l));
 export const minRaiser: Strategy = (l) => (l.raiseMin !== null ? { action: 3, amount: BigInt(l.raiseMin) } : callStation(l));
 
+const CURVE_ORDER = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141n;
+
+/** The same signature with s' = n - s and v flipped: it still recovers to the signer, and the contract refuses it. */
+export function highS(sig: Hex): Hex {
+  const s = CURVE_ORDER - BigInt(`0x${sig.slice(66, 130)}`);
+  return `${sig.slice(0, 66) as Hex}${s.toString(16).padStart(64, "0")}${sig.endsWith("1b") ? "1c" : "1b"}`;
+}
+
+/** The same signature with v written as 0 or 1: it still recovers to the signer, and the contract refuses it. */
+export function lowV(sig: Hex): Hex {
+  return `${sig.slice(0, 130) as Hex}${sig.endsWith("1b") ? "00" : "01"}`;
+}
+
 export interface PlayerSpec {
   seat: number;
   stack: bigint;

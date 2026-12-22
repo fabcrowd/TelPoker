@@ -29,6 +29,8 @@ export class WsClient {
   seat = -1;
   holes = 0;
   errors: string[] = [];
+  /** Set: every seed is sent with its signature rewritten first, then with the signature as signed. */
+  rewriteSeedSignature: ((signature: Hex) => Hex) | null = null;
   readonly #answered = new Set<string>();
   #socket: WebSocket | null = null;
 
@@ -79,7 +81,9 @@ export class WsClient {
       case "seedRequest": {
         const playerSeed = bytesToHex(randomBytes(32));
         const signature = await this.session.signTypedData(seedTypedData(domain, { table: TABLE, handId: BigInt(msg.handId), seat: msg.seat, playerSeed }));
-        this.#send({ type: "seed", table: TABLE, handId: msg.handId, seat: msg.seat, playerSeed, signature });
+        const seed = { type: "seed", table: TABLE, handId: msg.handId, seat: msg.seat, playerSeed };
+        if (this.rewriteSeedSignature !== null) this.#send({ ...seed, signature: this.rewriteSeedSignature(signature) });
+        this.#send({ ...seed, signature });
         return;
       }
       case "state":
