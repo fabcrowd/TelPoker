@@ -38,7 +38,7 @@ Owner's words: "prepare for launching on telcoinpoker.com via adiri. be fully re
 - [ ] Owner: play one full hand on the hosted table with real wallets (sit, buy in, play, leave, withdraw)
 - [x] Restore drill on the host passed, and the database dumps were copied to the owner's PC once (`%USERPROFILE%\TelcoinPokerBackups\copy-dumps.ps1`, 2026-12-22)
 - [ ] Owner: run that copy script at least once a week, or put it on a schedule
-- [ ] Owner decision: switch off SSH password login on the host (the key works)
+- [x] SSH password login switched off on the host at the owner's request; the key works and a password attempt is refused (2026-12-22)
 
 ## Goal done: UI/UX design from the poker-room research (2026-12-20)
 
