@@ -1,0 +1,258 @@
+# Launch runbook
+
+How to put TelcoinPoker on https://telcoinpoker.com with a table on the Adiri testnet, and how to run it afterwards. **Testnet only.** The contracts are not audited, so nothing here is for mainnet or for real money. Section 11 lists what is missing before that could change.
+
+Commands on the host run from the repository folder. `dc` stands for `docker compose -f infra/docker-compose.yml`; section 7 sets it up.
+
+## 1. What runs where
+
+```
+ browser
+   |  https://telcoinpoker.com  (www redirects here)
+   +-----------------------------> Netlify: the web app, built from GitHub
+   |
+   |  https://api.telcoinpoker.com  and  wss://api.telcoinpoker.com/ws
+   +-----------------------------> one Linux host (VPS), Docker Compose
+                                     caddy     TLS, reverse proxy; ports 80 and 443
+                                       |
+                                     server    API, sign-in, table service (one process)
+                                       |  \
+                                       |   +--> Telcoin Network RPC (Adiri, chain 2017)
+                                     postgres  accounts and statistics
+                                     backup    a database dump every day
+
+ GitHub Actions: tests every change; builds the server image and puts it in ghcr.io
+```
+
+- All chips and lobby balances are in the contracts on the chain. None are on the host.
+- The host runs exactly one server process. The table's transactions leave from one key in a fixed order, so a second copy would break the table.
+
+## 2. Accounts you need
+
+1. **GitHub**: holds the code, runs the tests and stores the server image.
+2. **Netlify**: serves the web app. Connect it to the GitHub repository.
+3. **Spaceship**: you own `telcoinpoker.com` there. You need its Advanced DNS page.
+4. **A VPS provider**: any of these runs the four containers. Take an x86 (Intel or AMD) machine with Ubuntu 24.04, 2 GB of memory and a public IPv4 address. The image is not built for ARM.
+
+| Provider | Price | What its rules say about gambling (read 2026-12-22) |
+|---|---|---|
+| DigitalOcean Droplet | check current pricing: https://www.digitalocean.com/pricing/droplets | The [acceptable use policy](https://www.digitalocean.com/legal/acceptable-use-policy) does not mention it |
+| AWS Lightsail | check current pricing: https://aws.amazon.com/lightsail/pricing/ | The [acceptable use policy](https://aws.amazon.com/aup/) does not mention it; it forbids illegal activity |
+| Akamai (Linode) | check current pricing: https://www.linode.com/pricing/ | The [acceptable use policy](https://www.akamai.com/legal/acceptable-use-policy) does not mention it |
+
+Do not use Hetzner: its [terms](https://www.hetzner.com/legal/terms-and-conditions/) (8.2) list gambling among forbidden content. "Does not mention it" is not permission. Ask the provider in writing before anything other than test TEL is ever at stake. Netlify's [policy](https://www.netlify.com/legal/acceptable-use-policy/) does not mention gambling either.
+
+## 3. Keys, and who holds them
+
+| Key | What it can do | Where it lives |
+|---|---|---|
+| Operator | Creates tables, pauses and unpauses money coming in | Your own machine, with an offline copy. Never on the VPS |
+| Compliance | Sets the flags that block an address from depositing or buying in | Your own machine, with an offline copy. Never on the VPS |
+| Treasury | Receives the rake | Your own machine, with an offline copy. Never on the VPS |
+| Relayer | Sends every transaction of one table and pays the gas | `infra/.env` on the VPS, with an offline copy |
+| Test wallet | Holds the test TEL that pays for the launch | Your own machine |
+
+The keys are made in `.telcoinpoker/launch/adiri/` in your home folder, outside the repository. No role can be moved to another key after the deployment. None of these keys can withdraw a player's balance: a withdrawal goes only to the player who owns it.
+
+1. Make the keys: `npm run launch:keygen`
+2. Send the operator test TEL from the test wallet: `npm run launch:fund-operator`
+3. Deploy the contracts and create the table on Adiri: `npm run launch:deploy`. This also gives the relayer its first gas.
+4. Write the host's table values to a file outside the repository: `npm run launch:env -- --out <file>`. It holds the relayer key and the balance under which the server warns. Copy its lines over the same names in `infra/.env` on the VPS (section 7), then delete the file.
+5. Check the contracts, the table and the relayer's balance: `npm run launch:status`
+6. Copy all four keys to offline storage now. Section 10 says what happens when one is lost.
+
+Later on, from your own machine:
+
+- Stop money coming in: `npm run launch:pause`. Allow it again: `npm run launch:unpause`
+- Send the relayer more gas from the operator: `npm run launch:fund-relayer -- --amount <TEL>`
+
+## 4. DNS records at Spaceship
+
+First do step 1 of section 5, because Netlify gives you the site name. Then, in Spaceship, open the domain's Advanced DNS and remove any parking or forwarding records for `@` and `www`. Add:
+
+| Type | Host | Value | For |
+|---|---|---|---|
+| ALIAS (at Spaceship: CNAME with host `@`) | `@` | `apex-loadbalancer.netlify.com` | the web app |
+| CNAME | `www` | `<your-site>.netlify.app` | the redirect to the web app |
+| A | `api` | the VPS's IPv4 address | the API host |
+
+- The first two rows follow Netlify's page for an outside DNS provider: https://docs.netlify.com/manage/domains/configure-domains/configure-external-dns/. If Netlify's "Pending DNS verification" panel shows other values for your site, use those.
+- Spaceship turns a CNAME on `@` into an ALIAS: https://www.spaceship.com/knowledgebase/dns-alias-record/. If it refuses, use Netlify's fallback instead: an A record on `@` with the value `75.2.60.5`.
+- **Do not add an AAAA (IPv6) record for `api`.** The host answers on IPv4 only, so that the rate limits see each visitor's own address.
+- If the domain has CAA records, they must allow `letsencrypt.org`. Netlify and Caddy both use it by default.
+- A change can take up to a day to reach everybody. Check with `nslookup api.telcoinpoker.com`.
+
+## 5. Netlify
+
+1. In Netlify, add a new site from the GitHub repository `fabcrowd/TelPoker`, branch `main`. The build settings come from `netlify.toml` in the repository.
+2. Under Domain management, add `telcoinpoker.com`. Netlify adds `www` by itself. Make `telcoinpoker.com` the primary domain: sign-in works only on that exact address (`WEB_ORIGIN`).
+3. Set the environment values.
+
+   <!-- SLOT: main session fills this from the web builder's report. -->
+   **Netlify environment values: to be confirmed by the main session.** `netlify.toml` names four: `NEXT_PUBLIC_API_ORIGIN`, `API_ORIGIN`, `NEXT_PUBLIC_SITE_ORIGIN` and `SSR_SHARED_SECRET`. The last one has the same value as in `infra/.env`; mark it as secret.
+4. After the DNS records are visible, Netlify gets the certificate by itself: https://docs.netlify.com/manage/domains/secure-domains-with-https/https-ssl/
+5. Deploy again after every change of an environment value.
+
+## 6. The server image
+
+Every push to `main` that touches the server, `packages/shared` or `infra` runs the "Server image" workflow. It writes `ghcr.io/fabcrowd/telcoinpoker-server` with two tags: the full commit SHA and `latest`. Use the SHA.
+
+The package is private at first. To let the VPS download it, make a GitHub personal access token (classic) with only the `read:packages` scope: https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry
+
+## 7. Set up the VPS
+
+1. Create the machine with your SSH public key and log in. In the provider's own firewall, allow TCP 22, 80 and 443 and nothing else. Use the provider's firewall rather than `ufw`: Docker's published ports go around `ufw`.
+2. Install Docker from its apt repository, following https://docs.docker.com/engine/install/ubuntu/. The last command there installs `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin` and `docker-compose-plugin`.
+3. Get the repository. A private repository needs a read-only deploy key.
+
+   ```
+   git clone https://github.com/fabcrowd/TelPoker.git telcoinpoker
+   cd telcoinpoker
+   ```
+4. Log in to the image registry. Paste the token from section 6 when asked for a password.
+
+   ```
+   docker login ghcr.io -u <your GitHub user name>
+   ```
+5. Make the settings file and fill in every value. Its comments explain each one.
+
+   ```
+   cp infra/.env.example infra/.env
+   chmod 600 infra/.env
+   openssl rand -hex 32    # once for POSTGRES_PASSWORD, once for SSR_SHARED_SECRET
+   nano infra/.env
+   ```
+
+   The table values come from section 3. You can leave all five empty at first and bring the site up without a table.
+6. Make the shorthand, now and for later logins:
+
+   ```
+   echo "alias dc='docker compose -f $PWD/infra/docker-compose.yml'" >> ~/.bashrc
+   source ~/.bashrc
+   ```
+7. Check that the settings are complete. This prints nothing when they are.
+
+   ```
+   dc config --quiet
+   ```
+8. Start. The `api` DNS record must already point here, or Caddy cannot get its certificate.
+
+   ```
+   dc up -d
+   dc ps
+   ```
+9. Check from your own computer:
+
+   ```
+   curl -i https://api.telcoinpoker.com/healthz
+   curl -i https://api.telcoinpoker.com/readyz
+   ```
+
+   Both must answer 200. `healthz` means the process runs. `readyz` means the database answers and no table is halted.
+
+If the certificate does not arrive, read `dc logs caddy`. The usual causes are a DNS record that is not visible yet and a closed port 80 or 443.
+
+## 8. Go-live checklist
+
+- [ ] CI is green on the commit that is deployed.
+- [ ] `SERVER_IMAGE` names that commit's SHA.
+- [ ] `TELCOIN_NETWORK=adiri`.
+- [ ] `/healthz` and `/readyz` answer 200 over https.
+- [ ] `https://www.telcoinpoker.com` ends up on `https://telcoinpoker.com`.
+- [ ] Sign in, choose a username, sign out, on a computer and on a phone.
+- [ ] Two wallets sit down, play a hand, leave and withdraw. The withdrawal arrives in the wallet.
+- [ ] `npm run launch:status` shows the expected contracts and enough gas in the relayer.
+- [ ] All four keys have an offline copy. Only the relayer key is on the VPS.
+- [ ] `dc ps` shows `backup` as healthy, and one restore drill has passed (section 9).
+- [ ] Something outside the host checks `https://api.telcoinpoker.com/readyz` every few minutes and sends you a message when it fails.
+- [ ] The site says that it is a testnet, that the contracts are not audited and that the operator can see live cards.
+
+## 9. Day-to-day
+
+**Logs.** `dc logs -f --tail 200 server`, and the same for `caddy`, `postgres` and `backup`. Docker keeps the last 100 MB of each.
+
+**Restart.** `dc restart server`. The running hand gets a short time to end. A hand that does not end stays open on the chain; after the restart the server waits out its timeout, cancels it and every player gets their bets back. Restart between hands when you can.
+
+**A halted table.** The server stops a table when a transaction of a hand fails or when its own calculation differs from the chain. It stays stopped on purpose, and `/readyz` answers 503.
+
+1. Find the reason: `dc logs server | grep "table halted"`. Save that line and the log around it.
+2. Players' chips are safe. A player can always leave from their own wallet, without the server.
+3. If the reason is known and gone (an outage of the RPC, a relayer without gas), run `dc restart server`. The server cancels the open hand as above and goes on.
+4. If the reason says that the server and the chain differ, do not just restart. Pause money coming in, keep the logs and find the bug first.
+
+**The relayer runs low on gas.** The server logs a warning below `RELAYER_MIN_BALANCE_WEI`. Send test TEL with `npm run launch:fund-relayer -- --amount <TEL>`; the server may keep running. If the relayer ran dry and the table halted, restart the server afterwards.
+
+**Pause money coming in.** `npm run launch:pause`. Deposits and buy-ins are refused, and the contract also refuses to open a new hand. A hand that is already open can finish. Leaving and withdrawing always work. The table waits while money-in is paused and goes on by itself after `npm run launch:unpause`. In the rare case that the pause lands at the very moment a hand is being opened, the table halts; then run `dc restart server` after you unpause.
+
+**Backups.** The database holds usernames, the country each player gave, sign-in sessions and hand statistics. It holds no money, no keys and no cards of a running hand. Losing it means that everybody signs in again and picks a username again, and that the statistics are gone.
+
+- The `backup` service writes a dump a day to `infra/backups/` and keeps the newest 14 (`BACKUP_KEEP`). `dc ps` shows it as unhealthy when the newest is older than 26 hours.
+- Take one now: `dc exec backup bash /scripts/backup.sh`
+- Dumps on the host die with the host. Copy them off it at least once a week, from your own computer: `scp "<user>@<VPS address>:telcoinpoker/infra/backups/*.dump" .`. The files belong to root, so log in as root or copy them with `sudo` first. They contain personal data: keep them private.
+
+**Restore drill.** Do it once before launch and then every few months. It does not touch the live database.
+
+```
+ls infra/backups
+dc exec backup bash /scripts/restore.sh --check /backups/<file>
+```
+
+It prints the row counts and ends with "check passed".
+
+**A real restore.** Players cannot use the site during it.
+
+```
+dc stop server
+dc exec backup bash /scripts/restore.sh /backups/<file>
+dc start server
+```
+
+The script refuses while the server runs. The old database stays under another name, which the script prints, until you drop it.
+
+**Update to a new version.**
+
+1. Wait until CI and "Server image" are green on `main`. Take a backup.
+2. On the host: `git pull`, then set `SERVER_IMAGE` in `infra/.env` to the new SHA.
+3. `dc pull server`, then `dc up -d`. Compose replaces only what changed.
+4. If `infra/Caddyfile` changed: `dc restart caddy`. Open game channels drop and the pages connect again.
+5. Check `/readyz`.
+
+Netlify deploys the web app from the same push by itself. When the web app needs something new from the server, update the server first.
+
+**Go back to the version before.** Set `SERVER_IMAGE` to the earlier SHA and run `dc up -d`. Database changes are not undone: the server only adds migrations. If the newer version changed the database in a way the older one cannot use, restore the backup from step 1 as well. On Netlify, open Deploys, pick the earlier one and publish it.
+
+## 10. When something goes wrong
+
+**The relayer key is lost.** A table's relayer is fixed when the table is created and cannot be changed. That table can never play again.
+1. Players leave from their own wallets and withdraw. An open hand can be cancelled by anyone after its timeout.
+2. The launch tool cannot add a table to contracts that are already deployed. Make a second deployment with a new set of keys: `npm run launch:keygen -- --dir <new folder>`, then `launch:fund-operator` and `launch:deploy` with the same `--dir`, and `--again` on the deploy.
+3. Write the new table values with `launch:env`, put them in `infra/.env` and run `dc up -d`.
+
+The new contracts start empty. Balances in the old ones stay there until each player withdraws them from their own wallet. Unswept rake, unclaimed hand fees and the gas in the old relayer are out of reach.
+
+**The relayer key has leaked.** The thief can spend its gas, claim the table's hand fees, open hands with a deck they know, and remove seats. They cannot withdraw a player's balance or act for a player, but knowing the cards is enough to win unfairly.
+1. Pause money coming in at once. This also stops new hands.
+2. `dc stop server`. Tell players to leave and withdraw.
+3. Move the remaining gas out of the old relayer.
+4. Continue as for a lost key, and unpause at the end. Find out how it leaked first: whoever could read `infra/.env` also has the database password and `SSR_SHARED_SECRET`, so change those and build a new host.
+
+**The operator key is lost.** Playing, leaving and withdrawing go on. Pausing and creating tables are gone for good. Plan a new deployment of the contracts soon, and ask players to withdraw from the old one.
+
+**The operator key has leaked.** The thief can pause money coming in and create tables with their own relayer. Withdrawals keep working. Deploy new contracts, point `infra/.env` at them and ask players to withdraw from the old ones.
+
+**The compliance or treasury key is lost.** Without the compliance key no address can be flagged or cleared any more. Without the treasury key the rake sent to it is gone. Play and withdrawals go on; plan a new deployment.
+
+**The database is lost.** The money is safe on the chain. Restore the newest dump. Without one, start with an empty database: players sign in and pick usernames again, and the old statistics are gone.
+
+**The whole host is lost.** Build a new one with section 7, using the offline copy of the relayer key and your copy of the newest dump. Change the `api` DNS record. Make sure the old host is really off before the new server starts: two servers on one relayer key break the table.
+
+**`SSR_SHARED_SECRET` has leaked.** Make a new one, put it in `infra/.env` and in Netlify, run `dc up -d` and deploy the web app again.
+
+## 11. What is deliberately not there yet
+
+- **No geo-blocking, no identity checks (KYC), no deposit or buy-in limits and no self-exclusion.** Real money needs all of them, and a license and legal sign-off.
+- **No audit** of the contracts or the server.
+- **The operator can see live cards.** The server makes the deck, so whoever runs it can read every hand while it is played. Never call this version provably fair.
+- **Testnet only, never mainnet.** The table service must not run with `TELCOIN_NETWORK=mainnet`.
+- **One host.** If it goes down, play stops until it is back. Leaving and withdrawing work without it, straight from the wallet.
+- **Statistics come from the server, not from the chain.** A hand the server could not write to the database is missing from them.

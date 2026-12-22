@@ -1,6 +1,7 @@
 import { discoverWallets, type ChallengeResponse, type DiscoveredWallet, type MyAccount } from "@telcoinpoker/shared";
 import { apiRequest } from "./api";
 import { chooseProvider, WALLET_CHOICE_KEY } from "./table/pickProvider";
+import { switchWalletToTable } from "./table/readClient";
 
 export interface Eip1193Provider {
   request(args: { method: string; params?: unknown[] }): Promise<unknown>;
@@ -47,11 +48,15 @@ export function isUserRejection(error: unknown): boolean {
   return typeof error === "object" && error !== null && (error as { code?: unknown }).code === USER_REJECTED;
 }
 
-/** One signature, no gas. The server builds the EIP-4361 message; we only sign it. */
-export async function signInWithWallet(provider: Eip1193Provider): Promise<MyAccount> {
+/**
+ * One signature, no gas. The server builds the EIP-4361 message; we only sign it. With the tables' chain, the wallet is first asked to add or
+ * switch to it. Signing in needs no network, so a wallet or a player that refuses the switch still gets the signature request.
+ */
+export async function signInWithWallet(provider: Eip1193Provider, chainId: number | null = null): Promise<MyAccount> {
   const accounts = (await provider.request({ method: "eth_requestAccounts" })) as string[];
   const address = accounts[0];
   if (!address) throw new Error("Your wallet did not share an account.");
+  if (chainId !== null) await switchWalletToTable(provider, chainId);
 
   const { data: challenge } = await apiRequest<ChallengeResponse>("/api/auth/challenge", {
     method: "POST",

@@ -2,6 +2,35 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Goal (owner, 2026-12-22): ready to launch on telcoinpoker.com on the Adiri testnet
+
+Owner's words: "prepare for launching on telcoinpoker.com via adiri. be fully ready to launch", then "we will use netlify to deploy via github", "i own telcoinpoker", the Spaceship DNS panel, GitHub and Netlify are open in the owner's Chrome ("go ahead and do whatever you need to do"), repository https://github.com/fabcrowd/TelPoker (public).
+
+**Hosting shape (decided):** web on Netlify at https://telcoinpoker.com, deployed from GitHub. The API server cannot run on Netlify (one long-lived process with WebSockets and the relayer key), so it runs as a container behind Caddy with Postgres on one Linux host at https://api.telcoinpoker.com. Browsers call the API and the WebSocket directly at the api host; the session cookie carries `Domain=telcoinpoker.com` so server components on Netlify can forward it. Testnet only: test TEL has no value, the slice is not audited and never goes to mainnet.
+
+**End state (each with its proof):**
+1. Code: `npm run check` exit 0, `npm run e2e` passes, `forge test` passes.
+2. A long-lived table can be deployed and operated without the test runs: `npm run launch:rehearse:fork` prints `LAUNCH rehearsal fork: PASS` (launch keys, deploy from `infra/launch/adiri.json`, standalone server, two visitors play, audit, pause and unpause).
+3. The server runs from its container image behind the proxy with Postgres: the rehearsal passes against the container stack, `/readyz` answers, a restart mid-hand recovers.
+4. A seat that times out two hands in a row is removed (fork run shows it; audit passes).
+5. Web builds for Netlify with the repo's `netlify.toml`; security headers and CSP in place; `/about`, `/terms`, metadata, first-visit help.
+6. GitHub: code pushed, CI green on main.
+7. Netlify site created from the repo and building; DNS at Spaceship pointing the apex and www at Netlify.
+8. Real Adiri: the launch deployment exists (`infra/launch/deployment.adiri.json`), `launch:status` is clean.
+9. `docs/LAUNCH.md` runbook; cold review of the launch work, findings fixed.
+10. Owner-only: a Linux host for the API (IP and SSH), then `api` DNS record, stack up, go-live checklist.
+
+- [x] Inventory of what hosted running needs (15 gaps; in the session report)
+- [x] Local git repository, baseline commit pushed to GitHub (research notes, editor hooks and the local reference paths kept out)
+- [ ] Server production readiness (CORS, cookie domain, SSR client address, health, relayer balance watch, WebSocket caps, headers, production start)
+- [ ] Web for Netlify (split-origin client, netlify.toml, CSP, metadata, /about, /terms, first-visit help)
+- [ ] Operator launch tooling and fork rehearsal
+- [ ] Hosting files (Dockerfile, compose, Caddy, backups), CI, runbook
+- [ ] Idle seat removal
+- [ ] Integration: full proofs, container rehearsal, cold review, fixes
+- [ ] Netlify site, DNS, real launch deployment
+- [ ] Owner: API host
+
 ## Goal done: UI/UX design from the poker-room research (2026-12-20)
 
 **End state:**

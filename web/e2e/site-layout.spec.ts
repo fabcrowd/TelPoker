@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { lobbyTable, TEL } from "../src/lib/lobby/fixtures";
 
 const SEEDED_NAME = "river_rat";
-const PAGES = ["/", "/leaderboard", "/leaderboard?metric=hands", "/login", `/players/${SEEDED_NAME}`];
+const PAGES = ["/", "/leaderboard", "/leaderboard?metric=hands", "/login", "/about", "/terms", `/players/${SEEDED_NAME}`];
 const MIN_TEXT_PX = 11;
 const MIN_HIT_PX = 44;
 const SCREENS = [

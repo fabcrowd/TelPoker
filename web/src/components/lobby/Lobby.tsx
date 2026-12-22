@@ -6,10 +6,11 @@ import { useState } from "react";
 import { loadTables } from "../../lib/lobby/load";
 import { filterTables, quickSeat, summary, type LobbyFilter } from "../../lib/lobby/tables";
 import { usePolled } from "../../lib/lobby/usePolled";
+import { NewHere } from "../NewHere";
 import { HowASeatWorks } from "./HowASeatWorks";
 import { ZapIcon } from "./icons";
 import styles from "./Lobby.module.css";
-import { MoneyPanel, SignInPanel } from "./MoneyPanel";
+import { CashierPanel, MoneyPanel, SignInPanel } from "./MoneyPanel";
 import { TableList } from "./TableList";
 import { TablePreview } from "./TablePreview";
 
@@ -22,10 +23,11 @@ export interface LobbyProps {
   me: MyAccount | null;
   /** The chain the tables play on, or null when it is not known. */
   networkName: string | null;
+  chainId: number | null;
 }
 
 /** The cash-games page: only what the server's tables really are, refreshed while the tab is visible. */
-export function Lobby({ initialTables, me, networkName }: LobbyProps) {
+export function Lobby({ initialTables, me, networkName, chainId }: LobbyProps) {
   const { value: tables, lost } = usePolled<LobbyTableView[] | null>(loadTables, { initial: initialTables, intervalMs: REFRESH_MS });
   const [filter, setFilter] = useState(NO_FILTER);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -92,6 +94,7 @@ export function Lobby({ initialTables, me, networkName }: LobbyProps) {
           ) : (
             <TableList tables={visible} selected={selected} onSelect={setSelectedId} username={username} />
           )}
+          <NewHere chainId={chainId} open={me === null} />
         </div>
 
         <aside className={styles.aside}>
@@ -104,6 +107,8 @@ export function Lobby({ initialTables, me, networkName }: LobbyProps) {
             <SignInPanel />
           ) : selected ? (
             <MoneyPanel key={me.address} owner={me.address} username={username} tables={all} tablesLost={lost} cashierTable={selected.id} />
+          ) : all.length === 0 ? (
+            <CashierPanel />
           ) : null}
         </aside>
 

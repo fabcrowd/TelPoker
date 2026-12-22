@@ -1,0 +1,47 @@
+# Local rehearsal of the API host with Docker Desktop: the same services, with plain http on http://localhost:4200.
+# Requests still pass through Caddy, so the client address takes the same way as in production. Docker Desktop itself
+# replaces the address of the machine with its gateway's, so every local client counts as one address here.
+#
+# From the repo root, with the web app on http://localhost:3200 and an anvil fork on port 8547 of this machine:
+#   docker build -f infra/Dockerfile.server -t telcoinpoker-server:rehearse .
+#   docker compose --env-file <env file> -f infra/docker-compose.yml -f infra/docker-compose.rehearse.yml up -d
+# Remove it, with its volumes:
+#   docker compose --env-file <env file> -f infra/docker-compose.yml -f infra/docker-compose.rehearse.yml down -v
+#
+# The env file needs POSTGRES_PASSWORD, TELCOIN_NETWORK and, for a table, the five table values. This file sets the
+# rest; the four other required names (API_SITE_ADDRESS, ACME_EMAIL, SERVER_IMAGE, WEB_ORIGIN) may hold anything.
+
+# Its own project name, so its volumes are never the real ones.
+name: telcoinpoker-rehearse
+
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:4200:4200"
+    environment:
+      # http:// turns TLS off.
+      API_SITE_ADDRESS: http://:4200
+      ACME_EMAIL: rehearsal@example.com
+
+  server:
+    image: telcoinpoker-server:rehearse
+    # Never pull: this image exists only on this machine.
+    pull_policy: never
+    environment:
+      WEB_ORIGIN: http://localhost:3200
+      PUBLIC_WS_URL: ws://localhost:4200/ws
+      COOKIE_DOMAIN: ""
+      TABLE_RPC_URL: http://host.docker.internal:8547
+    extra_hosts:
+      # Docker Desktop knows this name already; Docker on Linux needs the line.
+      - host.docker.internal:host-gateway
+
+  # Not started in a rehearsal unless asked for with `--profile backup`, and never writes to infra/backups/.
+  backup:
+    profiles: [backup]
+    volumes: !override
+      - ./backup:/scripts:ro
+      - rehearse-backups:/backups
+
+volumes:
+  rehearse-backups:

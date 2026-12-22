@@ -38,7 +38,9 @@ export class TestPlayer {
   readonly owner: PrivateKeyAccount = privateKeyToAccount(generatePrivateKey());
   readonly session: PrivateKeyAccount = privateKeyToAccount(generatePrivateKey());
   readonly inbox: ServerMessage[] = [];
-  online = true;
+  /** When the player's page last closed, as the hub would remember it; null while online or when it never connected. */
+  offlineSince: number | null = null;
+  #online = true;
   readonly #answered = new Set<string>();
 
   constructor(
@@ -49,6 +51,15 @@ export class TestPlayer {
 
   get address(): Address {
     return this.owner.address;
+  }
+
+  get online(): boolean {
+    return this.#online;
+  }
+
+  set online(value: boolean) {
+    this.#online = value;
+    this.offlineSince = value ? null : Date.now();
   }
 
   onPrivate(msg: ServerMessage): void {
@@ -113,6 +124,10 @@ export class TestSink implements TableSink {
     return this.players.get(owner.toLowerCase())?.online === true;
   }
 
+  offlineSince(owner: Address): number | null {
+    return this.players.get(owner.toLowerCase())?.offlineSince ?? null;
+  }
+
   results(): HandResultView[] {
     const out: HandResultView[] = [];
     for (const m of this.publicLog) if (m.type === "state" && m.state.lastResult && !out.some((r) => r.handId === m.state.lastResult?.handId)) out.push(m.state.lastResult);
@@ -137,6 +152,7 @@ export const TEST_LOOP_OPTIONS: LoopOptions = {
   sweepEveryRakedHands: 10,
   timeoutMarginMs: 0,
   tooEarlyRetryMs: 20,
+  offlineGraceMs: 60_000,
 };
 
 /** Loop options, plus overrides of the fake chain's table config (timeouts are seconds of chain time, the fee is wei). */

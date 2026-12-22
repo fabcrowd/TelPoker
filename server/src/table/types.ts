@@ -199,7 +199,7 @@ export interface ChainAdapter {
   halt(reason: string): void;
   /** The owner's session key when it is set and unexpired at the latest block, else null. */
   activeSessionKey(owner: Address): Promise<Address | null>;
-  /** Relayer-only leave of a seat: paid at once between hands, at hand end otherwise. */
+  /** Relayer-only leave of a seat: paid at once between hands, at hand end otherwise. Rejects with CallRevertedError, without halting, when the chain refuses it. */
   removeSeat(table: number, seat: number): Promise<Included>;
 }
 
@@ -210,6 +210,8 @@ export interface TableSink {
   /** To every authenticated connection of the owner. */
   sendTo(owner: Address, message: ServerMessage): void;
   isOnline(owner: Address): boolean;
+  /** When the owner's last connection closed (ms, server clock). Null while online, and when no close is known since the server started. */
+  offlineSince(owner: Address): number | null;
 }
 
 export interface Identity {
@@ -249,6 +251,7 @@ export class HaltedError extends Error {
 /**
  * A player-signed relayed call (buy-in or leave) that was included and reverted. The player's own wallet can make a queued
  * call revert after its simulation passed, so this fails that one request only. The nonce is spent and the line goes on.
+ * Also a refused removeSeat: the player may have left from their own wallet first, so the table re-reads the seat and decides.
  */
 export class CallRevertedError extends Error {
   constructor(kind: string) {
@@ -311,7 +314,15 @@ export interface LoopOptions {
   timeoutMarginMs: number;
   /** Wait before a time-gated call that reverted as too early is sent again. */
   tooEarlyRetryMs: number;
+  /** A seat whose player is offline this long without a break is removed when no hand can open. */
+  offlineGraceMs: number;
 }
+
+/**
+ * Longer than a page needs to reconnect after a network blip (it waits 15 s at most between tries), and shorter than two turn
+ * clocks of 45 s, so a closed page holds the table up for less time than an idle one. The message to the player says a minute.
+ */
+export const OFFLINE_GRACE_MS = 60_000;
 
 /** The contract's deadlines count the block producer's clock; stay this far behind it before sending a timeout. */
 export const TIMEOUT_SAFETY_MARGIN_MS = 3_000;
@@ -328,4 +339,5 @@ export const DEFAULT_LOOP_OPTIONS: LoopOptions = {
   sweepEveryRakedHands: 10,
   timeoutMarginMs: TIMEOUT_SAFETY_MARGIN_MS,
   tooEarlyRetryMs: TOO_EARLY_RETRY_MS,
+  offlineGraceMs: OFFLINE_GRACE_MS,
 };

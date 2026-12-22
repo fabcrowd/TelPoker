@@ -106,6 +106,17 @@ describe("Relayer", () => {
     expect(r.pending).toBe(0);
   });
 
+  it("fails a reverted removeSeat alone too: the table re-reads the seat and decides", async () => {
+    const t = new FakeTransport();
+    const r = await make(t);
+    t.receiptFor = (tx) => (tx.nonce === 42 ? { status: "reverted" } : {});
+    const removal = r.submit("removeSeat", TO, "0x01");
+    const next = r.submit("openHand", TO, "0x02");
+    await expect(removal).rejects.toBeInstanceOf(CallRevertedError);
+    await expect(next).resolves.toMatchObject({ status: "success" });
+    expect(r.halted).toBeNull();
+  });
+
   it("halts on a reverted buy-in that paid no fee: a zero fee always halts", async () => {
     const t = new FakeTransport();
     const r = await make(t);

@@ -37,7 +37,7 @@ export interface Deployment {
   txHashes: Hex[];
 }
 
-async function deployContract(operator: Actor, log: RunLog, name: ContractName, args: readonly unknown[], gas: bigint): Promise<Confirmed & { address: Address }> {
+export async function deployContract(operator: Actor, log: RunLog, name: ContractName, args: readonly unknown[], gas: bigint): Promise<Confirmed & { address: Address }> {
   const artifact = loadAllArtifacts()[name];
   const data = encodeDeployData({ abi: artifact.abi, bytecode: artifact.bytecode, args });
   await operator.rig.refreshFees();
@@ -48,6 +48,16 @@ async function deployContract(operator: Actor, log: RunLog, name: ContractName, 
     throw new Error(`deployment of ${name} failed: ${confirmed.hash}`);
   }
   return { ...confirmed, address };
+}
+
+/** From the operator: creates one table and returns its id, read from the TableCreated event. */
+export async function createTable(operator: Actor, log: RunLog, ledger: Address, config: TableConfigInput): Promise<number> {
+  const { abi } = loadAllArtifacts().HandLedger;
+  const created = await send(operator, log, { kind: "createTable", to: ledger, abi, functionName: "createTable", args: [config], gas: GAS.createTable });
+  const events = parseEventLogs({ abi: abi as Abi, logs: created.receipt.logs, eventName: "TableCreated" });
+  const table = Number((events[0]?.args as { table?: number } | undefined)?.table);
+  if (!Number.isInteger(table) || table < 1) throw new Error("createTable emitted no TableCreated event");
+  return table;
 }
 
 /**
@@ -74,17 +84,7 @@ export async function deploySlice(operator: Actor, log: RunLog, relayer: Address
     })),
   ];
   await sendBatch(operator, log, setup);
-  const created = await send(operator, log, {
-    kind: "createTable",
-    to: ledger.address,
-    abi: artifacts.HandLedger.abi,
-    functionName: "createTable",
-    args: [full],
-    gas: GAS.createTable,
-  });
-  const events = parseEventLogs({ abi: artifacts.HandLedger.abi as Abi, logs: created.receipt.logs, eventName: "TableCreated" });
-  const table = Number((events[0]?.args as { table?: number } | undefined)?.table);
-  if (!Number.isInteger(table) || table < 1) throw new Error("createTable emitted no TableCreated event");
+  const table = await createTable(operator, log, ledger.address, full);
   return {
     registry: registry.address,
     vault: vault.address,

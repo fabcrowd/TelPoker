@@ -16,7 +16,7 @@ import {
   type TableStatus,
 } from "@telcoinpoker/shared";
 import type { Address } from "viem";
-import { HandPlay, OK, refuse, RESYNC_MAX_RETRIES, type HandContext, type Reply } from "./handPlay";
+import { HandPlay, OK, refuse, RESYNC_MAX_RETRIES, type HandContext, type MissingSeat, type Reply, type SeatTurns } from "./handPlay";
 import type { RandomSource } from "./dealer";
 import { dueAtMs, SupersededError, sendTimeGated } from "./timeGate";
 import type { TxTimings } from "./txTimings";
@@ -91,6 +91,40 @@ const MAX_REVERTS_PER_OWNER = 2;
 const REVERT_WINDOW_MS = 10 * 60_000;
 /** How long a stopping table waits for the players of its running hand. */
 export const STOP_HAND_GRACE_MS = 15_000;
+/** A seat that timed out on every turn it had, this many hands running, is removed before the next hand opens. */
+export const MAX_TIMED_OUT_HANDS = 2;
+
+/**
+ * Per seat, the consecutive hands in which it had a turn and every turn timed out. A hand without a turn for the seat changes
+ * nothing. Kept in memory only: after a server restart every seat starts from zero.
+ */
+export class TimeoutStreaks {
+  readonly #streaks = new Map<number, { owner: Address; hands: number }>();
+
+  /** Counts one settled hand. */
+  record(turns: readonly SeatTurns[]): void {
+    for (const { seat, owner, acted } of turns) {
+      const streak = this.#streaks.get(seat);
+      const before = streak !== undefined && lower(streak.owner) === lower(owner) ? streak.hands : 0;
+      if (acted) this.#streaks.delete(seat);
+      else this.#streaks.set(seat, { owner, hands: before + 1 });
+    }
+  }
+
+  /** Forgets every seat its owner no longer holds. */
+  retain(seats: Iterable<ChainSeat>): void {
+    const owners = new Map([...seats].map((s) => [s.seat, lower(s.owner)]));
+    for (const [seat, { owner }] of this.#streaks) if (owners.get(seat) !== lower(owner)) this.#streaks.delete(seat);
+  }
+
+  forget(seat: number): void {
+    this.#streaks.delete(seat);
+  }
+
+  due(): MissingSeat[] {
+    return [...this.#streaks].filter(([, s]) => s.hands >= MAX_TIMED_OUT_HANDS).map(([seat, s]) => ({ seat, owner: s.owner }));
+  }
+}
 
 export class TableLoop {
   readonly table: number;
@@ -111,6 +145,9 @@ export class TableLoop {
   #pending: PendingItem[] = [];
   /** Owner (lower case) to the times, by the injected clock, of its reverted relayed requests inside the window. */
   #reverts = new Map<string, number[]>();
+  readonly #timeouts = new TimeoutStreaks();
+  /** Seat to its owner and the time this process first saw that owner in it. */
+  #seenSeated = new Map<number, { owner: Address; at: number }>();
   #play: HandPlay | null = null;
   #status: TableStatus = "starting";
   #haltReason: string | null = null;
@@ -443,7 +480,7 @@ export class TableLoop {
         if (!ready) {
           this.#status = "idle";
           this.#publish();
-          await this.#sleep(this.#options.idlePollMs);
+          if (!(await this.#removeOffline())) await this.#sleep(this.#options.idlePollMs);
           continue;
         }
         this.#status = "running";
@@ -491,8 +528,66 @@ export class TableLoop {
   }
 
   async #removeSeat(seat: ChainSeat, reason: string): Promise<void> {
-    await this.#chain.removeSeat(this.table, seat.seat);
+    try {
+      await this.#chain.removeSeat(this.table, seat.seat);
+    } catch (error) {
+      if (!(error instanceof CallRevertedError)) throw error;
+      if (await this.#stillHolds(seat)) throw new Error(`removeSeat of seat ${seat.seat} reverted although its owner still holds it`);
+      this.#log?.warn({ table: this.table, seat: seat.seat }, "removeSeat was refused: the seat was already given up");
+      return;
+    }
     this.#sink.sendTo(seat.owner, { type: "error", code: "REMOVED", message: reason });
+  }
+
+  /** After a refused removeSeat: true when the owner still has the seat and has not asked to leave. */
+  async #stillHolds({ seat, owner }: ChainSeat): Promise<boolean> {
+    for (let attempt = 0; ; attempt++) {
+      const now = (await this.#chain.loadTable(this.table)).seats.find((s) => s.seat === seat);
+      if (now === undefined || now.leaving || lower(now.owner) !== lower(owner)) return false;
+      // The read may come from a node that has not seen the leave yet: only a seat that stays held is one.
+      if (attempt >= RESYNC_MAX_RETRIES) return true;
+      await new Promise<void>((resolve) => setTimeout(resolve, this.#options.tooEarlyRetryMs));
+    }
+  }
+
+  /** Between hands: removes every seat that timed out too many hands running. */
+  async #removeTimedOut(): Promise<void> {
+    const due = (): ChainSeat[] => this.#timeouts.due().flatMap(({ seat }) => this.#seats.get(seat) ?? []);
+    await this.#removeBetweenHands(due, "You timed out two hands in a row, so you were removed from the table. Your chips are in your lobby balance.");
+  }
+
+  /** While no hand can open: removes every seat whose player has been offline for the whole grace. True when one was due. */
+  #removeOffline(): Promise<boolean> {
+    const due = (): ChainSeat[] => [...this.#seats.values()].filter((s) => this.#now() - this.#offlineSince(s) >= this.#options.offlineGraceMs);
+    return this.#removeBetweenHands(due, "You were offline for a minute, so you were removed from the table. Your chips are in your lobby balance.");
+  }
+
+  /**
+   * The moment the player's last connection closed, but not before this process first saw the player in the seat. A player who
+   * never connected since the server started counts from that first sight, so a restart gives everyone the whole grace.
+   */
+  #offlineSince({ seat, owner }: ChainSeat): number {
+    if (this.#sink.isOnline(owner)) return Infinity;
+    return Math.max(this.#sink.offlineSince(owner) ?? 0, this.#seenSeated.get(seat)?.at ?? this.#now());
+  }
+
+  /** Removes the seats `due` names, asked again before every removal. A seat that asked to leave is left alone. True when one was due. */
+  async #removeBetweenHands(due: () => ChainSeat[], reason: string): Promise<boolean> {
+    const next = (): ChainSeat | undefined => (this.#stopping || this.#halted() ? undefined : due().find((s) => !s.leaving));
+    if (next() === undefined) return false;
+    await this.#serial(async () => {
+      // A leave relayed before this may still be queued and frees the seat.
+      while (this.#pending.length > 0 && !this.#stopping) await this.#sleep(PENDING_POLL_MS);
+      if (this.#stopping || this.#halted()) return;
+      await this.#reload(); // drops the seats that are gone
+      for (let seat = next(); seat !== undefined; seat = next()) {
+        await this.#removeSeat(seat, reason);
+        this.#timeouts.forget(seat.seat);
+        this.#seats.delete(seat.seat);
+      }
+      await this.#reload(); // shows the seats as free
+    });
+    return true;
   }
 
   async #playOne(): Promise<void> {
@@ -537,9 +632,10 @@ export class TableLoop {
         this.#openNotBeforeMs = outcome.settledAtMs + this.#options.handGapMs;
         this.#logTiming(play.handId);
         this.#handsPlayed += 1;
+        this.#timeouts.record(outcome.turns);
         if (outcome.rake > 0n || (this.#config as OnChainTableConfig).handFee > 0n) this.#rakedSinceSweep += 1;
       } else {
-        // The void paid and freed every seat that had asked to leave; removeSeat on such a seat would revert and halt.
+        // The void paid and freed every seat that had asked to leave; removeSeat on such a seat would revert.
         await this.#reload();
         for (const missing of outcome.missing) {
           const seat = this.#seats.get(missing.seat);
@@ -555,6 +651,7 @@ export class TableLoop {
       // The hand is settled on the chain whether or not that read worked.
       if (outcome.kind === "settled") this.#recorder?.record(outcome.hand);
     }
+    await this.#removeTimedOut();
     if (this.#rakedSinceSweep >= this.#options.sweepEveryRakedHands) await this.#sweep();
   }
 
@@ -658,6 +755,13 @@ export class TableLoop {
     const loaded = await this.#chain.loadTable(this.table);
     this.#config = loaded.config;
     this.#seats = new Map(loaded.seats.map((s) => [s.seat, s]));
+    this.#timeouts.retain(loaded.seats);
+    this.#seenSeated = new Map(
+      loaded.seats.map(({ seat, owner }) => {
+        const seen = this.#seenSeated.get(seat);
+        return [seat, seen !== undefined && lower(seen.owner) === lower(owner) ? seen : { owner, at: this.#now() }];
+      }),
+    );
     this.#unswept = loaded.unsweptRake;
     this.#unclaimed = loaded.unclaimedFees;
     await Promise.all(loaded.seats.map((s) => this.#identityOf(s.owner)));

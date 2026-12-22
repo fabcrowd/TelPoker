@@ -1,4 +1,5 @@
 import { ADIRI_PRESET_ENV } from "@telcoinpoker/shared";
+import Link from "next/link";
 import { TRUST_FACTS } from "../components/table/Banners";
 import styles from "./Footer.module.css";
 
@@ -16,6 +17,10 @@ export function Footer({ chainId }: { chainId: number | null }) {
           </p>
         ) : null}
         <p>{FOOTER_FACTS.join(" ")}</p>
+        <nav className={styles.links} aria-label="About this site">
+          <Link href="/about">About</Link>
+          <Link href="/terms">Terms</Link>
+        </nav>
       </div>
     </footer>
   );

@@ -36,10 +36,10 @@
   display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto 1fr; gap: 20px; align-items: start;
   grid-template-areas: "main aside" "how aside";
 }
-.main { grid-area: main; min-width: 0; }
+.main { grid-area: main; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
 .aside { grid-area: aside; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
 .how { grid-area: how; }
-/* A signed-in player with no table to show has nothing in the side column. */
+/* A signed-in player whose filters match no table has nothing in the side column. */
 .layout:has(> .aside:empty) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "how"; }
 .aside:empty { display: none; }
 /* Old numbers never look live. */

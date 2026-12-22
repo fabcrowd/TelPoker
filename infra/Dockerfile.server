@@ -1,0 +1,39 @@
+# The API and table server. Build from the repo root (the .dockerignore there lets only the needed files in):
+#   docker build -f infra/Dockerfile.server -t telcoinpoker-server:rehearse .
+
+FROM node:24-trixie-slim AS manifests
+WORKDIR /app
+# `npm ci` checks every workspace manifest against the lock file, so web and adiri are here as manifests only.
+COPY package.json package-lock.json ./
+COPY packages/shared/package.json packages/shared/
+COPY server/package.json server/
+COPY web/package.json web/
+COPY adiri/package.json adiri/
+
+FROM manifests AS build
+RUN npm ci --workspace packages/shared --no-audit --no-fund
+COPY packages/shared packages/shared
+RUN npm run build --workspace packages/shared
+
+FROM manifests AS deps
+RUN npm ci --omit=dev --workspace packages/shared --workspace server --no-audit --no-fund
+
+FROM node:24-trixie-slim
+# npm starts the script through a shell. The default one (sh) stays in between and dies on the stop signal, so the server
+# is cut off in the middle of a hand. bash hands its place to node, and the signal arrives.
+ENV NODE_ENV=production \
+    NPM_CONFIG_SCRIPT_SHELL=/bin/bash \
+    NPM_CONFIG_UPDATE_NOTIFIER=false
+WORKDIR /app
+# Everything stays owned by root: the server process can read its code and cannot change it.
+COPY --from=deps /app ./
+COPY --from=build /app/packages/shared/dist packages/shared/dist
+COPY server/tsconfig.json server/
+COPY server/src server/src
+COPY server/migrations server/migrations
+USER node
+EXPOSE 4000
+# Liveness only. /readyz also fails while the database is down or a table is halted, and a restart fixes neither.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=4 \
+  CMD ["node", "-e", "fetch('http://127.0.0.1:4000/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+CMD ["npm", "run", "start:prod", "-w", "@telcoinpoker/server"]

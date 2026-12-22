@@ -65,12 +65,18 @@ export interface MissingSeat {
   owner: Address;
 }
 
+/** A seat that had at least one turn in the hand. */
+export interface SeatTurns extends MissingSeat {
+  /** False when the chain recorded every one of its turns as a timeout, whoever sent it. */
+  acted: boolean;
+}
+
 export type HandOutcome =
   | { kind: "skipped" }
   /** The table stops and the hand did not end within the grace: it stays open on the chain, where players can time it out or void it. */
   | { kind: "abandoned" }
   /** `settledAtMs`: the server's clock when settle was confirmed. */
-  | { kind: "settled"; rake: bigint; result: HandResultView; settledAtMs: number; hand: SettledHand }
+  | { kind: "settled"; rake: bigint; result: HandResultView; settledAtMs: number; hand: SettledHand; turns: SeatTurns[] }
   | { kind: "voided"; missing: MissingSeat[]; result: HandResultView };
 
 interface Deferred<T> {
@@ -124,6 +130,8 @@ export class HandPlay {
   #engine: HandState | null = null;
   #board: number[] = [];
   #actions: HandActionView[] = [];
+  /** Seats that had a turn, from the chain's Acted events: true once one of its turns was not a timeout. */
+  #turns = new Map<number, boolean>();
   /** Unix seconds of the hand's last progress on the chain, as last read. */
   #lastProgress: number | null = null;
   /** True while `#lastProgress` is the block time of the hand's latest known step, so the next turn needs no status read. */
@@ -507,6 +515,7 @@ export class HandPlay {
     this.#checkActed(engine, next, result.event);
     this.#noteStep(result.blockTime);
     this.#actions = [...this.#actions, describeAction(engine, next, call.action, false)];
+    this.#noteTurn(result.event);
     this.#engine = next;
   }
 
@@ -549,7 +558,12 @@ export class HandPlay {
     this.#checkActed(engine, next, event);
     this.#noteStep(event.blockTime);
     this.#actions = [...this.#actions, describeAction(engine, next, event.action, true)];
+    this.#noteTurn(event);
     this.#engine = next;
+  }
+
+  #noteTurn({ seat, timedOut }: ActedEvent): void {
+    this.#turns.set(seat, this.#turns.get(seat) === true || !timedOut);
   }
 
   #checkActed(before: HandState, after: HandState, event: ActedEvent): void {
@@ -594,6 +608,7 @@ export class HandPlay {
         throw new DivergenceError(`Acted seq ${event.seq} seat ${event.seat} moved ${event.moved} on the chain but not in the engine`);
       }
       this.#actions = [...this.#actions, describeAction(engine, next, event.action, event.timedOut)];
+      this.#noteTurn(event);
       engine = next;
     }
     this.#engine = engine;
@@ -636,7 +651,8 @@ export class HandPlay {
       rake: done.rake,
       uncalled: done.uncalled,
     };
-    return { kind: "settled", rake: done.rake, result, settledAtMs, hand };
+    const turns = [...this.#turns].map(([seat, acted]) => ({ seat, owner: snap.owners[snap.seats.indexOf(seat)] as Address, acted }));
+    return { kind: "settled", rake: done.rake, result, settledAtMs, hand, turns };
   }
 
   /** The stacks the chain holds after settle must equal the engine's, hand fee taken: payouts alone would miss a fee difference. */

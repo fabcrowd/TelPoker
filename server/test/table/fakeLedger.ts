@@ -200,8 +200,8 @@ export class FakeLedger implements ChainAdapter {
     core.sent.push(kind);
     core.sentAt.push(Date.now());
     if (core.failNext.delete(kind)) {
-      // Like the relayer: a player-signed buy-in or leave that reverts after its simulation passed fails alone.
-      if (kind === "buyIn" || kind === "requestLeave") return Promise.reject(new CallRevertedError(kind));
+      // Like the relayer: a player-signed buy-in or leave that reverts after its simulation passed fails alone, and so does removeSeat.
+      if (kind === "buyIn" || kind === "requestLeave" || kind === "removeSeat") return Promise.reject(new CallRevertedError(kind));
       return this.#fail(`${kind} reverted`);
     }
     core.block += 1n;
@@ -222,6 +222,7 @@ export class FakeLedger implements ChainAdapter {
     } catch (error) {
       // Like the real adapter: a time-gated call that came too early is retriable and halts nothing.
       if (error instanceof TooEarlyError || error instanceof SupersededError) return Promise.reject(error);
+      if (kind === "removeSeat") return Promise.reject(new CallRevertedError(kind));
       return this.#fail(`${kind} reverted: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
@@ -277,6 +278,7 @@ export class FakeLedger implements ChainAdapter {
   #leave(seat: number): void {
     const s = this.core.seats.get(seat);
     if (s === undefined) throw new Error("NotSeated");
+    if (s.leaving) throw new Error("AlreadyLeaving");
     if (this.#inOpenHand(seat)) s.leaving = true;
     else this.#release(seat);
   }
@@ -589,6 +591,12 @@ export class FakeLedger implements ChainAdapter {
       this.#leave(seat.seat);
       return this.#included();
     });
+  }
+
+  /** What a player calling `requestLeaveDirect` from their own wallet does. Test-only. */
+  externalLeave(seat: number): void {
+    this.core.block += 1n;
+    this.#leave(seat);
   }
 
   removeSeat(_table: number, seat: number): Promise<Included> {

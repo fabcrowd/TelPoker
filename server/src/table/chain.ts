@@ -14,6 +14,7 @@ import {
 } from "viem";
 import { TimeGatedRevertError, type CallKind, type Relayer, type TxReceipt } from "./relayer";
 import {
+  CallRevertedError,
   HaltedError,
   TOO_EARLY_RETRY_MS,
   TooEarlyError,
@@ -433,7 +434,10 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
     },
 
     async removeSeat(table, seat) {
-      return included(await send("removeSeat", removeSeatData(table, seat)));
+      const data = removeSeatData(table, seat);
+      // A seat its player already left costs no reverted transaction. A node that cannot answer says nothing about the seat.
+      if ((await simulateData(data).catch(() => null)) !== null) throw new CallRevertedError("removeSeat");
+      return included(await send("removeSeat", data));
     },
   };
 }

@@ -21,7 +21,11 @@
     "table:browser": "tsx scripts/table-browser.ts",
     "table:play": "tsx scripts/table-play.ts",
     "table:rescue": "tsx scripts/table-rescue.ts",
-    "table:rescue-proof": "tsx scripts/table-rescue-proof.ts"
+    "table:rescue-proof": "tsx scripts/table-rescue-proof.ts",
+    "launch:keygen": "tsx scripts/launch-keygen.ts",
+    "launch:deploy": "tsx scripts/launch-deploy.ts",
+    "launch:ops": "tsx scripts/launch-ops.ts",
+    "launch:rehearse": "tsx scripts/launch-rehearse.ts"
   },
   "dependencies": {
     "@telcoinpoker/shared": "0.0.0",

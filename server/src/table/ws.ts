@@ -6,13 +6,21 @@ import {
   type ApiResponse,
   type TableServiceConfig,
 } from "@telcoinpoker/shared";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { TableHub } from "./hub";
 import { registerLobbyRoute } from "./lobbyRoute";
 import type { TableLoop } from "./tableLoop";
 
 const HEARTBEAT_MS = 30_000;
 const POLICY_VIOLATION = 1008;
+const TRY_AGAIN_LATER = 1013;
+
+export interface WsLimits {
+  maxConnections: number;
+  maxConnectionsPerIp: number;
+  /** The client a connection counts for: the same key as the rate limits. */
+  clientKey(req: FastifyRequest): string;
+}
 
 export interface TableRoutesDeps {
   hub: TableHub;
@@ -22,8 +30,11 @@ export interface TableRoutesDeps {
   info: Omit<TableServiceConfig, "tables" | "wsUrl"> & { publicWsUrl: string | null };
 }
 
-export async function registerTableRoutes(app: FastifyInstance, deps: TableRoutesDeps): Promise<void> {
+export async function registerTableRoutes(app: FastifyInstance, deps: TableRoutesDeps, limits: WsLimits): Promise<void> {
   const { hub, loops, webOrigin, info } = deps;
+  /** Open connections per client. */
+  const open = new Map<string, number>();
+  let total = 0;
   await app.register(websocket, { options: { maxPayload: MAX_CLIENT_FRAME_BYTES } });
 
   app.get("/api/table/config", async (req): Promise<ApiResponse<TableServiceConfig>> => {
@@ -49,7 +60,13 @@ export async function registerTableRoutes(app: FastifyInstance, deps: TableRoute
         }
       },
     },
-    (socket) => {
+    (socket, req) => {
+      const client = limits.clientKey(req);
+      const mine = open.get(client) ?? 0;
+      if (total >= limits.maxConnections) return socket.close(TRY_AGAIN_LATER, "Server is full");
+      if (mine >= limits.maxConnectionsPerIp) return socket.close(POLICY_VIOLATION, "Too many connections from this address");
+      total += 1;
+      open.set(client, mine + 1);
       const handle = hub.connect({
         send: (message) => {
           if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
@@ -72,6 +89,10 @@ export async function registerTableRoutes(app: FastifyInstance, deps: TableRoute
       });
       socket.on("close", () => {
         clearInterval(heartbeat);
+        total -= 1;
+        const left = (open.get(client) ?? 1) - 1;
+        if (left > 0) open.set(client, left);
+        else open.delete(client);
         handle.closed();
       });
     },

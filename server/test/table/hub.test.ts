@@ -90,6 +90,7 @@ function build(): { hub: TableHub; ledger: FakeLedger; loop: TableLoop; a: Clien
     publish: (t, m) => ref.hub?.publish(t, m),
     sendTo: (o, m) => ref.hub?.sendTo(o, m),
     isOnline: (o) => ref.hub?.isOnline(o) ?? false,
+    offlineSince: (o) => ref.hub?.offlineSince(o) ?? null,
   };
   const names = new Map<string, string>();
   const loop = new TableLoop({
@@ -166,5 +167,33 @@ describe("TableHub", () => {
     await a.send({ type: "watch", table: 1 });
     expect(hub.isOnline(a.owner.address)).toBe(true);
     expect(a.lastState()?.table).toBe(1);
+  });
+
+  it("knows since when an owner is offline: from its last connection to close, not an earlier one", async () => {
+    const { ledger, loop, a, b } = build();
+    let now = 1_000;
+    const hub = new TableHub({ chain: ledger, loops: new Map([[1, loop]]), identity: async () => null, now: () => now });
+    const connected = async (): Promise<Client> => {
+      const c = new Client(hub, a.owner, a.session);
+      await c.auth();
+      return c;
+    };
+    const owner = a.owner.address;
+    const first = await connected();
+    const second = await connected();
+    expect(hub.offlineSince(owner)).toBeNull();
+    now = 2_000;
+    first.handle.closed();
+    expect(hub.offlineSince(owner)).toBeNull();
+    now = 3_000;
+    second.handle.closed();
+    now = 4_000;
+    expect(hub.offlineSince(owner)).toBe(3_000);
+    const third = await connected();
+    expect(hub.offlineSince(owner)).toBeNull();
+    now = 5_000;
+    third.handle.closed();
+    expect(hub.offlineSince(owner)).toBe(5_000);
+    expect(hub.offlineSince(b.owner.address)).toBeNull(); // never connected to this hub
   });
 });

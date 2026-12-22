@@ -1,0 +1,9 @@
+/* A page of plain text: /about and /terms. Colours and type are the tokens of globals.css. */
+.prose { max-width: 720px; color: var(--text-2); font-size: 16px; line-height: 1.6; }
+.prose h1 { color: var(--text); }
+.prose h2 { margin: 32px 0 8px; color: var(--text); }
+.prose p { margin: 0 0 12px; }
+.prose ul, .prose ol { margin: 0 0 12px; padding-left: 22px; }
+.prose li { margin-bottom: 8px; }
+.prose li::marker { color: var(--brass-500); }
+.prose .notice { padding: 12px 16px; border: 1px solid var(--brass-700); border-radius: var(--r-m); background: var(--ink-800); color: var(--amber-400); font-weight: 600; }

@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # A newer push to a pull request replaces the older run. Runs on main always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      # contracts/lib/forge-std is committed to the repository, so there are no submodules to fetch.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.9.0
+
+      - run: npm ci
+
+      # Before `npm run check`: a test in packages/shared compares the committed ABIs with contracts/out, and skips
+      # itself without them.
+      - name: Build and test the contracts
+        working-directory: contracts
+        run: |
+          forge build
+          forge test
+
+      # Offline checks only. The Playwright E2E, the fork runs and the real-chain runs are never part of CI.
+      - run: npm run check

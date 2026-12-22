@@ -5,7 +5,8 @@ import { useState } from "react";
 import { ApiError } from "../lib/api";
 import { isUserRejection, NO_WALLET_MESSAGE, REJECTED_MESSAGE, resolveWallet, signInWithWallet } from "../lib/wallet";
 
-export function LoginButton() {
+/** `chainId` is the tables' chain, which the wallet is moved to before it signs; null leaves the wallet's network alone. */
+export function LoginButton({ chainId }: { chainId: number | null }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +21,7 @@ export function LoginButton() {
         setBusy(false);
         return;
       }
-      const account = await signInWithWallet(provider);
+      const account = await signInWithWallet(provider, chainId);
       router.replace(account.profile ? "/account" : "/welcome");
       router.refresh();
     } catch (cause) {

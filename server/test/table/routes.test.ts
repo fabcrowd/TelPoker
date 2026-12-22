@@ -56,7 +56,7 @@ describe("table routes", () => {
     app = null;
   });
 
-  async function start(): Promise<string> {
+  async function start(env: Record<string, string> = {}): Promise<string> {
     const db = createDb("pglite:memory");
     await migrate(db);
     const ledger = new FakeLedger();
@@ -65,7 +65,7 @@ describe("table routes", () => {
     const loop = new TableLoop({
       table: 1,
       chain: ledger,
-      sink: { publish: (t, m) => ref.hub?.publish(t, m), sendTo: (o, m) => ref.hub?.sendTo(o, m), isOnline: () => false },
+      sink: { publish: (t, m) => ref.hub?.publish(t, m), sendTo: (o, m) => ref.hub?.sendTo(o, m), isOnline: () => false, offlineSince: () => null },
       identity: async () => null,
       handIds: createHandIdGenerator(),
       options: TEST_LOOP_OPTIONS,
@@ -75,7 +75,7 @@ describe("table routes", () => {
     const hub = new TableHub({ chain: ledger, loops, identity: async () => null });
     ref.hub = hub;
     app = await buildApp({
-      config: loadConfig(base),
+      config: loadConfig({ ...base, ...env }),
       db,
       tables: {
         hub,
@@ -126,5 +126,35 @@ describe("table routes", () => {
       });
       expect(status).toBe("403");
     }
+  });
+
+  /** Opens a channel as the client at `ip` behind the trusted loopback proxy: "hello", or the close code and reason. */
+  async function open(host: string, ip: string): Promise<{ socket: WebSocket; got: string }> {
+    const socket = new WebSocket(`ws://${host}/ws`, { origin: ORIGIN, headers: { "x-forwarded-for": ip } });
+    const got = await new Promise<string>((resolve, reject) => {
+      socket.once("message", (data) => resolve((JSON.parse(data.toString()) as ServerMessage).type));
+      socket.once("close", (code, reason) => resolve(`${code} ${reason.toString()}`));
+      socket.once("error", reject);
+    });
+    return { socket, got };
+  }
+
+  it("caps the connections of one client address and frees the place of a closed one", async () => {
+    const host = await start({ WS_MAX_CONNECTIONS_PER_IP: "2" });
+    const first = await open(host, "198.51.100.1");
+    expect(first.got).toBe("hello");
+    expect((await open(host, "198.51.100.1")).got).toBe("hello");
+    expect((await open(host, "198.51.100.1")).got).toBe("1008 Too many connections from this address");
+    expect((await open(host, "198.51.100.2")).got).toBe("hello");
+    first.socket.close();
+    await new Promise((resolve) => first.socket.once("close", resolve));
+    await expect.poll(async () => (await open(host, "198.51.100.1")).got).toBe("hello");
+  });
+
+  it("caps all connections together", async () => {
+    const host = await start({ WS_MAX_CONNECTIONS: "2" });
+    expect((await open(host, "198.51.100.1")).got).toBe("hello");
+    expect((await open(host, "198.51.100.2")).got).toBe("hello");
+    expect((await open(host, "198.51.100.3")).got).toBe("1013 Server is full");
   });
 });

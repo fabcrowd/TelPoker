@@ -1,0 +1,312 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { BaseError, ContractFunctionRevertedError, parseEther, type Abi, type Address, type Hex } from "viem";
+import { generatePrivateKey } from "viem/accounts";
+import { KEY_ENV_NAME } from "../src/key.js";
+import { parseFlags } from "../src/launch/args.js";
+import { cleanStops, DockerStack, STACK_API_ORIGIN, stackSettings } from "../src/launch/dockerStack.js";
+import { envFileText, parseEnvFile } from "../src/launch/envFile.js";
+import { timedOutLine, timedOutTurns } from "../src/launch/handStory.js";
+import { LAUNCH_ROLES, loadLaunchKey, writeSecretFile } from "../src/launch/keys.js";
+import { forkTarget, newForkDir, REPO_ROOT } from "../src/launch/paths.js";
+import { deploymentOf, loadRecord } from "../src/launch/record.js";
+import { accountPageProblems, cleanStopSeen, restartMidHand, ssrHeaderProblems, stopMidHand, type StackProof } from "../src/launch/stackProof.js";
+import { forgeBuild, startFork } from "../src/table/anvil.js";
+import { loadAllArtifacts } from "../src/table/artifacts.js";
+import { takeSnapshot } from "../src/table/auditFetch.js";
+import { forkTestClient, makeActor, RunLog, send } from "../src/table/chain.js";
+import { GAS, MIN_BUY_IN_WEI, PLAYER_DEPOSIT_WEI, PLAYER_FUNDING_WEI, REBUY_WEI } from "../src/table/config.js";
+import { addressOf, redactAll, type RunKeys } from "../src/table/keys.js";
+import { together } from "../src/table/together.js";
+import type { ChainReader } from "../src/table/browser/chainView.js";
+import { lobbyOf } from "../src/table/browser/chainView.js";
+import { buildShared, buildWeb, startServerWith, startWeb, stopChild, stopServer, waitForHttp, type Child } from "../src/table/browser/children.js";
+import { API_ORIGIN, PLAYER_COUNTRIES, SERVER_PORT, TABLE_ID, WEB_ORIGIN, WS_URL } from "../src/table/browser/env.js";
+import { Film } from "../src/table/browser/film.js";
+import { auditFromChain, settleWallets, waitForRelayerIdle } from "../src/table/browser/finish.js";
+import { launchBrowsers, type Browsers } from "../src/table/browser/launch.js";
+import { layoutFails } from "../src/table/browser/layoutGeometry.js";
+import { addTel, signInAndClaim, sitDown, withdrawAll } from "../src/table/browser/onboard.js";
+import { Orchestrator } from "../src/table/browser/orchestrator.js";
+import { PHONE_BOT_INDEX, PHONE_SPECTATOR } from "../src/table/browser/phone.js";
+import { botsLeave } from "../src/table/browser/playClose.js";
+import type { Player } from "../src/table/browser/player.js";
+import { mulberry } from "../src/table/browser/policy.js";
+import { newStats, type RunEnv } from "../src/table/browser/runTypes.js";
+import { Shots } from "../src/table/browser/shots.js";
+
+// The whole launch on an anvil fork, through the real command-line scripts: keys, funding, deployment, server env file,
+// two visitors who play through the built web app, the chain audit, and the operator commands. Nothing reaches the real
+// chain, and nothing under ~/.telcoinpoker is read: the fork's funding key is made here.
+// By default the server is a child process. With `--stack docker` it is the production container stack (Caddy, server and
+// Postgres of infra/), the web app calls it on an origin of its own, and the server is restarted and stopped during play.
+
+const ADIRI_DIR = fileURLToPath(new URL("../", import.meta.url));
+const MIN_HANDS = 5;
+const VISITORS = 2;
+const PLAY_CAP_MS = 20 * 60_000;
+/** Container stack: hands that end before the restart, before the stop, and in all. */
+const STACK_HANDS = { restart: 1, stop: 4, all: 6 } as const;
+const FUNDER_WEI = parseEther("10");
+const vaultAbi = (): Abi => loadAllArtifacts().PlayerVault.abi;
+
+const print = (line: string): void => void process.stdout.write(`${line}\n`);
+const text = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+interface CliResult {
+  code: number | null;
+  output: string;
+}
+
+/** Runs one launch script the way npm does, prints its output indented and returns it. */
+function cli(script: string, args: readonly string[], env: Record<string, string> = {}): Promise<CliResult> {
+  print(`$ ${script} ${args.join(" ")}`);
+  const child = spawn(process.execPath, ["--import", "tsx", `scripts/${script}.ts`, ...args], { cwd: ADIRI_DIR, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  let output = "";
+  const keep = (data: Buffer): void => void (output += data.toString("utf8"));
+  child.stdout.on("data", keep);
+  child.stderr.on("data", keep);
+  return new Promise((resolve, reject) => {
+    child.once("error", reject);
+    child.once("close", (code) => {
+      for (const line of output.split(/\r?\n/)) if (line.trim() !== "") print(`    ${line}`);
+      resolve({ code, output });
+    });
+  });
+}
+
+/** Why the chain refuses this deposit now (the contract's error name), or null when it would accept it. Sends nothing. */
+async function depositRefusal(reader: ChainReader, from: Address, wei: bigint): Promise<string | null> {
+  try {
+    await reader.client.simulateContract({ address: reader.deployment.vault, abi: vaultAbi(), functionName: "deposit", args: [], account: from, value: wei });
+    return null;
+  } catch (error) {
+    const reverted = error instanceof BaseError ? error.walk((e) => e instanceof ContractFunctionRevertedError) : null;
+    return reverted instanceof ContractFunctionRevertedError ? (reverted.data?.errorName ?? "unknown revert") : text(error);
+  }
+}
+
+async function main(): Promise<number> {
+  const started = Date.now();
+  const kind = parseFlags(process.argv.slice(2), ["--stack"]).get("--stack");
+  if (kind !== undefined && kind !== "docker") throw new Error("--stack takes docker; without it the server is a child process");
+  const docker = kind === "docker";
+  const title = `LAUNCH rehearsal ${docker ? "docker" : "fork"}`;
+  const workDir = newForkDir();
+  const target = forkTarget(workDir);
+  const secretDir = mkdtempSync(join(tmpdir(), "tp-launch-"));
+  const envFile = join(secretDir, "server.env");
+  const funderKey = generatePrivateKey();
+  const visitors = Array.from({ length: VISITORS }, () => ({ wallet: generatePrivateKey(), session: generatePrivateKey() }));
+  const postgresPassword = randomBytes(32).toString("hex");
+  const ssrSecret = randomBytes(32).toString("hex");
+  const secrets: Hex[] = [funderKey, `0x${postgresPassword}`, `0x${ssrSecret}`, ...visitors.flatMap((v) => [v.wallet, v.session])];
+  const webEnv: Record<string, string> = docker ? { NEXT_PUBLIC_API_ORIGIN: STACK_API_ORIGIN, API_ORIGIN: STACK_API_ORIGIN, SSR_SHARED_SECRET: ssrSecret } : {};
+  const stackEnvFile = join(workDir, "stack.env");
+  const problems: string[] = [];
+  const outputs: string[] = [];
+  const expect = (ok: boolean, what: string): void => {
+    if (ok) print(`ok: ${what}`);
+    else problems.push(what);
+  };
+  const run = async (script: string, args: readonly string[], want: { code: 0 | 1; says?: RegExp } = { code: 0 }, env: Record<string, string> = {}): Promise<string> => {
+    const { code, output } = await cli(script, args, env);
+    outputs.push(output);
+    if (code !== want.code) throw new Error(`${script} ${args[0]} ended with code ${String(code)}, expected ${want.code}:\n${output}`);
+    if (want.says !== undefined && !want.says.test(output)) throw new Error(`${script} ${args[0]} did not say ${String(want.says)}:\n${output}`);
+    return output;
+  };
+  const fork = ["--fork", workDir];
+  const stats = newStats();
+  let anvil: ChildProcess | undefined;
+  let server: Child | undefined;
+  let stack: DockerStack | undefined;
+  let web: Child | undefined;
+  let browsers: Browsers | undefined;
+  let film: Film | undefined;
+  try {
+    print("building");
+    await together([forgeBuild().then(async () => void (anvil = await startFork())), buildShared().then(() => buildWeb([], webEnv)), ...(docker ? [DockerStack.build()] : [])]);
+
+    mkdirSync(workDir, { recursive: true });
+    await run("launch-keygen", ["--dir", target.keyDir], { code: 0, says: /relayer key only/ });
+    secrets.push(...LAUNCH_ROLES.map((role) => loadLaunchKey(target.keyDir, role)));
+    await run("launch-keygen", ["--dir", target.keyDir], { code: 1, says: /refusing to overwrite/ });
+    await run("launch-deploy", ["real", ...fork], { code: 1, says: /Nothing was sent/ });
+    await forkTestClient().setBalance({ address: addressOf(funderKey), value: FUNDER_WEI });
+    await run("launch-ops", ["fund-operator", ...fork], { code: 0 }, { [KEY_ENV_NAME]: funderKey });
+    await run("launch-deploy", ["real", ...fork], { code: 0, says: /Read back at block/ });
+    await run("launch-deploy", ["real", ...fork], { code: 1, says: /already deployed/ });
+    await run("launch-ops", ["env", ...fork, "--out", join(REPO_ROOT, "launch.env")], { code: 1, says: /inside the repo/ });
+    await run("launch-ops", ["env", ...fork, "--out", envFile]);
+
+    const record = loadRecord(target);
+    const deployment = deploymentOf(record, TABLE_ID);
+    const funder = await makeActor("funder", funderKey, "fork");
+    const relayer = await makeActor("relayer", loadLaunchKey(target.keyDir, "relayer"), "fork");
+    const client = funder.signer.publicClient;
+    const reader: ChainReader = { client, deployment };
+
+    const serverEnv = parseEnvFile(readFileSync(envFile, "utf8"));
+    web = startWeb([], webEnv);
+    if (docker) {
+      const settings = stackSettings(serverEnv, postgresPassword, ssrSecret);
+      writeSecretFile(stackEnvFile, envFileText(settings));
+      const own = new DockerStack(stackEnvFile, settings);
+      await own.assertNone();
+      stack = own;
+      print("Server: the container stack with NODE_ENV=production and Postgres; it reaches the fork at http://host.docker.internal:8547 while anvil listens on 127.0.0.1 only (Docker Desktop forwards that name to this machine's loopback)");
+      await stack.up();
+      print(`/readyz at the start: ${await stack.ready()}`);
+    } else {
+      // The server refuses NODE_ENV=production with an on-disk PGlite database, so this one setting differs from the host.
+      print("Server: settings from the env file; NODE_ENV=test and an on-disk PGlite database (production accepts Postgres only)");
+      server = startServerWith({
+        ...serverEnv, NODE_ENV: "test", DATABASE_URL: `pglite:${join(workDir, "server.db")}`, WEB_ORIGIN, TRUSTED_PROXIES: "127.0.0.1",
+        PORT: String(SERVER_PORT), PUBLIC_WS_URL: WS_URL, TABLE_STDIN_STOP: "1",
+      }, secrets);
+      await waitForHttp(`${API_ORIGIN}/api/leaderboard`, server);
+    }
+    await waitForHttp(`${WEB_ORIGIN}/leaderboard`, web);
+
+    const log = new RunLog();
+    for (const v of visitors) await forkTestClient().setBalance({ address: addressOf(v.wallet), value: PLAYER_FUNDING_WEI });
+    const wallets = await Promise.all(visitors.map((v, i) => makeActor(`visitor${i}`, v.wallet, "fork")));
+    const before = { wallets: await Promise.all(wallets.map((w) => client.getBalance({ address: w.signer.address }))), treasury: await client.getBalance({ address: deployment.treasury }) };
+    const startBlock = (await client.getBlockNumber({ cacheTime: 0 })) + 1n;
+    const pageKeys: RunKeys = { runId: "launch", relayer: generatePrivateKey(), treasury: generatePrivateKey(), players: visitors };
+    browsers = await launchBrowsers(pageKeys, wallets, log, "fork", false, undefined, { botIndex: PHONE_BOT_INDEX });
+    const { players, spectator, phoneSpectator } = browsers;
+    /** Where the players' pages really went: API calls and game channels. */
+    const called = new Set<string>();
+    for (const p of players) {
+      p.page.on("request", (r) => void (r.url().includes("/api/") && called.add(new URL(r.url()).origin)));
+      p.page.on("websocket", (ws) => void called.add(ws.url()));
+    }
+    await spectator.page.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
+    await phoneSpectator?.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
+    const phone = players[PHONE_BOT_INDEX] as Player;
+    film = new Film("fork", "launch", (players[0] as Player).page, spectator.page, print, undefined, false, [...(phoneSpectator !== undefined ? [{ name: PHONE_SPECTATOR, page: phoneSpectator }] : []), { name: `phone-${phone.label}`, page: phone.page }]);
+    film.start();
+
+    await Promise.all(players.map((p, i) => signInAndClaim(p, PLAYER_COUNTRIES[i] as string)));
+    await together(players.map((p) => addTel(p, PLAYER_DEPOSIT_WEI, reader)));
+    await together(players.map((p) => sitDown(p, REBUY_WEI, p.index, reader)));
+    print("Two visitors signed in, deposited and sat down");
+    const owners = players.map((p) => p.address);
+    const snapshots = [await takeSnapshot(client, deployment, owners, "after buy-ins")];
+    const env: RunEnv = {
+      players, spectator: spectator.page, reader, shots: new Shots("fork"), bigBlind: deployment.config.bigBlind, rng: mulberry(Math.floor(Math.random() * 2 ** 31)), print, film,
+      topUp: async (p, wei) => void (await send(funder, log, { kind: "fund", to: p.address, abi: [], functionName: "", args: [], gas: GAS.transfer, value: wei })),
+    };
+    const orch = new Orchestrator(env, stats, "calm");
+    const capAt = Date.now() + PLAY_CAP_MS;
+    const assertTime = (): void => {
+      if (server !== undefined && server.proc.exitCode !== null) throw new Error("the server exited while the table was open");
+      if (Date.now() > capAt) throw new Error(`only ${stats.resultsSeen.size} hands ended in ${PLAY_CAP_MS / 60_000} min`);
+    };
+    const voidedHands: bigint[] = [];
+    if (stack !== undefined) {
+      const accounts: string[] = [];
+      for (const p of players) accounts.push(...(await accountPageProblems(p)));
+      problems.push(...accounts, ...(await ssrHeaderProblems(ssrSecret, print)));
+      expect(accounts.length === 0, "the server-rendered account page shows each signed-in player (the cookie of port 4200 reaches the web server on 3200)");
+      expect([...called].sort().join(" ") === `${STACK_API_ORIGIN} ws://localhost:4200/ws`, `the pages called only the API's own origin: ${[...called].sort().join(" ")}`);
+      const proof: StackProof = { stack, reader, players, orch, stats, print, expect, assertTime };
+      voidedHands.push(await restartMidHand(proof, STACK_HANDS.restart));
+      await stopMidHand(proof, STACK_HANDS.stop);
+    }
+    await orch.run(() => {
+      assertTime();
+      return stats.resultsSeen.size >= (docker ? STACK_HANDS.all : MIN_HANDS);
+    });
+    await run("launch-ops", ["status", ...fork], { code: 0, says: /hold exactly what they owe/ });
+    await botsLeave(env, stats, orch);
+    const layout = film;
+    film = undefined;
+    await layout.stop();
+    print("Both visitors left the table and withdrew");
+
+    problems.push(...(await settleWallets(players.map((p) => p.wallet))));
+    await waitForRelayerIdle(relayer);
+    const { report, input } = await auditFromChain({
+      client, deployment, relayer, wallets: players.map((p) => p.wallet), log, stats, snapshots, before, treasury: deployment.treasury, startBlock, voidedHands, openTable: true, print,
+    });
+    const timedOut = timedOutTurns(input.logs, deployment.config.actTimeout);
+    for (const turn of timedOut) print(timedOutLine(turn));
+    expect(timedOut.every((t) => t.why !== "unexplained"), `every timed-out turn has its reason (${timedOut.length})`);
+    expect(input.logs.filter((l) => l.name === "BoughtIn").length === VISITORS, "each visitor sat down once in the whole run");
+    print(`Audit: ${report.summary.hands} hands (${report.summary.settled} settled, ${report.summary.voided} voided), ${report.summary.transactions} transactions, ${report.problems.length} problem(s)`);
+    problems.push(...report.problems, ...stats.violations);
+    expect(report.summary.settled >= MIN_HANDS, `at least ${MIN_HANDS} hands settled`);
+    expect(stats.deckChecksOk > 0 && stats.deckChecksBad === 0, "the page's own deck check was ok");
+    expect(!layoutFails(layout.layoutProblems.length), `the layout check found no problem (${layout.layoutFile})`);
+
+    const [first, second] = players as [Player, Player];
+    // The first visitor puts some TEL back in, so that there is something to take out while the vault is paused.
+    await addTel(first, MIN_BUY_IN_WEI, reader);
+    await run("launch-ops", ["status", ...fork], { code: 0, says: /money-in is open/ });
+    await run("launch-ops", ["pause", ...fork], { code: 0, says: /money-in is paused/ });
+    await run("launch-ops", ["status", ...fork], { code: 0, says: /money-in is PAUSED/ });
+    const refused = await depositRefusal(reader, second.address, MIN_BUY_IN_WEI);
+    expect(refused === "PausedError", `a deposit is refused while paused (${String(refused)})`);
+    const taken = await withdrawAll(first, reader);
+    expect(taken === MIN_BUY_IN_WEI && (await lobbyOf(reader, first.address)) === 0n, "a withdraw through the page works while paused");
+    await run("launch-ops", ["unpause", ...fork], { code: 0, says: /money-in is open/ });
+    expect((await depositRefusal(reader, second.address, MIN_BUY_IN_WEI)) === null, "a deposit is accepted again after unpause");
+    await run("launch-ops", ["flag", ...fork, "--address", second.address, "--flags", "blocked-region"], { code: 0, says: /has the flags blocked-region/ });
+    expect((await depositRefusal(reader, second.address, MIN_BUY_IN_WEI)) === "Flagged", "a deposit of a flagged address is refused");
+    await run("launch-ops", ["flag", ...fork, "--address", second.address, "--flags", "none"], { code: 0, says: /has the flags none/ });
+    await run("launch-ops", ["flag", ...fork, "--address", record.roles.relayer, "--flags", "none"], { code: 1, says: /must stay flagged as staff/ });
+    await run("launch-ops", ["fund-relayer", ...fork, "--amount", "0.01"], { code: 0, says: /Done in block/ });
+    await run("launch-ops", ["sweep", ...fork], { code: 1, says: /--server-stopped/ });
+
+    if (stack !== undefined) {
+      const cleanBefore = cleanStops(await stack.serverLog());
+      await stack.stopServer();
+      await cleanStopSeen({ stack, print, expect }, cleanBefore, "docker compose stop server at the end");
+    } else expect(server !== undefined && (await stopServer(server, print)) === "graceful", "the server stopped cleanly");
+    await run("launch-ops", ["sweep", ...fork, "--server-stopped"], { code: 0, says: /no rake to sweep and no hand fees to claim/ });
+    await run("launch-ops", ["status", ...fork], { code: 0, says: /every seat is empty/ });
+    expect((await client.getBalance({ address: deployment.vault })) === 0n && (await client.getBalance({ address: deployment.ledger })) === 0n, "both contracts are empty at the end");
+    problems.push(...(await settleWallets(players.map((p) => p.wallet))));
+    const everything = outputs.join("\n").toLowerCase();
+    expect(!secrets.some((key) => everything.includes(key.slice(2).toLowerCase())), "no command printed a private key");
+  } catch (error) {
+    problems.push(text(error));
+    for (const p of browsers?.players ?? []) problems.push(`--- ${p.label} page log ---`, ...p.logs);
+    for (const c of [server, web]) if (c !== undefined) problems.push(`--- ${c.name} output (tail) ---`, ...c.tail.slice(-40));
+    if (stack !== undefined) problems.push("--- server container output (tail) ---", ...(await stack.serverLog().catch(text)).split(/\r?\n/).slice(-60));
+    problems.push(...stats.violations);
+  }
+  await film?.stop().catch(() => undefined);
+  await browsers?.closeAll();
+  stopChild(web);
+  stopChild(server);
+  await stack?.down().then(() => print("The container stack and its volumes are removed"), (error: unknown) => void problems.push(`removing the container stack failed: ${text(error)}`));
+  anvil?.kill();
+  rmSync(stackEnvFile, { force: true });
+  rmSync(secretDir, { recursive: true, force: true });
+  print(`Run time ${Math.round((Date.now() - started) / 1000)} s; files in ${workDir}`);
+  if (problems.length > 0) {
+    print(redactAll(problems.join("\n"), secrets));
+    print(`${title}: FAIL`);
+    return 1;
+  }
+  print(`${title}: PASS`);
+  return 0;
+}
+
+main().then(
+  (code) => {
+    process.exitCode = code;
+  },
+  (error: unknown) => {
+    process.stderr.write(`${text(error)}\n`);
+    process.exitCode = 1;
+  },
+);

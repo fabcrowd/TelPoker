@@ -23,5 +23,6 @@ export default async function LobbyPage() {
     orNull(tablesFrom(() => serverApi<LobbyTableView[]>("/tables"))),
     orNull(serverApi<TableServiceConfig>("/table/config")),
   ]);
-  return <Lobby initialTables={tables} me={me} networkName={config === null ? null : (networkForChain(config.data.chainId)?.chainName ?? null)} />;
+  const chainId = config?.data.chainId ?? null;
+  return <Lobby initialTables={tables} me={me} chainId={chainId} networkName={chainId === null ? null : (networkForChain(chainId)?.chainName ?? null)} />;
 }
