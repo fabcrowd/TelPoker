@@ -106,7 +106,7 @@ Every push to `main` that touches the server, `packages/shared` or `infra` runs 
 
 The workflow does not run for a commit that touches none of those paths, and it does not wait for CI. So the version to deploy is the newest commit that has an image, with CI green on that commit. Both show on the repository's Actions page: take the newest successful "Server image" run and check the "CI" run of the same commit.
 
-The package is private at first. To let the VPS download it, make a GitHub personal access token (classic) with only the `read:packages` scope: https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry
+On 2026-12-22 the package could be pulled without a login, so the VPS needs no token while it stays public. If it is made private, make a GitHub personal access token (classic) with only the `read:packages` scope: https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry
 
 ## 7. Set up the VPS
 
@@ -118,7 +118,7 @@ The package is private at first. To let the VPS download it, make a GitHub perso
    git clone https://github.com/fabcrowd/TelPoker.git telcoinpoker
    cd telcoinpoker
    ```
-4. Log in to the image registry. Paste the token from section 6 when asked for a password.
+4. Log in to the image registry. Skip this step while the package is public (section 6). Otherwise paste the token from section 6 when asked for a password.
 
    ```
    docker login ghcr.io -u <your GitHub user name>
