@@ -77,6 +77,21 @@ describe("RELAYER_MIN_BALANCE_WEI", () => {
   });
 });
 
+describe("the table service off the testnet", () => {
+  it("is refused on mainnet and allowed on Adiri", () => {
+    const mainnet = { ...base, TELCOIN_NETWORK: "mainnet" };
+    expect(errorOf(mainnet)).toBeUndefined();
+    const error = errorOf({ ...mainnet, ...table });
+    expect(error?.key).toBe("TELCOIN_NETWORK");
+    expect(error?.message).toContain("testnet");
+    expect(errorOf({ ...base, ...table })).toBeUndefined();
+  });
+
+  it("goes by the chain ID, not by the network's name", () => {
+    expect(errorOf({ ...base, ...table, TELCOIN_CHAIN_ID: "731" })?.key).toBe("TELCOIN_NETWORK");
+  });
+});
+
 describe("PUBLIC_WS_URL in production", () => {
   it("must be wss when WEB_ORIGIN is https", () => {
     expect(errorOf({ ...prod, ...table, PUBLIC_WS_URL: "ws://api.telcoinpoker.com/ws" })?.key).toBe("PUBLIC_WS_URL");

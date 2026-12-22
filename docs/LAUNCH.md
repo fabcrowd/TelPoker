@@ -84,18 +84,27 @@ First do step 1 of section 5, because Netlify gives you the site name. Then, in 
 
 ## 5. Netlify
 
-1. In Netlify, add a new site from the GitHub repository `fabcrowd/TelPoker`, branch `main`. The build settings come from `netlify.toml` in the repository.
+1. In Netlify, add a project named `telcoinpoker` from the GitHub repository `fabcrowd/TelPoker`, branch `main`, with the package directory `web`. Every other build setting comes from `netlify.toml` in the repository.
 2. Under Domain management, add `telcoinpoker.com`. Netlify adds `www` by itself. Make `telcoinpoker.com` the primary domain: sign-in works only on that exact address (`WEB_ORIGIN`).
 3. Set the environment values.
 
-   <!-- SLOT: main session fills this from the web builder's report. -->
-   **Netlify environment values: to be confirmed by the main session.** `netlify.toml` names four: `NEXT_PUBLIC_API_ORIGIN`, `API_ORIGIN`, `NEXT_PUBLIC_SITE_ORIGIN` and `SSR_SHARED_SECRET`. The last one has the same value as in `infra/.env`; mark it as secret.
+   | Name | Value | When it is missing |
+   |---|---|---|
+   | `NEXT_PUBLIC_API_ORIGIN` | `https://api.telcoinpoker.com` | The build succeeds without a warning, but in same-origin mode: browsers call the web app's own address instead of the API host, and the pages have no Content-Security-Policy |
+   | `API_ORIGIN` | `https://api.telcoinpoker.com` | Calls from the web server go to `http://localhost:4000` and fail |
+   | `NEXT_PUBLIC_SITE_ORIGIN` | `https://telcoinpoker.com` | The site works, but the sitemap is empty and link previews have no fixed site address |
+   | `SSR_SHARED_SECRET` | the same value as in `infra/.env` | The site works, but the API's rate limits count all server-rendered traffic as one client |
+
+   - Mark `SSR_SHARED_SECRET` as secret, and give it a value in the Production deploy context only. The repository is public, so also keep Netlify's approval for deploy previews from forks on: a fork's code must not run with your settings before you have read it.
+   - A `NEXT_PUBLIC_` value is written into the pages when they are built. Changing one does nothing until a new build.
 4. After the DNS records are visible, Netlify gets the certificate by itself: https://docs.netlify.com/manage/domains/secure-domains-with-https/https-ssl/
 5. Deploy again after every change of an environment value.
 
 ## 6. The server image
 
 Every push to `main` that touches the server, `packages/shared` or `infra` runs the "Server image" workflow. It writes `ghcr.io/fabcrowd/telcoinpoker-server` with two tags: the full commit SHA and `latest`. Use the SHA.
+
+The workflow does not run for a commit that touches none of those paths, and it does not wait for CI. So the version to deploy is the newest commit that has an image, with CI green on that commit. Both show on the repository's Actions page: take the newest successful "Server image" run and check the "CI" run of the same commit.
 
 The package is private at first. To let the VPS download it, make a GitHub personal access token (classic) with only the `read:packages` scope: https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-container-registry
 
@@ -148,14 +157,15 @@ The package is private at first. To let the VPS download it, make a GitHub perso
    curl -i https://api.telcoinpoker.com/readyz
    ```
 
-   Both must answer 200. `healthz` means the process runs. `readyz` means the database answers and no table is halted.
+   Both must answer 200. `healthz` means the server has finished starting and answers requests. `readyz` means the database answers and no table is halted. It stays 200 when the relayer is low on gas; the body then says `"relayerLow":true`.
+
+   With a table set, the server starts the table service before it listens. Until that is done nothing answers, `/healthz` included, and Caddy returns an error. It waits up to 10 minutes for transactions that an earlier process left pending. When it cannot read the Adiri RPC, or those transactions do not land in time, the process ends and the container restarts in a loop until the start works. `dc logs server` shows the reason.
 
 If the certificate does not arrive, read `dc logs caddy`. The usual causes are a DNS record that is not visible yet and a closed port 80 or 443.
 
 ## 8. Go-live checklist
 
-- [ ] CI is green on the commit that is deployed.
-- [ ] `SERVER_IMAGE` names that commit's SHA.
+- [ ] `SERVER_IMAGE` names the SHA of the newest commit that has an image, and CI is green on that commit (section 6).
 - [ ] `TELCOIN_NETWORK=adiri`.
 - [ ] `/healthz` and `/readyz` answer 200 over https.
 - [ ] `https://www.telcoinpoker.com` ends up on `https://telcoinpoker.com`.
@@ -164,7 +174,7 @@ If the certificate does not arrive, read `dc logs caddy`. The usual causes are a
 - [ ] `npm run launch:status` shows the expected contracts and enough gas in the relayer.
 - [ ] All four keys have an offline copy. Only the relayer key is on the VPS.
 - [ ] `dc ps` shows `backup` as healthy, and one restore drill has passed (section 9).
-- [ ] Something outside the host checks `https://api.telcoinpoker.com/readyz` every few minutes and sends you a message when it fails.
+- [ ] Something outside the host checks `https://api.telcoinpoker.com/readyz` every few minutes. It sends you a message when the status is not 200, and also when the body contains `"relayerLow":true`, because the status stays 200 then.
 - [ ] The site says that it is a testnet, that the contracts are not audited and that the operator can see live cards.
 
 ## 9. Day-to-day
@@ -180,7 +190,7 @@ If the certificate does not arrive, read `dc logs caddy`. The usual causes are a
 3. If the reason is known and gone (an outage of the RPC, a relayer without gas), run `dc restart server`. The server cancels the open hand as above and goes on.
 4. If the reason says that the server and the chain differ, do not just restart. Pause money coming in, keep the logs and find the bug first.
 
-**The relayer runs low on gas.** The server logs a warning below `RELAYER_MIN_BALANCE_WEI`. Send test TEL with `npm run launch:fund-relayer -- --amount <TEL>`; the server may keep running. If the relayer ran dry and the table halted, restart the server afterwards.
+**The relayer runs low on gas.** Below `RELAYER_MIN_BALANCE_WEI` the server logs a warning and `/readyz` says `"relayerLow":true`, still with status 200. Send test TEL with `npm run launch:fund-relayer -- --amount <TEL>`; the server may keep running. If the relayer ran dry and the table halted, restart the server afterwards.
 
 **Pause money coming in.** `npm run launch:pause`. Deposits and buy-ins are refused, and the contract also refuses to open a new hand. A hand that is already open can finish. Leaving and withdrawing always work. The table waits while money-in is paused and goes on by itself after `npm run launch:unpause`. In the rare case that the pause lands at the very moment a hand is being opened, the table halts; then run `dc restart server` after you unpause.
 
@@ -211,11 +221,11 @@ The script refuses while the server runs. The old database stays under another n
 
 **Update to a new version.**
 
-1. Wait until CI and "Server image" are green on `main`. Take a backup.
-2. On the host: `git pull`, then set `SERVER_IMAGE` in `infra/.env` to the new SHA.
+1. Find the newest commit that has an image, with CI green on that commit (section 6). Take a backup.
+2. On the host: `git pull`, then set `SERVER_IMAGE` in `infra/.env` to that commit's SHA.
 3. `dc pull server`, then `dc up -d`. Compose replaces only what changed.
 4. If `infra/Caddyfile` changed: `dc restart caddy`. Open game channels drop and the pages connect again.
-5. Check `/readyz`.
+5. Check `/readyz`. It can take a while to answer (section 7, step 9).
 
 Netlify deploys the web app from the same push by itself. When the web app needs something new from the server, update the server first.
 

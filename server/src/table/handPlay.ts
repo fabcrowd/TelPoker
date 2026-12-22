@@ -31,7 +31,7 @@ import { bytesToHex, encodeAbiParameters, recoverTypedDataAddress, type Address,
 import { HandDealer, type RandomSource } from "./dealer";
 import { blindAction, describeAction, potViews, publicHand, seatOverlays, type ActiveTurn, type SeatOverlay } from "./handView";
 import { dueAtMs, SupersededError, sendTimeGated } from "./timeGate";
-import type { ActCall, ActedEvent, BlockTime, ChainAdapter, HandSnapshot, LoopOptions, OnChainTableConfig, SettledHand, StreetDeal, TableSink } from "./types";
+import { safeReason, type ActCall, type ActedEvent, type BlockTime, type ChainAdapter, type HandSnapshot, type LoopOptions, type OnChainTableConfig, type SettledHand, type StreetDeal, type TableSink } from "./types";
 
 export class DivergenceError extends Error {
   constructor(message: string) {
@@ -56,6 +56,7 @@ export interface HandContext {
   displayName(owner: Address, seat: number): string;
   /** The public state changed; publish it. */
   changed(): void;
+  warn?(obj: object, msg: string): void;
   /** Runs the openHand call once every relayed request still queued has been included, and before any later one is sent. */
   guardOpen?<T>(open: () => Promise<T>): Promise<T | null>;
 }
@@ -67,7 +68,7 @@ export interface MissingSeat {
 
 /** A seat that had at least one turn in the hand. */
 export interface SeatTurns extends MissingSeat {
-  /** False when the chain recorded every one of its turns as a timeout, whoever sent it. */
+  /** False when the chain recorded every one of its turns as a timeout, whoever sent it, and the player sent no signed action in time. */
   acted: boolean;
 }
 
@@ -132,6 +133,8 @@ export class HandPlay {
   #actions: HandActionView[] = [];
   /** Seats that had a turn, from the chain's Acted events: true once one of its turns was not a timeout. */
   #turns = new Map<number, boolean>();
+  /** Seats that sent a correctly signed action in time, whether or not it reached the chain. */
+  #present = new Set<number>();
   /** Unix seconds of the hand's last progress on the chain, as last read. */
   #lastProgress: number | null = null;
   /** True while `#lastProgress` is the block time of the hand's latest known step, so the next turn needs no status read. */
@@ -255,7 +258,14 @@ export class HandPlay {
     if (signer === null || !sameAddress(signer, snap.keys[control.pos] as Address)) {
       return refuse("AUTH_FAILED", "The action is not signed by your session key.");
     }
-    const why = await this.ctx.chain.simulate(call);
+    this.#present.add(control.turn.seat);
+    let why: string | null;
+    try {
+      why = await this.ctx.chain.simulate(call);
+    } catch (error) {
+      this.ctx.warn?.({ handId: this.handId.toString(), seat: control.turn.seat, reason: safeReason(error) }, "the simulation of an action failed");
+      return refuse("REJECTED", "The chain did not answer. Try again.");
+    }
     if (why !== null) return refuse("REJECTED", `The chain would refuse that action: ${why}`);
     if (control.closed || this.#control !== control) return refuse("STALE", "That turn is over.");
     control.closed = true;
@@ -651,7 +661,7 @@ export class HandPlay {
       rake: done.rake,
       uncalled: done.uncalled,
     };
-    const turns = [...this.#turns].map(([seat, acted]) => ({ seat, owner: snap.owners[snap.seats.indexOf(seat)] as Address, acted }));
+    const turns = [...this.#turns].map(([seat, acted]) => ({ seat, owner: snap.owners[snap.seats.indexOf(seat)] as Address, acted: acted || this.#present.has(seat) }));
     return { kind: "settled", rake: done.rake, result, settledAtMs, hand, turns };
   }
 

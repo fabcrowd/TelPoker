@@ -95,8 +95,8 @@ export const STOP_HAND_GRACE_MS = 15_000;
 export const MAX_TIMED_OUT_HANDS = 2;
 
 /**
- * Per seat, the consecutive hands in which it had a turn and every turn timed out. A hand without a turn for the seat changes
- * nothing. Kept in memory only: after a server restart every seat starts from zero.
+ * Per seat, the consecutive hands in which it had a turn, every turn timed out and it sent no signed action in time. A hand without
+ * a turn for the seat changes nothing. Kept in memory only: after a server restart every seat starts from zero.
  */
 export class TimeoutStreaks {
   readonly #streaks = new Map<number, { owner: Address; hands: number }>();
@@ -603,6 +603,7 @@ export class TableLoop {
       isLeaving: (seat) => this.#seats.get(seat)?.leaving ?? false,
       displayName: (owner, seat) => this.#names.get(lower(owner))?.username ?? `Seat ${seat}`,
       changed: () => this.#publish(),
+      warn: (obj, msg) => this.#log?.warn({ table: this.table, ...obj }, msg),
       guardOpen: (open) =>
         this.#serial(async () => {
           // A leave or buy-in relayed after the seats were read sits ahead of openHand in the relayer's queue, and the
