@@ -22,14 +22,15 @@ Owner's words: "prepare for launching on telcoinpoker.com via adiri. be fully re
 
 - [x] Inventory of what hosted running needs (15 gaps; in the session report)
 - [x] Local git repository, baseline commit pushed to GitHub (research notes, editor hooks and the local reference paths kept out)
-- [ ] Server production readiness (CORS, cookie domain, SSR client address, health, relayer balance watch, WebSocket caps, headers, production start)
-- [ ] Web for Netlify (split-origin client, netlify.toml, CSP, metadata, /about, /terms, first-visit help)
-- [ ] Operator launch tooling and fork rehearsal
-- [ ] Hosting files (Dockerfile, compose, Caddy, backups), CI, runbook
-- [ ] Idle seat removal
-- [ ] Integration: full proofs, container rehearsal, cold review, fixes
+- [x] Server production readiness (CORS, cookie domain, SSR client address, health, relayer balance watch, WebSocket caps, headers, production start)
+- [x] Web for Netlify (split-origin client, netlify.toml, CSP, metadata, /about, /terms, first-visit help). `netlify build` passes in a Linux container; it fails on Windows inside Netlify's adapter (an unescaped path), which does not affect Netlify's own Linux builds.
+- [x] Operator launch tooling and fork rehearsal: `LAUNCH rehearsal fork: PASS`
+- [x] Hosting files (Dockerfile, compose, Caddy, backups), CI, runbook. CI passed on pull request 1.
+- [x] Idle and offline seat removal: `ADIRI table play fork: PASS` with `--guest-closes`, `ADIRI table fork: PASS`
+- [x] Container rehearsal: `LAUNCH rehearsal docker: PASS` twice (restart with a hand open, clean stop)
+- [ ] Cold review of the launch diff against `21cf986`, findings fixed
 - [ ] Netlify site, DNS, real launch deployment
-- [ ] Owner: API host
+- [ ] Owner: API host (the site shows "table service is not reachable" until it exists), then `SSR_SHARED_SECRET` in Netlify and on the host
 
 ## Goal done: UI/UX design from the poker-room research (2026-12-20)
 
