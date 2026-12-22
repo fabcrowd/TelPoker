@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone lobby</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="lobby-phone" style="width: 390px; height: 844px; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<header style="height: 60px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; background: #0f1518; border-bottom: 1px solid #2a363d">
+<a href="PhoneLobby.dc.html" class="tp-brand" aria-label="TelcoinPoker, cash games" style="min-height: 44px"><svg viewBox="0 0 24 24" aria-hidden="true" style="width: 32px; height: 32px"><rect x="3" y="1.5" width="18" height="21" rx="4" fill="#e9b44c"/><path transform="translate(5.4 5.2) scale(0.55)" fill="#12181c" d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg></a>
+<div style="display: flex; flex-direction: column; flex: 1; padding-left: 4px">
+<span class="t-micro">Lobby balance</span>
+<span class="tp-balance" style="font-size: 22px; line-height: 1.15">4,200<span class="unit">TEL</span></span>
+</div>
+<a href="PhoneCashier.dc.html" class="tp-btn primary" style="min-height: 44px">Cashier</a>
+</header>
+
+<main style="flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 12px 12px 0; background: radial-gradient(ellipse 120% 60% at 50% 0%, #18232a 0%, #0b0f12 70%)">
+
+<a href="PhoneTable.dc.html" class="tp-btn primary big" style="width: 100%; justify-content: space-between; padding: 0 18px; flex: none">
+<span style="display: inline-flex; align-items: center; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9z"/></svg>Quick seat</span>
+<span style="font-size: 14px; font-weight: 650; opacity: 0.85">50 / 100 TEL</span>
+</a>
+
+<div style="overflow-x: auto; flex: none; margin: 0 -12px; padding: 0 12px" role="group" aria-label="Stakes filter">
+<div class="tp-seg" style="min-width: max-content">
+<span class="on" style="min-height: 44px">All stakes</span><a href="PhoneLobby.dc.html" style="min-height: 44px; color: #b9c5cc">5 / 10</a><a href="PhoneLobby.dc.html" style="min-height: 44px; color: #b9c5cc">25 / 50</a><a href="PhoneLobby.dc.html" style="min-height: 44px; color: #b9c5cc">50 / 100</a><a href="PhoneLobby.dc.html" style="min-height: 44px; color: #b9c5cc">250 / 500</a><a href="PhoneLobby.dc.html" style="min-height: 44px; color: #b9c5cc">1,000 / 2,000</a>
+</div>
+</div>
+
+<ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+
+<li class="tp-panel" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-color: #3a4952">
+<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0">
+<div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 16px; font-weight: 750; font-stretch: 108%">Adiri 1</span><span class="tp-tag mint">You are seated</span></div>
+<div class="t-small c-2">50 / 100 TEL · Avg pot 12 BB</div>
+<div style="display: flex; align-items: center; gap: 8px"><div class="tp-meter" style="width: 84px"><i style="width: 83%"></i></div><span class="t-small c-2">5/6</span></div>
+</div>
+<a href="PhoneTable.dc.html" class="tp-btn" style="min-width: 84px">Resume</a>
+</li>
+
+<li class="tp-panel" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px">
+<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0">
+<span style="font-size: 16px; font-weight: 750; font-stretch: 108%">Adiri 2</span>
+<div class="t-small c-2">25 / 50 TEL · Avg pot 14 BB</div>
+<div style="display: flex; align-items: center; gap: 8px"><div class="tp-meter" style="width: 84px"><i style="width: 67%"></i></div><span class="t-small c-2">4/6</span></div>
+</div>
+<a href="PhoneTable.dc.html" class="tp-btn primary" style="min-width: 84px">Sit</a>
+</li>
+
+<li class="tp-panel" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px">
+<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0">
+<span style="font-size: 16px; font-weight: 750; font-stretch: 108%">Adiri 3</span>
+<div class="t-small c-2">5 / 10 TEL · Avg pot 14 BB</div>
+<div style="display: flex; align-items: center; gap: 8px"><div class="tp-meter" style="width: 84px"><i style="width: 67%"></i></div><span class="t-small c-2">4/6</span></div>
+</div>
+<a href="PhoneTable.dc.html" class="tp-btn primary" style="min-width: 84px">Sit</a>
+</li>
+
+<li class="tp-panel" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px">
+<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0">
+<span style="font-size: 16px; font-weight: 750; font-stretch: 108%">Adiri 4</span>
+<div class="t-small c-2">250 / 500 TEL · Avg pot 11 BB</div>
+<div style="display: flex; align-items: center; gap: 8px"><div class="tp-meter" style="width: 84px"><i style="width: 50%"></i></div><span class="t-small c-2">3/6</span></div>
+</div>
+<a href="PhoneTable.dc.html" class="tp-btn primary" style="min-width: 84px">Sit</a>
+</li>
+
+<li class="tp-panel" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px">
+<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0">
+<span style="font-size: 16px; font-weight: 750; font-stretch: 108%">Adiri 5</span>
+<div class="t-small c-2">50 / 100 TEL · Avg pot 13 BB</div>
+<div style="display: flex; align-items: center; gap: 8px"><div class="tp-meter" style="width: 84px"><i style="width: 89%"></i></div><span class="t-small c-2">8/9</span></div>
+</div>
+<a href="PhoneTable.dc.html" class="tp-btn primary" style="min-width: 84px">Sit</a>
+</li>
+
+<li class="tp-panel" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px">
+<div style="display: flex; flex-direction: column; gap: 3px; min-width: 0">
+<span style="font-size: 16px; font-weight: 750; font-stretch: 108%">Adiri 6</span>
+<div class="t-small c-2">5 / 10 TEL · Avg pot 19 BB</div>
+<div style="display: flex; align-items: center; gap: 8px"><div class="tp-meter" style="width: 84px"><i style="width: 100%"></i></div><span class="t-small c-2">9/9 · 4 waiting</span></div>
+</div>
+<a href="PhoneTable.dc.html" class="tp-btn quiet" style="min-width: 84px">Waitlist</a>
+</li>
+
+<li class="t-small c-3" style="text-align: center; padding: 2px 0 0">Sample data. First 6 of 12 tables; scroll for the rest.</li>
+
+</ul>
+</main>
+
+<nav aria-label="Main" style="height: 64px; flex: none; display: grid; grid-template-columns: repeat(4, 1fr); background: #0f1518; border-top: 1px solid #2a363d">
+<a href="PhoneLobby.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; color: #f6d48a; font-size: 12px; font-weight: 700; text-decoration: none; box-shadow: inset 0 2px 0 #e9b44c"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M18.09 10.37A6 6 0 1 1 10.34 18"/><path d="M7 6h1v4"/><path d="m16.71 13.88.7.71-2.82 2.82"/></svg>Cash games</a>
+<a href="Tournaments.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; color: #b9c5cc; font-size: 12px; font-weight: 650; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>Tournaments</a>
+<a href="HandHistory.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; color: #b9c5cc; font-size: 12px; font-weight: 650; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>Hands</a>
+<a href="Profile.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; color: #b9c5cc; font-size: 12px; font-weight: 650; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Account</a>
+</nav>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

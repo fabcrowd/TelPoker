@@ -1,0 +1,237 @@
+"use client";
+
+import { ADIRI_FAUCET_URL, parseWeiString, type TableRulesView, type TableServiceConfig } from "@telcoinpoker/shared";
+import { useEffect, useState } from "react";
+import { privateKeyToAccount } from "viem/accounts";
+import { parseTel, parseTelMessage } from "../../lib/parseTel";
+import { balanceText, shortAddress, telText, toDecimal } from "../../lib/table/amounts";
+import { authorizeCall, depositAndAuthorizeCall, depositCall, withdrawCall, type CallData } from "../../lib/table/chain";
+import { parseEarlierVaults } from "../../lib/table/earlierVaults";
+import { feeText } from "../../lib/table/fee";
+import { EarlierVaults } from "./EarlierVaults";
+import { renewSessionKey, requestBusy, withCandidateKey } from "../../lib/table/renewKey";
+import { needsRenewal, SESSION_KEY_TTL_SECONDS } from "../../lib/table/sessionKey";
+import type { TxRecord } from "../../lib/table/tx";
+import { useEndedWithdrawals } from "../../lib/table/useEndedWithdrawals";
+import type { TxList } from "../../lib/table/useTxList";
+import type { WalletSession } from "../../lib/table/useWalletSession";
+import styles from "./Table.module.css";
+
+const expiryFromNow = (): bigint => BigInt(Math.floor(Date.now() / 1000) + SESSION_KEY_TTL_SECONDS);
+
+export interface CashierProps {
+  session: WalletSession;
+  txs: TxList;
+  config: TableServiceConfig;
+  /** The player's stack at this table, from the public state; null when not seated. */
+  atTable: bigint | null;
+  /** The table service has said nothing about seats, so there may be a stack this page cannot show. */
+  atTableUnknown?: boolean;
+  /** The table's rules, once the table state has arrived; the Add TEL field starts from them. */
+  rules?: TableRulesView | null;
+}
+
+interface WithdrawalInFlight {
+  wei: bigint;
+  since: number;
+  /** The call it was sent with, which finds its own record in the transaction list. */
+  call: CallData;
+  /** The lobby balance that shows it has left, or null when the balance was not known at the click. */
+  leftAt: bigint | null;
+  /** The page stopped waiting for its receipt. */
+  unwatched?: boolean;
+}
+
+const hasLeft = (w: WithdrawalInFlight, lobby: bigint): boolean => w.leftAt !== null && lobby <= w.leftAt;
+
+const EARLIER_VAULTS =parseEarlierVaults(process.env.NEXT_PUBLIC_EARLIER_VAULTS);
+
+export function Cashier({ session, txs, config, atTable, atTableUnknown = false, rules = null }: CashierProps) {
+  const [addText, setAddText] = useState("");
+  const [touched, setTouched] = useState(false);
+  const maxBuyIn = rules ? parseWeiString(rules.maxBuyIn) : null;
+  const minBuyIn = rules ? parseWeiString(rules.minBuyIn) : null;
+  // Until the player types, the field holds twice the table's largest buy-in: enough for a buy-in and a rebuy.
+  useEffect(() => {
+    if (!touched && maxBuyIn !== null) setAddText(toDecimal(maxBuyIn * 2n));
+  }, [touched, maxBuyIn]);
+  const [withdrawText, setWithdrawText] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  // Which button started the transaction in flight: it shows what is happening and every other cashier button but Withdraw stays off until it ends.
+  const [busyState, setBusy] = useState<{ key: "add" | "renew"; since: number } | null>(null);
+  // Withdraw is money out, so nothing turns it off. Its own list only stops the same withdrawal from being sent twice.
+  const [withdrawals, setWithdrawals] = useState<WithdrawalInFlight[]>([]);
+  // A request whose wallet prompt never answers stops counting as busy after the key request timeout (same rule as the key guard).
+  const busy = busyState !== null && requestBusy(busyState.since, Date.now()) ? busyState.key : null;
+  // A withdrawal with a transaction hash has no such limit: a block can take minutes, so it stays pending until the chain answers.
+  const onChain = (w: WithdrawalInFlight): boolean => txs.txs.some((t) => t.call === w.call && t.hash !== null);
+  const pendingWithdrawals = withdrawals.filter((w) => onChain(w) || requestBusy(w.since, Date.now()));
+  const typedWithdrawal = parseTel(withdrawText);
+  const samePending = typedWithdrawal.ok ? pendingWithdrawals.find((w) => w.wei === typedWithdrawal.wei) : undefined;
+  const withdrawPending = samePending !== undefined;
+  const othersOff = busy !== null || pendingWithdrawals.some((w) => requestBusy(w.since, Date.now()));
+  // The chain shows a withdrawal in the lobby balance too, also when its receipt was never read.
+  const lobbyNow = session.lobby;
+  useEffect(() => {
+    if (lobbyNow !== null) setWithdrawals((list) => (list.some((w) => hasLeft(w, lobbyNow)) ? list.filter((w) => !hasLeft(w, lobbyNow)) : list));
+  }, [lobbyNow]);
+  const sentWithdrawals = withdrawals.flatMap((w) => {
+    const hash = txs.txs.find((t) => t.call === w.call)?.hash ?? null;
+    return hash === null ? [] : [{ call: w.call, hash, unwatched: w.unwatched === true }];
+  });
+  useEndedWithdrawals(session.chain, sentWithdrawals,(call) => setWithdrawals((list) => list.filter((w) => w.call !== call)));
+  const stepText = (isMine: (tx: TxRecord) => boolean): string => {
+    const tx = txs.txs.find(isMine);
+    return tx?.status === "sent" && tx.hash !== null ? "Waiting for the chain" : "Confirm in your wallet";
+  };
+  const label = (key: "add" | "renew", idle: string): string => (busy !== key ? idle : stepText((t) => t.label !== "Withdraw"));
+  async function tracked(key: "add" | "renew", run: () => Promise<unknown>): Promise<void> {
+    if (othersOff) return;
+    const since = Date.now();
+    setBusy({ key, since });
+    try {
+      await run();
+    } finally {
+      setBusy((current) => (current !== null && current.since === since ? null : current));
+    }
+  }
+  const { chain, account, decision } = session;
+  const testnet = session.networkName.toLowerCase().includes("adiri");
+
+  function amountOf(text: string): bigint | null {
+    const parsed = parseTel(text);
+    if (!parsed.ok) {
+      setError(parseTelMessage(parsed.reason));
+      return null;
+    }
+    if (parsed.wei === 0n) {
+      setError("The amount must be above zero.");
+      return null;
+    }
+    setError(null);
+    return parsed.wei;
+  }
+
+  async function add(): Promise<void> {
+    const wei = amountOf(addText);
+    if (wei === null || !chain || !account) return;
+    if (decision === "first-time") {
+      await withCandidateKey(chain, account, (candidate) => txs.runOutcome("Add TEL and authorize session key", depositAndAuthorizeCall(chain, candidate, expiryFromNow(), wei)));
+    } else {
+      await txs.run("Add TEL", depositCall(chain, wei));
+    }
+  }
+
+  async function renew(): Promise<void> {
+    if (!chain || !account) return;
+    await renewSessionKey(txs, chain, account);
+  }
+
+  async function withdraw(): Promise<void> {
+    const wei = amountOf(withdrawText);
+    if (wei === null || !chain || withdrawPending) return;
+    // Withdrawals already pending leave the lobby balance first (the wallet's nonce order), so their drop does not count for this one.
+    const ahead = pendingWithdrawals.reduce((sum, w) => sum + w.wei, 0n);
+    const entry: WithdrawalInFlight = { wei, since: Date.now(), call: withdrawCall(chain, wei), leftAt: lobbyNow === null ? null : lobbyNow - ahead - wei };
+    setWithdrawals((list) => [...list, entry]);
+    // Unknown means no receipt yet, or a wallet error that may have come after the broadcast: the withdrawal stays pending.
+    // One with a hash then ends by what the chain shows (useEndedWithdrawals), one without a hash by the prompt timeout.
+    const outcome = await txs.runOutcome("Withdraw", entry.call);
+    setWithdrawals((list) => (outcome !== "unknown" ? list.filter((w) => w !== entry) : list.map((w) => (w === entry ? { ...w, unwatched: true } : w))));
+  }
+
+  const show = (v: bigint | null): string => (v === null ? "..." : balanceText(v));
+  const exact = (v: bigint | null): string | undefined => (v === null ? undefined : `${telText(v)} TEL`);
+  return (
+    <section className={`tp-panel ${styles.section}`} data-testid="cashier" aria-label="Cashier">
+      <h2 className="t-h3">Cashier</h2>
+      <dl className={styles.balances}>
+        <div>
+          <dt className="t-micro">Wallet</dt>
+          <dd>
+            <strong className="t-num" data-testid="wallet-balance" title={exact(session.wallet)}>{show(session.wallet)}</strong> TEL
+          </dd>
+          <dd className="t-small c-3">In your own wallet{account ? `, ${shortAddress(account)}` : ""}. Only you move it.</dd>
+        </div>
+        <div>
+          <dt className="t-micro">Lobby balance</dt>
+          <dd>
+            <strong className="t-num" data-testid="lobby-balance" title={exact(session.lobby)}>{show(session.lobby)}</strong> TEL
+          </dd>
+          <dd className="t-small c-3">Held by the vault contract for you. You can withdraw it any time.</dd>
+        </div>
+        <div>
+          <dt className="t-micro">At this table</dt>
+          <dd>
+            <strong className="t-num" data-testid="at-table-balance">{atTable !== null ? telText(atTable) : atTableUnknown ? "..." : "0"}</strong> TEL
+          </dd>
+          <dd className="t-small c-3">Your stack in the table contract. It returns to your lobby balance when you leave.</dd>
+          {feeText(rules) ? (
+            <dd className="t-small c-3" data-testid="hand-fee-drawer">
+              {feeText(rules)}.
+            </dd>
+          ) : null}
+        </div>
+      </dl>
+      {chain && account && EARLIER_VAULTS.length > 0 ? <EarlierVaults owner={account} reader={chain.reader} vaults={EARLIER_VAULTS} txs={txs} /> : null}
+      <div className="tp-field">
+        <label htmlFor="add-amount">Add TEL (wallet to lobby balance)</label>
+        <div className={styles.inline}>
+          <input id="add-amount" className="tp-input t-num" inputMode="decimal" value={addText} onChange={(e) => { setTouched(true); setAddText(e.target.value); }} data-testid="add-tel-amount" />
+          <button type="button" className="tp-btn chain" onClick={() => void tracked("add", add)} disabled={othersOff} aria-busy={busy === "add"} data-testid="add-tel-button">
+            {label("add", "Add TEL")}
+          </button>
+        </div>
+        {minBuyIn !== null && maxBuyIn !== null ? (
+          <span className="t-small c-2" data-testid="buy-in-range">
+            This table's buy-in is {telText(minBuyIn)} to {telText(maxBuyIn)} TEL.
+          </span>
+        ) : null}
+        <span className="t-small c-3">
+          {decision === "first-time" ? "The first deposit also registers your session key in the same transaction. " : ""}
+          This room uses TEL on {session.networkName} only.
+          {testnet ? (
+            <>
+              {" "}
+              Need test TEL?{" "}
+              <a href={ADIRI_FAUCET_URL} target="_blank" rel="noreferrer">
+                Open the faucet
+              </a>
+              .
+            </>
+          ) : null}
+        </span>
+      </div>
+      <div className="tp-field">
+        <label htmlFor="withdraw-amount">Withdraw (lobby balance to your wallet)</label>
+        <div className={styles.inline}>
+          <input id="withdraw-amount" className="tp-input t-num" inputMode="decimal" value={withdrawText} onChange={(e) => setWithdrawText(e.target.value)} data-testid="withdraw-amount" />
+          <button type="button" className="tp-btn" onClick={() => void withdraw()} aria-busy={withdrawPending} data-testid="withdraw-button">
+            {samePending ? stepText((t) => t.call === samePending.call) : "Withdraw"}
+          </button>
+        </div>
+        {pendingWithdrawals.length > 0 ? (
+          <span className="t-small c-2" role="status" data-testid="withdraw-pending">
+            Pending: {pendingWithdrawals.map((w) => `${telText(w.wei)} TEL`).join(", ")} to your wallet. The same amount is not sent twice while it is pending.
+          </span>
+        ) : null}
+        <span className="t-small c-3">Withdrawals go only to the wallet that owns this balance. Nothing here can block one.</span>
+      </div>
+      <p className="t-small c-2" data-testid="session-key-note">
+        Your session key lets you play without a wallet pop-up on every action. It can sign your table actions and move TEL from your lobby balance to a table
+        and back. It cannot withdraw and cannot send TEL anywhere else.
+        {decision === "ready" ? " It is active." : ""}
+      </p>
+      {decision !== null && needsRenewal(decision) ? (
+        <button type="button" className="tp-btn primary" onClick={() => void tracked("renew", renew)} disabled={othersOff} aria-busy={busy === "renew"} data-testid="renew-session-key">
+          {label("renew", "Renew session key")}
+        </button>
+      ) : null}
+      {error ? (
+        <p className="c-coral t-small" role="alert" data-testid="cashier-error">
+          {error}
+        </p>
+      ) : null}
+    </section>
+  );
+}

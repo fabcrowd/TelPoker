@@ -1,0 +1,704 @@
+// The loop of one table: loads the chain state, opens hands while two or more seats can play, relays buy-ins and
+// leaves in arrival order, sweeps rake, and halts on any disagreement with the chain. One hand at a time runs in
+// HandPlay; this class owns everything between hands.
+import {
+  Phase,
+  type ClientActionMessage,
+  type ClientBuyInMessage,
+  type ClientLeaveMessage,
+  type ClientSeedMessage,
+  type HandResultView,
+  type PendingView,
+  type PublicSeatView,
+  type PublicTableState,
+  type ServerMessage,
+  type TableRulesView,
+  type TableStatus,
+} from "@telcoinpoker/shared";
+import type { Address } from "viem";
+import { HandPlay, OK, refuse, RESYNC_MAX_RETRIES, type HandContext, type Reply } from "./handPlay";
+import type { RandomSource } from "./dealer";
+import { dueAtMs, SupersededError, sendTimeGated } from "./timeGate";
+import type { TxTimings } from "./txTimings";
+import {
+  DEFAULT_LOOP_OPTIONS,
+  CallRevertedError,
+  HaltedError,
+  safeReason,
+  type BuyInCall,
+  type ChainAdapter,
+  type ChainSeat,
+  type Identity,
+  type IdentityResolver,
+  type LeaveCall,
+  type LoopOptions,
+  type OnChainTableConfig,
+  type SettledHandSink,
+  type TableSink,
+} from "./types";
+
+export interface HandIdGenerator {
+  next(): bigint;
+}
+
+/** Unique across restarts: the wall clock in milliseconds, bumped by one when two ids would collide. */
+export function createHandIdGenerator(now: () => number = Date.now): HandIdGenerator {
+  let last = 0n;
+  return {
+    next(): bigint {
+      const t = BigInt(now());
+      last = t > last ? t : last + 1n;
+      return last;
+    },
+  };
+}
+
+export interface LoopLogger {
+  /** Without it the per-hand timing line goes to `warn`. */
+  info?(obj: object, msg: string): void;
+  warn(obj: object, msg: string): void;
+  error(obj: object, msg: string): void;
+}
+
+export interface TableLoopDeps {
+  table: number;
+  chain: ChainAdapter;
+  sink: TableSink;
+  identity: IdentityResolver;
+  handIds: HandIdGenerator;
+  options?: Partial<LoopOptions>;
+  random?: RandomSource;
+  now?: () => number;
+  /** Where the relayer records its transactions; one line per settled hand is logged from it. */
+  timings?: TxTimings;
+  logger?: LoopLogger;
+  /** Told about every settled hand, for the statistics. */
+  recorder?: SettledHandSink;
+}
+
+interface PendingItem extends PendingView {
+  owner: Address;
+}
+
+const lower = (a: string): string => a.toLowerCase();
+/** The way out that never needs the relayer: players can always leave from their own wallet. */
+const LEAVE_FROM_WALLET = "Leave from your own wallet: open Table menu, If the table stops, Leave from my wallet.";
+const HALTED_LEAVE_MESSAGE = `This table is halted. ${LEAVE_FROM_WALLET}`;
+const MAX_PENDING_PER_TABLE = 64;
+const PENDING_POLL_MS = 20;
+/** An owner whose relayed buy-ins or leaves revert this often within the window is refused more: each revert costs the relayer gas and holds the table. */
+const MAX_REVERTS_PER_OWNER = 2;
+const REVERT_WINDOW_MS = 10 * 60_000;
+/** How long a stopping table waits for the players of its running hand. */
+export const STOP_HAND_GRACE_MS = 15_000;
+
+export class TableLoop {
+  readonly table: number;
+  readonly #chain: ChainAdapter;
+  readonly #sink: TableSink;
+  readonly #resolveIdentity: IdentityResolver;
+  readonly #handIds: HandIdGenerator;
+  readonly #options: LoopOptions;
+  readonly #random: RandomSource | undefined;
+  readonly #now: () => number;
+  readonly #timings: TxTimings | undefined;
+  readonly #log: LoopLogger | undefined;
+  readonly #recorder: SettledHandSink | undefined;
+
+  #config: OnChainTableConfig | null = null;
+  #seats = new Map<number, ChainSeat>();
+  #names = new Map<string, Identity>();
+  #pending: PendingItem[] = [];
+  /** Owner (lower case) to the times, by the injected clock, of its reverted relayed requests inside the window. */
+  #reverts = new Map<string, number[]>();
+  #play: HandPlay | null = null;
+  #status: TableStatus = "starting";
+  #haltReason: string | null = null;
+  #lastResult: HandResultView | null = null;
+  #handsPlayed = 0;
+  #rakedSinceSweep = 0;
+  #unswept = 0n;
+  #unclaimed = 0n;
+  #stopping = false;
+  #run: Promise<void> = Promise.resolve();
+  #queue: Promise<unknown> = Promise.resolve();
+  /** Ends when every buy-in and leave relayed so far has its receipt (or failed) and the seats were read again. */
+  #relayed: Promise<void> = Promise.resolve();
+  #wake: (() => void) | null = null;
+  #endGap: (() => void) | null = null;
+  /** No openHand before this time: the last settle plus the hand gap. */
+  #openNotBeforeMs = 0;
+  #nextPendingId = 1;
+
+  constructor(deps: TableLoopDeps) {
+    this.table = deps.table;
+    this.#chain = deps.chain;
+    this.#sink = deps.sink;
+    this.#resolveIdentity = deps.identity;
+    this.#handIds = deps.handIds;
+    this.#options = { ...DEFAULT_LOOP_OPTIONS, ...deps.options };
+    this.#random = deps.random;
+    this.#now = deps.now ?? Date.now;
+    this.#timings = deps.timings;
+    this.#log = deps.logger;
+    this.#recorder = deps.recorder;
+  }
+
+  // ------------------------------------------------------------------ lifecycle
+
+  /** Loads the table from the chain, then runs the loop in the background. */
+  async start(): Promise<void> {
+    await this.#reload();
+    this.#run = this.#main();
+  }
+
+  /**
+   * No new hand opens; the running hand finishes, or is left open on the chain once `handGraceMs` is over; leaves asked for
+   * before the stop are sent and every relayed request is waited for (the caller bounds the wait); unswept rake is swept and
+   * hand fees are claimed once.
+   */
+  async stop(handGraceMs = STOP_HAND_GRACE_MS): Promise<void> {
+    this.#stopping = true;
+    this.#endGap?.();
+    this.#poke();
+    const grace = setTimeout(() => this.#play?.abandon(), handGraceMs);
+    await this.#run;
+    clearTimeout(grace);
+    if (!this.#halted()) {
+      // The queue first: a leave still in it is relayed by its turn. Nothing new enters it once the table is stopping.
+      await this.#queue;
+      await this.#relayed;
+    }
+    if (!this.#halted()) {
+      try {
+        await this.#sweep();
+      } catch (error) {
+        this.#halt(error);
+      }
+    }
+    if (this.#status !== "halted") this.#status = "stopped";
+    this.#publish();
+  }
+
+  /** A client of an owner connected or changed: look again at whether a hand can open. */
+  clientOnline(): void {
+    this.#poke();
+  }
+
+  get status(): TableStatus {
+    return this.#status;
+  }
+
+  rules(): TableRulesView {
+    const c = this.#config as OnChainTableConfig;
+    return {
+      smallBlind: c.smallBlind.toString(),
+      bigBlind: c.bigBlind.toString(),
+      minBuyIn: c.minBuyIn.toString(),
+      maxBuyIn: c.maxBuyIn.toString(),
+      maxSeats: c.maxSeats,
+      rakeBps: c.rakeBps,
+      rakeCap: c.rakeCap.toString(),
+      actionSeconds: c.actTimeout,
+      handFee: c.handFee.toString(),
+      actTimeout: c.actTimeout,
+      seedTimeout: c.seedTimeout,
+      settleTimeout: c.settleTimeout,
+    };
+  }
+
+  // ------------------------------------------------------------------ views
+
+  state(): PublicTableState {
+    const overlays = this.#play?.overlays() ?? new Map();
+    const seats: PublicSeatView[] = [...this.#seats.values()]
+      .sort((a, b) => a.seat - b.seat)
+      .map((s) => {
+        const o = overlays.get(s.seat);
+        const identity = this.#names.get(lower(s.owner));
+        return {
+          seat: s.seat,
+          username: identity?.username ?? `Seat ${s.seat}`,
+          country: identity?.country ?? "",
+          stack: (o?.stack ?? s.stack).toString(),
+          leaving: s.leaving,
+          inHand: o !== undefined,
+          folded: o?.folded ?? false,
+          allIn: o?.allIn ?? false,
+          streetBet: (o?.streetBet ?? 0n).toString(),
+          committed: (o?.committed ?? 0n).toString(),
+        };
+      });
+    return {
+      table: this.table,
+      status: this.#status,
+      haltReason: this.#haltReason,
+      rules: this.rules(),
+      seats,
+      pending: this.#pending.map(({ owner: _owner, ...view }) => view),
+      hand: this.#play?.publicView() ?? null,
+      lastResult: this.#lastResult,
+      handsPlayed: this.#handsPlayed,
+    };
+  }
+
+  /** What a connection needs on connect or reconnect: the public state, plus its own hole cards and open seed request. */
+  replayFor(owner: Address | null): ServerMessage[] {
+    if (this.#config === null) return [];
+    const out: ServerMessage[] = [{ type: "state", state: this.state() }];
+    if (owner !== null && this.#play !== null) out.push(...this.#play.replayFor(owner));
+    return out;
+  }
+
+  #publish(): void {
+    if (this.#config !== null) this.#sink.publish(this.table, { type: "state", state: this.state() });
+  }
+
+  // ------------------------------------------------------------------ inbound
+
+  submitSeed(owner: Address, msg: ClientSeedMessage): Promise<Reply> {
+    return this.#play === null ? Promise.resolve(refuse("STALE", "No hand is open.")) : this.#play.submitSeed(owner, msg);
+  }
+
+  submitAction(owner: Address, msg: ClientActionMessage): Promise<Reply> {
+    return this.#play === null ? Promise.resolve(refuse("STALE", "No hand is open.")) : this.#play.submitAction(owner, msg);
+  }
+
+  async requestBuyIn(owner: Address, msg: ClientBuyInMessage): Promise<Reply> {
+    const closed = this.#closedReply();
+    if (closed !== null) return closed;
+    const identity = await this.#identityOf(owner);
+    if (identity === null) return refuse("NO_PROFILE", "Claim a username before you sit down.");
+    return this.#serial(async () => {
+      const closedInQueue = this.#closedReply();
+      if (closedInQueue !== null) return closedInQueue;
+      if (this.#revertLimited(owner)) return refuse("RATE_LIMITED", "Too many of your requests were refused by the chain. Try again later.");
+      const config = this.#config as OnChainTableConfig;
+      const amount = BigInt(msg.amount);
+      if (msg.seat >= config.maxSeats) return refuse("REJECTED", "No such seat.");
+      if (amount < config.minBuyIn || amount > config.maxBuyIn) return refuse("REJECTED", "The buy-in is outside the table's range.");
+      if (this.#seatTaken(msg.seat)) return refuse("REJECTED", "That seat is taken.");
+      if (this.#holds(owner)) return refuse("REJECTED", "You already have a seat or a request at this table.");
+      if (this.#pending.length >= MAX_PENDING_PER_TABLE) return refuse("RATE_LIMITED", "Too many requests are queued.");
+      const call: BuyInCall = {
+        kind: "buyIn",
+        player: owner,
+        table: this.table,
+        seat: msg.seat,
+        amount,
+        nonce: BigInt(msg.nonce),
+        deadline: BigInt(msg.deadline),
+        signature: msg.signature,
+      };
+      const early = this.#deadlineProblem(msg.deadline);
+      if (early !== null) return refuse("REJECTED", early);
+      const why = await this.#chain.simulate(call);
+      if (why !== null) return refuse("REJECTED", `The chain would refuse that buy-in: ${why}`);
+      // The stop may have begun during the simulation: no money comes in after it.
+      const closedMeanwhile = this.#closedReply();
+      if (closedMeanwhile !== null) return closedMeanwhile;
+      const item = this.#addPending({ kind: "buyIn", owner, seat: msg.seat, amount: amount.toString(), username: identity.username });
+      this.#relay(item, this.#chain.buyIn(call));
+      return OK;
+    });
+  }
+
+  async requestLeave(owner: Address, msg: ClientLeaveMessage): Promise<Reply> {
+    const closed = this.#closedReply(true);
+    if (closed !== null) return closed;
+    return this.#serial(async () => {
+      // Only a halt refuses here. A leave asked for before a stop is still sent, and stop() waits for it: players can always get out.
+      if (this.#halted()) return refuse("HALTED", HALTED_LEAVE_MESSAGE);
+      // Safe to refuse: requestLeaveDirect from the player's own wallet never goes through the server.
+      if (this.#revertLimited(owner)) return refuse("RATE_LIMITED", `Too many of your requests were refused by the chain. ${LEAVE_FROM_WALLET}`);
+      const seat = [...this.#seats.values()].find((s) => lower(s.owner) === lower(owner));
+      if (seat === undefined) return refuse("NOT_SEATED", "You have no seat at this table.");
+      if (seat.leaving || this.#pending.some((p) => p.kind === "leave" && lower(p.owner) === lower(owner))) {
+        return refuse("REJECTED", "You are already leaving.");
+      }
+      const early = this.#deadlineProblem(msg.deadline);
+      if (early !== null) return refuse("REJECTED", early);
+      const call: LeaveCall = {
+        kind: "leave",
+        player: owner,
+        table: this.table,
+        nonce: BigInt(msg.nonce),
+        deadline: BigInt(msg.deadline),
+        signature: msg.signature,
+      };
+      const why = await this.#chain.simulate(call);
+      if (why !== null) return refuse("REJECTED", `The chain would refuse that leave: ${why}`);
+      const username = this.#names.get(lower(owner))?.username ?? `Seat ${seat.seat}`;
+      const item = this.#addPending({ kind: "leave", owner, seat: seat.seat, amount: null, username });
+      this.#relay(item, this.#chain.requestLeave(call));
+      return OK;
+    });
+  }
+
+  #closedReply(leaving = false): Reply | null {
+    if (this.#status === "halted") return refuse("HALTED", leaving ? HALTED_LEAVE_MESSAGE : "This table is halted.");
+    if (this.#stopping || this.#status === "stopped") return refuse("REJECTED", leaving ? `This table is stopping. ${LEAVE_FROM_WALLET}` : "This table is stopping.");
+    return null;
+  }
+
+  #deadlineProblem(deadline: number): string | null {
+    const min = this.#options.minDeadlineSeconds;
+    return deadline < this.#now() / 1000 + min ? `The deadline must be at least ${min} seconds ahead.` : null;
+  }
+
+  #seatTaken(seat: number): boolean {
+    return this.#seats.has(seat) || this.#pending.some((p) => p.kind === "buyIn" && p.seat === seat);
+  }
+
+  #holds(owner: Address): boolean {
+    return (
+      [...this.#seats.values()].some((s) => lower(s.owner) === lower(owner)) ||
+      this.#pending.some((p) => p.kind === "buyIn" && lower(p.owner) === lower(owner))
+    );
+  }
+
+  /** Requests are handled one at a time so they reach the relayer in arrival order. */
+  #serial<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.#queue.then(fn, fn);
+    this.#queue = run.catch(() => undefined);
+    return run;
+  }
+
+  #addPending(input: Omit<PendingItem, "id">): PendingItem {
+    const item: PendingItem = { id: String(this.#nextPendingId++), ...input };
+    this.#pending.push(item);
+    this.#publish();
+    return item;
+  }
+
+  #noteRevert(owner: Address): void {
+    const now = this.#now();
+    const times = [...(this.#reverts.get(lower(owner)) ?? []), now].filter((at) => now - at < REVERT_WINDOW_MS);
+    this.#reverts.set(lower(owner), times);
+  }
+
+  /** True when this owner's requests reverted too often lately. Entries whose window has passed are dropped. */
+  #revertLimited(owner: Address): boolean {
+    const now = this.#now();
+    for (const [who, times] of this.#reverts) {
+      const live = times.filter((at) => now - at < REVERT_WINDOW_MS);
+      if (live.length === 0) this.#reverts.delete(who);
+      else this.#reverts.set(who, live);
+    }
+    return (this.#reverts.get(lower(owner))?.length ?? 0) >= MAX_REVERTS_PER_OWNER;
+  }
+
+  /** Background: the request stays pending until its transaction is included. */
+  #relay(item: PendingItem, included: Promise<unknown>): void {
+    const work = (async () => {
+      try {
+        await included;
+      } catch (error) {
+        this.#pending = this.#pending.filter((p) => p.id !== item.id);
+        if (error instanceof HaltedError) {
+          this.#halt(error);
+          return;
+        }
+        if (error instanceof CallRevertedError) this.#noteRevert(item.owner);
+        try {
+          this.#sink.sendTo(item.owner, { type: "error", code: "REJECTED", message: safeReason(error) });
+        } catch (sendError) {
+          this.#log?.warn({ table: this.table, reason: safeReason(sendError) }, "telling the owner of a failed relayed call failed");
+        }
+        // The request failed alone: look at the seats again, so a seat it would have taken is free and the loop goes on.
+        try {
+          await this.#reload();
+        } catch (reloadError) {
+          this.#log?.warn({ table: this.table, reason: safeReason(reloadError) }, "reload after a failed relayed call failed");
+        }
+        this.#poke();
+        return;
+      }
+      this.#pending = this.#pending.filter((p) => p.id !== item.id);
+      try {
+        await this.#reload();
+      } catch (error) {
+        this.#log?.warn({ table: this.table, reason: safeReason(error) }, "reload after a relayed call failed");
+      }
+      this.#poke();
+    })();
+    this.#relayed = this.#relayed.then(() => work);
+  }
+
+  // ------------------------------------------------------------------ main loop
+
+  async #main(): Promise<void> {
+    try {
+      await this.#recover();
+      while (!this.#stopping && this.#status !== "halted") {
+        const requests = this.#nextPendingId;
+        await this.#reload();
+        const ready = await this.#readyToOpen();
+        // The work above runs inside the gap after a settled hand; only what is left of the gap is waited for.
+        const waited = await this.#waitForGap();
+        // Halted is terminal: a halt during the reads above must not be overwritten by idle or running.
+        if (this.#halted() || this.#stopping) break;
+        // Things moved on during the gap (a leave or buy-in was relayed, a player went offline): look again.
+        if (waited && (!ready || requests !== this.#nextPendingId || !this.#seatsCanOpen())) continue;
+        if (!ready) {
+          this.#status = "idle";
+          this.#publish();
+          await this.#sleep(this.#options.idlePollMs);
+          continue;
+        }
+        this.#status = "running";
+        await this.#playOne();
+      }
+    } catch (error) {
+      this.#halt(error);
+    }
+  }
+
+  /** A method, so the compiler does not narrow the status across the awaits that can halt the table. */
+  #halted(): boolean {
+    return this.#status === "halted";
+  }
+
+  #eligible(): ChainSeat[] {
+    return [...this.#seats.values()].filter((s) => this.#canPlay(s));
+  }
+
+  /** The part of readiness that needs no chain read. */
+  #seatsCanOpen(): boolean {
+    // A queued buy-in or leave runs before an openHand sent now, so the seats read here may be stale by then, and an
+    // openHand that finds too few seats reverts and halts the relayer. Wait until the queue is empty.
+    if (this.#pending.length > 0) return false;
+    const eligible = this.#eligible();
+    return eligible.length >= 2 && eligible.every((s) => this.#sink.isOnline(s.owner));
+  }
+
+  async #readyToOpen(): Promise<boolean> {
+    if (!this.#seatsCanOpen()) return false;
+    const eligible = this.#eligible();
+    const keys = await Promise.all(eligible.map((seat) => this.#chain.activeSessionKey(seat.owner)));
+    const keyless = eligible.filter((_, i) => keys[i] === null);
+    for (const seat of keyless) {
+      await this.#removeSeat(seat, "Your session key is missing or expired, so you were removed from the table. Your chips are in your lobby balance.");
+    }
+    if (keyless.length === 0) return true;
+    await this.#reload();
+    return this.#eligible().length >= 2;
+  }
+
+  /** The contract's rule at openHand: a seat that cannot pay the hand fee and keep a chip sits the hand out. */
+  #canPlay(seat: ChainSeat): boolean {
+    return !seat.leaving && seat.stack > (this.#config as OnChainTableConfig).handFee;
+  }
+
+  async #removeSeat(seat: ChainSeat, reason: string): Promise<void> {
+    await this.#chain.removeSeat(this.table, seat.seat);
+    this.#sink.sendTo(seat.owner, { type: "error", code: "REMOVED", message: reason });
+  }
+
+  async #playOne(): Promise<void> {
+    const config = this.#config as OnChainTableConfig;
+    const context: HandContext = {
+      table: this.table,
+      chain: this.#chain,
+      sink: this.#sink,
+      config,
+      options: this.#options,
+      random: this.#random,
+      now: this.#now,
+      isLeaving: (seat) => this.#seats.get(seat)?.leaving ?? false,
+      displayName: (owner, seat) => this.#names.get(lower(owner))?.username ?? `Seat ${seat}`,
+      changed: () => this.#publish(),
+      guardOpen: (open) =>
+        this.#serial(async () => {
+          // A leave or buy-in relayed after the seats were read sits ahead of openHand in the relayer's queue, and the
+          // simulation runs before it is included: an openHand that then finds too few seats reverts and halts the relayer.
+          while (this.#pending.length > 0 && !this.#stopping) await this.#sleep(PENDING_POLL_MS);
+          return this.#stopping ? null : open();
+        }),
+    };
+    const play = new HandPlay(context, this.#handIds.next());
+    this.#play = play;
+    let outcome: Awaited<ReturnType<HandPlay["run"]>>;
+    try {
+      outcome = await play.run();
+    } finally {
+      this.#play = null;
+      if (this.#status === "halted") this.#publish();
+    }
+    if (outcome.kind === "skipped") {
+      await this.#sleep(this.#options.idlePollMs);
+    } else if (outcome.kind === "abandoned") {
+      this.#log?.warn({ table: this.table, handId: play.handId.toString() }, "stopped with the hand still open; it can be timed out or voided on the chain");
+    } else {
+      this.#lastResult = outcome.result;
+      if (outcome.kind === "settled") {
+        // Counted from the settle, so the reload (which shows paid-out leavers), the sweep and the checks for the next hand
+        // run inside the gap. Buy-ins and leaves relayed during it run on their own; the main loop waits for them before openHand.
+        this.#openNotBeforeMs = outcome.settledAtMs + this.#options.handGapMs;
+        this.#logTiming(play.handId);
+        this.#handsPlayed += 1;
+        if (outcome.rake > 0n || (this.#config as OnChainTableConfig).handFee > 0n) this.#rakedSinceSweep += 1;
+      } else {
+        // The void paid and freed every seat that had asked to leave; removeSeat on such a seat would revert and halt.
+        await this.#reload();
+        for (const missing of outcome.missing) {
+          const seat = this.#seats.get(missing.seat);
+          if (seat !== undefined && !seat.leaving && lower(seat.owner) === lower(missing.owner)) {
+            await this.#removeSeat(seat, "Your seed did not arrive in time, so you were removed from the table. Your chips are in your lobby balance.");
+          }
+        }
+      }
+    }
+    try {
+      await this.#reload(); // publishes the result
+    } finally {
+      // The hand is settled on the chain whether or not that read worked.
+      if (outcome.kind === "settled") this.#recorder?.record(outcome.hand);
+    }
+    if (this.#rakedSinceSweep >= this.#options.sweepEveryRakedHands) await this.#sweep();
+  }
+
+  #logTiming(handId: bigint): void {
+    const line = this.#timings?.finish(this.table, handId);
+    if (line == null || this.#log === undefined) return;
+    const log = this.#log;
+    if (log.info !== undefined) log.info(line, "hand timing");
+    else log.warn(line, "hand timing");
+  }
+
+  /** Waits for what is left of the gap after the last settled hand. False when nothing was left. */
+  async #waitForGap(): Promise<boolean> {
+    let waited = false;
+    while (!this.#stopping && !this.#halted() && this.#now() < this.#openNotBeforeMs) {
+      waited = true;
+      await this.#pauseBetweenHands(this.#openNotBeforeMs - this.#now());
+    }
+    return waited;
+  }
+
+  /** Sleeps for the gap. Unlike #sleep, a poke (a client or a relayed call finishing) does not end it; only stop or a halt does. */
+  #pauseBetweenHands(ms: number): Promise<void> {
+    if (ms <= 0 || this.#stopping || this.#status === "halted") return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const done = (): void => {
+        clearTimeout(handle);
+        this.#endGap = null;
+        resolve();
+      };
+      const handle = setTimeout(done, ms);
+      this.#endGap = done;
+    });
+  }
+
+  async #sweep(): Promise<void> {
+    await this.#reload();
+    this.#rakedSinceSweep = 0;
+    // The hand fees are claimed at the same moments as the rake: never during a hand.
+    const what = { rake: this.#unswept > 0n, fees: this.#unclaimed > 0n };
+    if (what.rake || what.fees) await this.#chain.sweepAndClaim(this.table, what);
+    await this.#reload();
+  }
+
+  /** Sleeps on our clock until `targetMs`, ending early on stop or halt. */
+  async #waitUntil(targetMs: number): Promise<void> {
+    while (!this.#stopping && !this.#halted() && this.#now() < targetMs) await this.#sleep(Math.min(targetMs - this.#now(), 1_000));
+  }
+
+  /** A hand left open by an earlier process cannot be finished (its seed died with it): wait it out and void it. */
+  async #recover(): Promise<void> {
+    let contradictions = 0;
+    while (!this.#stopping) {
+      const open =(await this.#chain.loadTable(this.table)).openHandId;
+      if (open === 0n) return;
+      const config = this.#config as OnChainTableConfig;
+      const status = await this.#chain.handStatus(open);
+      if (this.#halted()) return; // a halt during the read above is terminal
+      this.#status = "running";
+      this.#publish();
+      // Deadlines are on the chain's clock, which stands still while no transaction waits: wait on ours, then send.
+      const margin = (): number => this.#options.timeoutMarginMs + this.#chain.clockSkewMs();
+      // A call fits only while the hand is as it was read: someone else may have acted, timed out or voided it meanwhile.
+      // NotVoidable is ambiguous (too early, or the hand is over), so a refusal re-reads the hand; a hand that moved on is
+      // looked at again from the top of this loop. A hand in Betting is never voided: it is timed out.
+      // A stop ends the wait before the deadline, so nothing is sent then: the hand stays open for the next start or its players.
+      const unchanged = async (): Promise<boolean> => {
+        const now = await this.#chain.handStatus(open);
+        return !this.#stopping && now.phase === status.phase && now.lastProgress === status.lastProgress && now.actorSeat === status.actorSeat;
+      };
+      const gated = async <T>(send: () => Promise<T>): Promise<void> => {
+        if (this.#halted() || !(await unchanged())) return;
+        try {
+          await sendTimeGated(send, this.#options, (ms) => this.#sleep(ms), unchanged);
+        } catch (error) {
+          if (!(error instanceof SupersededError)) throw error;
+        }
+      };
+      if (status.phase === Phase.Betting) {
+        const actor = status.actorSeat === null ? undefined : this.#seats.get(status.actorSeat);
+        if (actor?.leaving !== true) await this.#waitUntil(dueAtMs(status.lastProgress, config.actTimeout, margin()));
+        await gated(() => this.#chain.timeout(open));
+      } else if (status.phase === Phase.Opened) {
+        await this.#waitUntil(dueAtMs(status.lastProgress, config.seedTimeout, margin()));
+        await gated(() => this.#chain.voidHand(open));
+      } else if (status.phase === Phase.Blinds || status.phase === Phase.AwaitDeal || status.phase === Phase.AwaitSettle) {
+        await this.#waitUntil(dueAtMs(status.lastProgress, config.settleTimeout, margin()));
+        await gated(() => this.#chain.voidHand(open));
+      } else {
+        // The table still names a hand that is over (or not known yet): one of the two reads came from a lagging node.
+        if (++contradictions > RESYNC_MAX_RETRIES) throw new Error(`hand ${open} is open on the chain in phase ${status.phase}`);
+        await this.#waitUntil(this.#now() + this.#options.tooEarlyRetryMs);
+      }
+      await this.#reload();
+    }
+  }
+
+  // ------------------------------------------------------------------ state from the chain
+
+  async #reload(): Promise<void> {
+    const loaded = await this.#chain.loadTable(this.table);
+    this.#config = loaded.config;
+    this.#seats = new Map(loaded.seats.map((s) => [s.seat, s]));
+    this.#unswept = loaded.unsweptRake;
+    this.#unclaimed = loaded.unclaimedFees;
+    await Promise.all(loaded.seats.map((s) => this.#identityOf(s.owner)));
+    this.#play?.seatsChanged();
+    this.#publish();
+  }
+
+  async #identityOf(owner: Address): Promise<Identity | null> {
+    const cached = this.#names.get(lower(owner));
+    if (cached !== undefined) return cached;
+    const found = await this.#resolveIdentity(owner);
+    if (found !== null) this.#names.set(lower(owner), found);
+    return found;
+  }
+
+  #halt(error: unknown): void {
+    if (this.#status === "halted") return;
+    const reason = safeReason(error);
+    this.#status = "halted";
+    this.#haltReason = reason;
+    this.#log?.error({ table: this.table, reason }, "table halted");
+    if (!(error instanceof HaltedError)) this.#chain.halt(reason);
+    this.#publish();
+    this.#endGap?.();
+    this.#poke();
+  }
+
+  #sleep(ms: number): Promise<void> {
+    if (this.#stopping) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const done = (): void => {
+        clearTimeout(handle);
+        this.#wake = null;
+        resolve();
+      };
+      const handle = setTimeout(done, ms);
+      this.#wake = done;
+    });
+  }
+
+  #poke(): void {
+    this.#wake?.();
+  }
+}

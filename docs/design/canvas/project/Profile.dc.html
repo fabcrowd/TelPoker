@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Player profile, Okonkwo</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="profile" style="min-height: 1400px; display: flex; flex-direction: column">
+
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 8px 24px; background: #0f1518; border-bottom: 1px solid #2a363d">
+<div style="display: flex; align-items: center; gap: 8px 22px; flex-wrap: wrap">
+<a href="Lobby.dc.html" class="tp-brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="1.5" width="18" height="21" rx="4" fill="#e9b44c"/><path transform="translate(5.4 5.2) scale(0.55)" fill="#12181c" d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg>TelcoinPoker</a>
+<nav class="tp-nav" aria-label="Main" style="flex-wrap: wrap">
+<a href="Lobby.dc.html">Cash games</a><a href="Tournaments.dc.html">Tournaments</a><a href="Leaderboard.dc.html">Leaderboard</a><a href="HandHistory.dc.html">Hands</a><a href="Trust.dc.html">How it is secured</a>
+</nav>
+</div>
+<div style="display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap">
+<span class="tp-tag tel"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>Session key 3h 42m</span>
+<div style="display: flex; flex-direction: column; align-items: flex-end"><span class="t-micro">Lobby balance</span><span class="tp-balance" style="font-size: 16px">4,200<span class="unit">TEL</span></span></div>
+<a href="Cashier.dc.html" class="tp-btn small primary">Cashier</a>
+<a href="Profile.dc.html" aria-label="Your profile, river_fox" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: #eef3f5; text-decoration: none; font-weight: 650; font-size: 14px"><svg viewBox="0 0 60 60" width="34" height="34" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#c9963a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#3d2c22"/><circle cx="30" cy="25" r="11" fill="#d9a77e"/><path d="M19 23c0-8 5-12 11-12s11 4 11 12c-3-4-7-6-11-6s-8 2-11 6z" fill="#3d2c22"/></svg>river_fox</a>
+<a href="Settings.dc.html" class="tp-iconbtn" aria-label="Settings" style="width: 40px; height: 40px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/></svg></a>
+</div>
+</header>
+
+<main style="max-width: 1320px; margin: 0 auto; width: 100%; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 20px; flex: 1">
+
+<section class="tp-panel" aria-label="Player" style="padding: 24px; display: flex; align-items: center; justify-content: space-between; gap: 20px 32px; flex-wrap: wrap">
+<div style="display: flex; align-items: center; gap: 20px; flex-wrap: wrap">
+<div class="tp-avatar" style="width: 88px; height: 88px; flex: none"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#1f6f5c"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#0f3d33"/><circle cx="30" cy="25" r="11" fill="#7a4a2e"/><path d="M19 22c0-7 5-11 11-11s11 4 11 11c-3-3-7-4-11-4s-8 1-11 4z" fill="#17110d"/></svg></div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<h1 class="t-h1">Okonkwo</h1>
+<span class="tp-note-dot" style="background: #e9b44c; width: 14px; height: 14px" role="img" aria-label="Your note colour: brass"></span>
+</div>
+<div class="c-2" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap">
+<svg viewBox="0 0 3 2" width="24" height="16" style="border-radius: 3px; border: 1px solid rgba(0,0,0,0.6)" preserveAspectRatio="none" aria-label="Nigeria" role="img"><rect width="1" height="2" fill="#008751"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#008751"/></svg>
+<span>Nigeria</span><span class="c-3" aria-hidden="true">·</span><span>Member since September 2026</span>
+</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 2px"><span class="tp-tag mint"><i class="tp-seal final" aria-hidden="true"></i>Seated now at Adiri 1</span></div>
+</div>
+</div>
+<div style="display: flex; gap: 10px; flex-wrap: wrap; align-items: center">
+<button class="tp-btn">Add note</button>
+<button class="tp-btn">Mute chat</button>
+<button class="tp-btn quiet">Report</button>
+</div>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+
+<section class="tp-panel" aria-label="Stats" style="padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap"><h2 class="t-h2">From settled hands on chain</h2><span class="tp-tag mint"><i class="tp-seal final" aria-hidden="true"></i>8,412 hands, all final</span></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px">
+<div class="tp-well" style="padding: 14px; display: flex; flex-direction: column; gap: 4px"><span class="t-micro">Hands played</span><span class="t-num" style="font-size: 28px; line-height: 1.1">8,412</span><span class="t-small c-3">At 5 stakes</span></div>
+<div class="tp-well" style="padding: 14px; display: flex; flex-direction: column; gap: 4px"><span class="t-micro">VPIP</span><span class="t-num" style="font-size: 28px; line-height: 1.1">27%</span><span class="t-small c-3">Puts chips in preflop</span></div>
+<div class="tp-well" style="padding: 14px; display: flex; flex-direction: column; gap: 4px"><span class="t-micro">PFR</span><span class="t-num" style="font-size: 28px; line-height: 1.1">19%</span><span class="t-small c-3">Raises preflop</span></div>
+<div class="tp-well" style="padding: 14px; display: flex; flex-direction: column; gap: 4px"><span class="t-micro">Went to showdown</span><span class="t-num" style="font-size: 28px; line-height: 1.1">26%</span><span class="t-small c-3">Of hands seen to the flop</span></div>
+<div class="tp-well" style="padding: 14px; display: flex; flex-direction: column; gap: 4px"><span class="t-micro">Won at showdown</span><span class="t-num" style="font-size: 28px; line-height: 1.1">53%</span><span class="t-small c-3">Of showdowns reached</span></div>
+<div class="tp-well" style="padding: 14px; display: flex; flex-direction: column; gap: 4px"><span class="t-micro">BB / 100</span><span class="t-num c-mint" style="font-size: 28px; line-height: 1.1">+4.8</span><span class="t-small c-3">Big blinds per 100 hands</span></div>
+</div>
+</section>
+
+<section class="tp-panel" aria-label="Your results against Okonkwo" style="padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 4px 16px; flex-wrap: wrap"><h2 class="t-h2">Your results against Okonkwo</h2><span class="t-small c-3">Only you see this. Every player's own results graph is private to them.</span></div>
+<div style="overflow-x: auto">
+<svg viewBox="0 0 640 250" role="img" aria-label="Line chart: your cumulative net TEL against Okonkwo over the 312 hands you played together, with a dip below zero near hand 110, ending at plus 2,850 TEL." style="display: block; width: 100%; min-width: 520px; height: auto">
+<g stroke="#2a363d" stroke-width="1">
+<line x1="60" x2="610" y1="124.5" y2="124.5"/>
+<line x1="60" x2="610" y1="81.8" y2="81.8"/>
+<line x1="60" x2="610" y1="39" y2="39"/>
+</g>
+<line x1="60" x2="610" y1="167.3" y2="167.3" stroke="#8d9ca6" stroke-width="1.25" stroke-dasharray="4 4"/>
+<line x1="60" x2="610" y1="210" y2="210" stroke="#3a4952" stroke-width="1"/>
+<g fill="#8d9ca6" font-family="Archivo, Segoe UI, sans-serif" font-size="12" text-anchor="end">
+<text x="52" y="214">−1,000</text>
+<text x="52" y="171">0</text>
+<text x="52" y="128">1,000</text>
+<text x="52" y="86">2,000</text>
+<text x="52" y="43">3,000</text>
+</g>
+<g fill="#8d9ca6" font-family="Archivo, Segoe UI, sans-serif" font-size="12" text-anchor="middle">
+<text x="60" y="230">0</text>
+<text x="146.5" y="230">50</text>
+<text x="233.1" y="230">100</text>
+<text x="319.6" y="230">150</text>
+<text x="406.2" y="230">200</text>
+<text x="492.8" y="230">250</text>
+<text x="579.3" y="230">300</text>
+</g>
+<text x="610" y="246" fill="#8d9ca6" font-family="Archivo, Segoe UI, sans-serif" font-size="12" text-anchor="end">Hands together (0 to 312)</text>
+<text x="60" y="12" fill="#8d9ca6" font-family="Archivo, Segoe UI, sans-serif" font-size="12">TEL</text>
+<polyline fill="none" stroke="#4cc2ff" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="60,167.3 103.3,177.9 146.5,172.4 198.5,158.7 250.4,180.1 302.3,152.3 354.2,137.3 406.2,143.8 458.1,111.7 510,86 561.9,64.7 600,45.4"/>
+<circle cx="600" cy="45.4" r="4.5" fill="#4cc2ff" stroke="#12181c" stroke-width="2"/>
+<text x="592" y="36" fill="#eef3f5" font-family="Archivo, Segoe UI, sans-serif" font-size="13" font-weight="700" text-anchor="end">+2,850 TEL</text>
+</svg>
+</div>
+</section>
+
+<section class="tp-panel" aria-label="Recent tables" style="overflow: hidden">
+<div style="padding: 20px 20px 8px"><h2 class="t-h2">Recent tables</h2></div>
+<div style="overflow-x: auto">
+<table class="tp-table-data" style="min-width: 520px">
+<thead><tr><th scope="col">Table</th><th scope="col">Stakes</th><th scope="col" style="text-align: right">Hands, 7 days</th><th scope="col">Last played</th></tr></thead>
+<tbody>
+<tr><th scope="row">Adiri 1</th><td>50 / 100 TEL</td><td class="num">412</td><td class="c-mint">Seated now</td></tr>
+<tr><th scope="row">Adiri 2</th><td>25 / 50 TEL</td><td class="num">286</td><td>Yesterday</td></tr>
+<tr><th scope="row">Adiri 4</th><td>250 / 500 TEL</td><td class="num">94</td><td>2 days ago</td></tr>
+<tr><th scope="row" style="border-bottom: 0">Adiri 3</th><td>5 / 10 TEL</td><td class="num">38</td><td>5 days ago</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+
+</div>
+
+<div style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+
+<section class="tp-panel" aria-label="You against Okonkwo" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<h2 class="t-h2">You against Okonkwo</h2>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<div class="tp-well" style="padding: 12px; display: flex; flex-direction: column; gap: 2px; grid-column: 1 / -1"><span class="t-micro">Net between you</span><span class="t-num c-mint" style="font-size: 28px">+2,850 TEL</span></div>
+<div class="tp-well" style="padding: 12px; display: flex; flex-direction: column; gap: 2px"><span class="t-micro">Hands together</span><span class="t-num" style="font-size: 22px">312</span></div>
+<div class="tp-well" style="padding: 12px; display: flex; flex-direction: column; gap: 2px"><span class="t-micro">Biggest pot</span><span class="t-num" style="font-size: 22px">9,400 TEL</span></div>
+</div>
+<div style="display: flex; flex-direction: column">
+<span class="t-micro" style="padding-bottom: 6px">Last five hands together</span>
+<a href="HandHistory.dc.html" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-top: 1px solid #2a363d; color: #eef3f5; text-decoration: none; font-size: 14px"><span><b>#48,213</b> <span class="c-3">Adiri 1</span></span><span class="c-mint t-num">+1,500</span></a>
+<a href="HandHistory.dc.html" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-top: 1px solid #2a363d; color: #eef3f5; text-decoration: none; font-size: 14px"><span><b>#48,198</b> <span class="c-3">Adiri 1</span></span><span class="c-coral t-num">−420</span></a>
+<a href="HandHistory.dc.html" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-top: 1px solid #2a363d; color: #eef3f5; text-decoration: none; font-size: 14px"><span><b>#48,176</b> <span class="c-3">Adiri 1</span></span><span class="c-mint t-num">+260</span></a>
+<a href="HandHistory.dc.html" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-top: 1px solid #2a363d; color: #eef3f5; text-decoration: none; font-size: 14px"><span><b>#48,151</b> <span class="c-3">Adiri 1</span></span><span class="c-coral t-num">−1,100</span></a>
+<a href="HandHistory.dc.html" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-top: 1px solid #2a363d; border-bottom: 1px solid #2a363d; color: #eef3f5; text-decoration: none; font-size: 14px"><span><b>#48,120</b> <span class="c-3">Adiri 2</span></span><span class="c-mint t-num">+2,300</span></a>
+</div>
+<span class="t-small c-3">Your result in each hand, in TEL. Each one opens in the replayer.</span>
+</section>
+
+<section class="tp-panel" aria-label="Your note" style="padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px"><h2 class="t-h2">Your note</h2><span class="tp-tag"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>Only you see this</span></div>
+<div role="group" aria-label="Note colour" style="display: flex; gap: 4px; flex-wrap: wrap">
+<button aria-label="Brass" aria-pressed="true" style="width: 44px; height: 44px; border-radius: 10px; border: 2px solid #e9b44c; background: #1a2329; display: inline-flex; align-items: center; justify-content: center"><span class="tp-note-dot" style="background: #e9b44c; width: 16px; height: 16px"></span></button>
+<button aria-label="Coral" aria-pressed="false" style="width: 44px; height: 44px; border-radius: 10px; border: 1px solid #2a363d; background: transparent; display: inline-flex; align-items: center; justify-content: center"><span class="tp-note-dot" style="background: #ff7a6b; width: 16px; height: 16px"></span></button>
+<button aria-label="Mint" aria-pressed="false" style="width: 44px; height: 44px; border-radius: 10px; border: 1px solid #2a363d; background: transparent; display: inline-flex; align-items: center; justify-content: center"><span class="tp-note-dot" style="background: #5bd6a0; width: 16px; height: 16px"></span></button>
+<button aria-label="Blue" aria-pressed="false" style="width: 44px; height: 44px; border-radius: 10px; border: 1px solid #2a363d; background: transparent; display: inline-flex; align-items: center; justify-content: center"><span class="tp-note-dot" style="background: #4cc2ff; width: 16px; height: 16px"></span></button>
+<button aria-label="Violet" aria-pressed="false" style="width: 44px; height: 44px; border-radius: 10px; border: 1px solid #2a363d; background: transparent; display: inline-flex; align-items: center; justify-content: center"><span class="tp-note-dot" style="background: #a98af0; width: 16px; height: 16px"></span></button>
+<button aria-label="Grey" aria-pressed="false" style="width: 44px; height: 44px; border-radius: 10px; border: 1px solid #2a363d; background: transparent; display: inline-flex; align-items: center; justify-content: center"><span class="tp-note-dot" style="background: #8d9ca6; width: 16px; height: 16px"></span></button>
+</div>
+<label class="tp-field"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Note about Okonkwo</span>
+<textarea class="tp-input" style="min-height: 104px; padding: 10px 12px; font-family: inherit; line-height: 1.45; resize: vertical">Calls wide from the button. Folds to river raises. Bets small when he has top pair.</textarea></label>
+<span class="t-small c-3">Stored with your account. Okonkwo is never told.</span>
+</section>
+
+<p class="t-small c-3" style="display: flex; gap: 8px; align-items: flex-start"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none; margin-top: 2px"><path d="M10.7 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.2 3"/><path d="M6.6 6.6C3.7 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 4.4-1"/><path d="m2 2 20 20"/></svg><span>Players can hide their stats in <a href="Settings.dc.html">Settings</a>. Hidden stats show as dashes. Nobody can see a wallet address here.</span></p>
+
+</div>
+</div>
+
+<p class="t-small c-3" style="margin-top: 4px">Sample data. 18+. Play within your limits. [LICENCE LINE] <a href="Limits.dc.html">Limits and breaks</a> · <a href="Trust.dc.html">How it is secured</a></p>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1400}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

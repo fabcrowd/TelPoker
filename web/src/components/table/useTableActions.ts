@@ -1,0 +1,105 @@
+"use client";
+
+import type { PublicTableState } from "@telcoinpoker/shared";
+import type { ChainContext } from "../../lib/table/chain";
+import { forceExitCall, openHandOf, requestLeaveDirectCall, voidHandCall } from "../../lib/table/chain";
+import { signAction, signBuyIn, signLeave, type Signer } from "../../lib/table/signing";
+import type { TxList } from "../../lib/table/useTxList";
+
+export interface TableActionsInput {
+  tableId: number;
+  state: PublicTableState | null;
+  /** Present only while the session key is ready. */
+  signer: Signer | null;
+  /** False when the table connection is not open and nothing was sent. */
+  send: (message: object) => boolean | void;
+  chain: ChainContext | null;
+  txs: TxList;
+  notify: (text: string) => void;
+  /** Where a leave that was not sent is reported, so the page can offer the wallet exit beside it. Absent: `notify`. */
+  notifyLeave?: (text: string) => void;
+  closeSit: () => void;
+}
+
+/** The (hand, turn) a click was rendered for. */
+export interface ShownTurn {
+  handId: string;
+  seq: number;
+}
+
+export const STALE_CLICK = "The table moved on before your click arrived. Nothing was sent.";
+export const STALE_QUEUED = "Your queued action was not sent: the turn had changed.";
+export const SIGN_FAILED = "Could not sign that action. Nothing was sent.";
+export const NOT_CONNECTED = "Not connected to the table. Nothing was sent.";
+const HAND_UNKNOWN = "The chain could not be read, so the page does not know which hand to void. Nothing was sent. Try again, or use Force exit.";
+const NO_KEY ="Your session key is not active. Renew it in the cashier, or use Leave from my wallet.";
+
+/** What the player's buttons do: signed table messages over the game channel, and wallet transactions for the exits. */
+export function tableActions(i: TableActionsInput) {
+  const { tableId, state, signer, send, chain, txs, notify } = i;
+
+  /**
+   * Signs and sends one action for the turn the player was looking at (`shown`). It refuses, signing and sending nothing, when the raw
+   * turn is not that one: a click can never be signed for a turn it was not shown for. False means nothing was sent.
+   */
+  const act = async (action: 0 | 1 | 2 | 3, amount: bigint, shown: ShownTurn, queued = false): Promise<boolean> => {
+    const hand = state?.hand;
+    if (!signer || !hand?.turn) {
+      notify(NO_KEY);
+      return false;
+    }
+    if (hand.handId !== shown.handId || hand.turn.seq !== shown.seq) {
+      notify(queued ? STALE_QUEUED : STALE_CLICK);
+      return false;
+    }
+    let signed: object;
+    try {
+      signed = await signAction(signer, { table: tableId, handId: hand.handId, seq: hand.turn.seq, action, amount });
+    } catch {
+      notify(SIGN_FAILED);
+      return false;
+    }
+    if (send(signed) === false) {
+      notify(NOT_CONNECTED);
+      return false;
+    }
+    return true;
+  };
+  /** Signs and sends one request. False means nothing was sent, and `refuse` has said why. */
+  const request = async (sign: (s: Signer) => Promise<object>, refuse: (text: string) => void): Promise<boolean> => {
+    let refusal: string | null = null;
+    if (!signer) refusal = NO_KEY;
+    else {
+      try {
+        if (send(await sign(signer)) === false) refusal = NOT_CONNECTED;
+      } catch {
+        refusal = SIGN_FAILED;
+      }
+    }
+    if (refusal !== null) refuse(refusal);
+    return refusal === null;
+  };
+  const sit = async (seat: number, wei: bigint): Promise<boolean> => {
+    const sent = await request((s) => signBuyIn(s, tableId, seat, wei), notify);
+    if (sent) i.closeSit();
+    return sent;
+  };
+  const leave = (): Promise<boolean> => request((s) => signLeave(s, tableId), i.notifyLeave ?? notify);
+  const viaWallet = async (run: (c: ChainContext) => Promise<unknown>): Promise<void> => {
+    if (!chain) return notify("Connect your wallet first.");
+    await run(chain);
+  };
+  const leaveDirect = (): Promise<void> => viaWallet((c) => txs.run("Leave from my wallet", requestLeaveDirectCall(c, tableId)));
+  const forceExit = (): Promise<void> => viaWallet((c) => txs.run("Force exit", forceExitCall(c, tableId)));
+  /** `openHand`: the hand the exits read from the chain. Without it the hand the table service last showed, and then a new read. */
+  const voidStalled = (openHand: bigint | null): Promise<void> =>
+    viaWallet(async (c) => {
+      const shown = openHand ?? (state?.hand ? BigInt(state.hand.handId) : null);
+      const handId = shown ?? (await openHandOf(c, tableId).catch(() => null));
+      if (handId === null) return notify(HAND_UNKNOWN);
+      if (handId === 0n) return notify("The chain shows no open hand to void.");
+      await txs.run("Void stalled hand", voidHandCall(c, handId));
+    });
+
+  return { act, sit, leave, leaveDirect, forceExit, voidStalled };
+}

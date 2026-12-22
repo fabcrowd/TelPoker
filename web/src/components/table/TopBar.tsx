@@ -1,0 +1,125 @@
+import type { PublicTableState, TableStatus } from "@telcoinpoker/shared";
+import Link from "next/link";
+import { useRef, type ReactNode } from "react";
+import { telText } from "../../lib/table/amounts";
+import { feeText } from "../../lib/table/fee";
+import { BarStatus, FULL_BAR_PX, useWindowAtLeast, type BarStatusProps } from "./BarStatus";
+import { MuteButton } from "./MuteButton";
+import styles from "./Table.module.css";
+
+const HAND_DIGITS_SHOWN = 6;
+
+const STATUS_WORDS: Record<Exclude<TableStatus, "running">, string> = {
+  starting: "Table opening",
+  idle: "Waiting for players",
+  halted: "Table halted",
+  stopped: "Table closed",
+};
+
+const statusWords = (status: TableStatus, handLive: boolean): string => (status === "running" ? (handLive ? "Hand in play" : "Between hands") : STATUS_WORDS[status]);
+
+export interface TopBarProps extends BarStatusProps {
+  tableId: number;
+  state: PublicTableState | null;
+  seated: boolean;
+  /** Whether what the drawer button opens is showing: the cashier, or on a narrow screen the drawer on any tab. */
+  drawerOpen: boolean;
+  /** Called with the state the drawer should end in: open (true) or closed (false). */
+  onToggleDrawer: (open: boolean) => void;
+  onLeave: () => void;
+  onOpenSettings?: () => void;
+  muted?: boolean;
+  onToggleMuted?: () => void;
+  /** Beside the table name: the testnet tag, the help link and the connection. */
+  notes?: ReactNode;
+  /** The shown hand is over and its result is on the table: the status reads "Between hands", not "Hand in play". */
+  resultShowing?: boolean;
+}
+
+/** The one bar of the table page: back, table name and stakes on the left; account, key, balance, cashier, settings and Leave table on the right (UI-DESIGN 5.6). */
+export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onLeave, onOpenSettings, muted = false, onToggleMuted, notes = null, resultShowing = false, ...status }: TopBarProps) {
+  const hand = state?.hand ?? null;
+  const fee = feeText(state?.rules);
+  const full = useWindowAtLeast(FULL_BAR_PX);
+  // The target of a toggle press is decided when the press starts, so an effect that flips the drawer before the click lands cannot undo it.
+  const gesture = useRef<boolean | null>(null);
+  return (
+    <header className={styles.topBar} data-testid="top-bar">
+      <Link href="/" className={`tp-iconbtn ${styles.backLink}`} aria-label="Back to the home page" data-testid="back-link">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M15 5l-7 7 7 7" />
+        </svg>
+      </Link>
+      <div className={styles.topTitle}>
+        <div className={styles.titleLine}>
+          <div className={styles.tableName}>Table {tableId}</div>
+          <div className={styles.notes}>{notes}</div>
+        </div>
+        <div className={`t-small c-3 ${styles.metaRow}`}>
+          {/* The head (blinds, fee) never shrinks: a price the player must read before sitting is never the part that is cut. */}
+          <span className={styles.metaHead} data-testid="table-meta-head">
+            {state ? (
+              <>
+                <span className={styles.metaGame}>{`No-limit hold'em · ${state.rules.maxSeats} seats · `}</span>
+                {`${telText(state.rules.smallBlind)} / ${telText(state.rules.bigBlind)} TEL`}
+              </>
+            ) : null}
+            {fee ? (
+              <>
+                {" · "}
+                <span data-testid="hand-fee">{fee}</span>
+              </>
+            ) : null}
+          </span>
+          <span className={styles.metaTail} data-testid="table-meta-tail">
+            {hand ? (
+              <span title={`Hand ${hand.handId}`}>
+                {" · Hand #"}
+                <span className="sr-only" data-testid="hand-number">{hand.handId}</span>
+                <span aria-hidden="true">{hand.handId.slice(-HAND_DIGITS_SHOWN)}</span>
+              </span>
+            ) : (
+              <span className="sr-only" data-testid="hand-number">none</span>
+            )}
+            {state ? (
+              <>
+                {" · "}
+                <span data-testid="table-status">{statusWords(state.status, hand !== null && !resultShowing)}</span>
+              </>
+            ) : null}
+          </span>
+        </div>
+      </div>
+      <div className={styles.topRight}>
+        {full ? <BarStatus {...status} /> : null}
+        <button type="button" className={full ? "tp-btn small" : `tp-iconbtn ${styles.menuBtn}`} aria-label={full ? undefined : "Table menu"} onPointerDown={() => { gesture.current = !drawerOpen; }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") gesture.current = !drawerOpen; }} onClick={() => { onToggleDrawer(gesture.current ?? !drawerOpen); gesture.current = null; }} aria-expanded={drawerOpen} aria-controls="table-drawer" data-testid="toggle-drawer">
+          {full ? (
+            "Cashier"
+          ) : (
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M4 7h16M4 12h16M4 17h16" />
+            </svg>
+          )}
+        </button>
+        {full && onToggleMuted ? <MuteButton muted={muted} onToggle={onToggleMuted} /> : null}
+        {full && onOpenSettings ? (
+          <button type="button" className="tp-btn small quiet" onClick={onOpenSettings} aria-label="Table settings" data-testid="open-settings">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+              <circle cx="16" cy="7" r="2" />
+              <circle cx="8" cy="17" r="2" />
+            </svg>
+          </button>
+        ) : null}
+        {seated ? (
+          <>
+            <span className={styles.sep} aria-hidden="true" />
+            <button type="button" className="tp-btn small quiet" onClick={onLeave} data-exit="enabled" data-testid="leave-table">
+              Leave table
+            </button>
+          </>
+        ) : null}
+      </div>
+    </header>
+  );
+}

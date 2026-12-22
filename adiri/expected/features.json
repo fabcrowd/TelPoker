@@ -1,0 +1,19 @@
+{
+  "code.create2Deployer": "present",
+  "code.entryPointV06": "absent",
+  "code.entryPointV07": "present",
+  "code.multicall3": "present",
+  "opcode.MCOPY": "present",
+  "opcode.PUSH0": "present",
+  "opcode.TSTORE_TLOAD": "present",
+  "precompile.blake2f": "present",
+  "precompile.bn254Add": "present",
+  "precompile.bn254Mul": "present",
+  "precompile.bn254Pairing": "present",
+  "precompile.ecrecover": "present",
+  "precompile.modexp": "present",
+  "precompile.p256verify": "absent",
+  "precompile.sha256": "present",
+  "tag.finalized": "present",
+  "tag.safe": "present"
+}

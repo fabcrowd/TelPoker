@@ -1,0 +1,71 @@
+{
+  "about": "Pot fixtures calculated by hand from PLAN 3.12 (uncalled bet, layers, rake, split). Written by the planning session on 2026-12-21, not produced by the engine or the contracts. Arrays are per snapshot position. scores: higher wins. payouts include any uncalled amount returned to that position. Never regenerate this file from code.",
+  "fixtures": [
+    {
+      "name": "F1 heads-up showdown with rake",
+      "committed": [100, 100], "foldedMask": 0, "scores": [5, 3],
+      "rakeBps": 500, "rakeCap": 1000, "flopDealt": true,
+      "payouts": [190, 0], "rake": 10, "uncalled": 0
+    },
+    {
+      "name": "F2 fold before the flop: no rake, uncalled part returned",
+      "committed": [30, 60], "foldedMask": 1, "scores": [9, 1],
+      "rakeBps": 500, "rakeCap": 1000, "flopDealt": false,
+      "payouts": [0, 90], "rake": 0, "uncalled": 30
+    },
+    {
+      "name": "F3 short all-in wins the main pot, rake capped and taken from the main pot",
+      "committed": [50, 200, 200], "foldedMask": 0, "scores": [9, 5, 2],
+      "rakeBps": 500, "rakeCap": 15, "flopDealt": true,
+      "payouts": [135, 300, 0], "rake": 15, "uncalled": 0
+    },
+    {
+      "name": "F4 rake larger than the main pot spills into the side pot",
+      "committed": [10, 500, 500], "foldedMask": 0, "scores": [9, 5, 2],
+      "rakeBps": 500, "rakeCap": 100, "flopDealt": true,
+      "payouts": [0, 960, 0], "rake": 50, "uncalled": 0
+    },
+    {
+      "name": "F5 split pot, the odd wei goes to the lowest position",
+      "committed": [7, 7, 7], "foldedMask": 4, "scores": [6, 6, 9],
+      "rakeBps": 0, "rakeCap": 0, "flopDealt": true,
+      "payouts": [11, 10, 0], "rake": 0, "uncalled": 0
+    },
+    {
+      "name": "F6 uncalled part measured against a folded seat's commitment",
+      "committed": [100, 40, 150], "foldedMask": 1, "scores": [9, 7, 3],
+      "rakeBps": 0, "rakeCap": 0, "flopDealt": true,
+      "payouts": [0, 120, 170], "rake": 0, "uncalled": 50
+    },
+    {
+      "name": "F7 three stacks, the middle stack wins main and side, the big stack gets its uncalled part",
+      "committed": [100, 300, 600], "foldedMask": 0, "scores": [5, 9, 2],
+      "rakeBps": 0, "rakeCap": 0, "flopDealt": true,
+      "payouts": [0, 700, 300], "rake": 0, "uncalled": 300
+    },
+    {
+      "name": "F8 three-way tie with a side pot and rake",
+      "committed": [100, 100, 40], "foldedMask": 0, "scores": [4, 4, 4],
+      "rakeBps": 1000, "rakeCap": 1000, "flopDealt": true,
+      "payouts": [92, 92, 32], "rake": 24, "uncalled": 0
+    },
+    {
+      "name": "F9 everyone else folds after the flop: rake on the called part only",
+      "committed": [50, 120, 20], "foldedMask": 5, "scores": [9, 1, 9],
+      "rakeBps": 500, "rakeCap": 100, "flopDealt": true,
+      "payouts": [0, 184, 0], "rake": 6, "uncalled": 70
+    },
+    {
+      "name": "F10 the highest commitment belongs to a folded seat: its uncalled part still returns to it",
+      "committed": [100, 40, 60], "foldedMask": 1, "scores": [9, 7, 3],
+      "rakeBps": 0, "rakeCap": 0, "flopDealt": true,
+      "payouts": [40, 120, 40], "rake": 0, "uncalled": 40
+    },
+    {
+      "name": "F11 a layer paid only by folded seats merges into the layer below",
+      "committed": [100, 100, 40, 60], "foldedMask": 3, "scores": [9, 9, 7, 3],
+      "rakeBps": 0, "rakeCap": 0, "flopDealt": true,
+      "payouts": [0, 0, 160, 140], "rake": 0, "uncalled": 0
+    }
+  ]
+}

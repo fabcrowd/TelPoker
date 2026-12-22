@@ -1,0 +1,10 @@
+{
+  "verifiedAt": "2026-12-22T02:52:08.308Z",
+  "rpcUrl": "https://rpc.adiri.tel",
+  "chainId": 2017,
+  "transactionsChecked": 111,
+  "files": {
+    "funded.json": "3d314c2e8c965fcf28bfa2ab3e2530a5e0532f36ebf546f8d7d5e23d179114e7",
+    "read.json": "4de958e2acd380ca185ea95d6bc67d6bf628c3cd49e4873ed613a89e6c74bcb7"
+  }
+}

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Money in is off, money out stays on</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="blocked" style="min-height: 1040px; display: flex; flex-direction: column">
+
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 8px 24px; background: #0f1518; border-bottom: 1px solid #2a363d">
+<div style="display: flex; align-items: center; gap: 8px 22px; flex-wrap: wrap">
+<a href="Lobby.dc.html" class="tp-brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="1.5" width="18" height="21" rx="4" fill="#e9b44c"/><path transform="translate(5.4 5.2) scale(0.55)" fill="#12181c" d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg>TelcoinPoker</a>
+<nav class="tp-nav" aria-label="Main" style="flex-wrap: wrap">
+<a href="Lobby.dc.html">Cash games</a><a href="Tournaments.dc.html">Tournaments</a><a href="Leaderboard.dc.html">Leaderboard</a><a href="HandHistory.dc.html">Hands</a><a href="Trust.dc.html">How it is secured</a>
+</nav>
+</div>
+<div style="display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap">
+<span class="tp-tag tel"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>Session key 3h 42m</span>
+<div style="display: flex; flex-direction: column; align-items: flex-end"><span class="t-micro">Lobby balance</span><span class="tp-balance" style="font-size: 16px">4,200<span class="unit">TEL</span></span></div>
+<a href="Cashier.dc.html" class="tp-btn small primary">Cashier</a>
+<a href="Profile.dc.html" aria-label="Your profile, river_fox" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: #eef3f5; text-decoration: none; font-weight: 650; font-size: 14px"><svg viewBox="0 0 60 60" width="34" height="34" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#c9963a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#3d2c22"/><circle cx="30" cy="25" r="11" fill="#d9a77e"/><path d="M19 23c0-8 5-12 11-12s11 4 11 12c-3-4-7-6-11-6s-8 2-11 6z" fill="#3d2c22"/></svg>river_fox</a>
+<a href="Settings.dc.html" class="tp-iconbtn" aria-label="Settings" style="width: 40px; height: 40px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/></svg></a>
+</div>
+</header>
+
+<main style="max-width: 1320px; margin: 0 auto; width: 100%; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 20px; flex: 1">
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 class="t-h1">When money in is off, money out stays on</h1>
+<p class="c-2" style="max-width: 760px">Three states switch off deposits, buy-ins and sitting down. In each one you can still withdraw everything. A hand in progress is played out.</p>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 20px; align-items: stretch">
+
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 16px" aria-labelledby="h-region">
+<span class="tp-tag coral" style="align-self: flex-start"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></svg>Blocked region</span>
+<h2 class="t-h2" id="h-region">We cannot offer real-money play where you are</h2>
+<p class="c-2">Your connection shows a region where we are not licensed. You can still withdraw everything.</p>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div class="tp-kv"><span>Lobby balance</span><span class="tp-balance">4,200<span class="unit">TEL</span></span></div>
+<div class="tp-kv"><span>At tables</span><span class="tp-balance">9,700<span class="unit">TEL</span></span></div>
+</div>
+<div class="tp-well" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+<span class="t-micro">What still works</span>
+<p class="t-small c-2">Watch tables from the rail, review your hand history, verify any hand, and withdraw.</p>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div class="tp-well" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px"><span class="t-h3">Money in</span><span class="tp-tag coral">Off</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button class="tp-btn small is-off" disabled>Add TEL</button><button class="tp-btn small is-off" disabled>Buy in</button><button class="tp-btn small is-off" disabled>Sit down</button>
+</div>
+<p class="t-small c-2">Off because this region is blocked.</p>
+</div>
+<div class="tp-well" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; border-color: #1f8f62">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px"><span class="t-h3">Money out</span><span class="tp-tag mint">On</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<a href="Main.dc.html" class="tp-btn small" data-exit="enabled">Leave table</a>
+<a href="Cashier.dc.html" class="tp-btn small" data-exit="enabled">Cash out to lobby balance</a>
+<a href="Cashier.dc.html" class="tp-btn small chain" data-exit="enabled">Withdraw to wallet</a>
+</div>
+</div>
+</div>
+</section>
+
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 16px" aria-labelledby="h-excl">
+<span class="tp-tag brass" style="align-self: flex-start"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Self-excluded</span>
+<h2 class="t-h2" id="h-excl">You are on a break until 14 June 2027</h2>
+<p class="c-2">You chose this break on 14 December 2026. It can be extended and never shortened. You can still withdraw everything.</p>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div class="tp-kv"><span>Lobby balance</span><span class="tp-balance">0<span class="unit">TEL</span></span></div>
+<p class="t-small c-2">Your lobby balance was sent to your wallet by the same transaction as the exclusion.</p>
+<div class="tp-kv"><span>At tables</span><span class="tp-balance">9,700<span class="unit">TEL</span></span></div>
+<p class="t-small c-2">When you leave the table, the stack goes straight to your wallet.</p>
+</div>
+<div class="tp-well" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+<span class="t-micro">What still works</span>
+<p class="t-small c-2">Review your hand history, verify any hand, change your limits to a lower value, and withdraw.</p>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div class="tp-well" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px"><span class="t-h3">Money in</span><span class="tp-tag coral">Off</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button class="tp-btn small is-off" disabled>Add TEL</button><button class="tp-btn small is-off" disabled>Buy in</button><button class="tp-btn small is-off" disabled>Sit down</button>
+</div>
+<p class="t-small c-2">Off until your break ends.</p>
+</div>
+<div class="tp-well" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; border-color: #1f8f62">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px"><span class="t-h3">Money out</span><span class="tp-tag mint">On</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<a href="Main.dc.html" class="tp-btn small" data-exit="enabled">Leave table, stack to your wallet</a>
+<a href="Cashier.dc.html" class="tp-btn small chain" data-exit="enabled">Withdraw to wallet</a>
+</div>
+</div>
+</div>
+</section>
+
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 16px" aria-labelledby="h-pause">
+<span class="tp-tag" style="align-self: flex-start; background: rgba(242, 193, 78, 0.14); color: #f2c14e"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>Room paused</span>
+<h2 class="t-h2" id="h-pause">New hands are paused</h2>
+<p class="c-2">Reason: [PAUSE REASON]. A hand in progress is played out. You can still withdraw everything.</p>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div class="tp-kv"><span>Lobby balance</span><span class="tp-balance">4,200<span class="unit">TEL</span></span></div>
+<div class="tp-kv"><span>At tables</span><span class="tp-balance">9,700<span class="unit">TEL</span></span></div>
+</div>
+<div class="tp-well" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+<span class="t-micro">What still works</span>
+<p class="t-small c-2">Your seat and stack stay in the table contract. Watch from the rail, review hands, and withdraw.</p>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div class="tp-well" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px"><span class="t-h3">Money in</span><span class="tp-tag coral">Off</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button class="tp-btn small is-off" disabled>Add TEL</button><button class="tp-btn small is-off" disabled>Buy in</button><button class="tp-btn small is-off" disabled>Sit down</button>
+</div>
+<p class="t-small c-2">Off while the room is paused.</p>
+</div>
+<div class="tp-well" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; border-color: #1f8f62">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px"><span class="t-h3">Money out</span><span class="tp-tag mint">On</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<a href="Main.dc.html" class="tp-btn small" data-exit="enabled">Leave table</a>
+<a href="Cashier.dc.html" class="tp-btn small" data-exit="enabled">Cash out to lobby balance</a>
+<a href="Cashier.dc.html" class="tp-btn small chain" data-exit="enabled">Withdraw to wallet</a>
+</div>
+</div>
+<div class="tp-well" style="padding: 14px 16px; display: flex; align-items: center; justify-content: space-between; gap: 10px 14px; flex-wrap: wrap">
+<p class="t-small c-2" style="flex: 1 1 200px">If the operator stops responding, you can force exit after [FORCE EXIT WINDOW].</p>
+<a href="TableChain.dc.html" class="tp-btn small danger" data-exit="enabled">Force exit</a>
+</div>
+</div>
+</section>
+
+</div>
+
+<p class="t-small c-3" style="margin-top: auto; padding-top: 12px">Sample data. 18+. Play within your limits. [LICENCE LINE] &nbsp;<a href="Limits.dc.html">Limits and breaks</a> &nbsp;<a href="Trust.dc.html">How it is secured</a></p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

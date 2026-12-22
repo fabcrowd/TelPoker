@@ -1,0 +1,229 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { HandResultView, PublicTableState } from "@telcoinpoker/shared";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CONFIG, tableState } from "../../lib/table/fixtures";
+import type { TableSocket } from "../../lib/table/useTableSocket";
+import type { WalletSession } from "../../lib/table/useWalletSession";
+
+const mocks = vi.hoisted(() => ({ session: null as unknown, socket: null as unknown }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => undefined }) }));
+vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: unknown }) => <a href={href} {...rest}>{children as never}</a> }));
+vi.mock("../../lib/api", () => ({ apiRequest: async () => ({ data: CONFIG, meta: undefined }), ApiError: class extends Error {} }));
+vi.mock("../../lib/table/useWalletSession", () => ({ useWalletSession: () => mocks.session }));
+vi.mock("../../lib/table/useTableSocket", () => ({ useTableSocket: () => mocks.socket }));
+
+import { TablePage } from "./TablePage";
+
+const noop = async (): Promise<void> => undefined;
+const ADDRESS = "0x00000000000000000000000000000000000000d4";
+const provider = { request: async () => null };
+const seated: WalletSession = {
+  provider, me: { address: ADDRESS, profile: { username: "alice", country: "NL", memberSince: "2026-01-01" } as never }, meLoaded: true, account: ADDRESS,
+  chainOk: true, wallet: 5n, lobby: 5n, decision: "ready", sessionKey: ("0x" + "11".repeat(32)) as `0x${string}`, chain: null, error: null,
+  networkName: "Telcoin Adiri Testnet", wallets: [], chooseWallet: () => undefined, signIn: noop, ensureChain: async () => true, switchChain: noop, refresh: noop,
+};
+const unseated: WalletSession = { ...seated, me: { ...seated.me!, profile: { ...seated.me!.profile!, username: "carol" } } };
+const result: HandResultView = { handId: "4", voided: false, board: [], rake: "0", uncalled: "0", seats: [{ seat: 0, username: "alice", folded: false, hole: null, committed: "0", payout: "0" }] };
+
+function socketOf(state: PublicTableState | null, extra: Partial<TableSocket> = {}): TableSocket {
+  return { connected: true, attempts: 0, authed: true, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: vi.fn(() => true), reconnect: vi.fn(), ...extra };
+}
+
+const byId = (id: string): HTMLElement => screen.getByTestId(id);
+const openTab = (): string | null => (byId("table-drawer").dataset.open === "true" ? (screen.getAllByRole("tab").find((t) => t.getAttribute("aria-selected") === "true")?.textContent ?? null) : null);
+const later = (): void => act(() => void vi.advanceTimersByTime(100));
+/** A real click also moves the focus to the button, which fireEvent does not. */
+function press(id: string): void {
+  byId(id).focus();
+  fireEvent.click(byId(id));
+  later();
+}
+async function show(): Promise<ReturnType<typeof render>> {
+  const view = render(<TablePage tableId={1} />);
+  await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+  return view;
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  vi.stubGlobal("ResizeObserver", class { observe(): void {} disconnect(): void {} });
+  vi.stubGlobal("innerWidth", 1280);
+  mocks.session = seated;
+  mocks.socket = socketOf(tableState());
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("each control opens its own tab", () => {
+  it("Cashier, settings, How this table works and the Receipt chip", async () => {
+    mocks.socket = socketOf(tableState({ lastResult: result }), { result });
+    await show();
+    expect(openTab()).toBeNull();
+    press("toggle-drawer");
+    expect(openTab()).toBe("Cashier");
+    press("open-settings");
+    expect(openTab()).toBe("Settings");
+    press("how-it-works");
+    expect(openTab()).toBe("Help");
+    press("receipt-chip");
+    expect(openTab()).toBe("Receipt");
+    expect(screen.queryByTestId("receipt-chip")).toBeNull();
+  });
+
+  it("puts each section under its tab", async () => {
+    mocks.socket = socketOf(tableState({ lastResult: result }), { result });
+    await show();
+    const under = (id: string): string | undefined => byId(id).closest<HTMLElement>("[role=tabpanel]")?.dataset.testid;
+    expect(under("cashier")).toBe("drawer-panel-cashier");
+    expect(under("result-panel")).toBe("drawer-panel-receipt");
+    expect(under("verify-deck")).toBe("drawer-panel-receipt");
+    expect(under("settings")).toBe("drawer-panel-settings");
+    expect(under("trust-note")).toBe("drawer-panel-help");
+    for (const id of ["leave-direct", "force-exit"]) expect(under(id)).toBe("drawer-panel-help");
+    // The ways out come before the reading matter.
+    expect(byId("exits").compareDocumentPosition(byId("trust-note")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("the Cashier button brings the cashier back from another tab, and closes the drawer only from the cashier", async () => {
+    await show();
+    press("open-settings");
+    expect(byId("toggle-drawer").getAttribute("aria-expanded")).toBe("false");
+    press("toggle-drawer");
+    expect(openTab()).toBe("Cashier");
+    expect(byId("toggle-drawer").getAttribute("aria-expanded")).toBe("true");
+    press("toggle-drawer");
+    expect(openTab()).toBeNull();
+  });
+
+  it("the Renew chip lands on the cashier from another tab", async () => {
+    mocks.session = { ...seated, decision: "expired", sessionKey: null };
+    await show();
+    press("open-settings");
+    press("key-chip");
+    expect(openTab()).toBe("Cashier");
+    expect(document.activeElement).toBe(byId("renew-session-key"));
+  });
+
+  it("the first-time prompt's button lands on the cashier's amount field from another remembered tab", async () => {
+    mocks.session = { ...seated, decision: "first-time", sessionKey: null };
+    await show();
+    press("open-settings");
+    press("drawer-close");
+    press("prompt-open-cashier");
+    expect(openTab()).toBe("Cashier");
+    expect(document.activeElement).toBe(byId("add-tel-amount"));
+  });
+
+  it("tells a visitor how to get a cashier, and a player without a finished hand where the receipt will be", async () => {
+    mocks.session = { ...seated, me: null, account: null, provider: null, decision: null, sessionKey: null };
+    await show();
+    expect(byId("drawer-panel-cashier").textContent).toContain("Sign in");
+    expect(byId("drawer-panel-receipt").textContent).toContain("No receipt yet");
+  });
+});
+
+describe("closing", () => {
+  it("returns the focus to the button that opened it, by the close button and by Escape", async () => {
+    await show();
+    press("open-settings");
+    expect(document.activeElement).toBe(byId("drawer-tab-settings"));
+    press("drawer-close");
+    expect(openTab()).toBeNull();
+    expect(document.activeElement).toBe(byId("open-settings"));
+    press("how-it-works");
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    later();
+    expect(openTab()).toBeNull();
+    expect(document.activeElement).toBe(byId("how-it-works"));
+  });
+
+  it("falls back to the Cashier button when the opener is gone", async () => {
+    mocks.socket = socketOf(tableState({ lastResult: result }), { result });
+    await show();
+    press("receipt-chip");
+    press("drawer-close");
+    expect(document.activeElement).toBe(byId("toggle-drawer"));
+  });
+});
+
+describe("a narrow screen", () => {
+  beforeEach(() => vi.stubGlobal("innerWidth", 390));
+
+  it("never opens the drawer by itself, not even for a player who still needs the cashier", async () => {
+    mocks.session = unseated;
+    const { rerender } = await show();
+    expect(openTab()).toBeNull();
+    mocks.socket = socketOf(tableState(), { result });
+    rerender(<TablePage tableId={1} />);
+    expect(openTab()).toBeNull();
+  });
+
+  it("closes when a docked drawer's window becomes narrow", async () => {
+    vi.stubGlobal("innerWidth", 1800);
+    await show();
+    expect(openTab()).toBe("Cashier");
+    vi.stubGlobal("innerWidth", 390);
+    act(() => void window.dispatchEvent(new Event("resize")));
+    expect(openTab()).toBeNull();
+  });
+
+  it("moves the account, the key and the balance into the drawer's head, and the menu reopens the last tab", async () => {
+    await show();
+    for (const id of ["key-chip", "topbar-lobby-balance", "header-account"]) expect(byId("table-drawer").contains(byId(id))).toBe(true);
+    press("toggle-drawer");
+    expect(byId("toggle-drawer").getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(byId("drawer-tab-help"));
+    expect(byId("toggle-drawer").getAttribute("aria-expanded")).toBe("true");
+    press("drawer-close");
+    press("toggle-drawer");
+    expect(openTab()).toBe("Help");
+  });
+});
+
+describe("the notes in the bar", () => {
+  it("keeps the testnet words, the link and the connection in the bar", async () => {
+    await show();
+    const bar = byId("top-bar");
+    for (const id of ["testnet-banner", "how-it-works", "connection-state"]) expect(bar.contains(byId(id))).toBe(true);
+    expect(byId("testnet-banner").textContent).toContain("Test TEL has no value");
+    expect(byId("connection-state").dataset.state).toBe("ready");
+    expect(byId("connection-state").title).toBe("Connected to the table. Wallet connected and session key proven.");
+    expect(byId("connection-state").textContent).toBe("Connected");
+  });
+});
+
+describe("the mute control", () => {
+  beforeEach(() => localStorage.clear());
+  const pressed = (): string | null => byId("mute-toggle").getAttribute("aria-pressed");
+
+  it("sits in the bar beside settings, starts muted because sound is off, and works by click and by the M key", async () => {
+    await show();
+    expect(byId("mute-toggle").nextElementSibling).toBe(byId("open-settings"));
+    expect(pressed()).toBe("true");
+    fireEvent.click(byId("mute-toggle"));
+    expect(pressed()).toBe("false");
+    fireEvent.keyDown(window, { key: "m" });
+    expect(pressed()).toBe("true");
+  });
+
+  it("moves into the drawer's head on a narrow screen", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    await show();
+    expect(byId("table-drawer").contains(byId("mute-toggle"))).toBe(true);
+    expect(byId("top-bar").contains(byId("mute-toggle"))).toBe(false);
+  });
+
+  it("is lifted by turning Sound on in the settings, so a muted player hears the table", async () => {
+    localStorage.setItem("tp-table-settings", JSON.stringify({ sound: false, muted: true }));
+    await show();
+    expect(pressed()).toBe("true");
+    fireEvent.click(within(screen.getByRole("group", { name: "Sound", hidden: true })).getByText("On"));
+    expect(pressed()).toBe("false");
+    expect(JSON.parse(localStorage.getItem("tp-table-settings") ?? "{}")).toMatchObject({ sound: true, muted: false });
+  });
+});

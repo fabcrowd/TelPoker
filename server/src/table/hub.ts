@@ -1,0 +1,175 @@
+// The connections of the game channel: who is connected, who proved a session key, who watches which table.
+// A connection is a spectator until it proves a session key. Spectators get public state only; per-seat messages
+// go only to the authenticated connections of the owner.
+import { randomBytes } from "node:crypto";
+import {
+  MAX_CLIENT_FRAME_BYTES,
+  clientMessageSchema,
+  tableAuthMessage,
+  type ClientMessage,
+  type ServerMessage,
+  type TableErrorCode,
+} from "@telcoinpoker/shared";
+import { recoverMessageAddress, type Address } from "viem";
+import type { Reply } from "./handPlay";
+import type { TableLoop } from "./tableLoop";
+import type { ChainAdapter, IdentityResolver, TableSink } from "./types";
+
+export interface Connection {
+  send(message: ServerMessage): void;
+  close(): void;
+}
+
+export interface ConnectionHandle {
+  receive(raw: string): Promise<void>;
+  closed(): void;
+}
+
+export interface HubDeps {
+  chain: Pick<ChainAdapter, "chainId" | "handLedger" | "activeSessionKey">;
+  loops: ReadonlyMap<number, TableLoop>;
+  identity: IdentityResolver;
+  now?: () => number;
+}
+
+interface ConnState {
+  conn: Connection;
+  nonce: string;
+  owner: Address | null;
+  watching: Set<number>;
+  windowStart: number;
+  count: number;
+}
+
+const RATE_WINDOW_MS = 5_000;
+const RATE_MAX_MESSAGES = 40;
+const NONCE_BYTES = 16;
+
+const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+export class TableHub implements TableSink {
+  readonly #conns = new Set<ConnState>();
+  readonly #now: () => number;
+
+  constructor(private readonly deps: HubDeps) {
+    this.#now = deps.now ?? Date.now;
+  }
+
+  // ------------------------------------------------------------------ TableSink
+
+  publish(table: number, message: ServerMessage): void {
+    for (const c of this.#conns) if (c.watching.has(table)) c.conn.send(message);
+  }
+
+  sendTo(owner: Address, message: ServerMessage): void {
+    for (const c of this.#conns) if (c.owner !== null && same(c.owner, owner)) c.conn.send(message);
+  }
+
+  isOnline(owner: Address): boolean {
+    for (const c of this.#conns) if (c.owner !== null && same(c.owner, owner)) return true;
+    return false;
+  }
+
+  // ------------------------------------------------------------------ connections
+
+  connect(conn: Connection): ConnectionHandle {
+    const state: ConnState = {
+      conn,
+      nonce: randomBytes(NONCE_BYTES).toString("hex"),
+      owner: null,
+      watching: new Set(),
+      windowStart: this.#now(),
+      count: 0,
+    };
+    this.#conns.add(state);
+    const { chain } = this.deps;
+    conn.send({
+      type: "hello",
+      nonce: state.nonce,
+      chainId: chain.chainId,
+      handLedger: chain.handLedger,
+      authMessage: tableAuthMessage({ chainId: chain.chainId, handLedger: chain.handLedger, nonce: state.nonce }),
+    });
+    return {
+      receive: (raw) => this.#receive(state, raw),
+      closed: () => {
+        this.#conns.delete(state);
+      },
+    };
+  }
+
+  #error(state: ConnState, code: TableErrorCode, message: string): void {
+    state.conn.send({ type: "error", code, message });
+  }
+
+  #reply(state: ConnState, reply: Reply): void {
+    if (!reply.ok) this.#error(state, reply.code, reply.message);
+  }
+
+  #limited(state: ConnState): boolean {
+    const now = this.#now();
+    if (now - state.windowStart > RATE_WINDOW_MS) {
+      state.windowStart = now;
+      state.count = 0;
+    }
+    state.count += 1;
+    return state.count > RATE_MAX_MESSAGES;
+  }
+
+  async #receive(state: ConnState, raw: string): Promise<void> {
+    if (this.#limited(state)) return this.#error(state, "RATE_LIMITED", "Too many messages.");
+    if (raw.length > MAX_CLIENT_FRAME_BYTES) return this.#error(state, "BAD_MESSAGE", "Message too large.");
+    let json: unknown;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      return this.#error(state, "BAD_MESSAGE", "Not JSON.");
+    }
+    const parsed = clientMessageSchema.safeParse(json);
+    if (!parsed.success) return this.#error(state, "BAD_MESSAGE", "Invalid message.");
+    await this.#dispatch(state, parsed.data);
+  }
+
+  async #dispatch(state: ConnState, msg: ClientMessage): Promise<void> {
+    if (msg.type === "ping") return state.conn.send({ type: "pong" });
+    if (msg.type === "auth") return this.#auth(state, msg.owner, msg.signature);
+    const loop = this.deps.loops.get("table" in msg ? msg.table : 0);
+    if (loop === undefined) return this.#error(state, "UNKNOWN_TABLE", "No such table.");
+    if (msg.type === "watch") {
+      state.watching.add(msg.table);
+      for (const m of loop.replayFor(state.owner)) state.conn.send(m);
+      return;
+    }
+    const owner = state.owner;
+    if (owner === null) return this.#error(state, "NOT_AUTHENTICATED", "Prove your session key first.");
+    switch (msg.type) {
+      case "seed":
+        return this.#reply(state, await loop.submitSeed(owner, msg));
+      case "action":
+        return this.#reply(state, await loop.submitAction(owner, msg));
+      case "buyIn":
+        return this.#reply(state, await loop.requestBuyIn(owner, msg));
+      case "leave":
+        return this.#reply(state, await loop.requestLeave(owner, msg));
+    }
+  }
+
+  async #auth(state: ConnState, owner: Address, signature: `0x${string}`): Promise<void> {
+    const { chain, loops, identity } = this.deps;
+    const text = tableAuthMessage({ chainId: chain.chainId, handLedger: chain.handLedger, nonce: state.nonce });
+    const signer = await recoverMessageAddress({ message: text, signature }).catch(() => null);
+    const key = signer === null ? null : await chain.activeSessionKey(owner);
+    if (signer === null || key === null || !same(signer, key)) {
+      return this.#error(state, "AUTH_FAILED", "That is not the active session key of that owner.");
+    }
+    state.owner = owner;
+    state.conn.send({ type: "authed", owner, username: (await identity(owner))?.username ?? null });
+    for (const table of state.watching) {
+      const loop = loops.get(table);
+      if (loop === undefined) continue;
+      for (const m of loop.replayFor(owner)) state.conn.send(m);
+      loop.clientOnline();
+    }
+    for (const loop of loops.values()) loop.clientOnline();
+  }
+}

@@ -1,0 +1,165 @@
+import { describe, expect, it } from "vitest";
+import {
+  betBox, boardBox, boxesIntersect, COMPACT_LOG_H, compactLogBox, compactLogRowsHeight, deckBox, fitStage, heroCardsBox, heroNoteBox, insideStage, LAYOUTS, MAX_STAGE_SCALE, MIN_TEXT_FIT, opponentCards,
+  portraitBand, potBox, potChipsBox, potSplitBox, remainingPotsBox, resultRowPlan, revealedCards, seatPlateBox, tagBox, tagPlace, textFit, WIN_LIFT, type Box, type Layout, type LayoutName,
+} from "./layout";
+
+const NAMES: LayoutName[] = ["land", "port"];
+const SIZES = ["s", "m", "l"] as const;
+const FITS: Record<LayoutName, number[]> = { land: [MIN_TEXT_FIT.land, 0.72, 0.8, 0.889, 0.923, 1, MAX_STAGE_SCALE], port: [MIN_TEXT_FIT.port, 0.782, 0.88, 0.968, 1.1, MAX_STAGE_SCALE] };
+const lifted = (b: Box): Box => ({ ...b, y: b.y - WIN_LIFT, h: b.h + WIN_LIFT });
+const side = (L: Layout, k: number) => L.side[k] ?? "c";
+
+interface Part {
+  id: string;
+  box: Box;
+  /** The seat it belongs to: parts of one group may touch (a tag's own seat's cards never share its group). */
+  group?: string;
+}
+
+/** No two parts share space, and each is inside the stage. */
+function expectClear(parts: readonly Part[], L: Layout, where: string): void {
+  parts.forEach((a, i) => {
+    expect(insideStage(a.box, L), `${where}: ${a.id} inside the stage ${JSON.stringify(a.box)}`).toBe(true);
+    for (const b of parts.slice(i + 1)) {
+      if (a.group !== undefined && a.group === b.group) continue;
+      expect(boxesIntersect(a.box, b.box), `${where}: ${a.id} ${JSON.stringify(a.box)} over ${b.id} ${JSON.stringify(b.box)}`).toBe(false);
+    }
+  });
+}
+
+/** Every case of a stage shape, a text size, a card size and a seated or watching viewer. */
+function eachCase(run: (L: Layout, name: LayoutName, fit: number, cs: (typeof SIZES)[number], seated: boolean) => void): void {
+  for (const name of NAMES) for (const fit of FITS[name]) for (const cs of SIZES) for (const seated of [true, false]) run(LAYOUTS[name], name, fit, cs, seated);
+}
+
+/** A seat's cards lie on its own plate's edge (and on the narrow stage on its avatar), so they may touch it but nothing else. */
+const seatParts = (L: Layout, k: number, isHero: boolean, fit: number, cards: readonly Box[]): Part[] => [
+  { id: `plate ${k}`, box: seatPlateBox(L, L.seats[k]!, isHero, fit), group: `seat ${k}` },
+  ...cards.map((box, i) => ({ id: `card ${k}.${i}`, box, group: `seat ${k}` })),
+];
+
+describe("while a hand is played", () => {
+  it.each(["tel", "bb"] as const)("tags, plates, face-down cards, bets, the deck, the pot, the board, the log and the hero's cards share no space (%s)", (units) => {
+    eachCase((L, name, fit, cs, seated) => {
+      const land = name === "land";
+      const parts: Part[] = [
+        { id: "pot", box: potBox(L), group: "pot" },
+        ...(land ? [{ id: "pot pile", box: potChipsBox(L), group: "pot" }, { id: "log", box: compactLogBox(L) }] : []),
+        { id: "pot split", box: potSplitBox(L), group: "pot" },
+        { id: "deck", box: deckBox(L, cs) },
+        { id: "board", box: boardBox(L, cs) },
+        ...(seated ? [{ id: "hero cards", box: heroCardsBox(L, cs), group: "seat 0" }, { id: "hero note", box: heroNoteBox(L, cs, fit) }] : []),
+        ...L.bets.map((at, k) => ({ id: `bet ${k}`, box: betBox(L, at, fit, units) })),
+        ...L.dealer.map((at, k) => ({ id: `dealer button ${k}`, box: { x: at[0] - 13, y: at[1] - 13, w: 26, h: 26 }, group: `seat ${k}` })),
+        ...L.seats.flatMap((at, k) => {
+          const isHero = seated && k === 0;
+          return [
+            ...seatParts(L, k, isHero, fit, isHero ? [] : opponentCards(L, at, side(L, k), cs, fit)),
+            { id: `tags ${k}`, box: tagBox(L, at, side(L, k), isHero, { fit, cs, leaving: true, units }) },
+          ];
+        }),
+      ];
+      expectClear(parts, L, `${name} fit ${fit} cards ${cs} ${seated ? "seated" : "watching"}`);
+    });
+  });
+});
+
+describe("when the hand's result shows", () => {
+  it("tags (Won, Returned, Leaving), revealed cards with the winning lift, the board, the result box, the pots and the log share no space", () => {
+    eachCase((L, name, fit, cs, seated) => {
+      const land = name === "land";
+      const parts: Part[] = [
+        { id: "pot", box: potBox(L) },
+        ...(land ? [{ id: "log", box: compactLogBox(L) }, { id: "remaining pots", box: remainingPotsBox(L) }] : []),
+        { id: "deck", box: deckBox(L, cs) },
+        { id: "board", box: lifted(boardBox(L, cs)) },
+        { id: "result", box: resultRowPlan(L, 3, cs).box },
+        ...(seated ? [{ id: "hero cards", box: heroCardsBox(L, cs), group: "seat 0" }, { id: "hero note", box: heroNoteBox(L, cs, fit) }] : []),
+        ...L.seats.flatMap((at, k) => {
+          const isHero = seated && k === 0;
+          return [
+            ...seatParts(L, k, isHero, fit, isHero ? [] : revealedCards(L, at, side(L, k), cs, fit)),
+            { id: `tags ${k}`, box: tagBox(L, at, side(L, k), isHero, { fit, cs, kind: "result", revealed: !isHero, leaving: true }) },
+          ];
+        }),
+      ];
+      expectClear(parts, L, `${name} fit ${fit} cards ${cs} ${seated ? "seated" : "watching"}`);
+    });
+  });
+
+  it("keeps a tag at least 6 screen px from the revealed cards of its own seat, down to the smallest scale", () => {
+    eachCase((L, name, fit, cs) => {
+      L.seats.forEach((at, k) => {
+        const tag = tagBox(L, at, side(L, k), false, { fit, cs, kind: "result", revealed: true });
+        for (const card of revealedCards(L, at, side(L, k), cs, fit)) {
+          const across = Math.max(card.x - (tag.x + tag.w), tag.x - (card.x + card.w));
+          const down = Math.max(card.y - (tag.y + tag.h), tag.y - (card.y + card.h));
+          expect(Math.max(across, down) * fit, `${name} fit ${fit} cards ${cs} seat ${k}`).toBeGreaterThanOrEqual(6 - 0.001);
+        }
+      });
+    });
+  });
+
+  it("finds the overlap of the run of 2026-12-22 when the tag is centred under its plate as before", () => {
+    // Spectator at 1280 x 1100 with the drawer open: "Won 0.00285" at seat 1 was 138 px wide, centred, and 4 px over the first card.
+    const L = LAYOUTS.land;
+    const fit = 940 / 1440;
+    const at = L.seats[1]!;
+    const tag = tagBox(L, at, "l", false, { fit, cs: "m", kind: "result", revealed: true });
+    const [card] = revealedCards(L, at, "l", "m", fit);
+    expect(boxesIntersect({ ...tag, x: at[0] - 69, w: 138 }, card)).toBe(true);
+    expect(boxesIntersect(tag, card)).toBe(false);
+  });
+
+  it("leaves a name readable: revealed cards on the narrow stage end above the name and stay off the board", () => {
+    const L = LAYOUTS.port;
+    for (const cs of SIZES) for (const k of [1, 2, 4, 5]) for (const card of revealedCards(L, L.seats[k]!, side(L, k), cs, 1)) {
+      expect(card.y + card.h).toBeLessThanOrEqual(seatPlateBox(L, L.seats[k]!, false, 1).y + 42);
+    }
+  });
+
+  it("keeps the 6px clearance between the result box and the hero's lifted cards", () => {
+    for (const name of NAMES) for (const cs of SIZES) {
+      const L = LAYOUTS[name];
+      const row = resultRowPlan(L, 2, cs).box;
+      expect(heroCardsBox(L, cs).y - (row.y + row.h)).toBeGreaterThanOrEqual(6 - 0.001);
+    }
+  });
+});
+
+describe("text on the stage stays readable", () => {
+  it("draws names, stacks and tags at 11px or more on a 390 x 844 and a 360 x 740 phone", () => {
+    const TOP_BAR = 102; // Measured from TopBar's rules at 760px and less: 5 + 44 + 4 + 18.85 + 4 + 20 + 5 + 1.
+    for (const [w, h] of [[390, 844], [360, 740]] as const) {
+      const { s } = fitStage(w, h - TOP_BAR - portraitBand().height, LAYOUTS.port);
+      const fit = textFit("port", s);
+      for (const font of [Math.max(11, 11.2 / fit), Math.max(13, 12 / fit), Math.max(11, 11.1 / fit)]) expect(font * s).toBeGreaterThanOrEqual(11);
+      expect((h - TOP_BAR - portraitBand().height) / h).toBeGreaterThan(0.55);
+    }
+  });
+});
+
+describe("the phone's action area", () => {
+  it("holds the player's turn and the waiting player's queue in the same height, at most 230px", () => {
+    const { turn, queue, height } = portraitBand();
+    expect(height).toBe(200);
+    expect(turn).toBeLessThanOrEqual(height);
+    expect(queue).toBeLessThanOrEqual(height);
+    expect(height).toBeLessThanOrEqual(230);
+  });
+});
+
+describe("where a tag hangs", () => {
+  it("puts the viewer's own tag beside the plate and the others under or over theirs", () => {
+    expect(tagPlace(LAYOUTS.land, [720, 640], "c", true)).toBe("beside");
+    expect(tagPlace(LAYOUTS.land, [720, 640], "c", false)).toBe("above");
+    expect(tagPlace(LAYOUTS.land, [158, 446], "l", false)).toBe("below");
+  });
+});
+
+describe("the This hand panel", () => {
+  it("holds three actions and a street divider without cutting a line", () => {
+    expect(compactLogRowsHeight(3, 1)).toBeLessThanOrEqual(COMPACT_LOG_H);
+  });
+});

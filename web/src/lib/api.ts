@@ -1,0 +1,58 @@
+import type { ApiErrorCode, ApiMeta, ApiResponse } from "@telcoinpoker/shared";
+
+export class ApiError extends Error {
+  readonly code: ApiErrorCode | "NETWORK";
+  readonly status: number;
+
+  constructor(code: ApiErrorCode | "NETWORK", message: string, status: number) {
+    super(message);
+    this.name = "ApiError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export interface ApiResult<T> {
+  data: T;
+  meta: ApiMeta | undefined;
+}
+
+export interface RequestOptions {
+  method?: "GET" | "POST" | "PATCH";
+  body?: unknown;
+  /** "" in the browser (same origin); the API origin for server components. */
+  baseUrl?: string;
+  headers?: Record<string, string>;
+  /** Gives up after this long; the failure is an ApiError like any other. Absent: the runtime's own limit. */
+  timeoutMs?: number;
+}
+
+/** Calls the API and unwraps the ApiResponse envelope. Throws ApiError on any failure. */
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<ApiResult<T>> {
+  const { method = "GET", body, baseUrl = "", headers = {}, timeoutMs } = options;
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      method,
+      headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: "same-origin",
+      cache: "no-store",
+      ...(timeoutMs === undefined ? {} : { signal: AbortSignal.timeout(timeoutMs) }),
+    });
+  } catch {
+    throw new ApiError("NETWORK", "Could not reach the server. Check your connection and try again.", 0);
+  }
+
+  let envelope: ApiResponse<T>;
+  try {
+    envelope = (await response.json()) as ApiResponse<T>;
+  } catch {
+    throw new ApiError("INTERNAL", "The server sent an unreadable response.", response.status);
+  }
+
+  if (!envelope.success) {
+    throw new ApiError(envelope.error.code, envelope.error.message, response.status);
+  }
+  return { data: envelope.data, meta: envelope.meta };
+}

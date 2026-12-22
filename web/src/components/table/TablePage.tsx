@@ -1,0 +1,499 @@
+"use client";
+
+import type { HandResultView, MyAccount } from "@telcoinpoker/shared";
+import { parseWeiString } from "@telcoinpoker/shared";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { eventAnnouncements, announcement } from "../../lib/table/announce";
+import { publicChain } from "../../lib/table/readClient";
+import { emptyTracker, trackState } from "../../lib/table/actionLog";
+import { resultLines } from "../../lib/table/resultLines";
+import { handTitle } from "../../lib/table/handName";
+import { isStickyNotice, NOTICE_MS, useAuthResolved, useExpiringNotice, useLocalNotice } from "../../lib/table/notices";
+import { useCommitmentCheck } from "../../lib/table/useCommitmentCheck";
+import { useHeldTable } from "../../lib/table/useHeldTable";
+import { renewSessionKey } from "../../lib/table/renewKey";
+import { needsRenewal } from "../../lib/table/sessionKey";
+import { useTableSettings } from "../../lib/table/settings";
+import type { Signer } from "../../lib/table/signing";
+import { viewProbes } from "../../lib/table/txGuard";
+import { useTableConfig } from "../../lib/table/useTableConfig";
+import { useTableSocket } from "../../lib/table/useTableSocket";
+import { useTxList } from "../../lib/table/useTxList";
+import { useWalletSession } from "../../lib/table/useWalletSession";
+import { verifyDeckOnChain } from "../../lib/table/verifyDeck";
+import { ActionArea, type ActionAreaProps } from "./ActionArea";
+import { TestnetBanner, TrustFacts } from "./Banners";
+import { BarStatus, FULL_BAR_PX, useWindowAtLeast } from "./BarStatus";
+import { Cashier } from "./Cashier";
+import { ConnectionCard, connectionPhase } from "./ConnectionCard";
+import { Drawer, type DrawerTab } from "./Drawer";
+import { LiveExits } from "./Exits";
+import { ActionLog } from "./ActionLog";
+import { MuteButton, useMuted } from "./MuteButton";
+import { SessionKeyPrompt } from "./SessionKeyPrompt";
+import { ResultPanel } from "./ResultPanel";
+import { SettingsPanel } from "./SettingsPanel";
+import { SitPanel } from "./SitPanel";
+import { Stage } from "./Stage";
+import styles from "./Table.module.css";
+import { Ticker } from "./Ticker";
+import { TopBar } from "./TopBar";
+import { TxList } from "./TxList";
+import { tableActions } from "./useTableActions";
+
+const CLOCK_TICK_MS = 200;
+/** The session key chip counts days, hours and minutes, so it needs no faster clock. */
+const KEY_CLOCK_TICK_MS = 10_000;
+const DRAWER_WIDE = 1700;
+const PORTRAIT_MAX_WIDTH = 899;
+const REMEMBERED_CONFIG_TEXT = "The table service is not answering. Your wallet exits and withdrawals still work.";
+
+const laterResult = (a: HandResultView | null, b: HandResultView | null): HandResultView | null =>
+  a === null ? b : b === null ? a : BigInt(a.handId) >= BigInt(b.handId) ? a : b;
+
+const drawerPart = (testId: string): HTMLElement | null => document.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+
+/** True once the browser has taken over. Everything time- or wallet-dependent renders after this, so the server and the first client render match. */
+function useMounted(): boolean {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return mounted;
+}
+
+export function TablePage({ tableId, initialMe = null }: { tableId: number; initialMe?: MyAccount | null }) {
+  const mounted = useMounted();
+  return (
+    <div className={`tp ${styles.shell}`} data-testid="table-page">
+      {mounted ? <LiveTable tableId={tableId} initialMe={initialMe} /> : <p className="t-small c-3" style={{ padding: 24 }} data-testid="table-loading">Loading the table...</p>}
+    </div>
+  );
+}
+
+function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccount | null }) {
+  const reconnectRef = useRef<() => void>(() => undefined);
+  const { config, error: configLoadError, remembered, reload: reloadConfig } = useTableConfig(tableId, () => reconnectRef.current());
+  const configError = remembered ? REMEMBERED_CONFIG_TEXT : configLoadError;
+  const [sitSeat, setSitSeat] = useState<number | null>(null);
+  const [sitting, setSitting] = useState<number | null>(null);
+  const [leaving, setLeaving] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>("cashier");
+  const fullBar = useWindowAtLeast(FULL_BAR_PX);
+  const [portrait, setPortrait] = useState(false);
+  const { settings, update } = useTableSettings();
+  const { muted, toggleMuted } = useMuted(settings, update);
+  const notifyRef = useRef<(text: string) => void>(() => undefined);
+
+  useEffect(() => {
+    setDrawerOpen(window.innerWidth >= DRAWER_WIDE);
+    const query = window.matchMedia(`(max-width: ${PORTRAIT_MAX_WIDTH}px)`);
+    const onChange = (): void => setPortrait(query.matches);
+    onChange();
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
+
+  const session = useWalletSession(config, initialMe, remembered);
+  const { chain, account, sessionKey, refresh } = session;
+  const probes = useMemo(() => (config ? viewProbes(config) : {}), [config]);
+  const onSettled = useCallback(() => void refresh(), [refresh]);
+  const txs = useTxList(session.provider, account, onSettled, session.ensureChain, config?.chainId ?? null, probes, chain?.reader ?? null);
+  const staleSeen = useRef<string | null>(null);
+  // The server behind this URL was replaced (its hello names other contracts than the loaded config): load the new config once, then reconnect.
+  const onStale = useCallback((hello: { chainId: number; handLedger: string }) => {
+    const key = `${hello.chainId}:${hello.handLedger}`;
+    if (staleSeen.current === key) {
+      notifyRef.current("This page's table settings do not match the table service. Reload the page.");
+      return;
+    }
+    staleSeen.current = key;
+    notifyRef.current("The table restarted, so this page reloaded its settings and is checking your session key again.");
+    reloadConfig();
+  }, [reloadConfig]);
+  const socket = useTableSocket({
+    wsUrl: config?.wsUrl ?? null,
+    table: tableId,
+    owner: account,
+    sessionKey,
+    chain,
+    expected: config ? { chainId: config.chainId, handLedger: config.contracts.handLedger } : null,
+    onStale,
+  });
+  reconnectRef.current = socket.reconnect;
+  const router = useRouter();
+  const [keyPromptDismissed, setKeyPromptDismissed] = useState(false);
+  const rawState = socket.state;
+  // The picture of a hand that just finished is held while its result plays; the raw state, hole cards and seed requests are never delayed.
+  const rawResult = laterResult(rawState?.lastResult ?? null, socket.result);
+  const rawTurn = rawState?.hand?.turn ?? null;
+  const myTurnNow = rawTurn !== null && session.me?.profile != null && rawState?.seats.find((x) => x.seat === rawTurn.seat)?.username === session.me.profile.username;
+  const held = useHeldTable(rawState, socket.hole, rawResult, undefined, myTurnNow);
+  const state = held.state;
+  const trackerRef = useRef(emptyTracker());
+  const tracker = useMemo(() => {
+    if (state) trackerRef.current = trackState(trackerRef.current, state);
+    return trackerRef.current;
+  }, [state]);
+  const hole = held.hole;
+
+  const commitment = useCommitmentCheck(chain, hole);
+
+  const username = session.me?.profile?.username ?? null;
+  const mySeatView = state && username ? state.seats.find((s) => s.username === username) : undefined;
+  const mySeat = mySeatView?.seat ?? null;
+  const myPendingBuyIn = state && username ? state.pending.some((p) => p.kind === "buyIn" && p.username === username) : false;
+  // Table actions are signed with the session key, so they do not need the wallet to be on the table chain.
+  const ready = session.decision === "ready" && sessionKey !== null && account !== null;
+  const signer = useMemo<Signer | null>(() => (ready && config ? { config, sessionKey, owner: account } : null), [ready, config, sessionKey, account]);
+  const noticeHand = rawState?.hand?.handId ?? null;
+  const local = useLocalNotice(noticeHand);
+  const { raise: notify, clear: clearLocal } = local;
+  notifyRef.current = notify;
+  const closeSit = useCallback(() => setSitSeat(null), []);
+  const { send } = socket;
+  const act = useMemo(
+    () => tableActions({ tableId, state: rawState, signer, send, chain, txs, notify, notifyLeave: (text) => notify(text, "leave-direct"), closeSit }),
+    [tableId, rawState, signer, send, chain, txs, notify, closeSit],
+  );
+  // The handlers below stay the same function for the life of the page and always use the newest actions.
+  const actRef = useRef(act);
+  actRef.current = act;
+  const onAct = useCallback<ActionAreaProps["onAct"]>((a, n, shown, queued) => actRef.current.act(a, n, shown, queued), []);
+  const onLeave = useCallback((): void => {
+    void actRef.current.leave().then((sent) => {
+      if (sent) setLeaving(true);
+    });
+  }, []);
+  const onConfirmSit = useCallback((seat: number, wei: bigint): void => {
+    void actRef.current.sit(seat, wei).then((sent) => {
+      if (sent) setSitting(seat);
+    });
+  }, []);
+  const onLeaveDirect = useCallback((): void => {
+    clearLocal();
+    void actRef.current.leaveDirect();
+  }, [clearLocal]);
+  const onVoid = useCallback((openHand: bigint | null) => void actRef.current.voidStalled(openHand), []);
+  const onForceExit = useCallback(() => void actRef.current.forceExit(), []);
+
+  const result = rawResult;
+  const readChain = useMemo(() => chain ?? (config ? publicChain(config) : null), [chain, config]);
+  // The newest notice wins: one from the server ends a local one raised before it.
+  useEffect(() => {
+    if (socket.notice !== null) clearLocal();
+  }, [socket.notice, socket.noticeSeq, clearLocal]);
+  const localShown = local.shown?.text ?? null;
+  // "Prove your session key" is over once the socket reports the key proven again.
+  const socketNotice = useAuthResolved(socket.noticeCode, socket.noticeSeq, socket.authed) ? null : socket.notice;
+  const socketShown = useExpiringNotice(socketNotice, socketNotice !== null && isStickyNotice(socketNotice, socket.noticeCode), noticeHand, NOTICE_MS, socket.noticeSeq);
+  const sessionShown = useExpiringNotice(session.error, session.error !== null && isStickyNotice(session.error, null), noticeHand);
+  const notice = localShown ?? socketShown ?? sessionShown;
+  const phase = connectionPhase({ connected: socket.connected, attempts: socket.attempts, hasState: rawState !== null, configError });
+  const halted = state?.status === "halted";
+  const connectState = !session.provider ? "spectator" : !session.me ? "needs-sign-in" : !session.me.profile ? "needs-profile" : !session.chainOk ? "wrong-network" : session.decision === "ready" ? "ready" : "needs-session-key";
+  const activeRdns = session.wallets.find((w) => w.provider === session.provider)?.info.rdns ?? null;
+
+  // A signed-in player with no seat needs the cashier first, so the docked drawer opens on it by itself, and closes once they sit.
+  // On a narrow screen the drawer is a sheet over the table and never opens by itself.
+  const needsCashier = session.me?.profile != null && mySeat === null && state !== null;
+  useEffect(() => {
+    if (window.innerWidth >= DRAWER_WIDE) return;
+    if (needsCashier && window.innerWidth < FULL_BAR_PX) return;
+    setDrawerOpen(needsCashier);
+    if (needsCashier) setDrawerTab("cashier");
+  }, [needsCashier]);
+  useEffect(() => {
+    if (!fullBar) setDrawerOpen(false);
+  }, [fullBar]);
+
+  // A signed-in player with no profile cannot sit: take them to pick a username at once, and back here afterwards.
+  const welcomeUrl = `/welcome?next=${encodeURIComponent(`/table/${tableId}`)}`;
+  const needsProfile = session.me !== null && !session.me.profile;
+  const redirected = useRef(false);
+  useEffect(() => {
+    if (!needsProfile || redirected.current) return;
+    redirected.current = true;
+    router.replace(welcomeUrl);
+  }, [needsProfile, router, welcomeUrl]);
+
+  const keyDecision = session.me?.profile && session.chainOk && !keyPromptDismissed ? session.decision : null;
+  // While the service is down the wallet's account may be there without a sign-in: withdrawals need no more than that.
+  const walletOnly = remembered && session.me === null && session.account !== null;
+  const hasCashier = config !== null && (session.me?.profile != null || walletOnly) && session.account !== null;
+  const cashierOpen = drawerOpen && hasCashier;
+  // The control that had the focus when the drawer opened gets it back when the player closes the drawer.
+  const opener = useRef<HTMLElement | null>(null);
+  const openDrawerAt = useCallback((tab: DrawerTab, focusOn: string = `drawer-tab-${tab}`, scrollTo: string | null = null): void => {
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && active.closest("#table-drawer") === null) opener.current = active === document.body ? null : active;
+    setDrawerOpen(true);
+    setDrawerTab(tab);
+    setTimeout(() => {
+      drawerPart(focusOn)?.focus();
+      if (scrollTo !== null) drawerPart(scrollTo)?.scrollIntoView?.({ block: "start" });
+    }, 50);
+  }, []);
+  const closeDrawer = useCallback((): void => {
+    setDrawerOpen(false);
+    setTimeout(() => {
+      const back = opener.current;
+      opener.current = null;
+      back?.focus();
+      // The opener may be gone (the Receipt chip, a dismissed prompt) or never have had the focus: then the bar's own button takes it.
+      if (back === null || document.activeElement !== back) drawerPart("toggle-drawer")?.focus();
+    }, 0);
+  }, []);
+  const openCashier = useCallback((): void => {
+    setKeyPromptDismissed(true);
+    openDrawerAt("cashier", "add-tel-amount");
+  }, [openDrawerAt]);
+  // The prompt stays out of sight while the drawer with the cashier is open, so asking for it then leads to the cashier's own button.
+  const askForKey = useCallback((): void => {
+    setKeyPromptDismissed(false);
+    if (cashierOpen) openDrawerAt("cashier", drawerPart("renew-session-key") ? "renew-session-key" : "add-tel-amount");
+  }, [cashierOpen, openDrawerAt]);
+  const dismissKeyPrompt = useCallback(() => setKeyPromptDismissed(true), []);
+  const openSettings = useCallback(() => openDrawerAt("settings"), [openDrawerAt]);
+  const openReceipt = useCallback(() => openDrawerAt("receipt"), [openDrawerAt]);
+  const openTrustFacts = useCallback(() => openDrawerAt("help", undefined, "trust-note"), [openDrawerAt]);
+  // The bar's button is the cashier's; on a narrow screen it is the menu, which comes back on the tab the player left.
+  const onToggleDrawer = useCallback((open: boolean): void => (open ? openDrawerAt(fullBar ? "cashier" : drawerTab) : closeDrawer()), [openDrawerAt, closeDrawer, fullBar, drawerTab]);
+  const profilePrompt = useMemo(
+    () =>
+      needsProfile ? (
+        <span className={styles.pickBar} data-testid="pick-username-bar">
+          Pick a username to sit at this table.
+          <Link href={welcomeUrl} className="tp-btn primary" data-testid="pick-username">
+            Pick a username
+          </Link>
+        </span>
+      ) : null,
+    [needsProfile, welcomeUrl],
+  );
+
+  // Sitting and leaving show at once and end when the state confirms, when a refusal comes back, or after a while.
+  useEffect(() => {
+    if (mySeat !== null) setSitting(null);
+    if (mySeat === null) setLeaving(false);
+  }, [mySeat]);
+  useEffect(() => {
+    setSitting(null);
+    setLeaving(false);
+  }, [socket.notice, socket.noticeSeq]);
+  useEffect(() => {
+    if (sitting === null) return;
+    const timer = setTimeout(() => setSitting(null), 30000);
+    return () => clearTimeout(timer);
+  }, [sitting]);
+
+  const shownHand = state?.hand ?? null;
+  const ownHandTitle = useMemo(() => (hole && shownHand && hole.handId === shownHand.handId ? handTitle([...hole.cards, ...shownHand.board]) : null), [hole, shownHand]);
+  const resultText = useMemo(() => (result ? resultLines(result, mySeat).join(" ") : ""), [result, mySeat]);
+  const bigBlind = state?.rules.bigBlind;
+  const logAmounts = useMemo(() => (bigBlind === undefined ? undefined : { units: settings.units, bigBlind }), [settings.units, bigBlind]);
+  const log = useCallback((roomy: boolean) => <ActionLog key={roomy ? "column" : "strip"} tracker={tracker} defaultOpen={roomy && !portrait} amounts={logAmounts} />, [tracker, portrait, logAmounts]);
+  // Only a running turn clock needs the fast tick.
+  const turnRunning = shownHand?.turn != null;
+  const walletLeave =
+    local.shown?.action === "leave-direct" ? (
+      <button type="button" className="tp-btn small primary" onClick={onLeaveDirect} data-testid="notice-leave-direct">
+        Leave from my wallet
+      </button>
+    ) : null;
+
+  const hint = !session.me ? "You are watching. Sign in with your wallet to take a seat." : mySeat !== null ? "Waiting for your turn." : "Pick an empty seat to sit.";
+
+  const connectionText = `${socket.connected ? "Connected to the table." : "Connecting to the table..."} ${account ? `Wallet connected${socket.authed ? " and session key proven" : ""}.` : "Watching as a spectator."}`;
+  const barStatus = { me: session.me, lobby: session.lobby, decision: session.decision, keyExpiry: session.keyExpiry ?? null, onRenewKey: askForKey };
+
+  return (
+    <>
+      <Ticker everyMs={KEY_CLOCK_TICK_MS}>
+        {(nowMs) => (
+          <TopBar
+            {...barStatus}
+            tableId={tableId}
+            state={state}
+            seated={mySeat !== null}
+            resultShowing={result !== null && state?.hand != null && state.hand.handId === result.handId}
+            drawerOpen={drawerOpen && (!fullBar || drawerTab === "cashier")}
+            onToggleDrawer={onToggleDrawer}
+            nowSeconds={Math.floor(nowMs / 1000)}
+            onOpenSettings={openSettings}
+            muted={muted}
+            onToggleMuted={toggleMuted}
+            onLeave={onLeave}
+            notes={
+              <>
+                <TestnetBanner />
+                <button type="button" className={styles.howLink} onClick={openTrustFacts} data-testid="how-it-works">
+                  How this table works
+                </button>
+                <span className={styles.connection} title={connectionText} data-testid="connection-state" data-state={connectState}>
+                  {socket.connected ? "Connected" : "Connecting..."}
+                </span>
+              </>
+            }
+          />
+        )}
+      </Ticker>
+      <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`}>
+        <div className={styles.roomWrap} data-testid={state ? "table-view" : undefined} data-status={state?.status}>
+          {state ? (
+            <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
+              {(nowMs) => (
+                <Stage
+                  state={state}
+                  mySeat={mySeat}
+                  hole={hole}
+                  commitment={commitment}
+                  result={result}
+                  canSit={ready && username !== null && mySeat === null && !myPendingBuyIn}
+                  settings={settings}
+                  layoutName={portrait ? "port" : "land"}
+                  nowMs={nowMs}
+                  onSit={setSitSeat}
+                  actions={tracker.tags}
+                  tracker={tracker}
+                  showReceiptChip={!drawerOpen || drawerTab !== "receipt"}
+                  onOpenReceipt={openReceipt}
+                  sitting={sitting}
+                  leaving={leaving}
+                />
+              )}
+            </Ticker>
+          ) : (
+            <p className="t-small c-3" style={{ padding: 24 }} data-testid="table-loading">
+              Loading the table...
+            </p>
+          )}
+          <ConnectionCard phase={phase} seated={mySeat !== null} configError={configError} onRetry={configError !== null ? reloadConfig : socket.reconnect} />
+          {halted ? (
+            <p className={`${styles.notice} ${styles.noticeWarn}`} role="alert" data-testid="table-halted">
+              This table is halted{state?.haltReason ? `: ${state.haltReason}` : ""}. You can still leave from your wallet or void a stalled hand. {walletLeave}
+            </p>
+          ) : notice ? (
+            <p className={styles.notice} role="alert" data-testid="table-notice">
+              {notice} {walletLeave}
+              {socketShown !== null && notice === socketShown && socket.noticeCode === "NO_PROFILE" ? (
+                <Link href={welcomeUrl} className="tp-btn small primary" data-testid="notice-pick-username">
+                  Pick a username
+                </Link>
+              ) : null}
+              {socketShown !== null && notice === socketShown && (socket.noticeCode === "NOT_AUTHENTICATED" || socket.noticeCode === "AUTH_FAILED") ? (
+                session.decision !== null && session.decision !== "ready" ? (
+                  <button type="button" className="tp-btn small primary" onClick={askForKey} data-testid="notice-renew-key">
+                    {needsRenewal(session.decision) ? "Renew session key" : "Add TEL to start"}
+                  </button>
+                ) : (
+                  <button type="button" className="tp-btn small primary" onClick={socket.reconnect} data-testid="notice-reprove">
+                    Prove session key again
+                  </button>
+                )
+              ) : null}
+            </p>
+          ) : null}
+          {keyDecision !== null && keyDecision !== "ready" ? (
+            <SessionKeyPrompt
+              decision={keyDecision}
+              onRenew={() => (chain && account ? void renewSessionKey(txs, chain, account, notify) : notify("Connect your wallet first."))}
+              onOpenCashier={openCashier}
+              onDismiss={dismissKeyPrompt}
+              hidden={cashierOpen}
+            />
+          ) : null}
+          {!walletOnly && (!session.me || !session.me.profile || !session.chainOk) ? (
+            <div className={`tp-panel-raised ${styles.prompt}`}>
+              {!session.me && remembered ? (
+                <>
+                  <p>Connect your wallet to leave the table or withdraw.</p>
+                  <button type="button" className="tp-btn primary" onClick={() => void session.signIn()} data-testid="connect-button">
+                    Connect your wallet
+                  </button>
+                </>
+              ) : !session.me ? (
+                <>
+                  <p>Sign in with your wallet to take a seat.</p>
+                  <button type="button" className="tp-btn primary" onClick={() => void session.signIn()} data-testid="connect-button">
+                    Sign in with your wallet
+                  </button>
+                  <Link href="/login">Sign-in page</Link>
+                </>
+              ) : !session.me.profile ? (
+                <p data-testid="needs-profile">
+                  Pick a username and country to sit at a table. <Link href="/welcome">Finish setup</Link>
+                </p>
+              ) : (
+                <>
+                  <p>Your wallet is not on {session.networkName}.</p>
+                  <button type="button" className="tp-btn chain" onClick={() => void session.switchChain()} data-testid="switch-network">
+                    Switch network
+                  </button>
+                </>
+              )}
+            </div>
+          ) : null}
+        </div>
+        {state ? (
+          <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={profilePrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} units={settings.units} log={log} onAct={onAct} />}
+          </Ticker>
+        ) : (
+          <footer className={styles.actionArea} />
+        )}
+        <div className="sr-only" aria-live="polite" data-testid="live-region">
+          {state ? announcement(state, mySeat) : ""}
+        </div>
+        <div className="sr-only" aria-live="polite" data-testid="event-region">
+          {[eventAnnouncements(tracker.fresh), resultText].filter((x) => x !== "").join(" ")}
+        </div>
+      </div>
+      <Drawer
+        open={drawerOpen}
+        tab={drawerTab}
+        onTab={setDrawerTab}
+        onClose={closeDrawer}
+        status={
+          fullBar ? null : (
+            <>
+              <Ticker everyMs={KEY_CLOCK_TICK_MS}>{(nowMs) => <BarStatus {...barStatus} nowSeconds={Math.floor(nowMs / 1000)} />}</Ticker>
+              <MuteButton muted={muted} onToggle={toggleMuted} />
+            </>
+          )
+        }
+        panels={{
+          cashier:
+            config && hasCashier ? (
+              <Cashier session={session} txs={txs} config={config} atTable={mySeatView ? parseWeiString(mySeatView.stack) : null} atTableUnknown={remembered && state === null} rules={state?.rules ?? null} />
+            ) : (
+              <p className="t-small c-2">{session.me?.profile ? "The cashier opens once your wallet is connected and the table service answers." : "Sign in with your wallet and pick a username to use the cashier."}</p>
+            ),
+          receipt: (
+            <>
+              {result ? (
+                <ResultPanel key={result.handId} result={result} onVerify={readChain ? () => verifyDeckOnChain(readChain, result) : null} />
+              ) : (
+                <p className="t-small c-2">No receipt yet. It shows here when a hand ends.</p>
+              )}
+              <TxList txs={txs.txs} explorerUrl={config?.explorerUrl ?? null} />
+            </>
+          ),
+          settings: <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} />,
+          help: (
+            <>
+              {mySeat !== null || (chain !== null && account !== null) ? (
+                <LiveExits chain={chain} tableId={tableId} serverSeated={state === null ? null : mySeat !== null} seedTimeout={state?.rules.seedTimeout ?? null} settleTimeout={state?.rules.settleTimeout ?? null} activity={rawState} onLeaveDirect={onLeaveDirect} onVoid={onVoid} onForceExit={onForceExit} />
+              ) : null}
+              <TrustFacts />
+            </>
+          ),
+        }}
+      />
+      {state && sitSeat !== null && mySeat === null ? (
+        <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} onConfirm={onConfirmSit} onCancel={closeSit} />
+      ) : null}
+    </>
+  );
+}

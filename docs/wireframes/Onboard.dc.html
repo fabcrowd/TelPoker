@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Onboard and get TEL</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2F5BEA}a:hover{color:#1E3FB0}
+</style>
+</helmet>
+<div style="min-height: 900px; background: #F3F4F6; font-family: Inter, system-ui, sans-serif; color: #111827">
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 16px 32px; background: #FFFFFF; border-bottom: 1px solid #D1D5DB">
+<div style="font-size: 20px; font-weight: 700">TelcoinPoker</div>
+<div style="font-size: 14px; color: #4B5563">Telcoin Network · TEL only</div>
+</div>
+<div style="max-width: 1216px; margin: 0 auto; padding: 32px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<div style="flex: 1 1 480px; min-width: 0; background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 12px; padding: 28px; display: flex; flex-direction: column; gap: 20px">
+<h1 style="margin: 0; font-size: 28px; line-height: 36px">Sit down in four steps</h1>
+<div style="display: flex; gap: 16px; align-items: flex-start">
+<div style="flex: 0 0 32px; height: 32px; border-radius: 16px; background: #2F5BEA; color: #FFFFFF; font-weight: 700; display: flex; align-items: center; justify-content: center">1</div>
+<div style="display: flex; flex-direction: column; gap: 8px; flex: 1 1 auto">
+<div style="font-weight: 600">Connect a wallet</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<button style="font: inherit; font-size: 14px; min-height: 44px; padding: 0 16px; border: 1px solid #D1D5DB; border-radius: 8px; background: #FFFFFF; color: #111827">Telcoin wallet</button>
+<button style="font: inherit; font-size: 14px; min-height: 44px; padding: 0 16px; border: 1px solid #D1D5DB; border-radius: 8px; background: #FFFFFF; color: #111827">MetaMask</button>
+<button style="font: inherit; font-size: 14px; min-height: 44px; padding: 0 16px; border: 1px solid #D1D5DB; border-radius: 8px; background: #FFFFFF; color: #111827">WalletConnect</button>
+</div>
+</div>
+</div>
+<div style="display: flex; gap: 16px; align-items: flex-start">
+<div style="flex: 0 0 32px; height: 32px; border-radius: 16px; background: #E5E7EB; color: #111827; font-weight: 700; display: flex; align-items: center; justify-content: center">2</div>
+<div style="display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto">
+<div style="font-weight: 600">Add Telcoin Network</div>
+<button style="font: inherit; font-weight: 600; align-self: flex-start; min-height: 44px; padding: 0 16px; border: 1px solid #2F5BEA; border-radius: 8px; background: #FFFFFF; color: #2F5BEA">Add Telcoin Network to MetaMask</button>
+<div style="font-size: 14px; line-height: 20px; color: #4B5563">One click: switches if MetaMask already has it, otherwise adds it (name, RPC, explorer, TEL with 18 decimals) and switches. Telcoin Network · chain 731 · rpc.telcoin.network · telscan.io (verified).</div>
+</div>
+</div>
+<div style="display: flex; gap: 16px; align-items: flex-start">
+<div style="flex: 0 0 32px; height: 32px; border-radius: 16px; background: #E5E7EB; color: #111827; font-weight: 700; display: flex; align-items: center; justify-content: center">3</div>
+<div style="display: flex; flex-direction: column; gap: 6px; flex: 1 1 auto">
+<div style="font-weight: 600">Sign in with your wallet</div>
+<div style="font-size: 14px; line-height: 20px; color: #4B5563">One SIWE message. No gas, no transaction. Creates the player account keyed to the address.</div>
+</div>
+</div>
+<div style="display: flex; gap: 16px; align-items: flex-start">
+<div style="flex: 0 0 32px; height: 32px; border-radius: 16px; background: #E5E7EB; color: #111827; font-weight: 700; display: flex; align-items: center; justify-content: center">4</div>
+<div style="display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto">
+<div style="font-weight: 600">Region and age check</div>
+<div style="font-size: 14px; line-height: 20px; color: #4B5563">Geo-IP and VPN check runs first. Blocked regions see a notice and cannot sit.</div>
+<label style="display: flex; gap: 10px; align-items: center; font-size: 14px; min-height: 44px"><input type="checkbox" style="width: 20px; height: 20px">I am 18 or older and accept the terms and house rules</label>
+<button style="font: inherit; font-weight: 600; min-height: 48px; border: 0; border-radius: 8px; background: #2F5BEA; color: #FFFFFF">Enter the lobby</button>
+</div>
+</div>
+</div>
+<div style="flex: 1 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<div style="background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 8px">
+<div style="font-size: 14px; color: #4B5563">Native TEL on Telcoin Network</div>
+<div style="font-size: 32px; font-weight: 700">0.00 TEL</div>
+<div style="font-size: 14px; line-height: 20px; color: #B45309; font-weight: 600">You need TEL here to buy in. Pick where your TEL is now.</div>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 12px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-size: 20px; line-height: 28px">Get TEL</h2>
+<div style="border: 1px solid #E5E7EB; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+<div style="font-weight: 600">Legacy TEL on Ethereum, Polygon or Base</div>
+<div style="font-size: 14px; line-height: 21px; color: #374151">We run the official contracts for you, step by step, and you approve each one in MetaMask. Gas on the source chain is paid in ETH or POL.</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<label style="display: flex; gap: 8px; align-items: center; font-size: 14px">From<select style="font: inherit; min-height: 44px; padding: 0 10px; border: 1px solid #D1D5DB; border-radius: 8px; background: #FFFFFF"><option>Base</option><option>Polygon</option><option>Ethereum</option></select></label>
+<button style="font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 0; border-radius: 8px; background: #2F5BEA; color: #FFFFFF">Upgrade and bridge for me</button>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 18px">
+<div style="display: flex; justify-content: space-between; gap: 8px"><span>1 Approve legacy TEL for the upgrade</span><span style="color: #047857; font-weight: 600">Done</span></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span>2 Upgrade 1:1 to TEL3 (migrate)</span><span style="color: #047857; font-weight: 600">Done</span></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span>3 Approve the bridge wrapper</span><span style="color: #047857; font-weight: 600">Done</span></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span>4 Send through LayerZero (fee quoted first)</span><span style="color: #B45309; font-weight: 600">Sent</span></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span>5 Arrives on Telcoin Network</span><span style="color: #4B5563">Waiting</span></div>
+</div>
+<div style="font-size: 13px; line-height: 20px; color: #4B5563">Steps already done are skipped. Amounts below 0.000001 TEL stay behind (bridge precision). Track it on <a href="https://layerzeroscan.com/">LayerZero Scan</a>, or use the official page at <a href="https://telcoin.network/tel-bridge/">telcoin.network/tel-bridge</a>.</div>
+</div>
+<div style="border: 1px solid #E5E7EB; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+<div style="font-weight: 600">No TEL yet: Buy TEL</div>
+<div style="font-size: 14px; line-height: 21px; color: #374151">Card or bank through a licensed on-ramp partner, delivered to your own wallet. We never sell TEL. If the partner delivers on another chain, the bridge guide above finishes the trip.</div>
+</div>
+<div style="border: 1px solid #E5E7EB; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+<div style="font-weight: 600">TEL on an exchange</div>
+<div style="font-size: 14px; line-height: 21px; color: #374151">Withdraw to your own wallet, then follow the steps above if it lands on another chain.</div>
+</div>
+<div style="border: 1px solid #E5E7EB; border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+<div style="font-weight: 600">Already on Telcoin Network</div>
+<div style="font-size: 14px; line-height: 21px; color: #374151">Add TEL moves it from your wallet into your lobby balance in one signature. That first deposit also starts your session key, so tables need no more pop-ups.</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

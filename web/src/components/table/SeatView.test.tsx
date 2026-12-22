@@ -1,0 +1,58 @@
+import { cleanup, render, screen, fireEvent } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { emptyTracker, trackState } from "../../lib/table/actionLog";
+import { tableState } from "../../lib/table/fixtures";
+import { ActionLog } from "./ActionLog";
+import { SeatView, type SeatViewProps } from "./SeatView";
+
+afterEach(cleanup);
+
+const seat = tableState().seats[0];
+const base: SeatViewProps = {
+  seatNo: 0, at: [0, 0], side: "c", seat, isHero: false, isTurn: false, clock: null, clockLow: false,
+  pendingBuyIn: false, pendingLeave: false, canSit: false, minBuyIn: "0", won: null, onSit: vi.fn(),
+};
+
+describe("SeatView feedback", () => {
+  it("shows a short Joining label with a spinner while another player's buy-in is pending", () => {
+    render(<SeatView {...base} seat={undefined} pendingBuyIn />);
+    expect(screen.getByTestId("seat-0-pending").textContent).toContain("Joining");
+    expect(screen.getByTestId("seat-0-plate")).toBeTruthy();
+  });
+
+
+  it("shows the seat's last action with its amount", () => {
+    render(<SeatView {...base} action={{ kind: "raise", text: "Raise to 6.00" }} />);
+    expect(screen.getByTestId("seat-0-action").textContent).toBe("Raise to 6.00");
+  });
+
+  it("shows seconds on the acting seat only", () => {
+    const { rerender } = render(<SeatView {...base} isTurn clock={0.5} seconds={12} />);
+    expect(screen.getByTestId("seat-0-seconds").textContent).toBe("12");
+    rerender(<SeatView {...base} seconds={12} />);
+    expect(screen.queryByTestId("seat-0-seconds")).toBeNull();
+  });
+
+  it("shows Sitting down on an empty seat after the click", () => {
+    render(<SeatView {...base} seat={undefined} canSit sitting />);
+    expect(screen.getByTestId("seat-0-sitting").textContent).toContain("Sitting");
+    expect(screen.queryByTestId("sit-here-0")).toBeNull();
+  });
+
+  it("shows Leaving after this hand at once", () => {
+    render(<SeatView {...base} pendingLeave />);
+    expect(screen.getByTestId("seat-0").textContent).toContain("Leaving after this hand");
+  });
+});
+
+describe("ActionLog", () => {
+  it("lists the hand and opens the previous hand", () => {
+    let t = trackState(emptyTracker(), tableState({ hand: { handId: "1", stage: "betting", buttonSeat: 0, street: 0, board: [], pot: "0", betToMatch: "0", turn: null } }));
+    t = trackState(t, tableState({ hand: { handId: "2", stage: "betting", buttonSeat: 0, street: 1, board: [0, 14, 27], pot: "0", betToMatch: "0", turn: null } }));
+    render(<ActionLog tracker={t} defaultOpen />);
+    expect(screen.getByText("Flop")).toBeTruthy();
+    expect(screen.getByTestId("action-log-previous").textContent).toContain("Previous hand 1");
+    fireEvent.click(screen.getByTestId("action-log-toggle"));
+    expect(screen.queryByText("Flop")).toBeNull();
+  });
+});

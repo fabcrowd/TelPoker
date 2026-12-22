@@ -1,0 +1,83 @@
+"use client";
+
+import type { KeyboardEvent, ReactNode } from "react";
+import styles from "./Table.module.css";
+
+export type DrawerTab = "cashier" | "receipt" | "settings" | "help";
+
+const TABS: readonly { id: DrawerTab; label: string }[] = [
+  { id: "cashier", label: "Cashier" },
+  { id: "receipt", label: "Receipt" },
+  { id: "settings", label: "Settings" },
+  { id: "help", label: "Help" },
+];
+
+const tabId = (id: DrawerTab): string => `drawer-tab-${id}`;
+const panelId = (id: DrawerTab): string => `drawer-panel-${id}`;
+
+function nextIndex(key: string, at: number): number | null {
+  if (key === "ArrowRight") return (at + 1) % TABS.length;
+  if (key === "ArrowLeft") return (at - 1 + TABS.length) % TABS.length;
+  if (key === "Home") return 0;
+  if (key === "End") return TABS.length - 1;
+  return null;
+}
+
+export interface DrawerProps {
+  open: boolean;
+  tab: DrawerTab;
+  onTab: (tab: DrawerTab) => void;
+  onClose: () => void;
+  /** Shown above the tabs: what a narrow top bar has no room for. */
+  status?: ReactNode;
+  panels: Record<DrawerTab, ReactNode>;
+}
+
+/** The side drawer: docked beside the room on a wide window, a sheet from the bottom on a narrow one. Every panel stays mounted, so a typed amount or a deck verdict survives a tab change. */
+export function Drawer({ open, tab, onTab, onClose, status = null, panels }: DrawerProps) {
+  function onTabKey(event: KeyboardEvent<HTMLDivElement>): void {
+    const next = TABS[nextIndex(event.key, TABS.findIndex((t) => t.id === tab)) ?? -1];
+    if (next === undefined) return;
+    event.preventDefault();
+    onTab(next.id);
+    document.getElementById(tabId(next.id))?.focus();
+  }
+  return (
+    <aside
+      id="table-drawer"
+      className={`${styles.drawer} ${open ? "" : styles.drawerClosed}`}
+      aria-label="Cashier, receipt, settings and help"
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
+      data-testid="table-drawer"
+      data-open={open}
+    >
+      <div className={styles.drawerHead}>
+        {status ? <div className={styles.drawerStatus}>{status}</div> : null}
+        <div className={styles.drawerTabs}>
+          <div className="tp-tabs" role="tablist" aria-label="Table drawer" onKeyDown={onTabKey}>
+            {TABS.map((t) => (
+              <button key={t.id} id={tabId(t.id)} type="button" role="tab" className={t.id === tab ? "on" : ""} aria-selected={t.id === tab} aria-controls={panelId(t.id)} tabIndex={t.id === tab ? 0 : -1} onClick={() => onTab(t.id)} data-testid={tabId(t.id)}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <button type="button" className={styles.drawerClose} onClick={onClose} aria-label="Close" data-testid="drawer-close">
+            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <div className={styles.drawerBody}>
+        {TABS.map((t) => (
+          <div key={t.id} id={panelId(t.id)} role="tabpanel" aria-labelledby={tabId(t.id)} className={styles.drawerPanel} hidden={t.id !== tab} data-testid={panelId(t.id)}>
+            {panels[t.id]}
+          </div>
+        ))}
+      </div>
+    </aside>
+  );
+}

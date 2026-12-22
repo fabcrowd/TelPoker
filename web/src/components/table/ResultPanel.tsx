@@ -1,0 +1,86 @@
+"use client";
+
+import { type HandResultView } from "@telcoinpoker/shared";
+import { useState } from "react";
+import { telText } from "../../lib/table/amounts";
+import type { DeckVerdict } from "../../lib/table/verifyDeck";
+import { CardFace } from "./CardFace";
+import styles from "./Table.module.css";
+
+/** The receipt after the hand (UI-DESIGN 5.9): board, shown hands, payouts, rake and the Verify button. */
+export function ResultPanel({ result, onVerify }: { result: HandResultView; onVerify: (() => Promise<DeckVerdict>) | null }) {
+  const hasFees = result.seats.some((s) => s.handFee !== undefined);
+  const [verdict, setVerdict] = useState<DeckVerdict | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function verify(): Promise<void> {
+    if (!onVerify) return;
+    setBusy(true);
+    setVerdict(await onVerify());
+    setBusy(false);
+  }
+
+  return (
+    <section className={`tp-panel-raised ${styles.section} a-rise`} data-testid="result-panel" data-hand={result.handId} aria-label="Hand receipt">
+      <h2 className="t-h3">{result.voided ? `Hand ${result.handId} was voided` : `Hand ${result.handId} receipt`}</h2>
+      <div className={styles.receiptCards}>
+        {result.board.map((c, i) => (
+          <CardFace key={i} card={c} />
+        ))}
+      </div>
+      <table className={styles.receiptTable}>
+        <thead>
+          <tr>
+            <th scope="col">Player</th>
+            <th scope="col">Cards</th>
+            <th scope="col">In</th>
+            <th scope="col">Payout</th>
+            {hasFees ? <th scope="col">Hand fee</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {result.seats.map((s) => (
+            <tr key={s.seat} data-testid={`result-seat-${s.seat}`}>
+              <td>
+                {s.username}
+                {s.folded ? " (folded)" : ""}
+              </td>
+              <td>
+                <span className={styles.receiptCards}>{s.hole ? s.hole.map((c, i) => <CardFace key={i} card={c} />) : "-"}</span>
+              </td>
+              <td className="t-num">{telText(s.committed)}</td>
+              <td className="t-num" data-testid={`result-payout-${s.seat}`}>
+                {telText(s.payout)}
+              </td>
+              {hasFees ? (
+                <td className="t-num" data-testid={`result-fee-${s.seat}`}>
+                  {telText(s.handFee ?? "0")}
+                </td>
+              ) : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="t-small c-2">
+        Rake: <span data-testid="result-rake">{telText(result.rake)}</span> TEL. Settled by the contract.
+      </p>
+      {result.handFeeTotal !== undefined ? (
+        <p className="t-small c-2">
+          Hand fee total: <span data-testid="result-fee-total">{telText(result.handFeeTotal)}</span> TEL. It repays the table's gas and is not rake{result.voided ? "; a voided hand refunds it" : ""}.
+        </p>
+      ) : null}
+      {result.voided ? null : (
+        <>
+          <button type="button" className="tp-btn chain" onClick={verify} disabled={busy || !onVerify} data-testid="verify-deck">
+            {busy ? "Checking..." : "Verify deck"}
+          </button>
+          {verdict ? (
+            <p className={verdict.ok ? "c-mint" : verdict.unavailable ? "c-amber" : "c-coral"} role="status" data-testid="verify-result" data-ok={verdict.ok ? "true" : verdict.unavailable ? "unknown" : "false"}>
+              {verdict.message}
+            </p>
+          ) : null}
+        </>
+      )}
+    </section>
+  );
+}

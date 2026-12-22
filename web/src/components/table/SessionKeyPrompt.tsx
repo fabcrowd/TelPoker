@@ -1,0 +1,62 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+import { needsRenewal, type SessionKeyDecision } from "../../lib/table/sessionKey";
+import styles from "./Table.module.css";
+
+export interface SessionKeyPromptProps {
+  decision: SessionKeyDecision;
+  /** Sends the renewal transaction; runs only when the player presses the button. */
+  onRenew: () => void;
+  onOpenCashier: () => void;
+  onDismiss: () => void;
+  /** Out of sight while the cashier, which offers the same steps, is open beside it. */
+  hidden?: boolean;
+}
+
+/** Opens by itself when the session key is not usable. It never sends anything on its own. */
+export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, hidden = false }: SessionKeyPromptProps) {
+  const dialog = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!hidden) dialog.current?.focus();
+  }, [hidden]);
+  if (decision === "ready") return null;
+  const renewing = needsRenewal(decision);
+  return (
+    <div
+      ref={dialog}
+      tabIndex={-1}
+      className={`tp-panel-raised ${styles.prompt} ${styles.keyPrompt}`}
+      style={hidden ? { display: "none" } : undefined}
+      role="dialog"
+      aria-label="Session key"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onDismiss();
+      }}
+      data-testid="session-key-prompt"
+      data-decision={decision}
+    >
+      {renewing ? (
+        <>
+          <p>
+            Your session key signs your table actions without a wallet pop-up. It needs renewing before you can sit or act. Renewing is one wallet transaction that you
+            confirm.
+          </p>
+          <button type="button" className="tp-btn primary" onClick={onRenew} data-testid="prompt-renew-key">
+            Renew session key
+          </button>
+        </>
+      ) : (
+        <>
+          <p>Add TEL to start; that also authorizes your session key.</p>
+          <button type="button" className="tp-btn primary" onClick={onOpenCashier} data-testid="prompt-open-cashier">
+            Open the cashier
+          </button>
+        </>
+      )}
+      <button type="button" className="tp-btn quiet small" onClick={onDismiss}>
+        Not now
+      </button>
+    </div>
+  );
+}

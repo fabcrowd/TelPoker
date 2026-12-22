@@ -1,0 +1,91 @@
+import { numberToHex, toFunctionSelector } from "viem";
+import { describe, expect, it, vi } from "vitest";
+import type { Eip1193Provider } from "../wallet";
+import { forceExitCall, requestLeaveDirectCall, turnTimeoutCall, voidHandCall, type CallData, type ChainContext } from "./chain";
+import { CONFIG } from "./fixtures";
+import { sendAndTrack, sendFailureOutcome } from "./tx";
+
+const HASH = `0x${"ab".repeat(32)}`;
+const call = { to: "0x1111111111111111111111111111111111111111", data: "0x" } as const;
+const noSleep = async (): Promise<void> => undefined;
+
+function provider(receipt: () => unknown, send: () => unknown = () => HASH): Eip1193Provider {
+  return {
+    request: vi.fn(async ({ method }: { method: string }) => {
+      if (method === "eth_sendTransaction") return send();
+      return receipt();
+    }),
+  } as unknown as Eip1193Provider;
+}
+
+describe("sendAndTrack outcomes", () => {
+  it("reports included for a status 1 receipt and failed for status 0", async () => {
+    expect(await sendAndTrack(provider(() => ({ status: "0x1" })), "0xa", call, () => undefined, noSleep)).toBe("included");
+    expect(await sendAndTrack(provider(() => ({ status: "0x0" })), "0xa", call, () => undefined, noSleep)).toBe("failed");
+  });
+
+  it("reports unknown when no receipt arrives in time, and when every receipt read throws", async () => {
+    expect(await sendAndTrack(provider(() => null), "0xa", call, () => undefined, noSleep)).toBe("unknown");
+    expect(
+      await sendAndTrack(provider(() => { throw new Error("rpc down"); }), "0xa", call, () => undefined, noSleep),
+    ).toBe("unknown");
+  });
+
+  it("reports rejected when the player refuses the prompt, and failed when the wallet cannot send", async () => {
+    expect(await sendAndTrack(provider(() => null, () => { throw { code: 4001 }; }), "0xa", call, () => undefined, noSleep)).toBe("rejected");
+    expect(await sendAndTrack(provider(() => null, () => { throw { code: 4100 }; }), "0xa", call, () => undefined, noSleep)).toBe("failed");
+  });
+});
+
+describe("the gas limit of a sent call", () => {
+  const ctx = { config: CONFIG } as ChainContext;
+  const sentRequest = async (sentCall: CallData): Promise<Record<string, unknown>> => {
+    const p = provider(() => ({ status: "0x1" }));
+    await sendAndTrack(p, "0xa", sentCall, () => undefined, noSleep);
+    const [{ params }] = vi.mocked(p.request).mock.calls[0] as unknown as [{ params: [Record<string, unknown>] }];
+    return params[0];
+  };
+  it.each([
+    ["timeout", turnTimeoutCall(ctx, 7n), 500_000n],
+    ["voidHand", voidHandCall(ctx, 7n), 800_000n],
+    ["forceExit", forceExitCall(ctx, 1), 800_000n],
+  ])("%s carries its own limit as a hex quantity, so the wallet needs no estimate", async (_name, exitCall, gas) => {
+    expect((await sentRequest(exitCall)).gas).toBe(numberToHex(gas));
+  });
+  it("leaves the limit to the wallet for a call without one, the leave request included", async () => {
+    expect(await sentRequest(call)).not.toHaveProperty("gas");
+    expect(await sentRequest(requestLeaveDirectCall(ctx, 1))).not.toHaveProperty("gas");
+  });
+});
+
+describe("sendFailureOutcome", () => {
+  it("says the turn is over, not that the wallet is unsure, when the contract answers BadPhase", async () => {
+    const report = vi.fn();
+    const refused = { code: -32603, message: "execution reverted", data: toFunctionSelector("BadPhase()") };
+    expect(await sendAndTrack(provider(() => null, () => { throw refused; }), "0xa", call, report, noSleep)).toBe("failed");
+    expect(report.mock.calls).toEqual([[{ hash: null, status: "failed", message: "That turn is already over. Nothing was sent." }]]);
+  });
+  it("only 4001 is rejected; named pre-broadcast codes are failed; anything else may have been broadcast and is unknown", () => {
+    expect(sendFailureOutcome({ code: 4001 })).toBe("rejected");
+    for (const code of [4100, 4200, 4900, 4901, -32602]) expect(sendFailureOutcome({ code })).toBe("failed");
+    expect(sendFailureOutcome({ code: -32603 })).toBe("unknown");
+    expect(sendFailureOutcome(new Error("request timed out"))).toBe("unknown");
+    expect(sendFailureOutcome(undefined)).toBe("unknown");
+  });
+  it("sendAndTrack reports unknown for a timeout thrown by the wallet", async () => {
+    const p = { request: vi.fn(async () => { throw new Error("timeout"); }) } as unknown as Eip1193Provider;
+    expect(await sendAndTrack(p, "0xa", call, () => undefined, noSleep)).toBe("unknown");
+  });
+  it.each([new Error("timeout"), { code: -32603, message: "Internal JSON-RPC error." }])("records a transaction that may have been broadcast as not confirmed, never as failed", async (cause) => {
+    const report = vi.fn();
+    await sendAndTrack(provider(() => null, () => { throw cause; }), "0xa", call, report, noSleep);
+    expect(report.mock.calls).toEqual([[{ hash: null, status: "sent", message: "The wallet did not confirm. Check your wallet's activity." }]]);
+  });
+  it("still records a refusal and a wallet that cannot send as failed", async () => {
+    for (const code of [4001, 4100]) {
+      const report = vi.fn();
+      await sendAndTrack(provider(() => null, () => { throw { code }; }), "0xa", call, report, noSleep);
+      expect(report.mock.calls[0]![0]).toMatchObject({ status: "failed" });
+    }
+  });
+});

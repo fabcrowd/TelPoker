@@ -1,0 +1,11 @@
+.name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  font-weight: 650;
+}
+.name > [data-username] { min-width: 0; }
+/* Only here: the table page draws the same flag with its own border. */
+.name > [data-country] { border-color: var(--line-strong); border-radius: 2px; }

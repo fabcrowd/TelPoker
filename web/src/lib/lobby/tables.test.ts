@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { lobbyTable, TEL } from "./fixtures";
+import { avgPotText, feltTel, filterTables, hasFreeSeat, isOpen, mySeat, quickSeat, seatSpot, shortTel, stackAtTables, summary } from "./tables";
+
+const full = lobbyTable(1, 6);
+const free = lobbyTable(2, 2);
+const halted = lobbyTable(3, 1, { status: "halted" });
+
+describe("lobby tables", () => {
+  it("counts only open tables and every seated player", () => {
+    expect(summary([full, free, halted])).toBe("2 tables open · 9 players seated");
+    expect(summary([lobbyTable(1, 1)])).toBe("1 table open · 1 player seated");
+  });
+
+  it("has a free seat only at an open table that is not full", () => {
+    expect([full, free, halted].map(hasFreeSeat)).toEqual([false, true, false]);
+    expect(isOpen(lobbyTable(1, 0, { status: "stopped" }))).toBe(false);
+    expect(isOpen(lobbyTable(1, 0, { status: "idle" }))).toBe(true);
+  });
+
+  it("filters by name and by free seats over many tables", () => {
+    const many = Array.from({ length: 12 }, (_, i) => lobbyTable(i + 1, i % 2 === 0 ? 6 : 3));
+    expect(filterTables(many, { hideFull: true, search: "" }).map((t) => t.id)).toEqual([2, 4, 6, 8, 10, 12]);
+    expect(filterTables(many, { hideFull: false, search: " TABLE 1" }).map((t) => t.id)).toEqual([1, 10, 11, 12]);
+    expect(filterTables(many, { hideFull: true, search: "table 1" }).map((t) => t.id)).toEqual([10, 12]);
+    expect(filterTables(many, { hideFull: false, search: "x" })).toEqual([]);
+  });
+
+  it("quick seat takes the first table with a free seat where the player does not sit yet", () => {
+    expect(quickSeat([full, free, lobbyTable(4, 0)], null)?.id).toBe(2);
+    expect(quickSeat([full, free, lobbyTable(4, 0)], "alice")?.id).toBe(4);
+    expect(quickSeat([full, halted], null)).toBeNull();
+  });
+
+  it("finds the player's seat and adds up the stacks", () => {
+    expect(mySeat(free, "bob")?.seat).toBe(1);
+    expect(mySeat(free, null)).toBeNull();
+    expect(stackAtTables([full, free], "bob")).toBe(200n * TEL);
+    expect(stackAtTables([full], "zoe")).toBe(0n);
+  });
+});
+
+describe("lobby amounts", () => {
+  it("drops zeros nobody needs and never rounds a stake", () => {
+    expect(shortTel((TEL / 2000n).toString())).toBe("0.0005");
+    expect(shortTel((TEL / 10n).toString())).toBe("0.1");
+    expect(shortTel((10_000n * TEL).toString())).toBe("10,000");
+  });
+
+  it("cuts a long stack on the felt instead of rounding it up", () => {
+    expect(feltTel("99999999999999999")).toBe("0.09999");
+    expect(feltTel((1_200n * TEL).toString())).toBe("1,200");
+    expect(feltTel("0")).toBe("0");
+  });
+
+  it("shows a dash until there is an average pot", () => {
+    expect(avgPotText(lobbyTable(1, 0).stats)).toBe("–");
+    expect(avgPotText({ handsSettled: 20, handsPerHour: 12, avgPotBb: 14.26 })).toBe("14.3 BB");
+  });
+});
+
+describe("seat spots", () => {
+  it("puts seat 0 at the bottom centre and keeps every seat inside the felt box", () => {
+    expect(seatSpot(0, 6)).toEqual({ left: 50, top: 87 });
+    for (let n = 2; n <= 9; n++) {
+      for (let i = 0; i < n; i++) {
+        const { left, top } = seatSpot(i, n);
+        expect(left).toBeGreaterThanOrEqual(12);
+        expect(left).toBeLessThanOrEqual(88);
+        expect(top).toBeGreaterThanOrEqual(12);
+        expect(top).toBeLessThanOrEqual(88);
+      }
+    }
+  });
+
+  it("goes clockwise: the next seat is on the left", () => {
+    expect(seatSpot(1, 6).left).toBeLessThan(50);
+    expect(seatSpot(5, 6).left).toBeGreaterThan(50);
+  });
+});

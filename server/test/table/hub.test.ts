@@ -1,0 +1,170 @@
+import {
+  actionTypedData,
+  pokerDomain,
+  seedTypedData,
+  type ClientMessage,
+  type PublicTableState,
+  type ServerMessage,
+} from "@telcoinpoker/shared";
+import { bytesToHex, type Address } from "viem";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { afterEach, describe, expect, it } from "vitest";
+import { TableHub, type ConnectionHandle } from "../../src/table/hub";
+import { createHandIdGenerator, TableLoop } from "../../src/table/tableLoop";
+import type { TableSink } from "../../src/table/types";
+import { FakeLedger, LEDGER } from "./fakeLedger";
+import { TEST_LOOP_OPTIONS, until } from "./harness";
+
+class Client {
+  readonly inbox: ServerMessage[] = [];
+  handle: ConnectionHandle;
+  readonly #answered = new Set<string>();
+  constructor(
+    private readonly hub: TableHub,
+    readonly owner = privateKeyToAccount(generatePrivateKey()),
+    readonly session = privateKeyToAccount(generatePrivateKey()),
+    readonly seat = -1,
+  ) {
+    this.handle = this.connect();
+  }
+
+  connect(): ConnectionHandle {
+    return this.hub.connect({
+      send: (m) => {
+        this.inbox.push(m);
+        void this.react(m);
+      },
+      close: () => undefined,
+    });
+  }
+
+  send(msg: ClientMessage | string): Promise<void> {
+    return this.handle.receive(typeof msg === "string" ? msg : JSON.stringify(msg, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v)));
+  }
+
+  async auth(key = this.session): Promise<void> {
+    const hello = this.inbox.filter((m) => m.type === "hello").at(-1);
+    if (hello?.type !== "hello") throw new Error("no hello");
+    await this.send({ type: "auth", owner: this.owner.address, signature: await key.signMessage({ message: hello.authMessage }) });
+  }
+
+  private async react(m: ServerMessage): Promise<void> {
+    if (this.seat < 0) return;
+    const domain = pokerDomain(2017, LEDGER);
+    if (m.type === "seedRequest") {
+      const playerSeed = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+      const signature = await this.session.signTypedData(seedTypedData(domain, { table: 1, handId: BigInt(m.handId), seat: m.seat, playerSeed }));
+      await this.send({ type: "seed", table: 1, handId: m.handId, seat: m.seat, playerSeed, signature });
+    }
+    const turn = m.type === "state" ? m.state.hand?.turn : undefined;
+    if (m.type === "state" && turn && turn.seat === this.seat && !this.#answered.has(`${m.state.hand?.handId}${turn.seq}`)) {
+      this.#answered.add(`${m.state.hand?.handId}${turn.seq}`);
+      const action = turn.legal.check ? 1 : turn.legal.call !== null ? 2 : 0;
+      const deadline = Math.floor(Date.now() / 1000) + 3600;
+      const signature = await this.session.signTypedData(
+        actionTypedData(domain, { table: 1, handId: BigInt(m.state.hand?.handId ?? "0"), seq: turn.seq, action, amount: 0n, deadline: BigInt(deadline) }),
+      );
+      await this.send({ type: "action", table: 1, handId: m.state.hand?.handId ?? "0", seq: turn.seq, action, amount: "0", deadline, signature });
+    }
+  }
+
+  errors(): string[] {
+    return this.inbox.flatMap((m) => (m.type === "error" ? [m.code] : []));
+  }
+  lastState(): PublicTableState | undefined {
+    return this.inbox.flatMap((m) => (m.type === "state" ? [m.state] : [])).at(-1);
+  }
+}
+
+let stop: (() => Promise<void>) | null = null;
+afterEach(async () => {
+  await stop?.();
+  stop = null;
+});
+
+function build(): { hub: TableHub; ledger: FakeLedger; loop: TableLoop; a: Client; b: Client } {
+  const ledger = new FakeLedger();
+  const loops = new Map<number, TableLoop>();
+  const ref: { hub: TableHub | null } = { hub: null };
+  const sink: TableSink = {
+    publish: (t, m) => ref.hub?.publish(t, m),
+    sendTo: (o, m) => ref.hub?.sendTo(o, m),
+    isOnline: (o) => ref.hub?.isOnline(o) ?? false,
+  };
+  const names = new Map<string, string>();
+  const loop = new TableLoop({
+    table: 1,
+    chain: ledger,
+    sink,
+    identity: async (o) => (names.has(o.toLowerCase()) ? { username: names.get(o.toLowerCase()) as string, country: "US" } : null),
+    handIds: createHandIdGenerator(),
+    options: TEST_LOOP_OPTIONS,
+  });
+  loops.set(1, loop);
+  const hub = new TableHub({ chain: ledger, loops, identity: async (o) => (names.has(o.toLowerCase()) ? { username: names.get(o.toLowerCase()) as string, country: "US" } : null) });
+  ref.hub = hub;
+  const a = new Client(hub, undefined, undefined, 0);
+  const b = new Client(hub, undefined, undefined, 1);
+  for (const [c, name] of [[a, "alice"], [b, "bob"]] as const) {
+    names.set(c.owner.address.toLowerCase(), name);
+    ledger.seatPlayer(c.seat, c.owner.address as Address, 500n, c.session.address);
+  }
+  stop = () => loop.stop();
+  return { hub, ledger, loop, a, b };
+}
+
+describe("TableHub", () => {
+  it("greets, rejects junk and refuses unauthenticated play and a wrong key", async () => {
+    const { hub } = build();
+    const c = new Client(hub);
+    expect(c.inbox[0]?.type).toBe("hello");
+    await c.send("not json");
+    await c.send({ type: "ping" });
+    await c.send({ type: "action", table: 1, handId: "1", seq: 0, action: 1, amount: "0", deadline: 99999999999, signature: `0x${"11".repeat(65)}` });
+    await c.send('{"type":"buyIn","table":1,"seat":0,"amount":"-5","nonce":"1","deadline":1,"signature":"0x00"}');
+    await c.auth(privateKeyToAccount(generatePrivateKey()));
+    expect(c.errors()).toEqual(["BAD_MESSAGE", "NOT_AUTHENTICATED", "BAD_MESSAGE", "AUTH_FAILED"]);
+    expect(c.inbox.some((m) => m.type === "pong")).toBe(true);
+    await c.send({ type: "watch", table: 9 });
+    expect(c.errors().at(-1)).toBe("UNKNOWN_TABLE");
+  });
+
+  it("sends hole cards and seed requests only to the owner; spectators see public state", async () => {
+    const { hub, loop, a, b } = build();
+    await loop.start();
+    const spectator = new Client(hub);
+    await spectator.send({ type: "watch", table: 1 });
+    await a.auth();
+    await b.auth();
+    expect(a.inbox.some((m) => m.type === "authed" && m.username === "alice")).toBe(true);
+    await a.send({ type: "watch", table: 1 });
+    await b.send({ type: "watch", table: 1 });
+    await until(() => (a.lastState()?.handsPlayed ?? 0) >= 2, "two hands through the hub");
+
+    const types = (c: Client): string[] => c.inbox.map((m) => m.type);
+    expect(types(spectator)).not.toContain("hole");
+    expect(types(spectator)).not.toContain("seedRequest");
+    expect(JSON.stringify(spectator.inbox)).not.toContain("salt");
+    for (const c of [a, b]) {
+      const holes = c.inbox.flatMap((m) => (m.type === "hole" ? [m] : []));
+      expect(holes.length).toBeGreaterThan(0);
+      expect(holes.every((h) => h.seat === c.seat)).toBe(true);
+    }
+    expect(JSON.stringify(spectator.inbox)).not.toContain(a.owner.address.toLowerCase());
+    expect(JSON.stringify(spectator.inbox).toLowerCase()).not.toContain(a.owner.address.toLowerCase().slice(2));
+  });
+
+  it("replays state to a reconnecting owner and counts it online again", async () => {
+    const { hub, loop, a } = build();
+    await loop.start();
+    await a.auth();
+    expect(hub.isOnline(a.owner.address)).toBe(true);
+    a.handle.closed();
+    expect(hub.isOnline(a.owner.address)).toBe(false);
+    a.handle = a.connect();
+    await a.auth();
+    await a.send({ type: "watch", table: 1 });
+    expect(hub.isOnline(a.owner.address)).toBe(true);
+    expect(a.lastState()?.table).toBe(1);
+  });
+});

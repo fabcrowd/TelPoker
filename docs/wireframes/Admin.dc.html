@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Back office</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2F5BEA}a:hover{color:#1E3FB0}
+.t{border-collapse: separate; border-spacing: 0; overflow: clip; width: 100%; font-size: 14px}
+.t th{text-align: left; font-weight: 600; color: #374151; padding: 10px 12px; border-bottom: 1px solid #D1D5DB; background: #F9FAFB}
+.t td{padding: 10px 12px; border-bottom: 1px solid #E5E7EB}
+.t tbody tr:last-child td{border-bottom: 0}
+</style>
+</helmet>
+<div style="min-height: 900px; background: #F3F4F6; font-family: Inter, system-ui, sans-serif; color: #111827">
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 16px 32px; background: #111827; color: #FFFFFF">
+<div style="font-size: 20px; font-weight: 700">TelcoinPoker · Back office</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 14px"><span>Role: risk analyst · actions audit-logged</span><button style="font: inherit; font-weight: 600; min-height: 44px; padding: 0 16px; border: 1px solid #FCA5A5; border-radius: 8px; background: #7F1D1D; color: #FFFFFF">Emergency pause</button></div>
+</div>
+<div style="max-width: 1216px; margin: 0 auto; padding: 24px 32px; box-sizing: border-box; display: flex; flex-direction: column; gap: 20px">
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px">
+<div style="background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 4px"><div style="font-size: 13px; color: #4B5563">TEL tx, last hour</div><div style="font-size: 26px; font-weight: 700">[COUNT]</div></div>
+<div style="background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 4px"><div style="font-size: 13px; color: #4B5563">Relayer nonce lag</div><div style="font-size: 26px; font-weight: 700">[N] tx</div></div>
+<div style="background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 4px"><div style="font-size: 13px; color: #4B5563">Gas spent vs rake, today</div><div style="font-size: 26px; font-weight: 700">[RATIO]</div></div>
+<div style="background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 4px"><div style="font-size: 13px; color: #4B5563">Treasury (multisig)</div><div style="font-size: 26px; font-weight: 700">[TEL]</div></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<h2 style="margin: 0; font-size: 18px; line-height: 26px">Relayer hot keys</h2>
+<div style="background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 12px; overflow-x: auto">
+<table class="t">
+<thead><tr><th scope="col" style="width: 22%">Key</th><th scope="col" style="width: 22%">Balance (TEL)</th><th scope="col" style="width: 18%">Pending</th><th scope="col" style="width: 18%">Tables</th><th scope="col" style="width: 20%">Status</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="text-align: left; font-weight: 600">relayer-1</th><td>[BAL]</td><td>3</td><td>1–4</td><td style="color: #047857; font-weight: 600">Healthy</td></tr>
+<tr><th scope="row" style="text-align: left; font-weight: 600">relayer-2</th><td>[BAL]</td><td>11</td><td>5–8</td><td style="color: #B45309; font-weight: 600">Top up</td></tr>
+<tr><th scope="row" style="text-align: left; font-weight: 600">relayer-3</th><td>[BAL]</td><td>0</td><td>spare</td><td style="color: #047857; font-weight: 600">Healthy</td></tr>
+</tbody>
+</table>
+</div>
+<h2 style="margin: 8px 0 0; font-size: 18px; line-height: 26px">Risk alerts</h2>
+<div style="background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 12px; overflow-x: auto">
+<table class="t">
+<thead><tr><th scope="col" style="width: 26%">Signal</th><th scope="col" style="width: 34%">Addresses</th><th scope="col" style="width: 20%">Score</th><th scope="col" style="width: 20%"><br></th></tr></thead>
+<tbody>
+<tr><th scope="row" style="text-align: left; font-weight: 600">Chip dumping</th><td>0x91…a2 → 0x3c…7f</td><td>[SCORE]</td><td><a href="#" style="display: inline-flex; min-height: 44px; align-items: center">Review hands</a></td></tr>
+<tr><th scope="row" style="text-align: left; font-weight: 600">Bot timing</th><td>0x5e…10</td><td>[SCORE]</td><td><a href="#" style="display: inline-flex; min-height: 44px; align-items: center">Review hands</a></td></tr>
+<tr><th scope="row" style="text-align: left; font-weight: 600">Shared device</th><td>0x22…b9, 0x8d…04</td><td>[SCORE]</td><td><a href="#" style="display: inline-flex; min-height: 44px; align-items: center">Review hands</a></td></tr>
+</tbody>
+</table>
+</div>
+</div>
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<div style="background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 16px; line-height: 22px">KYC queue</h2>
+<div style="font-size: 14px; line-height: 20px">[N] waiting · oldest [AGE]</div>
+<div style="font-size: 13px; line-height: 20px; color: #4B5563">Approval raises the address's buy-in tier through the compliance signer. Cash-outs are never gated. Wallet screening (TRM-class) runs on every new address.</div>
+<a href="#" style="font-size: 14px; min-height: 44px; display: inline-flex; align-items: center; font-weight: 600">Open queue</a>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 16px; line-height: 22px">Seed and card material</h2>
+<div style="font-size: 13px; line-height: 20px; color: #374151">Stays in the dealer process; this console never reads it during a hand. Staff addresses are refused at buy-in. v1 is operator-trusted for card privacy, and the terms say so.</div>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 16px; line-height: 22px">Chain</h2>
+<div style="font-size: 13px; line-height: 20px; color: #374151">Observer node head vs OpRail head · reverted tx in the last hour · tables paused for resync</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

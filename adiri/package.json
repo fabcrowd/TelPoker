@@ -1,0 +1,39 @@
+{
+  "name": "@telcoinpoker/adiri",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "keygen": "tsx scripts/keygen.ts",
+    "wallet": "tsx scripts/wallet.ts",
+    "gen-vectors": "tsx scripts/gen-vectors.ts",
+    "gen-hand-vectors": "tsx scripts/gen-hand-vectors.ts",
+    "live:read": "tsx scripts/run-live.ts read",
+    "live:fork": "tsx scripts/run-live.ts fork",
+    "live:funded": "tsx scripts/run-live.ts funded",
+    "verify": "tsx scripts/verify.ts",
+    "report": "tsx scripts/report.ts",
+    "table:chain": "tsx scripts/table-chain.ts",
+    "table:breakages": "tsx scripts/table-breakages.ts",
+    "table:sweep": "tsx scripts/table-sweep.ts",
+    "table:browser": "tsx scripts/table-browser.ts",
+    "table:play": "tsx scripts/table-play.ts",
+    "table:rescue": "tsx scripts/table-rescue.ts",
+    "table:rescue-proof": "tsx scripts/table-rescue-proof.ts"
+  },
+  "dependencies": {
+    "@telcoinpoker/shared": "0.0.0",
+    "viem": "2.58.14",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/node": "24.19.5",
+    "fast-check": "5.0.1",
+    "tsx": "4.23.16",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}

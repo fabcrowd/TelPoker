@@ -1,0 +1,241 @@
+{
+  "mode": "real",
+  "suite": "table-chain",
+  "chainId": 2017,
+  "rpcUrl": "https://rpc.adiri.tel",
+  "clientVersion": "0.18.0 (55e0c10ad2147d3e7da40f58e092b47bebfc5485)",
+  "startedAt": "2026-12-21T23:44:07.531Z",
+  "finishedAt": "2026-12-21T23:46:26.053Z",
+  "testAddress": "0x81b1e90017843C690203DC011B572003bd34beA4",
+  "rateLimitPerSecond": 10,
+  "entries": [
+    {
+      "id": "table.preflight",
+      "label": "Test TEL the run needs",
+      "value": "249999999999559000",
+      "unit": "wei",
+      "sampleSize": 1,
+      "method": "planFunding: players, relayer and test wallet gas reserve",
+      "conditions": "public RPC https://rpc.adiri.tel; slice contracts HandLedger, PlayerVault, ComplianceRegistry, not audited; random seed 1291719779",
+      "date": "2026-12-21T23:46:26.053Z"
+    },
+    {
+      "id": "table.transactions",
+      "label": "Every transaction of the run",
+      "value": "8",
+      "unit": "transactions",
+      "sampleSize": 8,
+      "method": "receipts of every transaction the runner sent, in confirmation order",
+      "conditions": "public RPC https://rpc.adiri.tel; slice contracts HandLedger, PlayerVault, ComplianceRegistry, not audited; random seed 1291719779",
+      "date": "2026-12-21T23:46:26.053Z",
+      "txs": [
+        {
+          "hash": "0x52a0d179b951c499f88c8c38d03c106dd5cc29424ac84137020f7d1275361208",
+          "from": "0x81b1e90017843c690203dc011b572003bd34bea4",
+          "to": "0x814129e8823c12d3c76cd3e2418c63019a01caf6",
+          "contractAddress": null,
+          "nonce": 34,
+          "gasUsed": "21000",
+          "effectiveGasPrice": "7",
+          "blockNumber": "556280",
+          "transactionIndex": 0,
+          "status": "success"
+        },
+        {
+          "hash": "0xa79816ce20c5f1411cb6b07f805755cb1ce2db563a05a800f7c9616be100d3c8",
+          "from": "0x81b1e90017843c690203dc011b572003bd34bea4",
+          "to": "0x6b1b7a58d852d2a32aab1f67a85960ce643e9bb7",
+          "contractAddress": null,
+          "nonce": 35,
+          "gasUsed": "21000",
+          "effectiveGasPrice": "7",
+          "blockNumber": "556281",
+          "transactionIndex": 0,
+          "status": "success"
+        },
+        {
+          "hash": "0xfc01ecfec8cc45788f8d18c5883b383f3c03763d6f3ef30e34afd1de0e07b664",
+          "from": "0x81b1e90017843c690203dc011b572003bd34bea4",
+          "to": "0xf95fa407a06efe34d0fe9c4cfe6f9ed80b443d43",
+          "contractAddress": null,
+          "nonce": 36,
+          "gasUsed": "21000",
+          "effectiveGasPrice": "7",
+          "blockNumber": "556282",
+          "transactionIndex": 0,
+          "status": "success"
+        },
+        {
+          "hash": "0x9f4f0fe120416b95949b86518755626577e88c1f41e942e7bdb7ed7e15665f81",
+          "from": "0x6b1b7a58d852d2a32aab1f67a85960ce643e9bb7",
+          "to": "0x7163081e1c8b04abb784638dabb14315a8b9be2e",
+          "contractAddress": null,
+          "nonce": 3,
+          "gasUsed": "53006",
+          "effectiveGasPrice": "7",
+          "blockNumber": "556283",
+          "transactionIndex": 0,
+          "status": "success"
+        },
+        {
+          "hash": "0x18b8b6422efede0fb84a169ed74bd2744e9e9bce3df50bd60d60182ac8bf1ddb",
+          "from": "0xf95fa407a06efe34d0fe9c4cfe6f9ed80b443d43",
+          "to": "0x7163081e1c8b04abb784638dabb14315a8b9be2e",
+          "contractAddress": null,
+          "nonce": 3,
+          "gasUsed": "53006",
+          "effectiveGasPrice": "7",
+          "blockNumber": "556284",
+          "transactionIndex": 0,
+          "status": "success"
+        },
+        {
+          "hash": "0x0321c234c8b6c39d45e7dfff529844b5979b0972e524d8807357cc1541d81b41",
+          "from": "0x6b1b7a58d852d2a32aab1f67a85960ce643e9bb7",
+          "to": "0x81b1e90017843c690203dc011b572003bd34bea4",
+          "contractAddress": null,
+          "nonce": 4,
+          "gasUsed": "21000",
+          "effectiveGasPrice": "7",
+          "blockNumber": "556286",
+          "transactionIndex": 0,
+          "status": "success"
+        },
+        {
+          "hash": "0x3e9de1b962c7050ad5f386a8862a4ba1ba5d4e80dbf09505c0f535c1cf716151",
+          "from": "0xf95fa407a06efe34d0fe9c4cfe6f9ed80b443d43",
+          "to": "0x81b1e90017843c690203dc011b572003bd34bea4",
+          "contractAddress": null,
+          "nonce": 4,
+          "gasUsed": "21000",
+          "effectiveGasPrice": "7",
+          "blockNumber": "556287",
+          "transactionIndex": 0,
+          "status": "success"
+        },
+        {
+          "hash": "0xbf8a2c48d589b36bc3fd50f0af0f80d2c184a0a28a5263ac3294dc01fb94a08f",
+          "from": "0x814129e8823c12d3c76cd3e2418c63019a01caf6",
+          "to": "0x81b1e90017843c690203dc011b572003bd34bea4",
+          "contractAddress": null,
+          "nonce": 193,
+          "gasUsed": "21000",
+          "effectiveGasPrice": "7",
+          "blockNumber": "556288",
+          "transactionIndex": 0,
+          "status": "success"
+        }
+      ]
+    },
+    {
+      "id": "table.sweepBack",
+      "label": "TEL returned to the test wallet",
+      "value": "44999999998375916",
+      "unit": "wei",
+      "sampleSize": 4,
+      "method": "one transfer per generated key whose balance paid its own fee",
+      "conditions": "public RPC https://rpc.adiri.tel; slice contracts HandLedger, PlayerVault, ComplianceRegistry, not audited; random seed 1291719779",
+      "date": "2026-12-21T23:46:26.053Z"
+    }
+  ],
+  "features": {},
+  "failure": "timed out after 90000 ms waiting for player0: a seat to sit at\n--- player0 page log ---\ngame channel closed\npage error: Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings.\ngame channel closed\n--- player1 page log ---\ngame channel closed\npage error: Minified React error #418; visit https://react.dev/errors/418?args[]=text&args[]= for the full message or use the non-minified dev environment for full errors and additional helpful warnings.\ngame channel closed\n--- server output (tail) ---\n{\"level\":30,\"time\":1797896670392,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-k\",\"req\":{\"method\":\"GET\",\"url\":\"/api/me\",\"host\":\"127.0.0.1:4200\",\"remoteAddress\":\"::1\",\"remotePort\":60090},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896670393,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-k\",\"res\":{\"statusCode\":200},\"responseTime\":1.5433000000002721,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896670483,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-l\",\"req\":{\"method\":\"GET\",\"url\":\"/api/me\",\"host\":\"127.0.0.1:4200\",\"remoteAddress\":\"::1\",\"remotePort\":60090},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896670485,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-l\",\"res\":{\"statusCode\":200},\"responseTime\":1.274600000000646,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896670890,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-m\",\"req\":{\"method\":\"GET\",\"url\":\"/api/usernames/tel_ann\",\"host\":\"localhost:3200\",\"remoteAddress\":\"127.0.0.1\",\"remotePort\":55569},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896670892,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-m\",\"res\":{\"statusCode\":200},\"responseTime\":1.4853000000002794,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896670961,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-n\",\"req\":{\"method\":\"GET\",\"url\":\"/api/usernames/tel_bob\",\"host\":\"localhost:3200\",\"remoteAddress\":\"127.0.0.1\",\"remotePort\":55569},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896670962,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-n\",\"res\":{\"statusCode\":200},\"responseTime\":1.0528000000003885,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896670982,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-o\",\"req\":{\"method\":\"POST\",\"url\":\"/api/me/profile\",\"host\":\"localhost:3200\",\"remoteAddress\":\"127.0.0.1\",\"remotePort\":55569},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896670985,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-o\",\"res\":{\"statusCode\":200},\"responseTime\":2.8932999999997264,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896670991,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-p\",\"req\":{\"method\":\"GET\",\"url\":\"/api/me\",\"host\":\"127.0.0.1:4200\",\"remoteAddress\":\"::1\",\"remotePort\":60090},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896670993,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-p\",\"res\":{\"statusCode\":200},\"responseTime\":1.1602999999995518,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896670993,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-q\",\"req\":{\"method\":\"GET\",\"url\":\"/api/players/tel_bob?period=all\",\"host\":\"127.0.0.1:4200\",\"remoteAddress\":\"::1\",\"remotePort\":60091},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896670996,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-q\",\"res\":{\"statusCode\":200},\"responseTime\":2.4983000000001994,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896670998,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-r\",\"req\":{\"method\":\"GET\",\"url\":\"/api/me\",\"host\":\"127.0.0.1:4200\",\"remoteAddress\":\"::1\",\"remotePort\":60090},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896670999,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-r\",\"res\":{\"statusCode\":200},\"responseTime\":0.7701000000006388,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896671013,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-s\",\"req\":{\"method\":\"GET\",\"url\":\"/api/players/tel_bob?period=all\",\"host\":\"127.0.0.1:4200\",\"remoteAddress\":\"::1\",\"remotePort\":55592},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896671015,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-s\",\"res\":{\"statusCode\":200},\"responseTime\":1.919499999999971,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896671028,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-t\",\"req\":{\"method\":\"GET\",\"url\":\"/api/me\",\"host\":\"127.0.0.1:4200\",\"remoteAddress\":\"::1\",\"remotePort\":60090},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896671029,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-t\",\"res\":{\"statusCode\":200},\"responseTime\":0.9314000000003944,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896671058,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-u\",\"req\":{\"method\":\"GET\",\"url\":\"/api/table/config\",\"host\":\"localhost:3200\",\"remoteAddress\":\"127.0.0.1\",\"remotePort\":55569},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896671059,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-u\",\"res\":{\"statusCode\":200},\"responseTime\":0.37409999999999854,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896671064,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-v\",\"req\":{\"method\":\"GET\",\"url\":\"/ws\",\"host\":\"127.0.0.1:4200\",\"remoteAddress\":\"127.0.0.1\",\"remotePort\":55593},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896671110,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-w\",\"req\":{\"method\":\"POST\",\"url\":\"/api/me/profile\",\"host\":\"localhost:3200\",\"remoteAddress\":\"127.0.0.1\",\"remotePort\":55569},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896671112,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-w\",\"res\":{\"statusCode\":200},\"responseTime\":1.51299999999992,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896671119,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-x\",\"req\":{\"method\":\"GET\",\"url\":\"/api/me\",\"host\":\"127.0.0.1:4200\",\"remoteAddress\":\"::1\",\"remotePort\":60090},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896671120,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-x\",\"res\":{\"statusCode\":200},\"responseTime\":1.5554999999994834,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896671121,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-y\",\"req\":{\"method\":\"GET\",\"url\":\"/api/players/tel_ann?period=all\",\"host\":\"127.0.0.1:4200\",\"remoteAddress\":\"::1\",\"remotePort\":60091},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896671123,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-y\",\"res\":{\"statusCode\":200},\"responseTime\":2.287500000000364,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896671124,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-z\",\"req\":{\"method\":\"GET\",\"url\":\"/api/me\",\"host\":\"127.0.0.1:4200\",\"remoteAddress\":\"::1\",\"remotePort\":60090},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896671125,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-z\",\"res\":{\"statusCode\":200},\"responseTime\":1.0564999999996871,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896671130,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-10\",\"req\":{\"method\":\"GET\",\"url\":\"/api/players/tel_ann?period=all\",\"host\":\"127.0.0.1:4200\",\"remoteAddress\":\"::1\",\"remotePort\":55592},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896671132,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-10\",\"res\":{\"statusCode\":200},\"responseTime\":1.947400000000016,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896671151,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-11\",\"req\":{\"method\":\"GET\",\"url\":\"/api/me\",\"host\":\"127.0.0.1:4200\",\"remoteAddress\":\"::1\",\"remotePort\":60090},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896671153,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-11\",\"res\":{\"statusCode\":200},\"responseTime\":1.7502000000004045,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896671179,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-12\",\"req\":{\"method\":\"GET\",\"url\":\"/api/table/config\",\"host\":\"localhost:3200\",\"remoteAddress\":\"127.0.0.1\",\"remotePort\":55569},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896671179,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-12\",\"res\":{\"statusCode\":200},\"responseTime\":0.31779999999980646,\"msg\":\"request completed\"}\n{\"level\":30,\"time\":1797896671184,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-13\",\"req\":{\"method\":\"GET\",\"url\":\"/ws\",\"host\":\"127.0.0.1:4200\",\"remoteAddress\":\"127.0.0.1\",\"remotePort\":55595},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896671366,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-14\",\"req\":{\"method\":\"GET\",\"url\":\"/ws\",\"host\":\"127.0.0.1:4200\",\"remoteAddress\":\"127.0.0.1\",\"remotePort\":55596},\"msg\":\"incoming request\"}\n{\"level\":30,\"time\":1797896671487,\"pid\":49728,\"hostname\":\"PC\",\"reqId\":\"req-15\",\"req\":{\"method\":\"GET\",\"url\":\"/ws\",\"host\":\"127.0.0.1:4200\",\"remoteAddress\":\"127.0.0.1\",\"remotePort\":55597},\"msg\":\"incoming request\"}\n--- web output (tail) ---\n▲ Next.js 16.5.3\n- Local:         http://localhost:3200\n- Network:       http://192.168.1.22:3200\n✓ Ready in 200ms\n✓ Running next.config.ts took 34ms",
+  "confirmedTransactions": [
+    {
+      "hash": "0x52a0d179b951c499f88c8c38d03c106dd5cc29424ac84137020f7d1275361208",
+      "from": "0x81b1e90017843c690203dc011b572003bd34bea4",
+      "to": "0x814129e8823c12d3c76cd3e2418c63019a01caf6",
+      "contractAddress": null,
+      "nonce": 34,
+      "gasUsed": "21000",
+      "effectiveGasPrice": "7",
+      "blockNumber": "556280",
+      "transactionIndex": 0,
+      "status": "success"
+    },
+    {
+      "hash": "0xa79816ce20c5f1411cb6b07f805755cb1ce2db563a05a800f7c9616be100d3c8",
+      "from": "0x81b1e90017843c690203dc011b572003bd34bea4",
+      "to": "0x6b1b7a58d852d2a32aab1f67a85960ce643e9bb7",
+      "contractAddress": null,
+      "nonce": 35,
+      "gasUsed": "21000",
+      "effectiveGasPrice": "7",
+      "blockNumber": "556281",
+      "transactionIndex": 0,
+      "status": "success"
+    },
+    {
+      "hash": "0xfc01ecfec8cc45788f8d18c5883b383f3c03763d6f3ef30e34afd1de0e07b664",
+      "from": "0x81b1e90017843c690203dc011b572003bd34bea4",
+      "to": "0xf95fa407a06efe34d0fe9c4cfe6f9ed80b443d43",
+      "contractAddress": null,
+      "nonce": 36,
+      "gasUsed": "21000",
+      "effectiveGasPrice": "7",
+      "blockNumber": "556282",
+      "transactionIndex": 0,
+      "status": "success"
+    },
+    {
+      "hash": "0x9f4f0fe120416b95949b86518755626577e88c1f41e942e7bdb7ed7e15665f81",
+      "from": "0x6b1b7a58d852d2a32aab1f67a85960ce643e9bb7",
+      "to": "0x7163081e1c8b04abb784638dabb14315a8b9be2e",
+      "contractAddress": null,
+      "nonce": 3,
+      "gasUsed": "53006",
+      "effectiveGasPrice": "7",
+      "blockNumber": "556283",
+      "transactionIndex": 0,
+      "status": "success"
+    },
+    {
+      "hash": "0x18b8b6422efede0fb84a169ed74bd2744e9e9bce3df50bd60d60182ac8bf1ddb",
+      "from": "0xf95fa407a06efe34d0fe9c4cfe6f9ed80b443d43",
+      "to": "0x7163081e1c8b04abb784638dabb14315a8b9be2e",
+      "contractAddress": null,
+      "nonce": 3,
+      "gasUsed": "53006",
+      "effectiveGasPrice": "7",
+      "blockNumber": "556284",
+      "transactionIndex": 0,
+      "status": "success"
+    },
+    {
+      "hash": "0x0321c234c8b6c39d45e7dfff529844b5979b0972e524d8807357cc1541d81b41",
+      "from": "0x6b1b7a58d852d2a32aab1f67a85960ce643e9bb7",
+      "to": "0x81b1e90017843c690203dc011b572003bd34bea4",
+      "contractAddress": null,
+      "nonce": 4,
+      "gasUsed": "21000",
+      "effectiveGasPrice": "7",
+      "blockNumber": "556286",
+      "transactionIndex": 0,
+      "status": "success"
+    },
+    {
+      "hash": "0x3e9de1b962c7050ad5f386a8862a4ba1ba5d4e80dbf09505c0f535c1cf716151",
+      "from": "0xf95fa407a06efe34d0fe9c4cfe6f9ed80b443d43",
+      "to": "0x81b1e90017843c690203dc011b572003bd34bea4",
+      "contractAddress": null,
+      "nonce": 4,
+      "gasUsed": "21000",
+      "effectiveGasPrice": "7",
+      "blockNumber": "556287",
+      "transactionIndex": 0,
+      "status": "success"
+    },
+    {
+      "hash": "0xbf8a2c48d589b36bc3fd50f0af0f80d2c184a0a28a5263ac3294dc01fb94a08f",
+      "from": "0x814129e8823c12d3c76cd3e2418c63019a01caf6",
+      "to": "0x81b1e90017843c690203dc011b572003bd34bea4",
+      "contractAddress": null,
+      "nonce": 193,
+      "gasUsed": "21000",
+      "effectiveGasPrice": "7",
+      "blockNumber": "556288",
+      "transactionIndex": 0,
+      "status": "success"
+    }
+  ]
+}

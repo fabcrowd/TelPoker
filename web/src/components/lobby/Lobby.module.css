@@ -1,0 +1,167 @@
+/* The lobby (docs/UI-DESIGN.md section 8, artboards Lobby and PhoneLobby). Colours, radii and type are the tokens of globals.css. */
+.lobby { display: flex; flex-direction: column; gap: 18px; color: var(--text); font-family: var(--font); }
+.lobby p { margin: 0; }
+.lobby :focus-visible { outline: 2px solid var(--tel-300); outline-offset: 2px; }
+
+/* ---------- Type ---------- */
+.title { margin: 0; font-size: 30px; line-height: 1.15; font-weight: 750; font-stretch: 112%; }
+.h2 { margin: 0; font-size: 21px; line-height: 1.25; font-weight: 700; font-stretch: 108%; }
+.h3 { margin: 0; font-size: 16px; line-height: 1.3; font-weight: 700; }
+.sub { font-size: 13px; line-height: 19px; color: var(--text-2); }
+.label { font-size: 12px; line-height: 1.35; font-weight: 600; font-stretch: 88%; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); white-space: nowrap; }
+
+/* ---------- Controls ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 18px; border-radius: var(--r-m); border: 1px solid var(--line-strong);
+  background: var(--ink-700); color: var(--text); font: inherit; font-size: 15px; font-weight: 650; text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+.btn:hover { background: var(--ink-600); color: var(--text); }
+.btn.primary { background: var(--brass-500); border-color: var(--brass-300); color: var(--text-on-brass); }
+.btn.primary:hover { background: var(--brass-400); color: var(--text-on-brass); }
+.btn.sit { border-color: var(--brass-700); color: var(--brass-300); }
+.btn.sit:hover { border-color: var(--brass-500); }
+.link { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; font-size: 13px; font-weight: 650; color: var(--tel-400); }
+.link:hover { color: var(--tel-300); }
+
+/* ---------- Page ---------- */
+.panel { background: var(--ink-800); border: 1px solid var(--line); border-radius: var(--r-l); }
+.top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
+.top .sub { margin-top: 6px; max-width: 62ch; }
+.topSide { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; }
+.summary { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.connection:empty { display: none; }
+.connection { padding: 10px 14px; border: 1px solid var(--amber-400); border-radius: var(--r-m); background: var(--ink-800); color: var(--amber-400); font-size: 14px; font-weight: 600; }
+.layout {
+  display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto 1fr; gap: 20px; align-items: start;
+  grid-template-areas: "main aside" "how aside";
+}
+.main { grid-area: main; min-width: 0; }
+.aside { grid-area: aside; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.how { grid-area: how; }
+/* A signed-in player with no table to show has nothing in the side column. */
+.layout:has(> .aside:empty) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "how"; }
+.aside:empty { display: none; }
+/* Old numbers never look live. */
+.layout[data-stale="true"] .list, .layout[data-stale="true"] .room { opacity: 0.5; filter: grayscale(1); }
+.message { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; padding: 32px 24px; font-size: 15px; color: var(--text-2); }
+.message .h2 { color: var(--text); }
+
+/* ---------- Filters ---------- */
+.filters { display: flex; align-items: flex-end; gap: 12px 20px; flex-wrap: wrap; }
+.switch { position: relative; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--text-2); cursor: pointer; }
+.switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.track { flex: none; position: relative; width: 44px; height: 26px; border-radius: 13px; border: 1px solid var(--line-strong); background: var(--ink-600); }
+.track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-2); }
+.switch input:checked + .track { background: var(--tel-600); border-color: var(--tel-400); }
+.switch input:checked + .track::after { left: 20px; background: var(--text); }
+.switch input:focus-visible + .track { outline: 2px solid var(--tel-300); outline-offset: 2px; }
+.search { display: flex; flex-direction: column; gap: 4px; flex: 0 1 320px; }
+.search input { width: 100%; min-height: 44px; padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--line-strong); background: var(--ink-850); color: var(--text); font: inherit; font-size: 16px; }
+.search input::placeholder { color: var(--text-3); }
+
+/* ---------- The list: one grid, so the heads and every row share their columns ---------- */
+.list { display: grid; grid-template-columns: minmax(120px, 1fr) repeat(6, auto); column-gap: 20px; overflow: hidden; }
+.head, .rows, .row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
+.head { min-height: 38px; padding: 0 16px; border-bottom: 1px solid var(--line); }
+.head .label:nth-child(2), .head .label:nth-child(3), .head .label:nth-child(5), .head .label:nth-child(6) { text-align: right; }
+.rows { margin: 0; padding: 0; list-style: none; }
+.row { min-height: 62px; padding: 0 16px; }
+.row + .row { border-top: 1px solid var(--line); }
+.row[data-selected="true"] { background: color-mix(in srgb, var(--brass-500) 7%, transparent); }
+/* A long name takes a second line; it never pushes the amounts or the action out of the list. */
+.name { min-width: 0; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
+.pick { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.pick:hover { color: var(--brass-300); }
+.cell { text-align: right; }
+.cell[data-area="seats"] { text-align: left; }
+.value { font-size: 14px; font-weight: 650; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; color: var(--text-2); white-space: nowrap; }
+/* The heads are hidden from screen readers; each value keeps its own label for them. */
+.cellLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.marks { display: inline-flex; gap: 3px; margin-right: 8px; vertical-align: 1px; }
+.marks i { width: 7px; height: 9px; border-radius: 2px; border: 1px solid var(--line-strong); }
+.marks i[data-taken="true"] { background: var(--brass-500); border-color: var(--brass-500); }
+.action { justify-self: end; }
+.action .btn { min-width: 72px; }
+.off { font-size: 13px; font-weight: 600; color: var(--text-3); white-space: nowrap; }
+.rowPreview { display: none; }
+
+/* ---------- The preview: a small felt under the lamp ---------- */
+.preview { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
+.previewHead { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; }
+.room { position: relative; height: 304px; border-radius: var(--r-l); background: radial-gradient(ellipse 75% 62% at 50% 42%, #1d2422, var(--ink-900) 78%); }
+.felt {
+  position: absolute; inset: 17% 13%; border-radius: 999px; border: 6px solid var(--rail-mid);
+  background: radial-gradient(ellipse 72% 62% at 50% 40%, var(--felt-hi) 0%, var(--felt-mid) 52%, var(--felt-lo) 100%);
+  box-shadow: 0 0 0 1px var(--rail-hi), inset 0 0 0 2px rgba(0, 0, 0, 0.4), 0 10px 24px rgba(0, 0, 0, 0.45);
+}
+.room .pot { position: absolute; left: 50%; top: 50%; translate: -50% -50%; display: flex; flex-direction: column; align-items: center; max-width: 44%; text-align: center; }
+.pot .label { color: rgba(255, 255, 255, 0.78); }
+.potValue { font-size: 22px; line-height: 1.2; font-weight: 750; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; color: var(--brass-300); }
+.quiet { font-size: 13px; line-height: 17px; font-weight: 600; color: rgba(255, 255, 255, 0.86); }
+.seats { margin: 0; padding: 0; list-style: none; }
+.seat { position: absolute; translate: -50% -50%; width: 84px; display: flex; flex-direction: column; align-items: center; text-align: center; font-size: 12px; line-height: 15px; }
+.room[data-dense="true"] .seat { width: 64px; }
+.face { position: relative; width: 38px; height: 38px; margin-bottom: 2px; border-radius: 50%; box-shadow: 0 0 0 2px var(--line-strong), var(--shadow-1); display: grid; place-items: center; }
+.seat[data-mine="true"] .face { box-shadow: 0 0 0 2px var(--brass-400), var(--shadow-1); }
+.free { box-shadow: none; border: 1.5px dashed var(--text-3); background: var(--ink-850); }
+.flag { position: absolute; right: -9px; bottom: -3px; line-height: 0; scale: 0.7; transform-origin: bottom right; }
+.seatName, .stack, .freeText { max-width: 100%; padding: 0 3px; border-radius: 3px; background: color-mix(in srgb, var(--ink-900) 78%, transparent); }
+.seatName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.stack { font-weight: 700; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; color: var(--text-2); white-space: nowrap; }
+.freeText { color: var(--text-2); }
+
+/* ---------- Your money, sign in ---------- */
+.money { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
+.money .sub:empty { display: none; }
+.balances { margin: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+.balances > div { display: flex; justify-content: space-between; gap: 12px; }
+.balances dt { color: var(--text-2); }
+.balances dd { margin: 0; font-weight: 700; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; }
+
+/* ---------- How a seat works ---------- */
+.how { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
+.steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 16px; }
+.steps li { display: flex; align-items: flex-start; gap: 14px; }
+.steps .sub { max-width: 64ch; margin-top: 2px; }
+.stepIcon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line-strong); border-radius: var(--r-m); color: var(--brass-500); }
+
+/* Both breakpoints leave the list about 800 px or more while it is a table: 9 seats and six-figure buy-ins need that. */
+/* ---------- Tablets: the side column goes under the list, side by side ---------- */
+@media (max-width: 1240px) {
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "main" "aside" "how"; }
+  .aside { flex-direction: row; align-items: flex-start; }
+  .aside > * { flex: 1 1 0; min-width: 0; }
+}
+
+/* ---------- Phones and small tablets: a card per table, the preview inside the selected card ---------- */
+@media (max-width: 900px) {
+  .topSide { width: 100%; }
+  .topSide .btn { width: 100%; min-height: 52px; }
+  .aside { flex-direction: column; align-items: stretch; }
+  .asidePreview { display: none; }
+  .list { display: block; border: 0; border-radius: 0; background: none; overflow: visible; }
+  .head { display: none; }
+  .rows { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+  .row, .row + .row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--ink-800);
+    grid-template-areas: "name action" "seats action" "blinds buyin" "pot hands" "preview preview";
+  }
+  .row[data-selected="true"] { border-color: var(--line-strong); background: var(--ink-800); }
+  .name { grid-area: name; font-size: 16px; }
+  .cell { display: flex; flex-direction: column; text-align: left; }
+  .cell[data-area="blinds"] { grid-area: blinds; }
+  .cell[data-area="buyin"] { grid-area: buyin; }
+  .cell[data-area="seats"] { grid-area: seats; }
+  .cell[data-area="pot"] { grid-area: pot; }
+  .cell[data-area="hands"] { grid-area: hands; }
+  .cellLabel { position: static; width: auto; height: auto; clip-path: none; }
+  .cell[data-area="seats"] .cellLabel { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  .action { grid-area: action; }
+  .action .btn { min-width: 88px; }
+  .rowPreview { display: block; grid-area: preview; }
+  .rowPreview .preview { padding: 0; border: 0; background: none; }
+  /* The card already says the name, seats and blinds. The section keeps its aria-label. */
+  .rowPreview .previewHead { display: none; }
+  .how { padding: 16px; }
+}

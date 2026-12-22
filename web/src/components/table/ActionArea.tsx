@@ -1,0 +1,258 @@
+"use client";
+
+import { parseWeiString, type HandResultView, type HandStage, type PublicTableState } from "@telcoinpoker/shared";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { potOddsPercent } from "../../lib/table/odds";
+import { bandLayout, PORTRAIT_MAX_PX } from "../../lib/table/layout";
+import { amountText, telText, type AmountContext } from "../../lib/table/amounts";
+import { cannotCoverFee, STACK_UNDER_FEE_TEXT, turnDeadlineMs } from "../../lib/table/fee";
+import { keepPre, livePre, resolvePre, type PreAction, type QueuedPre } from "../../lib/table/preAction";
+import { handSummary } from "../../lib/table/resultLines";
+import type { TableSettings } from "../../lib/table/settings";
+import { useLocalNow } from "../../lib/table/useLocalNow";
+import { ActionBar, PENDING_TIMEOUT_MS } from "./ActionBar";
+import { useWindowAtLeast } from "./BarStatus";
+import styles from "./Table.module.css";
+import { useClockLow, useTurnClock } from "./turnClock";
+
+export interface ActionAreaProps {
+  state: PublicTableState;
+  mySeat: number | null;
+  nowMs: number;
+  /** What to say when it is not the player's turn. */
+  hint: string;
+  /** Replaces the hint with a step the player must take first (for example picking a username). */
+  prompt?: ReactNode;
+  /** The latest refusal: it ends a pending click. */
+  refusal?: string | null;
+  /** Goes up with every server notice: the same refusal again also ends a pending click. */
+  refusalSeq?: number;
+  /** The hand log: docked in the band's left corner, where it cannot cover a seat. */
+  log?: ((open: boolean) => ReactNode) | null;
+  /** The name of my hand from my hole cards and the board ("Pair of kings"), or null. */
+  ownHandName?: string | null;
+  /** The finished hand's result is on the felt: the queue column hides until the next hand's cards are dealt. */
+  resultShowing?: boolean;
+  /** The result on the felt is a voided hand. */
+  resultVoided?: boolean;
+  /** The finished hand's result, for the line between hands. Without it the state's last result is used. */
+  result?: HandResultView | null;
+  /** The units for the amounts to read (to win, the result). What is sent, typed or pressed stays in TEL. */
+  units?: TableSettings["units"];
+  /** `shown` is the (hand, turn seq) this action bar was rendered for; the handler refuses a click whose turn is no longer the raw one. False means nothing was sent. */
+  onAct: (action: 0 | 1 | 2 | 3, amount: bigint, shown: { handId: string; seq: number }, queued?: boolean) => boolean | void | Promise<boolean | void>;
+}
+
+/** What each server hand stage means, in words that are true while no seat has the turn. */
+export const STAGE_TEXT: Record<HandStage, string> = {
+  opening: "Opening the hand on the chain.",
+  seeds: "Waiting for players' seeds.",
+  dealing: "Dealing the cards.",
+  betting: "Dealing…",
+  settling: "Settling the hand on the chain.",
+};
+
+/** The time left, in the words of the turn line. It ticks by itself, so the band around it does not render on every tick. */
+function TimeLeft({ deadlineMs, nowMs }: { deadlineMs: number; nowMs: number }) {
+  const remaining = Math.max(0, deadlineMs - useLocalNow(nowMs, true));
+  // The server's clock is wall time and the contract's timeout counts seconds of block.timestamp, which moves only with a new block, so a turn can outlive its clock: say so, not "0s".
+  const secondsLeft = Math.ceil(remaining / 1000);
+  return <>{secondsLeft === 0 ? ": the clock ran out, waiting for the chain to move the hand on" : `, ${secondsLeft}s left`}</>;
+}
+
+/** The bar on the band's top edge; it runs on my turn only (`deadlineMs` is null otherwise). */
+function ClockBar({ deadlineMs, totalMs }: { deadlineMs: number | null; totalMs: number }) {
+  return deadlineMs === null ? <div className={styles.clockBar} aria-hidden="true" /> : <RunningClockBar key={`${deadlineMs}:${totalMs}`} deadlineMs={deadlineMs} totalMs={totalMs} />;
+}
+
+/** One CSS animation set from the deadline, like the seat's ring. The parent gives it a new key for a new deadline, which starts it again. */
+function RunningClockBar({ deadlineMs, totalMs }: { deadlineMs: number; totalMs: number }) {
+  const clock = useTurnClock(deadlineMs, totalMs);
+  const low = useClockLow(deadlineMs);
+  return <div className={`${styles.clockBar} ${styles.running} ${low ? styles.low : ""}`} style={clock} data-testid="clock-bar" aria-hidden="true" />;
+}
+
+/** The bottom band: the turn line, the clock bar and, on the player's own turn only, the action bar. Its height never changes. */
+export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal = null, refusalSeq = 0, log = null, ownHandName = null, resultShowing = false, resultVoided = false, result = null, units = "tel", onAct }: ActionAreaProps) {
+  const hand = state.hand;
+  const turn = hand?.turn ?? null;
+  const mine = turn !== null && mySeat === turn.seat;
+  const turnSeat = turn ? state.seats.find((s) => s.seat === turn.seat) : undefined;
+  const me = state.seats.find((s) => s.seat === mySeat);
+
+  // The band's own width decides whether the hand log gets a column of its own or a one-line row above the content.
+  const bandRef = useRef<HTMLElement>(null);
+  const [bandWidth, setBandWidth] = useState(0);
+  useEffect(() => {
+    const el = bandRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = (): void => setBandWidth(el.getBoundingClientRect().width);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  const band = bandLayout(bandWidth);
+  const portrait = !useWindowAtLeast(PORTRAIT_MAX_PX + 1);
+
+  // Pre-actions: queue a check or fold, or a call, before the turn; sent as a normal action when the turn arrives, cancelled if the bet changed.
+  // A choice from an earlier street or hand is dead in the very render that shows the new one, so it can never be sent.
+  const [queued, setQueued] = useState<QueuedPre | null>(null);
+  const pre = livePre(queued, hand);
+  // Only a seated player who is dealt into the running hand has a queue and a hand to show.
+  const dealtIn = hand !== null && me !== undefined && me.inHand;
+  // A seated stack at or under the hand fee is not dealt in: say so in the status line instead of a wait text.
+  const cannotCover = me !== undefined && !(hand !== null && me.inHand) && cannotCoverFee(me.stack, state.rules);
+  const waiting = hand !== null && me !== undefined && me.inHand && !me.folded && !me.allIn && !mine && hand.stage === "betting";
+  const stack = me ? parseWeiString(me.stack) : 0n;
+  const owedRaw = hand && me ? parseWeiString(hand.betToMatch) - parseWeiString(me.streetBet) : 0n;
+  const owed = owedRaw <= 0n ? 0n : owedRaw < stack ? owedRaw : stack;
+  const sent = useRef<string | null>(null);
+  const [sentLock, setSentLock] = useState<{ key: string; text: string; seqAtSend: number } | null>(null);
+  const autoChoice = mine && turn && pre ? resolvePre(pre, turn.legal) : null;
+  useEffect(() => {
+    if (queued !== null && (pre === null || (!waiting && !mine) || (!mine && !keepPre(pre, owed)))) setQueued(null);
+  }, [waiting, mine, owed, queued, pre]);
+  // The effect below runs once per turn, not once per render, so it reads the turn and the handler of the latest render from here.
+  const turnKey = mine && turn && hand ? `${hand.handId}:${turn.seq}` : null;
+  const latest = useRef({ hand, turn, onAct, refusalSeq });
+  useEffect(() => {
+    latest.current = { hand, turn, onAct, refusalSeq };
+  });
+  useEffect(() => {
+    const now = latest.current;
+    if (turnKey === null || pre === null || !now.hand || !now.turn || sent.current === turnKey) return;
+    sent.current = turnKey;
+    const chosen = resolvePre(pre, now.turn.legal);
+    setQueued(null);
+    if (chosen) {
+      setSentLock({ key: turnKey, text: `${chosen.label} sent (queued), waiting for the chain`, seqAtSend: now.refusalSeq });
+      void Promise.resolve(now.onAct(chosen.action, 0n, { handId: now.hand.handId, seq: now.turn.seq }, true)).then((ok) => {
+        if (ok === false) setSentLock(null);
+      }).catch(() => setSentLock(null));
+    }
+  }, [turnKey, pre]);
+  // The lock ends like a pending click in the bar: when a refusal arrives, or after the same timeout.
+  useEffect(() => {
+    if (sentLock === null) return;
+    if (refusalSeq !== sentLock.seqAtSend) return setSentLock(null);
+    const timer = setTimeout(() => setSentLock(null), PENDING_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [sentLock, refusalSeq]);
+  const toggle = (next: PreAction): void => setQueued(hand === null || pre?.kind === next.kind ? null : { pre: next, handId: hand.handId, street: hand.street });
+  const preButton = (next: PreAction, label: string, disabled = false): ReactNode => (
+    <button type="button" className={`tp-preact${pre?.kind === next.kind ? " on" : ""}`} aria-pressed={pre?.kind === next.kind} disabled={disabled} onClick={() => toggle(next)} data-testid={`pre-${next.kind}`}>
+      <span className="box" aria-hidden="true" />
+      <span>{label}</span>
+    </button>
+  );
+
+  // Four fixed places, so a button never moves under the cursor. Fold waits for a bet: a free check is never folded.
+  const preBlock = (
+    <span className={styles.preRow} data-testid="pre-actions">
+      {preButton({ kind: "fold" }, "Fold", owed === 0n)}
+      {preButton({ kind: "checkfold" }, "Check / Fold")}
+      {owed === 0n ? preButton({ kind: "check" }, "Check") : preButton({ kind: "call", amount: owed.toString() }, `Call ${telText(owed)}`)}
+      {preButton({ kind: "callany" }, "Call any")}
+      {pre ? (
+        <span className={`t-small c-brass ${styles.preQueued}`} title="Sent when your turn starts." data-testid="pre-queued">
+          Queued: {pre.kind === "checkfold" ? "check or fold" : pre.kind === "callany" ? "call any bet" : pre.kind === "call" ? `call ${telText(pre.amount)}` : pre.kind}
+        </span>
+      ) : null}
+    </span>
+  );
+
+  const column = band.mode === "column" && !portrait;
+  const callWei = turn && mine && turn.legal.call !== null ? parseWeiString(turn.legal.call) : null;
+  const potWei = hand ? parseWeiString(hand.pot) : 0n;
+  const amounts: AmountContext = { units, bigBlind: state.rules.bigBlind };
+  const shownAmount = (wei: string | bigint): string => amountText(wei, amounts).text;
+  // Between hands: what the last hand paid, for a player at the table.
+  const lastResult = result ?? state.lastResult;
+  const summary = resultShowing && !turn && me !== undefined && lastResult && (hand === null || hand.handId === lastResult.handId) ? handSummary(lastResult, me.seat, shownAmount) : null;
+  const betweenHands = resultShowing && !turn && me !== undefined;
+  const yourHand = ownHandName !== null || callWei !== null ? (
+    <div className={styles.yourHand} data-testid="your-hand">
+      <div className={styles.bandTitle}>Your hand</div>
+      {ownHandName ? <div className={styles.handTitle} data-testid="own-hand-name">{ownHandName}</div> : null}
+      {callWei !== null ? (
+        <dl className={styles.oddsList}>
+          <dt>To call</dt>
+          <dd data-testid="to-call" title={units === "bb" ? `${telText(callWei)} TEL to win ${telText(potWei)} TEL` : undefined}>{shownAmount(callWei)} to win {shownAmount(potWei)}</dd>
+          <dt>Pot odds</dt>
+          <dd data-testid="pot-odds">{potOddsPercent(callWei, potWei) ?? "-"}</dd>
+        </dl>
+      ) : null}
+    </div>
+  ) : null;
+
+  return (
+    <footer ref={bandRef} className={styles.actionArea} data-testid="action-band" data-my-turn={mine ? "true" : "false"} data-log={portrait ? "none" : band.mode} data-portrait={portrait ? "true" : undefined}>
+      <ClockBar deadlineMs={mine && turn ? turnDeadlineMs(turn) : null} totalMs={state.rules.actionSeconds * 1000} />
+      {column ? (
+        <aside className={styles.bandLeft} data-testid="queue-column">
+          {dealtIn && !resultShowing && hand.stage === "betting" ? (
+            <>
+              <div className={styles.bandTitle}>Queue for your turn</div>
+              {waiting ? preBlock : <p className="t-small c-3">{mine ? "It is your turn." : "Available while you wait for your turn."}</p>}
+            </>
+          ) : null}
+        </aside>
+      ) : log && !portrait ? (
+        log(false)
+      ) : null}
+      <div className={styles.actionMain}>
+        {/* On my turn the plate says it already: the line stays for screen readers, and the action bar's status line takes its place.
+            On a phone the lit seat says whose turn it is, so only a stack that cannot play is said in words. */}
+        <p className={mine || (portrait && !(cannotCover && !betweenHands)) ? "sr-only" : styles.turnLine} data-testid="turn-indicator" data-seat={turn ? turn.seat : ""}>
+          {resultShowing && !turn
+            ? resultVoided
+              ? "Hand voided. Every chip was returned."
+              : "Hand complete."
+            : cannotCover
+              ? STACK_UNDER_FEE_TEXT
+              : turn
+            ? (
+              <>
+                {`${turnSeat ? turnSeat.username : `Seat ${turn.seat + 1}`} to act${mine ? " (you)" : ""}`}
+                <TimeLeft deadlineMs={turnDeadlineMs(turn)} nowMs={nowMs} />
+              </>
+            )
+            : hand
+              ? STAGE_TEXT[hand.stage]
+              : "Waiting for the next hand."}
+        </p>
+        {portrait && dealtIn && !betweenHands ? <div className={styles.handLine}>{yourHand}</div> : !column && dealtIn ? yourHand : null}
+        {mine && turn && hand ? (
+          <ActionBar
+            key={`${hand.handId}:${turn.seq}`}
+            legal={turn.legal}
+            onAct={(a, n) => onAct(a, n, { handId: hand.handId, seq: turn.seq })}
+            pot={parseWeiString(hand.pot)}
+            betToMatch={parseWeiString(hand.betToMatch)}
+            myStreetBet={me ? parseWeiString(me.streetBet) : 0n}
+            street={hand.street}
+            smallBlind={parseWeiString(state.rules.smallBlind)}
+            bigBlind={parseWeiString(state.rules.bigBlind)}
+            refusal={refusal}
+            refusalSeq={refusalSeq}
+            lockedText={autoChoice ? `${autoChoice.label} sent (queued), waiting for the chain` : sentLock && sentLock.key === `${hand.handId}:${turn.seq}` ? sentLock.text : null}
+          />
+        ) : (
+          <div className={styles.actionHint} role="status">
+            {betweenHands ? (
+              <div className={styles.handSummary} data-testid="hand-summary">
+                {summary ? <p className={styles.handTitle}>{summary}</p> : null}
+                {state.status !== "running" ? null : <p className="t-small c-2">{cannotCoverFee(me.stack, state.rules) && hand === null ? STACK_UNDER_FEE_TEXT : "Next hand starts shortly"}</p>}
+              </div>
+            ) : (
+              prompt ?? (mySeat === null ? hint : portrait && !turn && !cannotCover ? <span aria-hidden="true">{hand ? STAGE_TEXT[hand.stage] : "Waiting for the next hand."}</span> : null)
+            )}
+            {waiting && !column ? preBlock : null}
+          </div>
+        )}
+      </div>
+      {column ? <aside className={styles.bandRight}>{dealtIn ? yourHand : null}</aside> : null}
+    </footer>
+  );
+}

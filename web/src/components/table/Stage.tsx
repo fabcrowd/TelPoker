@@ -1,0 +1,336 @@
+"use client";
+
+import { parseWeiString, type HandResultView, type PublicTableState } from "@telcoinpoker/shared";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import type { ActionTag } from "../../lib/table/actionLog";
+import { amountText, type AmountContext } from "../../lib/table/amounts";
+import { emptyTracker, type ActionTracker } from "../../lib/table/actionLog";
+import { useChoreo } from "./useChoreo";
+import { CountText } from "./CountText";
+import { winningCards } from "../../lib/table/bestFive";
+import { heldAmounts, seatOutcome } from "../../lib/table/heldResult";
+import { livePots, potSplitText } from "../../lib/table/livePots";
+import { resultLines } from "../../lib/table/resultLines";
+import { readPots } from "../../lib/table/serverFields";
+import { motionMult } from "../../lib/table/motion";
+import { ChipStack } from "./ChipStack";
+import type { CommitmentCheck } from "../../lib/table/commitment";
+import { turnDeadlineMs } from "../../lib/table/fee";
+import { compactLogBox, remainingPotsBox, resultRowPlan, revealShift, fitStage, LAYOUTS, seatSlots, slotOf, tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
+import type { TableSettings } from "../../lib/table/settings";
+import type { OwnHole } from "../../lib/table/useTableSocket";
+import { CompactLog } from "./ActionLog";
+import { CardFace } from "./CardFace";
+import { bettingClosed } from "./runout";
+import { SeatView } from "./SeatView";
+import { LOW_CLOCK_MS } from "./turnClock";
+import styles from "./Table.module.css";
+
+const EMPTY_TRACKER = emptyTracker();
+const POT_STEP_MS = 1040;
+const FAN = ["-6deg", "5deg"];
+const OVERLAP = "calc(var(--card-w) * -0.25)";
+// Constant objects, so a memoized card sees the same style on every render.
+const HERO_CARD_STYLES: readonly CSSProperties[] = [{ rotate: FAN[0] }, { rotate: FAN[1], marginLeft: OVERLAP }];
+
+export interface StageProps {
+  state: PublicTableState;
+  mySeat: number | null;
+  hole: OwnHole | null;
+  commitment: CommitmentCheck | null;
+  result: HandResultView | null;
+  canSit: boolean;
+  settings: TableSettings;
+  layoutName: LayoutName;
+  nowMs: number;
+  onSit: (seat: number) => void;
+  actions?: Record<number, ActionTag>;
+  /** What the last confirmed states added: the motion layer plays it. */
+  tracker?: ActionTracker;
+  /** A small Receipt chip near the result line while the drawer is closed. */
+  showReceiptChip?: boolean;
+  onOpenReceipt?: () => void;
+  /** A seat the player asked to sit at, until the table state shows them seated. */
+  sitting?: number | null;
+  /** The player pressed Leave: shown at once, before the state carries the pending leave. */
+  leaving?: boolean;
+}
+
+/** The hole cards a settled hand revealed at this seat (never the viewer's own: those show in own-hole). */
+function revealOf(result: HandResultView | null, seat: number, mySeat: number | null, winning: ReadonlySet<number> | null): { handId: string; cards: [number, number]; lit: number[] | null } | null {
+  if (!result || result.voided || seat === mySeat) return null;
+  const row = result.seats.find((s) => s.seat === seat);
+  return row && !row.folded && row.hole ? { handId: result.handId, cards: row.hole, lit: winning ? row.hole.filter((c) => winning.has(c)) : null } : null;
+}
+
+const place = (p: readonly [number, number]): CSSProperties => ({ left: p[0], top: p[1] });
+
+/** Scales the fixed-size stage to the room it sits in. */
+function useFit(layoutName: LayoutName) {
+  const roomRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState({ s: 1, x: 0, y: 0 });
+  useEffect(() => {
+    const room = roomRef.current;
+    if (!room) return;
+    const L = LAYOUTS[layoutName];
+    const measure = (): void => {
+      const { width, height } = room.getBoundingClientRect();
+      if (width > 0 && height > 0) setFit(fitStage(width, height, L));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(room);
+    return () => observer.disconnect();
+  }, [layoutName]);
+  return { roomRef, fit };
+}
+
+export function Stage(props: StageProps) {
+  const { state, mySeat, hole, commitment, result, settings, layoutName, nowMs } = props;
+  const L = LAYOUTS[layoutName];
+  const { roomRef, fit } = useFit(layoutName);
+  const textScale = textFit(layoutName, fit.s);
+  const count = state.rules.maxSeats;
+  const slots = seatSlots(L, count);
+  const hand = state.hand;
+  const turn = hand?.turn ?? null;
+  const bigBlind = parseWeiString(state.rules.bigBlind);
+  const amounts: AmountContext = { units: settings.units, bigBlind: state.rules.bigBlind };
+  const shownAmount = (wei: string | bigint): string => amountText(wei, amounts).text;
+  // The exact TEL value, when the text is in big blinds.
+  const exact = (wei: string | bigint): string | undefined => (settings.units === "bb" ? amountText(wei, amounts).title : undefined);
+  const slot = (seat: number): number => slotOf(seat, mySeat, count);
+  const board = hand ? hand.board : (result?.board ?? []);
+  // The hand just settled: shown until the next hand opens (a new hand id clears the winner badges and the final board).
+  const settled = result !== null && (hand === null || hand.handId === result.handId) ? result : null;
+  // My cards stay face up while the hand's result is on the felt, even after the state has dropped the hand.
+  const ownHole = hole !== null && ((hand !== null && hole.handId === hand.handId) || (hand === null && settled !== null && settled.handId === hole.handId)) ? hole : null;
+  const heroFolded = mySeat !== null && state.seats.some((s) => s.seat === mySeat && s.folded);
+  const allIn = hand !== null && state.seats.some((s) => s.allIn);
+  const heroTurn = turn !== null && mySeat === turn.seat;
+  const totalMs = state.rules.actionSeconds * 1000;
+  // Action tags never show once the result starts (the street's tags are already cleared by the tracker).
+  const tags = settled ? undefined : props.actions;
+  const stageRef = useRef<HTMLDivElement>(null);
+  useChoreo(stageRef, props.tracker ?? EMPTY_TRACKER, result, mySeat, heroTurn, settings, {
+    seat: (n) => slots.seats[slot(n)] ?? L.pot,
+    bet: (n) => slots.bets[slot(n)] ?? L.pot,
+    pot: L.pot,
+    deck: L.deck,
+  }, bigBlind);
+  // After the hand: one line per pot (the prototype awards pot by pot), each shown when its chips arrive.
+  // Ranking seven cards tries every five of them, so it runs once per result, not on every render.
+  const lines = useMemo(() => (settled ? resultLines(settled, mySeat, (wei) => amountText(wei, { units: settings.units, bigBlind: state.rules.bigBlind }).text) : []), [settled, mySeat, settings.units, state.rules.bigBlind]);
+  const telLines = useMemo(() => (settled && settings.units === "bb" ? resultLines(settled, mySeat) : lines), [settled, mySeat, settings.units, lines]);
+  const winning = useMemo(() => (settled ? winningCards(settled) : null), [settled]);
+  const rowPlan = resultRowPlan(L, lines.length, settings.cards);
+  const potCount = settled ? (readPots(settled)?.length ?? 1) : 1;
+  const [linesShown, setLinesShown] = useState(0);
+  useEffect(() => {
+    if (!settled) {
+      setLinesShown(0);
+      return;
+    }
+    const total = lines.length;
+    if (potCount < 2 || motionMult() <= 0) {
+      setLinesShown(total);
+      return;
+    }
+    setLinesShown(1);
+    const timers = Array.from({ length: total - 1 }, (_, k) => setTimeout(() => setLinesShown(k + 2), (k + 1) * POT_STEP_MS * motionMult()));
+    return () => timers.forEach(clearTimeout);
+  }, [settled?.handId]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Pot chips under the pot: only pots still to be awarded and not empty; none once the pot is empty.
+  const remainingPots = settled && potCount > 1 ? (readPots(settled) ?? []).slice(linesShown).filter((pot) => parseWeiString(pot.amount) > 0n) : [];
+  // Two tags have room beside the pot; with more pots the second one counts the rest.
+  const potTags = remainingPots.length > 2 ? remainingPots.slice(0, 1) : remainingPots;
+  // The held state is from before the payout: the page empties the pot and fills the winners' stacks itself. data-wei keeps the confirmed values.
+  const held = hand !== null && settled !== null ? heldAmounts(settled, linesShown) : null;
+  const potWei = hand ? hand.pot : "0";
+  const shownPot = held ? held.pot : parseWeiString(potWei);
+  const splitPots = allIn && settled === null ? livePots(state.seats.filter((s) => s.inHand).map((s) => ({ committed: parseWeiString(s.committed), folded: s.folded, allIn: s.allIn }))).pots : [];
+  const potSplit = potSplitText(splitPots, shownAmount);
+  const tilt = layoutName === "land" && count <= 6 && settings.view === "seat";
+
+  return (
+    <div ref={roomRef} className={`tp-room ${styles.room}`}>
+      <div
+        ref={stageRef}
+        className={`tp-stage ${styles.stage} ${layoutName === "port" ? "portrait" : ""}`}
+        data-cs={settings.cards}
+        data-tight={layoutName === "land" && textScale < TIGHT_FIT ? "true" : undefined}
+        data-testid="stage"
+        style={{ width: L.w, height: L.h, transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.s})`, ['--fit' as string]: textScale }}
+      >
+        <div className={`tp-table-wrap ${tilt ? "" : "flat"}`} style={{ left: L.table.l, top: L.table.t, width: L.table.w, height: L.table.h }}>
+          <div className="tp-table-plane">
+            <div className="tp-rail" />
+            <div className={`tp-inlay ${settled ? "is-final" : ""}`} />
+            <div className="tp-felt">
+              <div className="tp-betline" />
+              <div className="tp-felt-mark">TELCOINPOKER</div>
+            </div>
+          </div>
+        </div>
+        <div className={`${styles.roomDim} ${bettingClosed(state) ? styles.on : ""}`} aria-hidden="true" />
+        <div className={`${styles.pos} ${styles.lamp} ${heroTurn ? styles.on : ""}`} style={place(L.lamp)} aria-hidden="true" />
+        <div className={`${styles.pos} ${styles.deck}`} style={place(L.deck)} aria-hidden="true" data-testid="deck">
+          <CardFace card={null} />
+          <CardFace card={null} />
+          <CardFace card={null} />
+        </div>
+        <div className={`${styles.pos} tp-pot`} style={place(L.pot)}>
+          <span className="label">Pot</span>
+          <span className={styles.potTotal}>
+            {shownPot > 0n ? (
+              <span className={styles.potPile}>
+                <ChipStack amount={shownPot} bigBlind={bigBlind} />
+              </span>
+            ) : null}
+            <span className="total" data-testid="pot" data-wei={potWei} title={exact(shownPot)}>
+              <CountText wei={shownPot.toString()} format={shownAmount} />
+            </span>
+          </span>
+          {potSplit !== null ? (
+            <span className={styles.potSplit} data-testid="pot-split" title={settings.units === "bb" ? (potSplitText(splitPots, (wei) => amountText(wei, amounts).title) ?? undefined) : undefined}>
+              {potSplit}
+            </span>
+          ) : null}
+        </div>
+        {lines.length > 0 || (settled && props.showReceiptChip && props.onOpenReceipt) ? (
+          <div className={`${styles.pos} ${styles.resultLines}`} style={{ left: rowPlan.box.x + rowPlan.box.w / 2, top: rowPlan.box.y, maxWidth: rowPlan.box.w }} data-testid="result-line" role="status">
+            {(() => {
+              const shown = lines.slice(0, Math.min(linesShown, rowPlan.shown));
+              const more = rowPlan.more > 0 && linesShown >= rowPlan.shown ? rowPlan.more : 0;
+              const receipt = settled && props.showReceiptChip && props.onOpenReceipt ? (
+                <button type="button" className={`tp-btn quiet ${styles.receiptInRow}`} onClick={props.onOpenReceipt} data-testid="receipt-chip">
+                  Receipt
+                </button>
+              ) : null;
+              const rows = shown.length > 0 ? shown : [null];
+              return rows.map((line, i) => (
+                <div key={line ?? "none"} className={styles.resultRow}>
+                  {line !== null ? <p className="a-rise" title={telLines[lines.indexOf(line)]}>{line}</p> : null}
+                  {i === rows.length - 1 && more > 0 ? <span className={styles.moreLines}>+{more} more</span> : null}
+                  {i === rows.length - 1 ? receipt : null}
+                </div>
+              ));
+            })()}
+          </div>
+        ) : null}
+        {layoutName === "land" && remainingPots.length > 0 ? (
+          <div className={`${styles.pos} ${styles.potChips}`} style={{ left: remainingPotsBox(L).x, top: remainingPotsBox(L).y }} data-testid="pot-chips">
+            {potTags.map((pot, k) => (
+              <span key={k} className="tp-tag" title={exact(pot.amount)}>
+                Pot {shownAmount(pot.amount)}
+              </span>
+            ))}
+            {remainingPots.length > potTags.length ? <span className="tp-tag">+{remainingPots.length - potTags.length} more</span> : null}
+          </div>
+        ) : null}
+        {hand?.stage === "seeds" ? (
+          <div className={`${styles.pos} ${styles.seedRitual}`} style={place(L.deck)} data-testid="seed-ritual" aria-hidden="true">
+            {state.seats.filter((s) => s.inHand).map((s, i) => (
+              <i key={s.seat} style={{ animationDelay: `${i * 220}ms` }} />
+            ))}
+          </div>
+        ) : null}
+        <div className={`${styles.pos} ${styles.board}`} style={place(L.board)} data-testid="board">
+          {Array.from({ length: 5 }, (_, i) => {
+            const card = board[i];
+            return card === undefined ? <span key={`slot${i}`} className="tp-card slot" /> : <CardFace key={`c${card}`} card={card} className="a-deal" testId={`board-card-${i}`} win={winning?.has(card)} dim={winning !== null && !winning.has(card)} />;
+          })}
+        </div>
+        {hand?.buttonSeat !== null && hand?.buttonSeat !== undefined ? (
+          <span className={`${styles.pos} tp-dealer`} style={place(slots.dealer[slot(hand.buttonSeat)] ?? L.pot)} role="img" aria-label="Dealer button">
+            D
+          </span>
+        ) : null}
+        {state.seats.map((s) => {
+          const at = slots.bets[slot(s.seat)];
+          const bet = parseWeiString(s.streetBet);
+          // Once the hand is settled its bets are in the pot, and the winners' tags and cards take their place.
+          if (!at || bet <= 0n || settled) return null;
+          return (
+            <div key={`bet${s.seat}`} className={`${styles.pos} tp-bet a-rise ${slots.side[slot(s.seat)] === "r" ? "rev" : ""}`} style={place(at)}>
+              <ChipStack amount={bet} bigBlind={bigBlind} />
+              <span className="amt" data-testid={`seat-${s.seat}-bet`} title={exact(bet)}>
+                {shownAmount(bet)}
+              </span>
+            </div>
+          );
+        })}
+        {Array.from({ length: count }, (_, seatNo) => {
+          const seat = state.seats.find((s) => s.seat === seatNo);
+          const k = slot(seatNo);
+          const isTurn = turn?.seat === seatNo;
+          const remaining = isTurn && turn ? turnDeadlineMs(turn) - nowMs : null;
+          const outcome = settled && seat ? seatOutcome(settled, seatNo) : null;
+          const at = slots.seats[k] ?? L.pot;
+          const side = slots.side[k] ?? "c";
+          const reveal = revealOf(settled, seatNo, mySeat, winning);
+          const paid = held?.paid.get(seatNo);
+          return (
+            <SeatView
+              key={seatNo}
+              seatNo={seatNo}
+              at={at}
+              side={side}
+              revealShift={revealShift(L, at, side, settings.cards, textScale)}
+              seat={seat}
+              isHero={mySeat === seatNo}
+              isTurn={isTurn}
+              deadlineMs={isTurn && turn ? turnDeadlineMs(turn) : null}
+              totalMs={totalMs}
+              clockLow={remaining !== null && remaining <= LOW_CLOCK_MS}
+              pendingBuyIn={state.pending.some((p) => p.kind === "buyIn" && p.seat === seatNo)}
+              sitting={props.sitting === seatNo}
+              seconds={remaining === null ? null : Math.ceil(remaining / 1000)}
+              pendingLeave={seat ? state.pending.some((p) => p.kind === "leave" && p.username === seat.username) || (props.leaving === true && mySeat === seatNo) : false}
+              canSit={props.canSit}
+              minBuyIn={state.rules.minBuyIn}
+              won={outcome?.kind === "won" ? outcome.amount.toString() : null}
+              returned={outcome?.kind === "returned" ? outcome.amount.toString() : null}
+              amounts={amounts}
+              onSit={props.onSit}
+              action={tags?.[seatNo] ?? null}
+              tagPlace={tagPlace(L, at, side, mySeat === seatNo)}
+              tagAnchor={mySeat === seatNo ? undefined : tagAnchor(L, at, side, settings.cards, textScale, reveal !== null)}
+              shortTags={layoutName === "port"}
+              shownStack={seat && paid !== undefined ? (parseWeiString(seat.stack) + paid).toString() : undefined}
+              reveal={reveal}
+            />
+          );
+        })}
+        {layoutName === "land" && props.tracker ? (
+          <div style={{ position: "absolute", left: compactLogBox(L).x, top: compactLogBox(L).y, width: compactLogBox(L).w, height: compactLogBox(L).h }} className={styles.compactDock}>
+            <CompactLog tracker={props.tracker} amounts={amounts} />
+          </div>
+        ) : null}
+        {ownHole ? (
+          <div className={`${styles.pos} ${styles.heroHand}`} style={place(L.hero)} data-testid="own-hole" data-check={commitment ?? "pending"}>
+            <div className={styles.heroCards}>
+              {ownHole.cards.map((c, i) => (
+                <CardFace key={c} card={c} className="a-deal" win={winning?.has(c)} dim={heroFolded || (winning !== null && !winning.has(c))} style={HERO_CARD_STYLES[i]} />
+              ))}
+            </div>
+            {commitment === "mismatch" ? (
+              <p className={styles.commitBad} role="alert" data-testid="commitment-warning">
+                Warning: these cards do not match the commitment posted on chain for this hand. Do not trust this hand; leave or void it.
+              </p>
+            ) : commitment === "match" ? (
+              <p className={`tp-tag mint ${styles.commit}`} data-testid="commitment-ok" title="Your cards match the commitment posted on chain for this hand.">
+                Cards match chain
+              </p>
+            ) : (
+              <p className={`tp-tag ${styles.commit}`} data-testid="commitment-unknown" title={commitment === "unavailable" ? "Could not read the posted commitment from the chain." : "Checking the posted commitment on chain..."}>
+                {commitment === "unavailable" ? "Chain check unavailable" : "Checking chain..."}
+              </p>
+            )}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+

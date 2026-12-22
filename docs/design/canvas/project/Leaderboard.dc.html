@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Leaderboard</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="leaderboard" style="min-height: 860px; display: flex; flex-direction: column">
+
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 8px 24px; background: #0f1518; border-bottom: 1px solid #2a363d">
+<div style="display: flex; align-items: center; gap: 8px 22px; flex-wrap: wrap">
+<a href="Lobby.dc.html" class="tp-brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="1.5" width="18" height="21" rx="4" fill="#e9b44c"/><path transform="translate(5.4 5.2) scale(0.55)" fill="#12181c" d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg>TelcoinPoker</a>
+<nav class="tp-nav" aria-label="Main" style="flex-wrap: wrap">
+<a href="Lobby.dc.html">Cash games</a><a href="Tournaments.dc.html">Tournaments</a><a href="Leaderboard.dc.html" class="on">Leaderboard</a><a href="HandHistory.dc.html">Hands</a><a href="Trust.dc.html">How it is secured</a>
+</nav>
+</div>
+<div style="display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap">
+<span class="tp-tag tel"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>Session key 3h 42m</span>
+<div style="display: flex; flex-direction: column; align-items: flex-end"><span class="t-micro">Lobby balance</span><span class="tp-balance" style="font-size: 16px">4,200<span class="unit">TEL</span></span></div>
+<a href="Cashier.dc.html" class="tp-btn small primary">Cashier</a>
+<a href="Profile.dc.html" aria-label="Your profile, river_fox" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: #eef3f5; text-decoration: none; font-weight: 650; font-size: 14px"><svg viewBox="0 0 60 60" width="34" height="34" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#c9963a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#3d2c22"/><circle cx="30" cy="25" r="11" fill="#d9a77e"/><path d="M19 23c0-8 5-12 11-12s11 4 11 12c-3-4-7-6-11-6s-8 2-11 6z" fill="#3d2c22"/></svg>river_fox</a>
+<a href="Settings.dc.html" class="tp-iconbtn" aria-label="Settings" style="width: 40px; height: 40px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/></svg></a>
+</div>
+</header>
+
+<main style="max-width: 1320px; margin: 0 auto; width: 100%; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 18px; flex: 1">
+
+<div>
+<h1 class="t-h1">Leaderboard</h1>
+<p class="t-small c-2" style="margin-top: 4px">Sample data. Rankings come from settled hands.</p>
+</div>
+
+<section aria-label="Leaderboard controls" style="display: flex; align-items: flex-end; gap: 12px 24px; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span class="t-micro" id="lb-period">Period</span>
+<div class="tp-seg" role="group" aria-labelledby="lb-period"><a href="Leaderboard.dc.html">7 days</a><a href="Leaderboard.dc.html" class="on" aria-current="true">30 days</a><a href="Leaderboard.dc.html">All time</a></div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span class="t-micro" id="lb-measure">Rank by</span>
+<div class="tp-seg" role="group" aria-labelledby="lb-measure" style="flex-wrap: wrap"><a href="Leaderboard.dc.html" class="on" aria-current="true">Winnings in TEL</a><a href="Leaderboard.dc.html">Big blinds per 100 hands</a><a href="Leaderboard.dc.html">Hands played</a></div>
+</div>
+</section>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+
+<section aria-label="Ranked players" class="tp-panel" style="flex: 999 1 560px; min-width: 0; overflow-x: auto">
+<table class="tp-table-data" style="min-width: 640px">
+<thead><tr><th scope="col" class="num" style="width: 64px">Rank</th><th scope="col">Player</th><th scope="col" class="num">Hands</th><th scope="col" class="num">Winnings (TEL)</th><th scope="col" class="num">BB/100</th></tr></thead>
+<tbody>
+
+<tr><th scope="row" class="num" style="padding: 0 14px; height: 52px; border-bottom: 1px solid rgba(42,54,61,0.6); color: #eef3f5; font-weight: 800">1</th>
+<td style="color: #eef3f5; font-weight: 750"><span style="display: inline-flex; align-items: center; gap: 10px"><svg viewBox="0 0 60 60" width="30" height="30" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#1f6f5c"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#0f3d33"/><circle cx="30" cy="25" r="11" fill="#7a4a2e"/><path d="M19 22c0-7 5-11 11-11s11 4 11 11c-3-3-7-4-11-4s-8 1-11 4z" fill="#17110d"/></svg><svg width="18" height="12" viewBox="0 0 3 2" preserveAspectRatio="none" style="border-radius: 2px" role="img" aria-label="Nigeria"><rect width="1" height="2" fill="#008751"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#008751"/></svg><a href="Profile.dc.html" style="color: inherit; text-decoration: none; line-height: 30px">Okonkwo</a></span></td>
+<td class="num" style="color: #eef3f5; font-weight: 750">3,412</td><td class="num" style="color: #eef3f5; font-weight: 750">+48,200</td><td class="num" style="color: #eef3f5; font-weight: 750">14.1</td>
+</tr>
+
+<tr><th scope="row" class="num" style="padding: 0 14px; height: 52px; border-bottom: 1px solid rgba(42,54,61,0.6); color: #eef3f5; font-weight: 800">2</th>
+<td style="color: #eef3f5; font-weight: 750"><span style="display: inline-flex; align-items: center; gap: 10px"><svg viewBox="0 0 60 60" width="30" height="30" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#2a5f8f"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#162f48"/><circle cx="30" cy="25" r="11" fill="#f0d2b6"/><path d="M19 24c-1-8 4-13 11-13s12 5 11 13c-2-5-6-7-11-7s-9 2-11 7z" fill="#6b4a2a"/></svg><svg width="18" height="12" viewBox="0 0 16 10" preserveAspectRatio="none" style="border-radius: 2px" role="img" aria-label="Sweden"><rect width="16" height="10" fill="#006aa7"/><rect x="5" width="2" height="10" fill="#fecc00"/><rect y="4" width="16" height="2" fill="#fecc00"/></svg><a href="Profile.dc.html" style="color: inherit; text-decoration: none; line-height: 30px">Sven</a></span></td>
+<td class="num" style="color: #eef3f5; font-weight: 750">2,870</td><td class="num" style="color: #eef3f5; font-weight: 750">+39,750</td><td class="num" style="color: #eef3f5; font-weight: 750">11.6</td>
+</tr>
+
+<tr><th scope="row" class="num" style="padding: 0 14px; height: 52px; border-bottom: 1px solid rgba(42,54,61,0.6); color: #eef3f5; font-weight: 800">3</th>
+<td style="color: #eef3f5; font-weight: 750"><span style="display: inline-flex; align-items: center; gap: 10px"><svg viewBox="0 0 60 60" width="30" height="30" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#8a3345"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#40131d"/><circle cx="30" cy="25" r="11" fill="#f3d9c0"/><path d="M17 30c-3-12 4-20 13-20s16 8 13 20c-1-8-6-12-13-12s-12 4-13 12z" fill="#14181b"/></svg><svg width="18" height="12" viewBox="0 0 3 2" preserveAspectRatio="none" style="border-radius: 2px" role="img" aria-label="Japan"><rect width="3" height="2" fill="#fff"/><circle cx="1.5" cy="1" r="0.6" fill="#bc002d"/></svg><a href="Profile.dc.html" style="color: inherit; text-decoration: none; line-height: 30px">Mika</a></span></td>
+<td class="num" style="color: #eef3f5; font-weight: 750">4,106</td><td class="num" style="color: #eef3f5; font-weight: 750">+31,400</td><td class="num" style="color: #eef3f5; font-weight: 750">7.9</td>
+</tr>
+
+<tr><th scope="row" class="num" style="padding: 0 14px; height: 52px; border-bottom: 1px solid rgba(42,54,61,0.6)">4</th>
+<td class="strong"><span style="display: inline-flex; align-items: center; gap: 10px"><svg viewBox="0 0 60 60" width="30" height="30" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#5b4a7a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#2c2540"/><circle cx="30" cy="25" r="11" fill="#e8c4a2"/><path d="M18 27c-2-10 4-17 12-17s14 7 12 17c-2-6-6-9-12-9s-10 3-12 9z" fill="#c9963a"/></svg><svg width="18" height="12" viewBox="0 0 3 3" preserveAspectRatio="none" style="border-radius: 2px" role="img" aria-label="Germany"><rect width="3" height="1" fill="#111"/><rect y="1" width="3" height="1" fill="#d00"/><rect y="2" width="3" height="1" fill="#fc0"/></svg><a href="Profile.dc.html" style="color: inherit; text-decoration: none; line-height: 30px">Lena_K</a></span></td>
+<td class="num">1,950</td><td class="num">+27,300</td><td class="num">9.3</td>
+</tr>
+
+<tr><th scope="row" class="num" style="padding: 0 14px; height: 52px; border-bottom: 1px solid rgba(42,54,61,0.6)">5</th>
+<td class="strong"><span style="display: inline-flex; align-items: center; gap: 10px"><svg viewBox="0 0 60 60" width="30" height="30" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#46525a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#1e252a"/><circle cx="30" cy="25" r="11" fill="#e2b998"/><path d="M19 21c1-6 5-10 11-10s10 4 11 10c-3-2-7-3-11-3s-8 1-11 3z" fill="#8d9ca6"/></svg><svg width="18" height="12" viewBox="0 0 3 2" preserveAspectRatio="none" style="border-radius: 2px" role="img" aria-label="Poland"><rect width="3" height="1" fill="#fff"/><rect y="1" width="3" height="1" fill="#dc143c"/></svg><a href="Profile.dc.html" style="color: inherit; text-decoration: none; line-height: 30px">Tomasz</a></span></td>
+<td class="num">5,230</td><td class="num">+22,900</td><td class="num">4.2</td>
+</tr>
+
+<tr><th scope="row" class="num" style="padding: 0 14px; height: 52px; border-bottom: 1px solid rgba(42,54,61,0.6)">6</th>
+<td class="strong"><span style="display: inline-flex; align-items: center; gap: 10px"><svg viewBox="0 0 60 60" width="30" height="30" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#1c6b45"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#0f4029"/><circle cx="30" cy="25" r="11" fill="#b98560"/><path d="M18 28c-2-10 4-17 12-17s14 7 12 17c-2-6-6-9-12-9s-10 3-12 9z" fill="#17110d"/></svg><svg width="18" height="12" viewBox="0 0 30 20" preserveAspectRatio="none" style="border-radius: 2px" role="img" aria-label="New Zealand"><rect width="30" height="20" fill="#012169"/><rect x="2" y="2" width="9" height="6" fill="#c8102e"/><circle cx="22" cy="6" r="1.6" fill="#c8102e"/><circle cx="25" cy="11" r="1.6" fill="#c8102e"/><circle cx="21" cy="15" r="1.6" fill="#c8102e"/><circle cx="18" cy="10" r="1.6" fill="#c8102e"/></svg><a href="Profile.dc.html" style="color: inherit; text-decoration: none; line-height: 30px">Aroha</a></span></td>
+<td class="num">1,420</td><td class="num">+18,650</td><td class="num">8.8</td>
+</tr>
+
+<tr><th scope="row" class="num" style="padding: 0 14px; height: 52px; border-bottom: 1px solid rgba(42,54,61,0.6)">7</th>
+<td class="strong"><span style="display: inline-flex; align-items: center; gap: 10px"><svg viewBox="0 0 60 60" width="30" height="30" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#6b4a2a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#2a1d10"/><circle cx="30" cy="25" r="11" fill="#e8c4a2"/><path d="M19 22c0-7 5-11 11-11s11 4 11 11c-3-3-7-4-11-4s-8 1-11 4z" fill="#8d9ca6"/></svg><svg width="18" height="12" viewBox="0 0 3 3" preserveAspectRatio="none" style="border-radius: 2px" role="img" aria-label="Estonia"><rect width="3" height="1" fill="#0072ce"/><rect y="1" width="3" height="1" fill="#111"/><rect y="2" width="3" height="1" fill="#fff"/></svg><a href="Profile.dc.html" style="color: inherit; text-decoration: none; line-height: 30px">Dmitri_88</a></span></td>
+<td class="num">2,610</td><td class="num">+15,100</td><td class="num">5.5</td>
+</tr>
+
+<tr><th scope="row" class="num" style="padding: 0 14px; height: 52px; border-bottom: 1px solid rgba(42,54,61,0.6)">8</th>
+<td class="strong"><span style="display: inline-flex; align-items: center; gap: 10px"><svg viewBox="0 0 60 60" width="30" height="30" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#c9402f"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#5a1a12"/><circle cx="30" cy="25" r="11" fill="#c08a64"/><path d="M17 30c-3-12 4-20 13-20s16 8 13 20c-1-8-6-12-13-12s-12 4-13 12z" fill="#2a1d10"/></svg><svg width="18" height="12" viewBox="0 0 20 14" preserveAspectRatio="none" style="border-radius: 2px" role="img" aria-label="Brazil"><rect width="20" height="14" fill="#009c3b"/><path d="M10 2 18 7 10 12 2 7z" fill="#ffdf00"/><circle cx="10" cy="7" r="2.6" fill="#002776"/></svg><a href="Profile.dc.html" style="color: inherit; text-decoration: none; line-height: 30px">Camila</a></span></td>
+<td class="num">980</td><td class="num">+12,400</td><td class="num">12.7</td>
+</tr>
+</tbody>
+
+<tbody>
+<tr><td colspan="5" style="height: 28px; text-align: center; color: #8d9ca6; font-size: 13px; border-bottom: 0">32 more players</td></tr>
+<tr class="is-sel" style="outline: 1px solid #8f6a26; outline-offset: -1px"><th scope="row" class="num" style="padding: 0 14px; height: 52px; border-bottom: 1px solid rgba(42,54,61,0.6); color: #f6d48a">41</th>
+<td style="color: #eef3f5; font-weight: 750"><span style="display: inline-flex; align-items: center; gap: 10px"><svg viewBox="0 0 60 60" width="30" height="30" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#c9963a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#3d2c22"/><circle cx="30" cy="25" r="11" fill="#d9a77e"/><path d="M19 23c0-8 5-12 11-12s11 4 11 12c-3-4-7-6-11-6s-8 2-11 6z" fill="#3d2c22"/></svg><svg width="18" height="12" viewBox="0 0 3 3" preserveAspectRatio="none" style="border-radius: 2px" role="img" aria-label="Netherlands"><rect width="3" height="1" fill="#ae1c28"/><rect y="1" width="3" height="1" fill="#fff"/><rect y="2" width="3" height="1" fill="#21468b"/></svg><a href="Profile.dc.html" style="color: inherit; text-decoration: none; line-height: 30px">You, rank 41</a></span></td>
+<td class="num" style="color: #eef3f5">612</td><td class="num" style="color: #eef3f5">+3,180</td><td class="num" style="color: #eef3f5">5.2</td>
+</tr>
+</tbody>
+</table>
+</section>
+
+<aside style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<section class="tp-panel" aria-label="How it is computed" style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<h2 class="t-h3">How it is computed</h2>
+<p class="t-small c-2">From settled hands on chain. Minimum [MIN HANDS] hands to rank.</p>
+<p class="t-small c-2">Winnings are net TEL over the period. BB/100 is net big blinds per 100 hands. Each ranking changes only when a hand settles.</p>
+</section>
+<section class="tp-panel" aria-label="Privacy" style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<h2 class="t-h3">Privacy</h2>
+<p class="t-small c-2">Players can hide from leaderboards in Settings. A hidden player does not appear in any list, and the ranks below close up.</p>
+<a href="Settings.dc.html" class="tp-btn small" style="align-self: flex-start">Open Settings</a>
+</section>
+</aside>
+
+</div>
+
+<p class="t-small c-3" style="margin-top: 4px">Sample data. 18+. Play within your limits. [LICENCE LINE] <a href="Limits.dc.html">Limits and breaks</a> · <a href="Trust.dc.html">How it is secured</a></p>
+</main>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":860}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

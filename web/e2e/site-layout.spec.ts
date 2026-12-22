@@ -1,0 +1,174 @@
+import { expect, test, type Page } from "@playwright/test";
+import { lobbyTable, TEL } from "../src/lib/lobby/fixtures";
+
+const SEEDED_NAME = "river_rat";
+const PAGES = ["/", "/leaderboard", "/leaderboard?metric=hands", "/login", `/players/${SEEDED_NAME}`];
+const MIN_TEXT_PX = 11;
+const MIN_HIT_PX = 44;
+const SCREENS = [
+  { name: "desktop", viewport: { width: 1440, height: 900 }, hasTouch: false, minHit: 0 },
+  { name: "phone", viewport: { width: 390, height: 844 }, hasTouch: true, minHit: MIN_HIT_PX },
+];
+
+interface Measured {
+  controls: number;
+  texts: number;
+  problems: string[];
+}
+
+/** Runs in the page, so it can use nothing from this file but its argument. */
+function measure({ minHit, minText }: { minHit: number; minText: number }): Measured {
+  const CONTROLS = "a[href], button, input, select, [role=tab]";
+  const SLACK = 1;
+  const STEP = 0.5;
+  const problems: string[] = [];
+  const width = document.documentElement.clientWidth;
+  const px = (n: number): string => String(Math.round(n * 10) / 10);
+  const nameOf = (el: Element): string => {
+    const text = (el.textContent ?? "").trim() || el.getAttribute("aria-label") || el.getAttribute("placeholder") || "";
+    return `<${el.tagName.toLowerCase()}> "${text.slice(0, 60)}"`;
+  };
+  const isShown = (el: Element): boolean => {
+    if (!el.checkVisibility({ visibilityProperty: true })) return false;
+    // Text for screen readers only sits in a clipped box of 1 px.
+    for (let e: Element | null = el; e; e = e.parentElement) {
+      const box = e.getBoundingClientRect();
+      if (box.width <= 1 && box.height <= 1 && getComputedStyle(e).overflow === "hidden") return false;
+    }
+    return true;
+  };
+  const isInRunningText = (el: Element): boolean =>
+    getComputedStyle(el).display === "inline" &&
+    [...(el.parentElement?.childNodes ?? [])].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim() !== "");
+  // What a tap really reaches: some controls take a larger area than their box through a pseudo-element, and a neighbour can cover part of it.
+  const hitArea = (el: Element): { w: number; h: number } => {
+    el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+    const box = el.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const reach = (dx: number, dy: number): number => {
+      let distance = 0;
+      while (document.elementFromPoint(x + dx * distance, y + dy * distance)?.closest(CONTROLS) === el) distance += STEP;
+      return distance;
+    };
+    return { w: reach(-1, 0) + reach(1, 0), h: reach(0, -1) + reach(0, 1) };
+  };
+
+  const { scrollWidth } = document.documentElement;
+  if (scrollWidth > width + SLACK) problems.push(`the page scrolls sideways: ${scrollWidth} px in a ${width} px window`);
+
+  const controls = [...document.querySelectorAll(CONTROLS)].filter(isShown);
+  for (const el of controls) {
+    const box = el.getBoundingClientRect();
+    if (box.left < -SLACK || box.right > width + SLACK) {
+      problems.push(`${nameOf(el)} reaches outside the window: ${px(box.left)} to ${px(box.right)} of ${width} px`);
+    }
+    if (minHit === 0 || isInRunningText(el)) continue;
+    const hit = hitArea(el);
+    if (hit.w < minHit - SLACK || hit.h < minHit - SLACK) {
+      problems.push(`${nameOf(el)} has a hit area of ${px(hit.w)}x${px(hit.h)} px (box ${px(box.width)}x${px(box.height)}), under ${minHit}x${minHit}`);
+    }
+  }
+
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  let texts = 0;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement;
+    const text = (node.textContent ?? "").trim();
+    if (!el || text === "" || !isShown(el)) continue;
+    texts += 1;
+    const size = Number.parseFloat(getComputedStyle(el).fontSize);
+    if (size < minText) problems.push(`<${el.tagName.toLowerCase()}> "${text.slice(0, 60)}" has ${px(size)} px text, under ${minText}`);
+  }
+  return { controls: controls.length, texts, problems };
+}
+
+async function expectLayoutRules(page: Page, minHit: number): Promise<void> {
+  await page.evaluate(async () => void (await document.fonts.ready));
+  const { controls, texts, problems } = await page.evaluate(measure, { minHit, minText: MIN_TEXT_PX });
+  expect(controls, "controls found").toBeGreaterThan(0);
+  expect(texts, "texts found").toBeGreaterThan(0);
+  expect(problems, problems.join("\n")).toEqual([]);
+}
+
+/** Every control and every shown text of the list ("Table full" is a text) that leaves the list's own box. Runs in the page. */
+function cutInList(list: Element): string[] {
+  const SLACK = 1;
+  const edge = list.getBoundingClientRect();
+  const cut: string[] = [];
+  const check = (label: string, box: DOMRect): void => {
+    if (box.left < edge.left - SLACK || box.right > edge.right + SLACK || box.top < edge.top - SLACK || box.bottom > edge.bottom + SLACK) {
+      cut.push(`"${label}" at ${Math.round(box.left)} to ${Math.round(box.right)} px leaves the list at ${Math.round(edge.left)} to ${Math.round(edge.right)} px`);
+    }
+  };
+  for (const el of list.querySelectorAll("a[href], button, input, select")) {
+    if (el.checkVisibility({ visibilityProperty: true })) check((el.textContent ?? "").trim(), el.getBoundingClientRect());
+  }
+  const walker = document.createTreeWalker(list, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const el = node.parentElement;
+    const text = (node.textContent ?? "").trim();
+    // A label for screen readers only sits in a box of 1 px.
+    if (!el || text === "" || !el.checkVisibility({ visibilityProperty: true }) || el.getBoundingClientRect().width <= 1) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    check(text, range.getBoundingClientRect());
+  }
+  return cut;
+}
+
+for (const { name, viewport, hasTouch, minHit } of SCREENS) {
+  test.describe(`layout rules on a ${name} screen`, () => {
+    test.use({ viewport, hasTouch });
+    for (const path of PAGES) {
+      test(path, async ({ page }) => {
+        const response = await page.goto(path);
+        expect(response?.status()).toBe(200);
+        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await expectLayoutRules(page, minHit);
+      });
+    }
+  });
+}
+
+const PHONE_WIDTH = 390;
+const LONG_NAME = "Wednesday Night Big Game";
+const BUSY_HOUR = { handsSettled: 90, handsPerHour: 120, avgPotBb: 12.5 };
+const LOBBY_TABLES = [
+  lobbyTable(1, 8, {
+    name: LONG_NAME,
+    maxSeats: 9,
+    smallBlind: (1_000n * TEL).toString(),
+    bigBlind: (2_000n * TEL).toString(),
+    minBuyIn: (80_000n * TEL).toString(),
+    maxBuyIn: (200_000n * TEL).toString(),
+    stats: BUSY_HOUR,
+  }),
+  lobbyTable(2, 6, { stats: BUSY_HOUR }),
+];
+
+// 901 and 1241 are the tightest widths of the table layout: one pixel above the breakpoints of Lobby.module.css.
+for (const width of [PHONE_WIDTH, 761, 901, 1081, 1241, 1440]) {
+  const isPhone = width === PHONE_WIDTH;
+  test.describe(`layout rules on a lobby with tables at ${width} px`, () => {
+    test.use({ viewport: { width, height: 900 }, hasTouch: isPhone });
+    test("nothing in the list is cut", async ({ page }) => {
+      // This server has no tables, so the page arrives with an empty list; the browser then asks again at once and gets these.
+      await page.route("**/api/tables", (route) => route.fulfill({ json: { success: true, data: LOBBY_TABLES } }));
+      await page.goto("/");
+      const row = page.getByTestId("lobby-row-1");
+      await expect(row.getByRole("link", { name: `Sit at ${LONG_NAME}` })).toBeVisible();
+      await expect(row.getByTestId("lobby-buyin")).toContainText("80,000 – 200,000");
+      await expect(page.getByTestId("lobby-row-2").getByText("Table full")).toBeVisible();
+
+      await expectLayoutRules(page, isPhone ? MIN_HIT_PX : 0);
+      const cut = await page.getByRole("region", { name: "Cash game tables" }).evaluate(cutInList);
+      expect(cut, cut.join("\n")).toEqual([]);
+      if (isPhone) {
+        // The preview sits inside the selected card, which says the table's name itself.
+        await expect(row.getByRole("link", { name: "Open table" })).toBeVisible();
+        await expect(row.locator(`:text-is("${LONG_NAME}"):visible`)).toHaveCount(1);
+      }
+    });
+  });
+}

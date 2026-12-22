@@ -1,0 +1,224 @@
+import { readFileSync } from "node:fs";
+import { cleanup, render, screen } from "@testing-library/react";
+import type { HandResultView, PublicTableState } from "@telcoinpoker/shared";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { emptyTracker, trackState } from "../../lib/table/actionLog";
+import { tableState } from "../../lib/table/fixtures";
+import { seatOutcome } from "../../lib/table/heldResult";
+import { LAYOUTS, PORTRAIT_BAND, PORTRAIT_MAX_PX } from "../../lib/table/layout";
+import { forceReducedMotion } from "../../lib/table/motion";
+import { handSummary } from "../../lib/table/resultLines";
+import { DEFAULT_SETTINGS } from "../../lib/table/settings";
+import { ActionArea } from "./ActionArea";
+import { Stage, type StageProps } from "./Stage";
+
+const NOW = 1_700_000_000_000;
+const E = 10n ** 18n;
+const w = (n: number): string => (BigInt(n) * E).toString();
+const table = tableState();
+const legal = { fold: true, check: false, call: w(1), raiseMin: w(4), raiseMax: w(90) };
+const turnOf = (seat: number, deadlineMs = NOW + 20_000) => ({ seat, seq: 3, deadlineAt: 0, deadlineMs, legal }) as unknown as NonNullable<NonNullable<PublicTableState["hand"]>["turn"]>;
+const handOf = (over: Partial<NonNullable<PublicTableState["hand"]>> = {}): NonNullable<PublicTableState["hand"]> => ({ handId: "4", stage: "betting", buttonSeat: 0, street: 0, board: [], pot: w(3), betToMatch: w(2), turn: null, ...over });
+const seatsOf = (...over: Array<Partial<PublicTableState["seats"][number]>>): PublicTableState["seats"] => table.seats.map((s, i) => ({ ...s, inHand: true, folded: false, ...over[i] }));
+const live = (over: Partial<PublicTableState> = {}): PublicTableState => ({ ...table, status: "running", hand: handOf(), seats: seatsOf(), ...over });
+const resultOf = (over: Partial<HandResultView> = {}): HandResultView => ({
+  handId: "4", voided: false, board: [], rake: "0", uncalled: "0",
+  seats: [
+    { seat: 0, username: "alice", folded: false, hole: null, committed: w(5), payout: w(3) },
+    { seat: 1, username: "bob", folded: false, hole: null, committed: w(2), payout: w(4) },
+  ],
+  pots: [{ amount: w(4), winners: [{ seat: 1, amount: w(4) }] }],
+  ...over,
+});
+const stageProps: Omit<StageProps, "state" | "result"> = { mySeat: 0, hole: null, commitment: null, canSit: false, settings: DEFAULT_SETTINGS, layoutName: "land", nowMs: NOW, onSit: vi.fn(), tracker: emptyTracker() };
+const area = (state: PublicTableState, more: Partial<Parameters<typeof ActionArea>[0]> = {}) => <ActionArea state={state} mySeat={0} nowMs={NOW} hint="" onAct={() => {}} {...more} />;
+const css = (path: string): string => readFileSync(path, "utf8").replace(/\r\n/g, "\n");
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(NOW);
+  vi.stubGlobal("ResizeObserver", class { observe(): void {} disconnect(): void {} });
+  forceReducedMotion(true);
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  forceReducedMotion(null);
+});
+
+describe("won and returned chips", () => {
+  it("counts only a pot as won", () => {
+    expect(seatOutcome(resultOf(), 0)).toEqual({ kind: "returned", amount: 3n * E });
+    expect(seatOutcome(resultOf(), 1)).toEqual({ kind: "won", amount: 4n * E });
+    expect(seatOutcome(resultOf({ voided: true }), 1)).toBeNull();
+  });
+
+  it("uses the uncalled amount when the server sends no pots", () => {
+    const old = resultOf({ pots: undefined, uncalled: w(3) });
+    expect(seatOutcome(old, 0)).toEqual({ kind: "returned", amount: 3n * E });
+    expect(seatOutcome(old, 1)).toEqual({ kind: "won", amount: 4n * E });
+  });
+
+  it("does not add an uncalled bet to what the winner won", () => {
+    const seats = [{ ...resultOf().seats[0]!, payout: w(7) }, { ...resultOf().seats[1]!, payout: "0" }];
+    expect(seatOutcome(resultOf({ seats, pots: [{ amount: w(4), winners: [{ seat: 0, amount: w(4) }] }] }), 0)).toEqual({ kind: "won", amount: 4n * E });
+  });
+
+  it("shows Won at the winner only, and a grey Returned at the other seat", () => {
+    render(<Stage {...stageProps} state={live({ seats: seatsOf({ allIn: true }, {}) })} result={resultOf()} />);
+    expect(screen.getByTestId("seat-1").querySelector(".tp-act.win")?.textContent).toBe("Won 4.00");
+    expect(screen.getByTestId("seat-1").className).toContain("is-winner");
+    expect(screen.getByTestId("seat-0").querySelector(".tp-act.returned")?.textContent).toBe("Returned 3.00");
+    expect(screen.getByTestId("seat-0").className).not.toContain("is-winner");
+    expect(screen.getByTestId("seat-0").textContent).toContain("All in");
+    expect(screen.getByTestId("seat-0").querySelector(".tp-act.allin")).toBeNull();
+  });
+});
+
+describe("the room dims only when the betting is closed", () => {
+  const dims = (): boolean => /\bon\b|_on_/.test(document.querySelector('[class*="roomDim"]')?.className ?? "");
+  it("stays lit while somebody can still act after an all-in", () => {
+    render(<Stage {...stageProps} state={live({ hand: handOf({ turn: turnOf(1) }), seats: seatsOf({ allIn: true }, {}) })} result={null} />);
+    expect(dims()).toBe(false);
+  });
+  it("dims when the board runs out", () => {
+    render(<Stage {...stageProps} state={live({ seats: seatsOf({ allIn: true }, {}) })} result={null} />);
+    expect(dims()).toBe(true);
+  });
+});
+
+describe("the clock bar", () => {
+  it("is one animation set from the deadline, and does not change while the clock runs", () => {
+    const state = live({ hand: handOf({ turn: turnOf(0) }) });
+    const { rerender } = render(area(state));
+    const bar = screen.getByTestId("clock-bar");
+    const total = state.rules.actionSeconds * 1000;
+    expect(bar.style.getPropertyValue("--turn-ms")).toBe(`${total}ms`);
+    const at = bar.style.getPropertyValue("--turn-at");
+    expect(at).toBe(`${Math.max(-total, 20_000 - total)}ms`);
+    vi.setSystemTime(NOW + 4000);
+    rerender(area(state, { nowMs: NOW + 4000 }));
+    expect(screen.getByTestId("clock-bar")).toBe(bar);
+    expect(bar.style.getPropertyValue("--turn-at")).toBe(at);
+  });
+  it("is not running on another player's turn", () => {
+    render(area(live({ hand: handOf({ turn: turnOf(1) }) })));
+    expect(screen.queryByTestId("clock-bar")).toBeNull();
+  });
+});
+
+describe("between hands", () => {
+  it("says who won and that the next hand starts shortly, next to the unchanged turn line", () => {
+    render(area(live({ hand: null }), { resultShowing: true, result: resultOf() }));
+    expect(screen.getByTestId("turn-indicator").textContent).toBe("Hand complete.");
+    expect(screen.getByTestId("hand-summary").textContent).toBe("bob won 4.00Next hand starts shortly");
+  });
+  it("speaks to the player who won, and falls back on the state's last result", () => {
+    render(area(live({ hand: null, lastResult: resultOf() }), { mySeat: 1, resultShowing: true }));
+    expect(screen.getByTestId("hand-summary").textContent).toContain("You won 4.00");
+  });
+  it("names the hand, and keeps only the player's own pots when they won one", () => {
+    const pots = [{ amount: w(4), winners: [{ seat: 1, amount: w(4) }] }, { amount: w(2), winners: [{ seat: 0, amount: w(2) }] }];
+    expect(handSummary(resultOf({ pots }), 0)).toBe("Side pot: You won 2.00");
+    expect(handSummary(resultOf({ pots }), 3)).toBe("Main pot: bob won 4.00 · Side pot: alice won 2.00");
+    expect(handSummary(resultOf({ voided: true }), 0)).toBeNull();
+  });
+  it("promises no next hand at a table that is not running", () => {
+    render(area(live({ hand: null, status: "halted" }), { resultShowing: true, result: resultOf() }));
+    expect(screen.getByTestId("hand-summary").textContent).not.toContain("Next hand");
+  });
+});
+
+describe("the action area on a phone", () => {
+  beforeEach(() => vi.stubGlobal("innerWidth", 390));
+
+  it("drops the log and shows the turn line to screen readers only", () => {
+    render(area(live({ hand: handOf({ turn: turnOf(1) }) }), { log: () => <aside data-testid="log" />, ownHandName: "Pair of kings" }));
+    expect(screen.queryByTestId("log")).toBeNull();
+    expect(screen.getByTestId("turn-indicator").className).toBe("sr-only");
+    expect(screen.getByTestId("turn-indicator").textContent).toContain("to act");
+    expect(screen.getByTestId("own-hand-name").textContent).toBe("Pair of kings");
+    expect(screen.getByTestId("pre-actions")).toBeTruthy();
+    expect(screen.queryByTestId("action-bar")).toBeNull();
+  });
+  it("shows the three buttons in place of the queue on the player's turn", () => {
+    render(area(live({ hand: handOf({ turn: turnOf(0) }) })));
+    expect(screen.queryByTestId("pre-actions")).toBeNull();
+    for (const id of ["act-fold", "act-call", "act-raise", "act-raise-amount", "act-preset-5", "to-call", "pot-odds"]) expect(screen.getByTestId(id)).toBeTruthy();
+  });
+  it("has no This hand panel on the narrow stage", () => {
+    render(<Stage {...stageProps} layoutName="port" state={live()} result={null} />);
+    expect(screen.queryByTestId("compact-log")).toBeNull();
+  });
+  it("draws the heights the layout plan counts with", () => {
+    const module = css("src/components/table/Table.module.css");
+    const lamplight = css("src/app/table/lamplight.css");
+    const b = PORTRAIT_BAND;
+    expect(module).toContain(`@media (max-width: ${PORTRAIT_MAX_PX}px) {\n  .actionArea { min-height: calc(${b.minH}px + env(safe-area-inset-bottom));`);
+    expect(module).toContain(`.actionMain { justify-content: flex-start; gap: ${b.gap}px; padding: ${b.padTop}px 0 ${b.padBottom}px; }`);
+    expect(module).toContain(`.handLine { flex: none; height: ${b.line}px;`);
+    expect(lamplight).toContain(`.tp .tp-action { min-height: ${b.buttons}px; height: ${b.buttons}px;`);
+    expect(lamplight).toContain(`.tp-slider { position: relative; flex: 1 1 160px; min-width: 90px; height: ${b.slider}px;`);
+    expect(lamplight).toContain(`.tp-preset { min-width: 56px; min-height: ${b.presets}px;`);
+  });
+});
+
+describe("focus rings on the dark table page", () => {
+  const luminance = (hex: string): number => {
+    const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  it("use a token of at least 3:1 on every dark surface", () => {
+    const text = css("src/app/globals.css");
+    const token = (name: string): string => new RegExp(`--${name}: (#[0-9a-f]{6})`).exec(text)?.[1] ?? "#000000";
+    // The whole site is dark since 2026-12-22, so the brass ring is the site's one focus rule.
+    expect(text).toContain("\n:focus-visible { outline: 3px solid var(--brass-300); outline-offset: 2px; }");
+    for (const ink of ["ink-900", "ink-850", "ink-800", "ink-750", "ink-700", "ink-600"]) {
+      expect((luminance(token("brass-300")) + 0.05) / (luminance(token(ink)) + 0.05), ink).toBeGreaterThanOrEqual(3);
+    }
+  });
+});
+
+describe("amounts in big blinds", () => {
+  const bb = { ...DEFAULT_SETTINGS, units: "bb" as const };
+  const state = live({ rules: { ...table.rules, smallBlind: w(1), bigBlind: w(2) }, hand: handOf({ pot: w(30) }), seats: seatsOf({ stack: w(200), streetBet: w(5) }, { stack: w(90) }) });
+
+  it("shows stacks, bets and the pot in big blinds, with the TEL value in the title and data-wei unchanged", () => {
+    render(<Stage {...stageProps} settings={bb} state={state} result={null} />);
+    const stack = screen.getByTestId("seat-0-stack");
+    expect([stack.textContent, stack.title, stack.getAttribute("data-wei")]).toEqual(["100 BB", "200.00 TEL", w(200)]);
+    const pot = screen.getByTestId("pot");
+    expect([pot.textContent, pot.title, pot.getAttribute("data-wei")]).toEqual(["15 BB", "30.00 TEL", w(30)]);
+    const bet = screen.getByTestId("seat-0-bet");
+    expect([bet.textContent, bet.title]).toEqual(["2.5 BB", "5.00 TEL"]);
+  });
+  it("changes nothing in TEL", () => {
+    render(<Stage {...stageProps} state={state} result={null} />);
+    expect([screen.getByTestId("seat-0-stack").textContent, screen.getByTestId("seat-0-stack").title]).toEqual(["200.00 TEL", ""]);
+    expect(screen.getByTestId("pot").textContent).toBe("30.00");
+  });
+  it("shows the result and the log in big blinds", () => {
+    const tracker = trackState(emptyTracker(), live({ rules: state.rules, seats: seatsOf({ streetBet: w(1) }, { streetBet: w(2) }) }));
+    render(<Stage {...stageProps} settings={bb} tracker={tracker} state={{ ...state, hand: null }} result={resultOf()} />);
+    expect(screen.getByTestId("seat-1").querySelector(".tp-act.win")?.textContent).toBe("Won 2 BB");
+    expect(screen.getByTestId("result-line").textContent).toContain("bob wins 2 BB");
+    expect(screen.getByTestId("compact-log").textContent).toContain("Big blind 1 BB");
+  });
+  it("keeps what is pressed in TEL and only the odds line in big blinds", () => {
+    render(area({ ...state, hand: handOf({ pot: w(30), turn: turnOf(0) }) }, { units: "bb" }));
+    expect(screen.getByTestId("to-call").textContent).toBe("0.5 BB to win 15 BB");
+    expect(screen.getByTestId("to-call").title).toBe("1.00 TEL to win 30.00 TEL");
+    expect(screen.getByTestId("act-call").textContent).toContain("1.00");
+    expect(screen.getByTestId("act-raise").textContent).toContain("4.00");
+  });
+});
+
+describe("the CSS and the layout plan use the same sizes", () => {
+  it("has the seat widths and the stage shapes of the plan", () => {
+    const lamplight = css("src/app/table/lamplight.css");
+    expect(lamplight).toContain(".tp-stage.portrait .tp-seat { width: 80px; }");
+    expect(lamplight).toContain(".tp-stage .tp-act { font-size: max(12px, calc(11px / var(--fit, 1))); }");
+    expect(LAYOUTS.port.w).toBe(390);
+  });
+});

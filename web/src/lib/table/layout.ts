@@ -1,0 +1,469 @@
+// Stage geometry (UI-DESIGN 5.2, docs/design/prototype/view.mjs). The stage has a fixed design size and is scaled to fit.
+export type LayoutName = "land" | "port";
+export type Side = "c" | "l" | "r" | "t";
+export type Point = readonly [number, number];
+
+export interface Layout {
+  w: number;
+  h: number;
+  table: { l: number; t: number; w: number; h: number };
+  deck: Point;
+  pot: Point;
+  board: Point;
+  hero: Point;
+  name: Point;
+  lamp: Point;
+  /** The six-seat positions tuned on the canvas, starting from the viewer and running clockwise. */
+  seats: Point[];
+  side: Side[];
+  bets: Point[];
+  dealer: Point[];
+}
+
+export const LAYOUTS: Record<LayoutName, Layout> = {
+  land: {
+    w: 1440, h: 724, table: { l: 150, t: 84, w: 1140, h: 510 },
+    // Tuned with seatLayout.test.ts: every tag, bet and revealed card has room of its own at every card size and text size.
+    seats: [[720, 640], [158, 446], [290, 135], [720, 70], [1150, 135], [1282, 446]],
+    side: ["c", "l", "l", "t", "r", "r"],
+    // The top seat's bet stands clear of the "Main x · Side y" line under the pot (potSplitBox).
+    bets: [[720, 404], [440, 404], [414, 284], [906, 236], [1026, 284], [1000, 404]],
+    dealer: [[566, 640], [100, 398], [232, 87], [660, 34], [1208, 87], [1340, 398]],
+    deck: [562, 219], pot: [720, 200], board: [720, 322], hero: [720, 522], name: [720, 238], lamp: [720, 480],
+  },
+  port: {
+    w: 390, h: 560, table: { l: 22, t: 18, w: 346, h: 524 },
+    seats: [[195, 512], [42, 353], [42, 143], [195, 46], [348, 143], [348, 353]],
+    side: ["c", "l", "l", "t", "r", "r"],
+    bets: [[195, 288], [100, 288], [118, 159], [252.6, 104], [272, 159], [290, 288]],
+    dealer: [[60, 512], [96, 378], [100, 76], [252, 20], [290, 76], [294, 378]],
+    deck: [132, 60], pot: [195, 152], board: [195, 235], hero: [195, 382], name: [195, 90], lamp: [195, 380],
+  },
+};
+
+export interface SeatSlots {
+  seats: Point[];
+  side: Side[];
+  bets: Point[];
+  dealer: Point[];
+}
+
+const BET_FRACTION = 0.62;
+const DEALER_FRACTION = 0.2;
+const SIDE_MARGIN = 40;
+
+const lerp = (from: Point, to: Point, t: number): Point => [Math.round(from[0] + (to[0] - from[0]) * t), Math.round(from[1] + (to[1] - from[1]) * t)];
+
+/** Seat positions for `count` seats, viewer at the bottom, clockwise. Six seats use the tuned canvas values. */
+export function seatSlots(layout: Layout, count: number): SeatSlots {
+  if (count === 6) return { seats: layout.seats, side: layout.side, bets: layout.bets, dealer: layout.dealer };
+  const cx = layout.w / 2;
+  const cy = layout.table.t + layout.table.h / 2;
+  const rx = layout.table.w / 2 + 0.06 * layout.table.w;
+  const ry = layout.table.h / 2 + 0.12 * layout.table.h;
+  const seats: Point[] = [];
+  for (let k = 0; k < count; k++) {
+    const angle = Math.PI / 2 + (2 * Math.PI * k) / count;
+    seats.push([Math.round(cx + rx * Math.cos(angle)), Math.round(cy + ry * Math.sin(angle))]);
+  }
+  const side = seats.map((s, k): Side => (k === 0 ? "c" : s[0] < cx - SIDE_MARGIN ? "l" : s[0] > cx + SIDE_MARGIN ? "r" : s[1] < cy ? "t" : "c"));
+  return { seats, side, bets: seats.map((s) => lerp(s, layout.board, BET_FRACTION)), dealer: seats.map((s) => lerp(s, layout.board, DEALER_FRACTION)) };
+}
+
+/** Where a table seat is drawn: the viewer's own seat is slot 0 (bottom centre), the others follow clockwise. */
+export const slotOf = (seat: number, viewerSeat: number | null, count: number): number => (((seat - (viewerSeat ?? 0)) % count) + count) % count;
+
+/** The largest the stage may be drawn at: a bigger window than the design size gets a bigger table, but never a blown-up one. */
+export const MAX_STAGE_SCALE = 1.3;
+
+/**
+ * The scale down to which stage text is enlarged so it stays readable (`--fit` in the CSS). Under it everything shrinks together, so a
+ * layout that holds at this scale holds at every smaller one: 0.65 is a 1280 px window with the drawer open, 0.75 a 360 x 740 phone.
+ */
+export const MIN_TEXT_FIT: Record<LayoutName, number> = { land: 0.65, port: 0.75 };
+export const textFit = (name: LayoutName, scale: number): number => Math.max(MIN_TEXT_FIT[name], scale);
+/** Under this scale the wide stage's plates drop the "TEL" unit and some padding, so the enlarged stack still fits (`data-tight`). */
+export const TIGHT_FIT = 0.8;
+
+export interface StageFit {
+  s: number;
+  x: number;
+  y: number;
+}
+
+/** Scales the fixed-size stage to the room: the limiting side decides, and the stage is centered in the other. */
+export function fitStage(width: number, height: number, layout: Pick<Layout, "w" | "h">): StageFit {
+  const s = Math.min(MAX_STAGE_SCALE, Math.min(width / layout.w, height / layout.h));
+  if (!(s > 0)) return { s: 1, x: 0, y: 0 };
+  return { s, x: (width - layout.w * s) / 2, y: (height - layout.h * s) / 2 };
+}
+
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export const BAND_PAD = 24;
+export const BAND_GAP = 16;
+export const BAND_MAIN_MAX = 800;
+export const LOG_COLUMN_W = 216;
+export const LOG_STRIP_H = 36;
+export const BAND_MIN_H = 176;
+
+export interface BandLayout {
+  /** "column": a left column (queued actions) and a right column (your hand) flank the action content. "strip": the band is too narrow, so the content takes the full width and the hand log is a one-line row above it. */
+  mode: "column" | "strip";
+  /** The left column in column mode; the one-line log row in strip mode. */
+  log: Box;
+  main: Box;
+  /** The right column ("Your hand") in column mode; empty in strip mode. */
+  right: Box;
+}
+
+export const BAND_MAIN_MIN = 560;
+
+/** Where the action band puts its columns for a band `width` px wide. No two boxes share space. */
+export function bandLayout(width: number): BandLayout {
+  const inner = width - 2 * BAND_PAD;
+  const sides = 2 * (LOG_COLUMN_W + BAND_GAP);
+  if (inner >= BAND_MAIN_MIN + sides) {
+    const main = Math.min(BAND_MAIN_MAX, inner - sides);
+    const x0 = BAND_PAD + (inner - (main + sides)) / 2;
+    return {
+      mode: "column",
+      log: { x: x0, y: 0, w: LOG_COLUMN_W, h: BAND_MIN_H },
+      main: { x: x0 + LOG_COLUMN_W + BAND_GAP, y: 0, w: main, h: BAND_MIN_H },
+      right: { x: x0 + LOG_COLUMN_W + BAND_GAP + main + BAND_GAP, y: 0, w: LOG_COLUMN_W, h: BAND_MIN_H },
+    };
+  }
+  const w = Math.max(0, inner);
+  return { mode: "strip", log: { x: BAND_PAD, y: 0, w, h: LOG_STRIP_H }, main: { x: BAND_PAD, y: LOG_STRIP_H, w, h: BAND_MIN_H - LOG_STRIP_H }, right: { x: BAND_PAD, y: BAND_MIN_H, w: 0, h: 0 } };
+}
+
+/** The widest window with the narrow stage and the phone's action area (`max-width: 899px` in Table.module.css, and in TablePage). */
+export const PORTRAIT_MAX_PX = 899;
+
+/**
+ * The action area under the narrow stage, top to bottom: one line for the hand (a status message takes its place), the slider row, the
+ * scrolling presets and the three buttons. While the player waits, the queue buttons (two rows) stand at the bottom of the same height.
+ * These are the sizes of the "phone's action area" rules in Table.module.css and lamplight.css.
+ */
+export const PORTRAIT_BAND = { minH: 200, border: 2, padTop: 6, padBottom: 8, gap: 6, line: 22, slider: 44, presets: 44, buttons: 52, queueButton: 44 } as const;
+
+export interface PortraitBand {
+  /** What the player's own turn needs, and what the waiting player's queue needs. The band is `minH` tall in both, so nothing jumps. */
+  turn: number;
+  queue: number;
+  height: number;
+}
+
+export function portraitBand(): PortraitBand {
+  const b = PORTRAIT_BAND;
+  const frame = b.border + b.padTop + b.padBottom;
+  const turn = frame + b.line + b.slider + b.presets + b.buttons + 3 * b.gap;
+  const queue = frame + b.line + 2 * b.queueButton + 2 * b.gap;
+  return { turn, queue, height: Math.max(b.minH, turn, queue) };
+}
+
+export const boxesIntersect = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+export const COMPACT_LOG_W = 250;
+export const COMPACT_LOG_H = 136;
+export const COMPACT_LOG_MARGIN = 10;
+
+/** The "This hand" panel's box in stage coordinates: the stage's bottom-right corner, inside it, clear of seats, the hero's cards and the bets. */
+export function compactLogBox(layout: Pick<Layout, "w" | "h">): Box {
+  return { x: layout.w - COMPACT_LOG_W - COMPACT_LOG_MARGIN, y: layout.h - COMPACT_LOG_H - COMPACT_LOG_MARGIN, w: COMPACT_LOG_W, h: COMPACT_LOG_H };
+}
+
+// The panel's rows, as Table.module.css draws them (.compactLog, .compactHead, .compactLines, .compactStreet).
+const COMPACT_LOG_FRAME = 2 * (8 + 1);
+const COMPACT_LOG_HEAD_H = 30;
+const COMPACT_LOG_HEAD_GAP = 6;
+const COMPACT_LOG_ACTION_H = 19;
+const COMPACT_LOG_STREET_H = 18;
+const COMPACT_LOG_ROW_GAP = 2;
+
+/** How tall the "This hand" panel must be for this many action lines and street dividers. */
+export const compactLogRowsHeight = (actions: number, streets: number): number =>
+  COMPACT_LOG_FRAME + COMPACT_LOG_HEAD_H + COMPACT_LOG_HEAD_GAP + actions * COMPACT_LOG_ACTION_H + streets * COMPACT_LOG_STREET_H + Math.max(0, actions + streets - 1) * COMPACT_LOG_ROW_GAP;
+
+/** Largest card widths the stage CSS uses (lamplight.css --c-board, --c-hero, --c-opp at their "l" size), per layout, so boxes hold at every card size. */
+const CARD_RATIO = 1.4;
+const BOARD_GAP = 10;
+export type CardSize = "s" | "m" | "l";
+const CARD_W = {
+  land: { s: { board: 56, hero: 86, deck: 34 }, m: { board: 68, hero: 104, deck: 40 }, l: { board: 86, hero: 120, deck: 48 } },
+  port: { s: { board: 38, hero: 66, deck: 24 }, m: { board: 44, hero: 78, deck: 28 }, l: { board: 52, hero: 90, deck: 32 } },
+} as const;
+/** The hero's two cards are fanned (-6deg and 5deg in Stage.tsx FAN), overlap by a quarter card, and lift 8px on hover (Table.module.css). */
+const HERO_FAN_DEG = [6, 5] as const;
+const HERO_OVERLAP = 0.25;
+const HERO_LIFT = 8;
+const HERO_CLEARANCE = 6;
+const BOARD_CLEARANCE = 8;
+const POT_BOX = { land: { w: 122, h: 60 }, port: { w: 82, h: 42 } } as const;
+const sizes = (layout: Pick<Layout, "w">, cs: CardSize = "l") => (layout.w > 600 ? CARD_W.land : CARD_W.port)[cs];
+
+export function boardBox(layout: Pick<Layout, "board" | "w">, cs: CardSize = "l"): Box {
+  const c = sizes(layout, cs).board;
+  const w = 5 * c + 4 * BOARD_GAP;
+  const h = c * CARD_RATIO;
+  return { x: layout.board[0] - w / 2, y: layout.board[1] - h / 2, w, h };
+}
+
+/** The hero's cards as the browser draws them: the bounding box of the two rotated cards, plus the hover lift above. */
+export function heroCardsBox(layout: Pick<Layout, "hero" | "w">, cs: CardSize = "l"): Box {
+  const c = sizes(layout, cs).hero;
+  const h = c * CARD_RATIO;
+  const rad = (deg: number): number => (deg * Math.PI) / 180;
+  const tall = Math.max(...HERO_FAN_DEG.map((d) => h * Math.cos(rad(d)) + c * Math.sin(rad(d))));
+  const wide = c * (2 - HERO_OVERLAP) + h * Math.sin(rad(Math.max(...HERO_FAN_DEG)));
+  return { x: layout.hero[0] - wide / 2, y: layout.hero[1] - tall / 2 - HERO_LIFT, w: wide, h: tall + HERO_LIFT };
+}
+
+export function deckBox(layout: Pick<Layout, "deck" | "w">, cs: CardSize = "l"): Box {
+  const c = sizes(layout, cs).deck;
+  const h = c * CARD_RATIO;
+  return { x: layout.deck[0] - c / 2, y: layout.deck[1] - h / 2, w: c, h };
+}
+
+const stageName = (layout: Pick<Layout, "w">): LayoutName => (layout.w > 600 ? "land" : "port");
+
+export function potBox(layout: Pick<Layout, "pot" | "w">): Box {
+  const { w, h } = POT_BOX[stageName(layout)];
+  return { x: layout.pot[0] - w / 2, y: layout.pot[1] - h / 2, w, h };
+}
+
+// The live "Main x · Side y" line under the pot (.potSplit) and the chip pile left of the total (.potPile). Both hang off the pot, so the total never moves.
+const POT_SPLIT = { land: { dy: 28, w: 236, h: 18 }, port: { dy: 22, w: 164, h: 15 } } as const;
+const POT_PILE = { half: 70, dy: 11, w: 26, h: 39 } as const;
+const POT_PILE_GAP = 10;
+
+export function potSplitBox(layout: Pick<Layout, "pot" | "w">): Box {
+  const s = POT_SPLIT[stageName(layout)];
+  return { x: layout.pot[0] - s.w / 2, y: layout.pot[1] + s.dy, w: s.w, h: s.h };
+}
+
+/** The pile beside a pot total as wide as the wide stage expects (140px). The narrow stage draws no pile: the bets need the room. */
+export function potChipsBox(layout: Pick<Layout, "pot">): Box {
+  const p = POT_PILE;
+  return { x: layout.pot[0] - p.half - POT_PILE_GAP - p.w, y: layout.pot[1] + p.dy - p.h / 2, w: p.w, h: p.h };
+}
+
+/** The pots still to be awarded (.potChips), right of the pot on the wide stage: two tags one above the other. The narrow stage has no room and shows their sum as the pot. */
+const REMAINING_POTS = { dx: 90, dy: -10, w: 114, h: 52 } as const;
+export function remainingPotsBox(layout: Pick<Layout, "pot">): Box {
+  const r = REMAINING_POTS;
+  return { x: layout.pot[0] + r.dx, y: layout.pot[1] + r.dy, w: r.w, h: r.h };
+}
+
+/** Text widths in em, measured in the table's font: a bet's amount and an action tag, in TEL ("0.049485", "RAISE TO 0.01234") and in big blinds ("1234.5 BB", "RAISE TO 1234.5 BB"; on the narrow stage bets up to "999.5 BB"). */
+export type AmountUnits = "tel" | "bb";
+const BET_EM = { land: { tel: 4.08, bb: 4.45 }, port: { tel: 4.08, bb: 3.9 } } as const;
+const TAG_EM = { land: { tel: 9.9, bb: 10.6 }, port: { tel: 3.2, bb: 3.2 } } as const;
+
+/** A bet's chips and amount (.tp-bet): at most five chips. */
+export function betBox(layout: Pick<Layout, "w">, at: Point, fit: number, units: AmountUnits = "tel"): Box {
+  const land = stageName(layout) === "land";
+  const w = land ? 26 + 6 + 16 + BET_EM.land[units] * Math.max(14, 12 / fit) : 14 + 2 + 6 + BET_EM.port[units] * 12;
+  const h = land ? 39 : 28;
+  return { x: at[0] - w / 2, y: at[1] - h / 2, w, h };
+}
+
+const NOTE_FONT = (fit: number): number => Math.max(11, Math.min(17, 12 / fit));
+/** The hero's "Cards match chain" note: beside the cards on the wide stage, on one line between the cards and the plate on the narrow one (.commit). */
+export function heroNoteBox(layout: Pick<Layout, "hero" | "w">, cs: CardSize, fit: number): Box {
+  const c = sizes(layout, cs).hero;
+  const half = { w: (c * (2 - HERO_OVERLAP)) / 2, h: (c * CARD_RATIO) / 2 };
+  if (stageName(layout) === "port") {
+    const w = 12.1 * Math.max(11, 11 / fit) + 16;
+    return { x: layout.hero[0] - w / 2, y: layout.hero[1] + half.h + 6, w, h: 18 };
+  }
+  return { x: layout.hero[0] + half.w + 14, y: layout.hero[1] - half.h, w: 12.1 * NOTE_FONT(fit) + 16, h: Math.max(22, 1.3 * NOTE_FONT(fit) + 4) };
+}
+
+const RESULT_LINE_H = 18;
+const RESULT_PAD = 4;
+const RESULT_GAP = 2;
+/** The widest result box: it ends before the cards revealed at the side seats. A longer line is cut with an ellipsis (the action area has it whole). */
+const RESULT_MAX_W = { land: 672, port: 226 } as const;
+
+const resultHeight = (n: number): number => 2 * RESULT_PAD + n * RESULT_LINE_H + (n - 1) * RESULT_GAP;
+
+export interface ResultRowPlan {
+  box: Box;
+  /** Pot lines that show; the rest become "+N more". */
+  shown: number;
+  more: number;
+}
+
+/**
+ * The result box, anchored to the board: its top is 8px under the board's bottom and it grows downward. At most two pot lines show, and
+ * fewer when the strip down to the hero's rotated, lifted cards (6px clearance) cannot hold them; the rest become "+N more". Its width is the
+ * most it may take (RESULT_MAX_W); the real box sizes to its content, centred on the board.
+ */
+export function resultRowPlan(layout: Pick<Layout, "board" | "hero" | "w">, lines = 1, cs: CardSize = "l"): ResultRowPlan {
+  const board = boardBox(layout, cs);
+  const boardBottom = board.y + board.h;
+  const heroTop = heroCardsBox(layout, cs).y;
+  const room = heroTop - HERO_CLEARANCE - (boardBottom + BOARD_CLEARANCE);
+  const want = Math.max(1, Math.min(2, lines));
+  const shown = want === 2 && room < resultHeight(2) ? 1 : want;
+  const w = RESULT_MAX_W[stageName(layout)];
+  // Normally 8px under the board; on a tight layout (the portrait stage) it moves up, to no closer than 2px to the board, to keep the hero clearance.
+  const h = resultHeight(shown);
+  const y = Math.max(boardBottom + 2, Math.min(boardBottom + BOARD_CLEARANCE, heroTop - HERO_CLEARANCE - h));
+  return { box: { x: layout.board[0] - w / 2, y, w, h }, shown, more: Math.max(0, lines - shown) };
+}
+
+export function resultRowBox(layout: Pick<Layout, "board" | "hero" | "w">, lines = 1, cs: CardSize = "l"): Box {
+  return resultRowPlan(layout, lines, cs).box;
+}
+
+/** Whether one box lies fully inside the stage. */
+export function insideStage(box: Box, layout: Pick<Layout, "w" | "h">): boolean {
+  return box.x >= 0 && box.y >= 0 && box.x + box.w <= layout.w && box.y + box.h <= layout.h;
+}
+
+const STAGE_MARGIN = 4;
+/** How far a winning card is lifted (.tp-card.win); on the narrow stage only the board's cards are. */
+export const WIN_LIFT = 8;
+
+const SEAT_BOX = { land: { w: 148, heroW: 250, heroH: 112 }, port: { w: 80, heroW: 226, heroH: 84 } } as const;
+
+/** How tall another player's seat is drawn (avatar and plate). Its text grows as the stage is scaled down (the "readable minimums" in lamplight.css). */
+export function seatHeight(layout: Pick<Layout, "w">, fit: number): number {
+  return stageName(layout) === "land"
+    ? 46 + 26 + 1.45 * Math.max(15, 14 / fit) + 1.15 * Math.max(22, 18 / fit)
+    : 28 + 20 + 1.25 * Math.max(11, 11.2 / fit) + 1.15 * Math.max(13, 12 / fit);
+}
+
+export function seatPlateBox(layout: Pick<Layout, "w">, at: Point, isHero: boolean, fit: number): Box {
+  const s = SEAT_BOX[stageName(layout)];
+  const [w, h] = isHero ? [s.heroW, s.heroH] : [s.w, seatHeight(layout, fit)];
+  return { x: at[0] - w / 2, y: at[1] - h / 2, w, h };
+}
+
+// Two cards at a seat (.cardsRow): the second overlaps the first by 0.45 of a card and is turned 5deg about its centre.
+const PAIR_STEP = 0.55;
+const PAIR_W = 1 + PAIR_STEP;
+const TURN = { side: 0.059, top: 0.041, w: 1.118, h: 1.482 } as const;
+
+/** The two cards of a pair as the browser draws them, `lift` px of room above included (the winning lift). */
+function pairBoxes(x: number, y: number, c: number, lift: number): readonly [Box, Box] {
+  return [
+    { x, y: y - lift, w: c, h: c * CARD_RATIO + lift },
+    { x: x + (PAIR_STEP - TURN.side) * c, y: y - TURN.top * c - lift, w: TURN.w * c, h: TURN.h * c + lift },
+  ];
+}
+
+/** Where the CSS puts a pair of cards `c` wide at a seat (.cardsBox): beside the plate; on the narrow stage beside the avatar of a side seat. */
+function cardsOrigin(layout: Pick<Layout, "w">, at: Point, side: Side, c: number, fit: number): Point {
+  const plate = seatPlateBox(layout, at, false, fit);
+  const right = plate.x + plate.w;
+  if (side === "c") return [right + 6, plate.y + 30];
+  if (stageName(layout) === "port" && side !== "t") return [side === "l" ? at[0] + 10 : at[0] - 10 - PAIR_W * c, plate.y - 6];
+  return [side === "r" ? plate.x + 12 - PAIR_W * c : right - 12, plate.y + 34];
+}
+
+/** The two face-down cards at a seat. */
+export function opponentCards(layout: Pick<Layout, "w">, at: Point, side: Side, cs: CardSize, fit: number): readonly [Box, Box] {
+  const c = sizes(layout, cs).deck;
+  const [x, y] = cardsOrigin(layout, at, side, c, fit);
+  return pairBoxes(x, y, c, 0);
+}
+
+/** A revealed card's width as a share of the hero's (.cardsRowRevealed). */
+const REVEAL_SCALE = { land: 0.8, port: 0.5 } as const;
+/** On the narrow stage a side seat's revealed cards stand on its avatar and end just above its name. */
+const PORT_NAME_TOP = 41;
+
+/**
+ * The shift (stage px) from where the CSS puts a seat's revealed cards to where they belong: on the narrow stage over the side seat's
+ * avatar, because nothing else is free there; and always inside the stage, with the turned card and the winning lift counted.
+ */
+export function revealShift(layout: Pick<Layout, "w" | "h">, at: Point, side: Side, cs: CardSize = "l", fit = 1): Point {
+  const name = stageName(layout);
+  const c = sizes(layout, cs).hero * REVEAL_SCALE[name];
+  const from = cardsOrigin(layout, at, side, c, fit);
+  const overAvatar = name === "port" && (side === "l" || side === "r");
+  const top = at[1] - seatHeight(layout, fit) / 2;
+  const [x, y] = overAvatar ? [at[0] - 0.8 * c, top + PORT_NAME_TOP - (TURN.h - TURN.top) * c] : from;
+  const [first, second] = pairBoxes(x, y, c, name === "land" ? WIN_LIFT : 0);
+  const [l, r, t, b] = [first.x, second.x + second.w, second.y, second.y + second.h];
+  const dx = l < STAGE_MARGIN ? STAGE_MARGIN - l : Math.min(0, layout.w - STAGE_MARGIN - r);
+  const dy = t < STAGE_MARGIN ? STAGE_MARGIN - t : Math.min(0, layout.h - STAGE_MARGIN - b);
+  return [x + dx - from[0], y + dy - from[1]];
+}
+
+/** The two revealed cards of a seat, where they are drawn, with room for the winning lift. */
+export function revealedCards(layout: Pick<Layout, "w" | "h">, at: Point, side: Side, cs: CardSize = "l", fit = 1): readonly [Box, Box] {
+  const name = stageName(layout);
+  const c = sizes(layout, cs).hero * REVEAL_SCALE[name];
+  const [x, y] = cardsOrigin(layout, at, side, c, fit);
+  const [dx, dy] = revealShift(layout, at, side, cs, fit);
+  return pairBoxes(x + dx, y + dy, c, name === "land" ? WIN_LIFT : 0);
+}
+
+/** Where a seat's action tag hangs: under the seat, over it, or right of the plate (.tagSlot[data-place] in Table.module.css). */
+export type TagPlace = "below" | "above" | "beside";
+const TAG_GAP_BELOW = 4;
+export const TAG_GAP = 8;
+const TAG_STACK_GAP = 4;
+/** Between a tag and the cards at its seat, in px on the screen. */
+const TAG_CARD_GAP = 8;
+
+/**
+ * The viewer's own tag sits beside the plate, because the hole cards are above it and the stage ends below it. Another player at the
+ * bottom gets the tag above. On the narrow stage the upper side seats have the board under them, so theirs is above too.
+ */
+export function tagPlace(layout: Pick<Layout, "board" | "w">, at: Point, side: Side, isHero: boolean): TagPlace {
+  if (isHero) return "beside";
+  if (side === "c") return "above";
+  return stageName(layout) === "port" && side !== "t" && at[1] < layout.board[1] ? "above" : "below";
+}
+
+/** What a seat's tag must keep clear of: `edge` holds that side of the tag `inset` px inside the seat's own edge; `lift` moves a tag above the seat further up. */
+export interface TagAnchor {
+  edge: "left" | "right" | null;
+  inset: number;
+  lift: number;
+}
+
+/**
+ * Tags and the cards beside the plate share one plan: with cards on show the tag ends TAG_CARD_GAP screen px before them, however wide
+ * its text is. The top seat of the narrow stage has cards that near while they are face down too.
+ */
+export function tagAnchor(layout: Pick<Layout, "board" | "w" | "h">, at: Point, side: Side, cs: CardSize, fit: number, revealed: boolean): TagAnchor {
+  const port = stageName(layout) === "port";
+  const none: TagAnchor = { edge: null, inset: 0, lift: 0 };
+  if (!revealed && !(port && side === "t")) return none;
+  const plate = seatPlateBox(layout, at, false, fit);
+  const [first, second] = revealed ? revealedCards(layout, at, side, cs, fit) : opponentCards(layout, at, side, cs, fit);
+  const gap = TAG_CARD_GAP / fit;
+  if (port && (side === "l" || side === "r")) return tagPlace(layout, at, side, false) === "above" ? { ...none, lift: plate.y - second.y } : none;
+  return side === "r" ? { edge: "left", inset: second.x + second.w + gap - plate.x, lift: 0 } : { edge: "right", inset: plate.x + plate.w - (first.x - gap), lift: 0 };
+}
+
+/** A seat's tags: "live" is one action ("Raise to 0.01234"; on the narrow stage the word alone), "result" is what the hand paid ("Returned 0.0385"; on the narrow stage on two lines). */
+export type TagKind = "live" | "result";
+const PORT_TAG_MAX_W = { seat: 80, hero: 70 } as const;
+
+/** The room a seat's tags may take, at their widest text. `leaving` adds the "Leaving" tag in a row of its own; the top seat has no room for it and shows it only when it has no other tag. */
+export function tagBox(layout: Pick<Layout, "board" | "w" | "h">, at: Point, side: Side, isHero: boolean, o: { fit: number; cs?: CardSize; kind?: TagKind; revealed?: boolean; leaving?: boolean; units?: AmountUnits }): Box {
+  const { fit, cs = "l", kind = "live", revealed = false, leaving = false, units = "tel" } = o;
+  const land = stageName(layout) === "land";
+  const font = land ? Math.max(12, 11 / fit) : Math.max(11, 11.1 / fit);
+  const maxW = PORT_TAG_MAX_W[isHero ? "hero" : "seat"];
+  const w = land ? TAG_EM.land[units] * font + 20 : kind === "result" ? maxW : TAG_EM.port[units] * font + 10;
+  const h = (land ? 26 : kind === "result" ? 2 * 1.2 * font + 2 : 20) + (leaving && side !== "t" ? TAG_STACK_GAP + (land ? 24 : 20) : 0);
+  const seat = seatPlateBox(layout, at, isHero, fit);
+  const place = tagPlace(layout, at, side, isHero);
+  if (place === "beside") return { x: seat.x + seat.w + TAG_GAP, y: at[1] - h / 2, w, h };
+  const anchor = tagAnchor(layout, at, side, cs, fit, revealed);
+  const x = anchor.edge === "right" ? seat.x + seat.w - anchor.inset - w : anchor.edge === "left" ? seat.x + anchor.inset : at[0] - w / 2;
+  return { x, y: place === "above" ? seat.y - anchor.lift - TAG_GAP - h : seat.y + seat.h + TAG_GAP_BELOW, w, h };
+}

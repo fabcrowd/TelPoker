@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TelcoinPoker table prototype</title>
+<meta name="claude:search" content="A playable no-limit hold'em table design prototype for a TEL poker room. It runs in the browser with play chips and simulated opponents, cards and chain status. Use it to judge how the table feels: dealing, betting, showdown, hand receipts and simulated chain seals.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="./favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./tp.css">
+<link rel="stylesheet" href="./proto.css">
+<script type="module" src="./app.mjs"></script>
+</head>
+<body class="tp" id="app">
+
+<header id="topbar">
+  <div class="tb-left">
+    <span class="tb-mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></span>
+    <div class="tb-title">
+      <div class="tb-name">Adiri 1</div>
+      <div class="t-small c-3 tb-sub">No-limit hold'em · 6 seats · 50 / 100 TEL · Hand #<span id="hand-no">0</span></div>
+    </div>
+  </div>
+  <div class="tb-right">
+    <button class="tp-btn small quiet" id="btn-receipts" type="button">Receipts</button>
+    <button class="tp-btn small quiet" id="btn-chain" type="button">On chain <span id="chain-n">0</span></button>
+    <button class="tp-iconbtn sm" id="btn-mute" type="button" aria-label="Mute sound (M)" aria-pressed="false" title="Mute (M)"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path class="wave" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="wave" d="M18.5 5.5a9 9 0 0 1 0 13"/></svg></button>
+    <button class="tp-iconbtn sm" id="btn-settings" type="button" aria-label="Table settings" aria-expanded="false"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/></svg></button>
+    <span class="tb-sep"></span>
+    <button class="tp-btn small quiet" id="btn-leave" type="button" data-exit="enabled">Leave table</button>
+  </div>
+</header>
+
+<div class="protolabel" id="protolabel">Prototype. Play chips. Opponents, cards and chain status are simulated in your browser.</div>
+
+<main id="room" class="tp-room">
+  <div id="stage"></div>
+
+  <section class="tp-panel panel panel-talk" id="talk-panel" aria-label="Table talk">
+    <div class="t-micro">Table talk</div>
+    <div class="t-small talk-log" id="talk-log"></div>
+    <div class="talk-quick"><button class="tp-preset" type="button" data-say="nh">nh</button><button class="tp-preset" type="button" data-say="gg">gg</button><button class="tp-preset" type="button" data-say="ty">ty</button><button class="tp-preset" type="button" data-say="wp">wp</button></div>
+  </section>
+
+  <section class="tp-panel panel panel-chain" id="chain-panel" aria-label="This hand on chain">
+    <div class="t-micro">This hand on chain</div>
+    <div class="t-small chain-list" id="chain-list" data-rows="3"></div>
+    <div class="t-small c-2 chain-count" data-chain-count></div>
+    <div class="t-small c-3">Simulated timing. Real timings are measured on testnet.</div>
+  </section>
+
+  <div class="banner" id="relayer-banner" hidden>
+    <span id="relayer-text">The relayer is slow.</span>
+    <button class="tp-btn small" id="relayer-send" type="button">Send it directly from your wallet</button>
+  </div>
+
+  <div class="resync" id="resync" hidden role="status">
+    <div class="tp-panel-raised resync-card">
+      <div class="t-h3">Catching up with the chain</div>
+      <p class="t-small c-2">Checking the chain. Your chips are safe in the table contract. The clock is frozen for everyone.</p>
+      <button class="tp-btn small" id="resync-leave" type="button" data-exit="enabled">Leave table</button>
+    </div>
+  </div>
+
+  <div class="notice" id="notice" hidden role="status"></div>
+</main>
+
+<footer id="actionbar">
+  <div id="clockbar" aria-hidden="true"></div>
+  <div class="ab-left" id="ab-left">
+    <span class="t-micro">Next hands</span>
+    <button class="tp-preact" id="opt-sitout" type="button" aria-pressed="false"><span class="box"></span>Sit out</button>
+    <button class="tp-preact" id="opt-bb" type="button" aria-pressed="false"><span class="box"></span>Show in BB</button>
+  </div>
+
+  <div class="ab-main tp-actionbar" id="ab-main">
+    <div class="tp-sizing" id="ab-sizing">
+      <div class="presets" id="presets"></div>
+      <div class="tp-slider" id="slider"><div class="trk"><div class="fill"></div></div><div class="thumb"></div><input type="range" id="range" min="0" max="1" step="1" value="0" aria-label="Raise size"></div>
+      <button class="tp-iconbtn" id="amt-minus" type="button" aria-label="One big blind less">−</button>
+      <input class="tp-input t-num" id="amt" aria-label="Raise to" inputmode="decimal" autocomplete="off" value="0">
+      <button class="tp-iconbtn" id="amt-plus" type="button" aria-label="One big blind more">+</button>
+    </div>
+    <div class="tp-sizing" id="ab-pre" hidden>
+      <span class="t-micro pre-label">Pre-select</span>
+      <button class="tp-preact" type="button" data-pre="checkfold"><span class="box"></span>Check/Fold</button>
+      <button class="tp-preact" type="button" data-pre="check"><span class="box"></span>Check</button>
+      <button class="tp-preact" type="button" data-pre="call" id="pre-call"><span class="box"></span>Call</button>
+      <button class="tp-preact" type="button" data-pre="callany"><span class="box"></span>Call any</button>
+    </div>
+    <div class="tp-actions" id="ab-actions">
+      <button class="tp-action fold" id="act-fold" type="button">Fold<span class="tp-key" aria-hidden="true">F</span></button>
+      <button class="tp-action call" id="act-call" type="button"><span class="lbl">Check</span><small></small><span class="tp-key" aria-hidden="true">C</span></button>
+      <button class="tp-action raise" id="act-raise" type="button"><span class="lbl">Raise</span><small></small><span class="tp-key" aria-hidden="true">R</span></button>
+    </div>
+    <div class="ab-status" id="ab-status" role="status" hidden></div>
+    <div class="rebuy" id="rebuy" hidden>
+      <span class="c-2">You are out of play chips.</span>
+      <button class="tp-btn primary" id="btn-rebuy" type="button">Rebuy 10,000 play chips</button>
+    </div>
+  </div>
+
+  <div class="ab-right" id="ab-right">
+    <span class="t-micro">Your hand</span>
+    <div class="hand-line" id="hand-line">Waiting for the deal</div>
+    <div class="tp-kv"><span>To call</span><span id="info-call">0</span></div>
+    <div class="tp-kv"><span>Pot odds</span><span id="info-odds">none</span></div>
+  </div>
+</footer>
+
+<aside class="drawer tp-panel-raised" id="drawer" hidden aria-label="Table settings">
+  <div class="drawer-head"><h2 class="t-h3">Settings</h2><button class="tp-iconbtn sm" id="drawer-close" type="button" aria-label="Close settings">×</button></div>
+  <section class="drawer-sec">
+    <h3 class="t-micro">Prototype controls</h3>
+    <div class="row"><span>Speed</span><div class="tp-seg" data-setting="speed"><button type="button" data-value="off">Off</button><button type="button" data-value="fast">Fast</button><button type="button" data-value="normal">Normal</button><button type="button" data-value="cinematic">Cinematic</button></div></div>
+    <div class="row"><label for="set-slow">Simulate slow relayer</label><button class="tp-toggle" id="set-slow" type="button" role="switch" aria-checked="false" data-setting="slow"></button></div>
+    <div class="row"><label for="set-resync">Simulate resync</label><button class="tp-toggle" id="set-resync" type="button" role="switch" aria-checked="false" data-setting="resync"></button></div>
+    <div class="row"><label for="set-sit">Sit out (off means deal me in)</label><button class="tp-toggle" id="set-sit" type="button" role="switch" aria-checked="false" data-setting="sitOut"></button></div>
+  </section>
+  <section class="drawer-sec">
+    <h3 class="t-micro">Table</h3>
+    <div class="row"><span>View</span><div class="tp-seg" data-setting="view"><button type="button" data-value="seat">Seat (tilted)</button><button type="button" data-value="classic">Classic (flat)</button></div></div>
+    <div class="row"><span>Felt</span><div class="tp-seg" data-setting="felt"><button type="button" data-value="teal">Teal</button><button type="button" data-value="green">Green</button><button type="button" data-value="blue">Blue</button><button type="button" data-value="wine">Wine</button><button type="button" data-value="slate">Slate</button></div></div>
+    <div class="row"><span>Deck</span><div class="tp-seg" data-setting="deck"><button type="button" data-value="4c">Four-color</button><button type="button" data-value="2c">Two-color</button></div></div>
+    <div class="row"><span>Card size</span><div class="tp-seg" data-setting="cards"><button type="button" data-value="s">Small</button><button type="button" data-value="m">Medium</button><button type="button" data-value="l">Large</button></div></div>
+    <div class="row"><span>Amounts</span><div class="tp-seg" data-setting="unit"><button type="button" data-value="TEL">TEL</button><button type="button" data-value="BB">BB</button></div></div>
+    <div class="row"><label for="set-vol">Sound volume</label><input type="range" id="set-vol" data-setting="volume" min="0" max="100" step="5" aria-label="Sound volume"></div>
+    <div class="row"><label for="set-mute">Mute (M)</label><button class="tp-toggle" id="set-mute" type="button" role="switch" aria-checked="false" data-setting="muted"></button></div>
+    <div class="row"><label for="set-room">Room tone</label><button class="tp-toggle" id="set-room" type="button" role="switch" aria-checked="true" data-setting="room"></button></div>
+  </section>
+</aside>
+
+<aside class="receipt tp-panel-raised" id="receipt" hidden aria-label="Hand receipt">
+  <div class="rc-head">
+    <h2 class="t-h3" id="rc-title">Hand receipt</h2>
+    <div class="rc-tools"><button class="tp-btn small quiet" id="rc-pin" type="button" aria-pressed="false">Pin</button><button class="tp-iconbtn sm" id="rc-close" type="button" aria-label="Close receipt">×</button></div>
+  </div>
+  <div class="rc-list" id="rc-list" aria-label="Recent hands"></div>
+  <div class="rc-body" id="rc-body"></div>
+</aside>
+
+<div class="sheet tp-panel-raised" id="chain-sheet" hidden aria-label="This hand on chain">
+  <div class="drawer-head"><h2 class="t-h3">This hand on chain</h2><button class="tp-iconbtn sm" id="sheet-close" type="button" aria-label="Close">×</button></div>
+  <div class="t-small chain-list" id="chain-list-sheet" data-rows="8"></div>
+  <div class="t-small c-2 chain-count" data-chain-count></div>
+  <div class="t-small c-3">Simulated timing. Real timings are measured on testnet.</div>
+</div>
+
+<div class="start" id="start">
+  <div class="start-card tp-panel-raised">
+    <div class="tp-brand">TelcoinPoker</div>
+    <p class="c-2">A design prototype of the table. Play chips, simulated opponents.</p>
+    <button class="tp-btn primary big" id="start-btn" type="button">Take your seat</button>
+    <p class="t-small c-3">Starts sound and deals the first hand.</p>
+  </div>
+</div>
+
+<div class="sr-only" id="live" aria-live="polite"></div>
+</body>
+</html>

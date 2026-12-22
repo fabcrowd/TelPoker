@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tournaments</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="tournaments" style="min-height: 1220px; display: flex; flex-direction: column">
+
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 8px 24px; background: #0f1518; border-bottom: 1px solid #2a363d">
+<div style="display: flex; align-items: center; gap: 8px 22px; flex-wrap: wrap">
+<a href="Lobby.dc.html" class="tp-brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="1.5" width="18" height="21" rx="4" fill="#e9b44c"/><path transform="translate(5.4 5.2) scale(0.55)" fill="#12181c" d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg>TelcoinPoker</a>
+<nav class="tp-nav" aria-label="Main" style="flex-wrap: wrap">
+<a href="Lobby.dc.html">Cash games</a><a href="Tournaments.dc.html" class="on">Tournaments</a><a href="Leaderboard.dc.html">Leaderboard</a><a href="HandHistory.dc.html">Hands</a><a href="Trust.dc.html">How it is secured</a>
+</nav>
+</div>
+<div style="display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap">
+<span class="tp-tag tel"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>Session key 3h 42m</span>
+<div style="display: flex; flex-direction: column; align-items: flex-end"><span class="t-micro">Lobby balance</span><span class="tp-balance" style="font-size: 16px">4,200<span class="unit">TEL</span></span></div>
+<a href="Cashier.dc.html" class="tp-btn small primary">Cashier</a>
+<a href="Profile.dc.html" aria-label="Your profile, river_fox" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: #eef3f5; text-decoration: none; font-weight: 650; font-size: 14px"><svg viewBox="0 0 60 60" width="34" height="34" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#c9963a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#3d2c22"/><circle cx="30" cy="25" r="11" fill="#d9a77e"/><path d="M19 23c0-8 5-12 11-12s11 4 11 12c-3-4-7-6-11-6s-8 2-11 6z" fill="#3d2c22"/></svg>river_fox</a>
+<a href="Settings.dc.html" class="tp-iconbtn" aria-label="Settings" style="width: 40px; height: 40px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/></svg></a>
+</div>
+</header>
+
+<main style="max-width: 1320px; margin: 0 auto; width: 100%; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 18px; flex: 1">
+
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap">
+<div>
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap"><h1 class="t-h1">Tournaments</h1><span class="tp-tag brass">Later phase</span></div>
+<p class="t-small c-2" style="margin-top: 4px">Not in v1. Shown here so the design is ready. Start times are sample data.</p>
+</div>
+<div class="t-small c-3">Lobby balance 4,200 TEL</div>
+</div>
+
+<nav class="tp-tabs" aria-label="Tournament lists" style="overflow-x: auto">
+<a href="Tournaments.dc.html" class="on" aria-current="page">Scheduled</a><a href="Tournaments.dc.html">Sit and Go</a><a href="Tournaments.dc.html">Running</a><a href="Tournaments.dc.html">Finished</a>
+</nav>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+
+<section aria-label="Scheduled tournaments" class="tp-panel" style="flex: 999 1 560px; min-width: 0; overflow-x: auto">
+<ul style="list-style: none; margin: 0; padding: 0">
+<li style="padding: 12px 16px; border-bottom: 1px solid rgba(42,54,61,0.6); display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 16px; align-items: center">
+<div><span class="t-micro">Starts</span><div style="font-weight: 650">Now, level 3</div></div>
+<div><span class="t-micro">Name</span><div style="font-weight: 650">Adiri Daily Turbo</div></div>
+<div><span class="t-micro">Buy-in (TEL)</span><div class="t-num">200 incl. [FEE %]</div></div>
+<div><span class="t-micro">Entrants</span><div class="t-num">64 / 100</div></div>
+<div><span class="t-micro">Prize pool (TEL)</span><div class="t-num">[PRIZE POOL]</div></div>
+<div><span class="t-micro">Status</span><div><span class="tp-tag brass">Late reg 12 min</span></div></div>
+</li>
+<li style="padding: 12px 16px; border-bottom: 1px solid rgba(42,54,61,0.6); background: rgba(76,194,255,0.06); display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 16px; align-items: center">
+<div><span class="t-micro">Starts</span><div style="font-weight: 650">Today 20:00</div></div>
+<div><span class="t-micro">Name</span><div style="font-weight: 650">Adiri Nightly</div></div>
+<div><span class="t-micro">Buy-in (TEL)</span><div class="t-num">500 incl. [FEE %]</div></div>
+<div><span class="t-micro">Entrants</span><div class="t-num">38 / 200</div></div>
+<div><span class="t-micro">Prize pool (TEL)</span><div class="t-num">[PRIZE POOL]</div></div>
+<div><span class="t-micro">Status</span><div><span class="tp-tag tel">Registering</span></div></div>
+</li>
+<li style="padding: 12px 16px; border-bottom: 1px solid rgba(42,54,61,0.6); display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 16px; align-items: center">
+<div><span class="t-micro">Starts</span><div style="font-weight: 650">Today 21:30</div></div>
+<div><span class="t-micro">Name</span><div style="font-weight: 650">Short-stack Sprint</div></div>
+<div><span class="t-micro">Buy-in (TEL)</span><div class="t-num">100 incl. [FEE %]</div></div>
+<div><span class="t-micro">Entrants</span><div class="t-num">22 / 60</div></div>
+<div><span class="t-micro">Prize pool (TEL)</span><div class="t-num">[PRIZE POOL]</div></div>
+<div><span class="t-micro">Status</span><div><span class="tp-tag tel">Registering</span></div></div>
+</li>
+<li style="padding: 12px 16px; border-bottom: 1px solid rgba(42,54,61,0.6); display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 16px; align-items: center">
+<div><span class="t-micro">Starts</span><div style="font-weight: 650">Today 22:00</div></div>
+<div><span class="t-micro">Name</span><div style="font-weight: 650">Night Owl Freezeout</div></div>
+<div><span class="t-micro">Buy-in (TEL)</span><div class="t-num">250 incl. [FEE %]</div></div>
+<div><span class="t-micro">Entrants</span><div class="t-num">17 / 120</div></div>
+<div><span class="t-micro">Prize pool (TEL)</span><div class="t-num">[PRIZE POOL]</div></div>
+<div><span class="t-micro">Status</span><div><span class="tp-tag tel">Registering</span></div></div>
+</li>
+<li style="padding: 12px 16px; border-bottom: 1px solid rgba(42,54,61,0.6); display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 16px; align-items: center">
+<div><span class="t-micro">Starts</span><div style="font-weight: 650">Tomorrow 18:00</div></div>
+<div><span class="t-micro">Name</span><div style="font-weight: 650">Sunday Warm-up</div></div>
+<div><span class="t-micro">Buy-in (TEL)</span><div class="t-num">50 incl. [FEE %]</div></div>
+<div><span class="t-micro">Entrants</span><div class="t-num">9 / 300</div></div>
+<div><span class="t-micro">Prize pool (TEL)</span><div class="t-num">[PRIZE POOL]</div></div>
+<div><span class="t-micro">Status</span><div><span class="tp-tag tel">Registering</span></div></div>
+</li>
+<li style="padding: 12px 16px; border-bottom: 1px solid rgba(42,54,61,0.6); display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 16px; align-items: center">
+<div><span class="t-micro">Starts</span><div style="font-weight: 650">Tomorrow 20:00</div></div>
+<div><span class="t-micro">Name</span><div style="font-weight: 650">Adiri Main Event</div></div>
+<div><span class="t-micro">Buy-in (TEL)</span><div class="t-num">1,000 incl. [FEE %]</div></div>
+<div><span class="t-micro">Entrants</span><div class="t-num">26 / 150</div></div>
+<div><span class="t-micro">Prize pool (TEL)</span><div class="t-num">Guarantee 25,000</div></div>
+<div><span class="t-micro">Status</span><div style="display: flex; gap: 6px; flex-wrap: wrap"><span class="tp-tag tel">Registering</span><span class="tp-tag">Overlay</span></div></div>
+<p class="t-small c-3" style="grid-column: 1 / -1; margin: 0">Overlay: guarantee not yet met. The prize pool is topped up to the guarantee.</p>
+</li>
+<li style="padding: 12px 16px; border-bottom: 1px solid rgba(42,54,61,0.6); display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 16px; align-items: center">
+<div><span class="t-micro">Starts</span><div style="font-weight: 650">Tomorrow 21:00</div></div>
+<div><span class="t-micro">Name</span><div style="font-weight: 650">Evening Freezeout</div></div>
+<div><span class="t-micro">Buy-in (TEL)</span><div class="t-num">300 incl. [FEE %]</div></div>
+<div><span class="t-micro">Entrants</span><div class="t-num">12 / 90</div></div>
+<div><span class="t-micro">Prize pool (TEL)</span><div class="t-num">[PRIZE POOL]</div></div>
+<div><span class="t-micro">Status</span><div><span class="tp-tag tel">Registering</span></div></div>
+</li>
+<li style="padding: 12px 16px; border-bottom: 1px solid rgba(42,54,61,0.6); display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 16px; align-items: center">
+<div><span class="t-micro">Starts</span><div style="font-weight: 650">Dec 23, 19:00</div></div>
+<div><span class="t-micro">Name</span><div style="font-weight: 650">Midweek Deepstack</div></div>
+<div><span class="t-micro">Buy-in (TEL)</span><div class="t-num">1,500 incl. [FEE %]</div></div>
+<div><span class="t-micro">Entrants</span><div class="t-num">4 / 80</div></div>
+<div><span class="t-micro">Prize pool (TEL)</span><div class="t-num">[PRIZE POOL]</div></div>
+<div><span class="t-micro">Status</span><div><span class="tp-tag tel">Registering</span></div></div>
+</li>
+<li style="padding: 12px 16px; border-bottom: 1px solid rgba(42,54,61,0.6); display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 16px; align-items: center">
+<div><span class="t-micro">Starts</span><div style="font-weight: 650">Now, level 7</div></div>
+<div><span class="t-micro">Name</span><div style="font-weight: 650">Afternoon Hyper</div></div>
+<div><span class="t-micro">Buy-in (TEL)</span><div class="t-num">100 incl. [FEE %]</div></div>
+<div><span class="t-micro">Entrants</span><div class="t-num">41 / 41</div></div>
+<div><span class="t-micro">Prize pool (TEL)</span><div class="t-num">[PRIZE POOL]</div></div>
+<div><span class="t-micro">Status</span><div><span class="tp-tag mint">Running</span></div></div>
+</li>
+<li style="padding: 12px 16px; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 16px; align-items: center">
+<div><span class="t-micro">Starts</span><div style="font-weight: 650">Now, level 5</div></div>
+<div><span class="t-micro">Name</span><div style="font-weight: 650">Lunch Turbo</div></div>
+<div><span class="t-micro">Buy-in (TEL)</span><div class="t-num">200 incl. [FEE %]</div></div>
+<div><span class="t-micro">Entrants</span><div class="t-num">52 / 52</div></div>
+<div><span class="t-micro">Prize pool (TEL)</span><div class="t-num">[PRIZE POOL]</div></div>
+<div><span class="t-micro">Status</span><div><span class="tp-tag mint">Running</span></div></div>
+</li>
+</ul>
+</section>
+
+<aside class="tp-panel" aria-label="Adiri Nightly details" style="flex: 1 1 340px; min-width: 0; padding: 18px; display: flex; flex-direction: column; gap: 16px">
+<div>
+<h2 class="t-h2">Adiri Nightly</h2>
+<div class="t-small c-3" style="margin-top: 2px">Starts today 20:00 · no-limit hold'em · 38 of 200 entered</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span class="t-micro">Structure</span>
+<div class="tp-kv"><span>Starting stack</span><span class="t-num">10,000 chips</span></div>
+<div class="tp-kv"><span>Level length</span><span>10 min (sample)</span></div>
+<div class="tp-kv"><span>Late registration</span><span>Until level 6</span></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span class="t-micro">Payouts, fixed at registration</span>
+<table class="tp-table-data" style="font-size: 13px">
+<thead><tr><th scope="col" style="padding: 6px 0">Place</th><th scope="col" class="num" style="padding: 6px 0">Share of pool</th></tr></thead>
+<tbody>
+<tr><td style="padding: 0; height: 34px">1st</td><td class="num" style="padding: 0; height: 34px">40%</td></tr>
+<tr><td style="padding: 0; height: 34px">2nd</td><td class="num" style="padding: 0; height: 34px">25%</td></tr>
+<tr><td style="padding: 0; height: 34px">3rd</td><td class="num" style="padding: 0; height: 34px">15%</td></tr>
+<tr><td style="padding: 0; height: 34px">4th</td><td class="num" style="padding: 0; height: 34px">12%</td></tr>
+<tr><td style="padding: 0; height: 34px">5th</td><td class="num" style="padding: 0; height: 34px">8%</td></tr>
+</tbody>
+</table>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span class="t-micro">Blind levels</span>
+<table class="tp-table-data" style="font-size: 13px">
+<thead><tr><th scope="col" style="padding: 6px 0">Level</th><th scope="col" class="num" style="padding: 6px 0">Blinds</th></tr></thead>
+<tbody>
+<tr><td style="padding: 0; height: 34px">1</td><td class="num" style="padding: 0; height: 34px">50 / 100</td></tr>
+<tr><td style="padding: 0; height: 34px">2</td><td class="num" style="padding: 0; height: 34px">75 / 150</td></tr>
+<tr><td style="padding: 0; height: 34px">3</td><td class="num" style="padding: 0; height: 34px">100 / 200</td></tr>
+<tr><td style="padding: 0; height: 34px">4</td><td class="num" style="padding: 0; height: 34px">150 / 300</td></tr>
+<tr><td style="padding: 0; height: 34px">5</td><td class="num" style="padding: 0; height: 34px">200 / 400</td></tr>
+</tbody>
+</table>
+</div>
+
+<div style="display: flex; align-items: center; gap: 12px 14px; flex-wrap: wrap">
+<a href="Cashier.dc.html" class="tp-btn primary" style="flex: 1 1 200px">Register for 500 TEL incl. [FEE %]</a>
+<div style="display: flex; flex-direction: column"><span class="t-micro">Lobby balance</span><span class="tp-balance" style="font-size: 16px">4,200<span class="unit">TEL</span></span></div>
+</div>
+<p class="t-small c-3">Buy-ins and prizes move through the tournament contract. Payouts are computed by the contract from the order players bust. Registration is one transaction.</p>
+</aside>
+
+</div>
+
+<p class="t-small c-3" style="margin-top: 4px">Sample data. 18+. Play within your limits. [LICENCE LINE] <a href="Limits.dc.html">Limits and breaks</a> · <a href="Trust.dc.html">How it is secured</a></p>
+</main>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1220}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

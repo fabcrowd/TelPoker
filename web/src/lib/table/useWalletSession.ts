@@ -1,0 +1,223 @@
+"use client";
+
+import type { DiscoveredWallet, MyAccount, TableServiceConfig } from "@telcoinpoker/shared";
+import { ensureTelcoinNetwork } from "@telcoinpoker/shared";
+import { getAddress, type Address, type EIP1193Provider, type Hex } from "viem";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { apiRequest } from "../api";
+import { isUserRejection, REJECTED_MESSAGE, rememberWalletChoice, resolveWallet, signInWithWallet, type Eip1193Provider } from "../wallet";
+import { lobbyBalance, sessionKeyOf, walletBalance, walletChainId, type ChainContext } from "./chain";
+import { watchWalletEvents } from "./pickProvider";
+import { chooseReader, networkForChain, watchPublicContracts } from "./readClient";
+import { decideSessionKey, refreshStoredKey, hasFreshPendingKey, KEY_PENDING_NOTICE, type SessionKeyDecision } from "./sessionKey";
+
+export interface WalletSession {
+  provider: Eip1193Provider | null;
+  me: MyAccount | null;
+  meLoaded: boolean;
+  account: Address | null;
+  /** True while the wallet itself is on the table's chain. Reads and table actions do not need it; wallet transactions do. */
+  chainOk: boolean;
+  wallet: bigint | null;
+  lobby: bigint | null;
+  decision: SessionKeyDecision | null;
+  /** The session key's on-chain expiry, unix seconds, as last read; null before the first read. */
+  keyExpiry?: bigint | null;
+  /** The browser-held key, only while it is the chain's current key and not expired. */
+  sessionKey: Hex | null;
+  chain: ChainContext | null;
+  error: string | null;
+  /** The name of the table's chain from the shared preset, for messages. */
+  networkName: string;
+  wallets: DiscoveredWallet[];
+  chooseWallet: (rdns: string) => void;
+  signIn: () => Promise<void>;
+  /** Adds or switches the wallet to the table chain. False, with `error` set, when the wallet refused. */
+  ensureChain: () => Promise<boolean>;
+  switchChain: () => Promise<void>;
+  refresh: () => Promise<void>;
+}
+
+const READ_FAILURES_BEFORE_NOTICE = 3;
+const POLL_MS = 8000;
+
+/**
+ * `initialMe` is the signed-in account the server already knows, so the page never asks /api/me from the browser (no 401 in the console).
+ * `serviceDown`: the service cannot say who is signed in, so with no `me` the wallet's own connected account stands in for it. That
+ * account can only send wallet transactions and read its balances; it gets no session key and no sign-in.
+ */
+export function useWalletSession(config: TableServiceConfig | null, initialMe: MyAccount | null = null, serviceDown = false): WalletSession {
+  const [provider, setProvider] = useState<Eip1193Provider | null>(null);
+  const [wallets, setWallets] = useState<DiscoveredWallet[]>([]);
+  const [me, setMe] = useState<MyAccount | null>(initialMe);
+  const [account, setAccount] = useState<Address | null>(null);
+  const [chainOk, setChainOk] = useState(false);
+  const [onPublicChain, setOnPublicChain] = useState<boolean | null>(null);
+  const [wallet, setWallet] = useState<bigint | null>(null);
+  const [lobby, setLobby] = useState<bigint | null>(null);
+  const [decision, setDecision] = useState<SessionKeyDecision | null>(null);
+  const [keyExpiry, setKeyExpiry] = useState<bigint | null>(null);
+  const [sessionKey, setSessionKey] = useState<Hex | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const wasOnChain = useRef(false);
+
+  const network = useMemo(() => (config ? networkForChain(config.chainId) : null), [config]);
+  const networkName = network?.chainName ?? "the table network";
+
+  const pickWallet = useCallback((): void => {
+    void resolveWallet().then((found) => {
+      setWallets(found.wallets);
+      setProvider(found.provider);
+    });
+  }, []);
+
+  useEffect(() => pickWallet(), [pickWallet]);
+
+  const chooseWallet = useCallback((rdns: string): void => {
+    rememberWalletChoice(rdns);
+    void apiRequest<Record<string, never>>("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    setMe(null);
+    setAccount(null);
+    setError(null);
+    pickWallet();
+  }, [pickWallet]);
+
+  const walletOnly = serviceDown && me === null;
+  useEffect(() => {
+    if (me === null && !walletOnly) setAccount(null);
+  }, [me, walletOnly]);
+
+  const owner = me?.address ?? (walletOnly ? account : null);
+  const chain = useMemo<ChainContext | null>(() => {
+    if (!provider || !config) return null;
+    const reader = chooseReader(provider, chainOk, config.chainId, onPublicChain) ?? provider;
+    return { provider, reader, config, owner };
+  }, [provider, config, chainOk, onPublicChain, owner]);
+
+  // A new config (the server behind this URL was replaced) means another vault: forget what was read for the old one.
+  const vaultKey = config ? `${config.chainId}:${config.contracts.playerVault}` : null;
+  useEffect(() => {
+    setDecision(null);
+    setKeyExpiry(null);
+    setSessionKey(null);
+    setLobby(null);
+  }, [vaultKey]);
+
+  // Does the table's public RPC hold the contracts (a real chain) or not (a local fork)? Decides which reader serves chain reads.
+  // Asked per deployment, not per config object: a reload that brings the same contracts keeps the answer.
+  const ledgerKey = config ? `${config.chainId}:${config.contracts.handLedger}` : null;
+  useEffect(() => {
+    if (!config) return;
+    setOnPublicChain(null);
+    return watchPublicContracts(config, setOnPublicChain);
+  }, [ledgerKey]);
+
+  const dropSession = useCallback(async (why: string): Promise<void> => {
+    setError(why);
+    setAccount(null);
+    setSessionKey(null);
+    setMe(null);
+    await apiRequest<Record<string, never>>("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+  }, []);
+
+  const readFailures = useRef(0);
+  const refresh = useCallback(async (): Promise<void> => {
+    if (!provider || !config || (!me && !walletOnly)) return;
+    try {
+      const accounts = (await provider.request({ method: "eth_accounts" })) as string[];
+      if (me && accounts[0]?.toLowerCase() !== me.address.toLowerCase()) {
+        await dropSession("Your wallet switched to a different account, so you were signed out. Sign in again with the account you want to play with.");
+        return;
+      }
+      const address = me?.address ?? (accounts[0] ? getAddress(accounts[0]) : null);
+      setAccount(address);
+      if (address === null) return;
+      const onChain = (await walletChainId(provider)) === config.chainId;
+      setChainOk(onChain);
+      if (!onChain && wasOnChain.current) {
+        setError(`Your wallet switched to another network. Switch back to ${networkName} to add TEL, withdraw or leave from your wallet. Actions signed with your session key keep working.`);
+      }
+      wasOnChain.current = onChain;
+      if (!chain) return;
+      if (!me) {
+        const [w, l] = await Promise.all([walletBalance(chain.reader, address), lobbyBalance(chain, address)]);
+        setWallet(w);
+        setLobby(l);
+        readFailures.current = 0;
+        if (onChain) setError(null);
+        return;
+      }
+      // Read together: the public reader sends the three as one request.
+      const [w, l, key] = await Promise.all([walletBalance(chain.reader, me.address), lobbyBalance(chain, me.address), sessionKeyOf(chain, me.address)]);
+      const stored = refreshStoredKey(localStorage, me.address, config.chainId, config.contracts.playerVault, key.key);
+      const d = decideSessionKey({ stored, onChainKey: key.key, onChainExpiry: key.expiry, nowSeconds: Math.floor(Date.now() / 1000) });
+      setWallet(w);
+      setLobby(l);
+      setDecision(d);
+      setKeyExpiry(key.expiry);
+      setSessionKey(d === "ready" ? stored : null);
+      readFailures.current = 0;
+      if (onChain) setError(null);
+      // A request the chain has not shown yet: say so for the first few minutes (the notice itself expires after a few seconds).
+      if (hasFreshPendingKey(localStorage, me.address, config.chainId, config.contracts.playerVault)) setError(KEY_PENDING_NOTICE);
+    } catch {
+      // One failed read is noise (the first load, a slow node): say so only after three in a row.
+      readFailures.current += 1;
+      if (readFailures.current >= READ_FAILURES_BEFORE_NOTICE) setError("Could not read the chain. Check your connection and try again.");
+    }
+  }, [provider, config, me, walletOnly, chain, networkName, dropSession]);
+
+  useEffect(() => {
+    void refresh();
+    const timer = setInterval(() => void refresh(), POLL_MS);
+    // The wallet tells us at once when the owner switches account or network; the poll covers wallets that do not.
+    const unwatch = provider ? watchWalletEvents(provider, () => void refresh()) : () => undefined;
+    return () => {
+      clearInterval(timer);
+      unwatch();
+    };
+  }, [refresh, provider]);
+
+  const ensureChain = useCallback(async (): Promise<boolean> => {
+    if (!provider || !config) return false;
+    try {
+      if (network) await ensureTelcoinNetwork(provider as EIP1193Provider, network);
+      else await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: `0x${config.chainId.toString(16)}` }] });
+      setChainOk(true);
+      wasOnChain.current = true;
+      return true;
+    } catch (cause) {
+      setError(
+        isUserRejection(cause) || (cause as { name?: string } | null)?.name === "UserRejectedError"
+          ? `You declined switching your wallet to ${networkName}. Nothing was sent. Switch the network in your wallet to continue.`
+          : `Could not switch your wallet to ${networkName}. Add the network in your wallet and try again.`,
+      );
+      return false;
+    }
+  }, [provider, config, network, networkName]);
+
+  const switchChain = useCallback(async (): Promise<void> => {
+    if (await ensureChain()) await refresh();
+  }, [ensureChain, refresh]);
+
+  const signIn = useCallback(async (): Promise<void> => {
+    if (!provider) return setError("Install a wallet such as MetaMask or the Telcoin wallet");
+    try {
+      // MetaMask refuses a network switch from a site that is not connected yet, so connect first.
+      await provider.request({ method: "eth_requestAccounts" });
+    } catch (cause) {
+      return setError(isUserRejection(cause) ? REJECTED_MESSAGE : "Your wallet did not share an account.");
+    }
+    // The service cannot sign anyone in now: the connected account is enough for the exits and the withdrawals, on whichever network the wallet is.
+    if (walletOnly) return refresh();
+    if (!(await ensureChain())) return;
+    try {
+      setMe(await signInWithWallet(provider));
+      setError(null);
+    } catch (cause) {
+      setError(isUserRejection(cause) ? REJECTED_MESSAGE : cause instanceof Error ? cause.message : "Sign-in failed. Please try again.");
+    }
+  }, [provider, ensureChain, walletOnly, refresh]);
+
+  return { provider, me, meLoaded: true, account, chainOk, wallet, lobby, decision, keyExpiry, sessionKey, chain, error, networkName, wallets, chooseWallet, signIn, ensureChain, switchChain, refresh };
+}

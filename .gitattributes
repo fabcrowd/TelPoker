@@ -1,0 +1,6 @@
+# Keep LF in every checkout: tests compare generated files byte for byte, and the containers build on Linux.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary

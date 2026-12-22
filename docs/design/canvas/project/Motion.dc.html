@@ -1,0 +1,524 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Motion and sound</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="motion" style="width: 1440px; height: 1300px; position: relative; overflow: hidden">
+
+<div style="position: absolute; inset: 0; padding: 18px 40px 16px; display: flex; flex-direction: column; gap: 10px">
+
+<header style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; height: 46px; flex: none">
+<div style="display: flex; align-items: baseline; gap: 18px">
+<h1 class="t-display" style="font-size: 40px">Motion and sound</h1>
+<span class="t-body c-2">Starting values at Normal speed, tuned in play tests and kept in one token file.</span>
+</div>
+<span class="t-small c-3" style="padding-bottom: 4px">UI-DESIGN.md sections 6 and 7 · Sample data</span>
+</header>
+
+<div style="display: flex; gap: 20px; flex: 1; min-height: 0">
+
+<!-- STORYBOARDS -->
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+
+<!-- 1 DEAL -->
+<section class="tp-panel" aria-label="Deal" style="flex: 1 1 0; min-height: 0; padding: 10px 14px 10px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px"><h2 class="t-h3">Deal</h2><span class="t-small c-3">Cut 500 ms, then 240 ms per card, 70 ms stagger, starting left of the button</span></div>
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; flex: 1; min-height: 0">
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="A brass dot per seat lands on the deck">
+<div class="tp-card back" style="--card-w: 26px; position: absolute; left: 50%; top: 50%; margin: -18px 0 0 -13px"></div>
+<div class="tp-card back" style="--card-w: 26px; position: absolute; left: 50%; top: 50%; margin: -20px 0 0 -13px"></div>
+<i style="position: absolute; left: 28%; top: 24%; width: 7px; height: 7px; border-radius: 50%; background: #e9b44c"></i>
+<i style="position: absolute; left: 70%; top: 22%; width: 7px; height: 7px; border-radius: 50%; background: #e9b44c"></i>
+<i style="position: absolute; left: 34%; top: 72%; width: 7px; height: 7px; border-radius: 50%; background: #e9b44c"></i>
+<i style="position: absolute; left: 64%; top: 70%; width: 7px; height: 7px; border-radius: 50%; background: #e9b44c"></i>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">500 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· out</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Cut: a brass dot per seat, 40 ms apart</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> none</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="The first card leaves the deck">
+<i style="position: absolute; left: 12%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #1a2329; border: 2px solid #3a4952"></i>
+<i style="position: absolute; left: 88%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #1a2329; border: 2px solid #3a4952"></i>
+<i style="position: absolute; left: 50%; top: 86%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #1a2329; border: 2px solid #e9b44c"></i>
+<div class="tp-card back" style="--card-w: 26px; position: absolute; left: 50%; top: 36%; margin: -18px 0 0 -13px"></div>
+<div class="tp-card back" style="--card-w: 26px; position: absolute; left: 32%; top: 44%; margin: -18px 0 0 -13px; transform: rotate(-12deg); opacity: 0.9"></div>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">0 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· 240 ms, out</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">First card leaves the deck</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> Card: 60 ms noise, band-pass sweeping down from 3 kHz</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="The second card follows toward the next seat">
+<i style="position: absolute; left: 12%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #1a2329; border: 2px solid #3a4952"></i>
+<i style="position: absolute; left: 88%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #1a2329; border: 2px solid #3a4952"></i>
+<i style="position: absolute; left: 50%; top: 86%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #1a2329; border: 2px solid #e9b44c"></i>
+<div class="tp-card back" style="--card-w: 26px; position: absolute; left: 50%; top: 36%; margin: -18px 0 0 -13px"></div>
+<div class="tp-card back" style="--card-w: 26px; position: absolute; left: 22%; top: 46%; margin: -18px 0 0 -13px; transform: rotate(-8deg)"></div>
+<div class="tp-card back" style="--card-w: 26px; position: absolute; left: 66%; top: 42%; margin: -18px 0 0 -13px; transform: rotate(10deg); opacity: 0.9"></div>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">70 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· stagger</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Second card follows, one seat on</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> Card, once per dealt card</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="The first cards have landed at the seats">
+<i style="position: absolute; left: 14%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #1a2329; border: 2px solid #3a4952"></i>
+<i style="position: absolute; left: 86%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #1a2329; border: 2px solid #3a4952"></i>
+<i style="position: absolute; left: 50%; top: 80%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #1a2329; border: 2px solid #e9b44c"></i>
+<div class="tp-card back" style="--card-w: 22px; position: absolute; left: 50%; top: 22%; margin: -15px 0 0 -11px"></div>
+<div class="tp-card back" style="--card-w: 22px; position: absolute; left: 27%; top: 50%; margin: -15px 0 0 -11px; transform: rotate(-6deg)"></div>
+<div class="tp-card back" style="--card-w: 22px; position: absolute; left: 73%; top: 50%; margin: -15px 0 0 -11px; transform: rotate(6deg)"></div>
+<div class="tp-card back" style="--card-w: 22px; position: absolute; left: 44%; top: 78%; margin: -15px 0 0 -11px; transform: rotate(-6deg)"></div>
+<div class="tp-card back" style="--card-w: 22px; position: absolute; left: 56%; top: 78%; margin: -15px 0 0 -11px; transform: rotate(6deg)"></div>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">240 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· per card</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Cards land, one card at a time</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> Card on each landing</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="Your two cards turn face up on landing">
+<i style="position: absolute; left: 14%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #1a2329; border: 2px solid #3a4952"></i>
+<i style="position: absolute; left: 86%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #1a2329; border: 2px solid #3a4952"></i>
+<div class="tp-card back" style="--card-w: 22px; position: absolute; left: 27%; top: 50%; margin: -15px 0 0 -11px; transform: rotate(-6deg)"></div>
+<div class="tp-card back" style="--card-w: 22px; position: absolute; left: 73%; top: 50%; margin: -15px 0 0 -11px; transform: rotate(6deg)"></div>
+<div class="tp-card d" style="--card-w: 26px; position: absolute; left: 43%; top: 70%; margin: -18px 0 0 -13px; transform: rotate(-5deg)" role="img" aria-label="King of diamonds"><span class="rk">K</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg></div>
+<div class="tp-card s" style="--card-w: 26px; position: absolute; left: 57%; top: 70%; margin: -18px 0 0 -13px; transform: rotate(5deg)" role="img" aria-label="King of spades"><span class="rk">K</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg></div>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">220 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· turn</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Your cards turn face up on landing</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> none beyond the Card cue</div></div>
+</div>
+
+</div>
+</section>
+
+<!-- 2 BET -->
+<section class="tp-panel" aria-label="Bet" style="flex: 1 1 0; min-height: 0; padding: 10px 14px 10px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px"><h2 class="t-h3">Bet, check and fold</h2><span class="t-small c-3">Bet, call, raise 280 ms out · check 120 ms settle · fold 200 ms in-out</span></div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; flex: 1; min-height: 0">
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="Chips in the stack, bet spot empty">
+<span class="tp-bet" style="position: absolute; left: 12%; top: 8px"><span class="tp-chipstack"><i class="tp-chip v100"></i><i class="tp-chip v100"></i><i class="tp-chip v100"></i><i class="tp-chip v100"></i><i class="tp-chip v100"></i></span><span class="amt">9,700</span></span>
+<i style="position: absolute; left: 68%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; border: 1.5px dashed rgba(255,255,255,0.5)"></i>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">0 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· bet starts</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Chips leave the stack for the bet spot</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> Chips: two to four 25 ms clicks, 2.2 to 3.4 kHz, 30 ms apart</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="Chips landed on the bet spot, stack counted down">
+<span class="tp-bet" style="position: absolute; left: 12%; top: 14px"><span class="tp-chipstack"><i class="tp-chip v100"></i><i class="tp-chip v100"></i><i class="tp-chip v100"></i></span><span class="amt">9,300</span></span>
+<span class="tp-bet" style="position: absolute; left: 62%; top: 16px"><span class="tp-chipstack"><i class="tp-chip v100"></i><i class="tp-chip v100"></i></span><span class="amt">400</span></span>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">280 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· out</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Landed. The stack counted down over the same 280 ms</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> Chips, capped at four clicks</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="The plate dips 3 pixels twice">
+<div style="position: absolute; left: 50%; top: 5px; width: 92px; height: 26px; margin-left: -46px; border-radius: 10px; border: 1px dashed rgba(255,255,255,0.45)"></div>
+<div style="position: absolute; left: 50%; top: 8px; width: 92px; height: 26px; margin-left: -46px; border-radius: 10px; background: rgba(11,15,18,0.88); border: 1px solid #2a363d; text-align: center; font-size: 12px; font-weight: 650; line-height: 24px; color: #b9c5cc">Okonkwo</div>
+<span class="tp-act check" style="position: absolute; left: 50%; top: 36px; margin-left: -29px">Check</span>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">120 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· settle</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Two quick knocks: the plate dips 3 px twice</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> Check: two soft 90 Hz knocks, 110 ms apart</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="Cards slide to the muck, the seat dims">
+<i style="position: absolute; left: 18%; top: 44%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #1a2329; border: 2px solid #3a4952; opacity: 0.45"></i>
+<span class="tp-act fold" style="position: absolute; left: 18%; top: 78%; margin-left: -20px; height: 20px; font-size: 11px">Fold</span>
+<div class="tp-card back" style="--card-w: 22px; position: absolute; left: 44%; top: 40%; margin: -15px 0 0 -11px; transform: rotate(-6deg); opacity: 0.8"></div>
+<div class="tp-card back" style="--card-w: 22px; position: absolute; left: 52%; top: 40%; margin: -15px 0 0 -11px; transform: rotate(5deg); opacity: 0.8"></div>
+<i style="position: absolute; left: 76%; top: 42%; width: 40px; height: 34px; margin: -17px 0 0 -20px; border-radius: 8px; border: 1.5px dashed rgba(255,255,255,0.4)"></i>
+<div class="tp-card back" style="--card-w: 22px; position: absolute; left: 76%; top: 42%; margin: -15px 0 0 -11px; transform: rotate(14deg); opacity: 0.35"></div>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">200 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· in-out</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Cards slide to the muck, the seat dims over 150 ms</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> Fold: 120 ms of soft low-pass noise</div></div>
+</div>
+
+</div>
+</section>
+
+<!-- 3 STREET -->
+<section class="tp-panel" aria-label="Street" style="flex: 1 1 0; min-height: 0; padding: 10px 14px 10px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px"><h2 class="t-h3">Street: chips to the pot, the board turns</h2><span class="t-small c-3">Street ends 360 ms, 40 ms stagger · flop 600 ms · turn and river 300 ms</span></div>
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; flex: 1; min-height: 0">
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="Two bets on the felt, the pot in the middle">
+<span class="tp-bet" style="position: absolute; left: 4%; top: 28px"><span class="tp-chipstack"><i class="tp-chip v100"></i><i class="tp-chip v100"></i></span><span class="amt">400</span></span>
+<span class="tp-bet" style="position: absolute; right: 4%; top: 28px; flex-direction: row-reverse"><span class="tp-chipstack"><i class="tp-chip v100"></i><i class="tp-chip v100"></i></span><span class="amt">400</span></span>
+<span class="tp-pot" style="position: absolute; left: 50%; top: 4px; margin-left: -22px"><span class="label" style="font-size: 10px">Pot</span><span class="total" style="font-size: 17px">1,850</span></span>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">0 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· betting closes</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Last call lands, bets still on the line</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> none</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="Bets slide into the pot, the total counts up">
+<span class="tp-chipstack" style="position: absolute; left: 30%; top: 30px"><i class="tp-chip v100"></i><i class="tp-chip v100"></i></span>
+<span class="tp-chipstack" style="position: absolute; left: 62%; top: 30px"><i class="tp-chip v100"></i><i class="tp-chip v100"></i></span>
+<span class="tp-pot" style="position: absolute; left: 50%; top: 4px; margin-left: -22px"><span class="label" style="font-size: 10px">Pot</span><span class="total" style="font-size: 17px">2,650</span></span>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">360 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· in-out</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Bets slide to the pot, 40 ms apart. The total counts up over 300 ms</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> none</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="Three flop cards slide out of the deck together, face down">
+<div class="tp-card back" style="--card-w: 24px; position: absolute; left: 16%; top: 50%; margin: -17px 0 0 -12px"></div>
+<div class="tp-card back" style="--card-w: 24px; position: absolute; left: 40%; top: 50%; margin: -17px 0 0 -12px; opacity: 0.9"></div>
+<div class="tp-card back" style="--card-w: 24px; position: absolute; left: 45%; top: 50%; margin: -17px 0 0 -12px; opacity: 0.9"></div>
+<div class="tp-card back" style="--card-w: 24px; position: absolute; left: 50%; top: 50%; margin: -17px 0 0 -12px; opacity: 0.9"></div>
+<div class="tp-card slot" style="--card-w: 24px; position: absolute; left: 66%; top: 50%; margin: -17px 0 0 -12px"></div>
+<div class="tp-card slot" style="--card-w: 24px; position: absolute; left: 80%; top: 50%; margin: -17px 0 0 -12px"></div>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">600 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· out</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Flop: three cards slide out as one</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> Card, 60 ms noise sweeping down from 3 kHz</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="The flop cards turn over one after another">
+<div class="tp-card s" style="--card-w: 24px; position: absolute; left: 22%; top: 50%; margin: -17px 0 0 -12px" role="img" aria-label="Ace of spades"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg></div>
+<div class="tp-card h" style="--card-w: 24px; position: absolute; left: 38%; top: 50%; margin: -17px 0 0 -12px; transform: scaleX(0.45)" role="img" aria-label="Nine of hearts, mid turn"><span class="rk">9</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg></div>
+<div class="tp-card back" style="--card-w: 24px; position: absolute; left: 54%; top: 50%; margin: -17px 0 0 -12px"></div>
+<div class="tp-card slot" style="--card-w: 24px; position: absolute; left: 70%; top: 50%; margin: -17px 0 0 -12px"></div>
+<div class="tp-card slot" style="--card-w: 24px; position: absolute; left: 86%; top: 50%; margin: -17px 0 0 -12px"></div>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">90 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· apart</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">The three cards turn over, 90 ms apart</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> Card on each board card</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="The turn card slides in and turns">
+<div class="tp-card s" style="--card-w: 24px; position: absolute; left: 14%; top: 50%; margin: -17px 0 0 -12px" role="img" aria-label="Ace of spades"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg></div>
+<div class="tp-card h" style="--card-w: 24px; position: absolute; left: 30%; top: 50%; margin: -17px 0 0 -12px" role="img" aria-label="Nine of hearts"><span class="rk">9</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg></div>
+<div class="tp-card c" style="--card-w: 24px; position: absolute; left: 46%; top: 50%; margin: -17px 0 0 -12px" role="img" aria-label="Four of clubs"><span class="rk">4</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/></svg></div>
+<div class="tp-card d" style="--card-w: 24px; position: absolute; left: 66%; top: 50%; margin: -17px 0 0 -12px; transform: scaleX(0.5)" role="img" aria-label="Two of diamonds, mid turn"><span class="rk">2</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg></div>
+<div class="tp-card slot" style="--card-w: 24px; position: absolute; left: 86%; top: 50%; margin: -17px 0 0 -12px"></div>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">300 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· out</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Turn and river: one card slides in and turns</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> Card</div></div>
+</div>
+
+</div>
+</section>
+
+<!-- 4 ALL-IN -->
+<section class="tp-panel" aria-label="All-in run-out" style="flex: 1 1 0; min-height: 0; padding: 10px 14px 10px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px"><h2 class="t-h3">All-in run-out</h2><span class="t-small c-3">Per board card: 700 ms wait plus 300 ms turn, in-out · Fast mode waits 250 ms</span></div>
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; flex: 1; min-height: 0">
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="The room dims and the lamp narrows to the board">
+<div style="position: absolute; inset: 0; background: radial-gradient(ellipse 42% 62% at 50% 50%, rgba(255,214,150,0.12), rgba(0,0,0,0.78) 78%)"></div>
+<div class="tp-card s" style="--card-w: 24px; position: absolute; left: 28%; top: 50%; margin: -17px 0 0 -12px" role="img" aria-label="Ace of spades"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg></div>
+<div class="tp-card h" style="--card-w: 24px; position: absolute; left: 44%; top: 50%; margin: -17px 0 0 -12px" role="img" aria-label="Nine of hearts"><span class="rk">9</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg></div>
+<div class="tp-card c" style="--card-w: 24px; position: absolute; left: 60%; top: 50%; margin: -17px 0 0 -12px" role="img" aria-label="Four of clubs"><span class="rk">4</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/></svg></div>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">300 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· dim</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Last call lands, the lamp narrows to the board</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> none</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="The live hands turn face up with win percentages">
+<div style="position: absolute; inset: 0; background: radial-gradient(ellipse 60% 80% at 50% 50%, rgba(255,214,150,0.08), rgba(0,0,0,0.7) 85%)"></div>
+<div class="tp-card d" style="--card-w: 22px; position: absolute; left: 12%; top: 40%; margin: -15px 0 0 -11px; transform: rotate(-5deg)" role="img" aria-label="King of diamonds"><span class="rk">K</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg></div>
+<div class="tp-card s" style="--card-w: 22px; position: absolute; left: 24%; top: 40%; margin: -15px 0 0 -11px; transform: rotate(5deg)" role="img" aria-label="King of spades"><span class="rk">K</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg></div>
+<span class="tp-tag" style="position: absolute; left: 6%; top: 40px; height: 18px; font-size: 11px; padding: 0 5px">8%</span>
+<div class="tp-card h" style="--card-w: 22px; position: absolute; left: 76%; top: 40%; margin: -15px 0 0 -11px; transform: rotate(-5deg)" role="img" aria-label="Ace of hearts"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg></div>
+<div class="tp-card h" style="--card-w: 22px; position: absolute; left: 88%; top: 40%; margin: -15px 0 0 -11px; transform: rotate(5deg)" role="img" aria-label="Queen of hearts"><span class="rk">Q</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg></div>
+<span class="tp-tag" style="position: absolute; right: 6%; top: 40px; height: 18px; font-size: 11px; padding: 0 5px">92%</span>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">120 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· apart</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Hands turn face up, one seat at a time, with win %</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> none beyond the Card cue</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="The next board card waits face down, the sweat">
+<div style="position: absolute; inset: 0; background: radial-gradient(ellipse 42% 62% at 50% 50%, rgba(255,214,150,0.12), rgba(0,0,0,0.78) 78%)"></div>
+<div class="tp-card s" style="--card-w: 22px; position: absolute; left: 20%; top: 46%; margin: -15px 0 0 -11px" role="img" aria-label="Ace of spades"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg></div>
+<div class="tp-card h" style="--card-w: 22px; position: absolute; left: 34%; top: 46%; margin: -15px 0 0 -11px" role="img" aria-label="Nine of hearts"><span class="rk">9</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg></div>
+<div class="tp-card c" style="--card-w: 22px; position: absolute; left: 48%; top: 46%; margin: -15px 0 0 -11px" role="img" aria-label="Four of clubs"><span class="rk">4</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/></svg></div>
+<div class="tp-card back" style="--card-w: 22px; position: absolute; left: 62%; top: 46%; margin: -15px 0 0 -11px"></div>
+<div class="tp-card slot" style="--card-w: 22px; position: absolute; left: 76%; top: 46%; margin: -15px 0 0 -11px"></div>
+<div style="position: absolute; left: 62%; top: 53px; width: 22px; height: 3px; margin-left: -11px; border-radius: 2px; background: rgba(255,255,255,0.18)"><div style="width: 60%; height: 100%; border-radius: 2px; background: #e9b44c"></div></div>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">700 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· wait</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">The next card waits face down: the sweat</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> none</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="The card turns over and the percentages move">
+<div style="position: absolute; inset: 0; background: radial-gradient(ellipse 42% 62% at 50% 50%, rgba(255,214,150,0.12), rgba(0,0,0,0.78) 78%)"></div>
+<div class="tp-card s" style="--card-w: 22px; position: absolute; left: 20%; top: 46%; margin: -15px 0 0 -11px" role="img" aria-label="Ace of spades"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg></div>
+<div class="tp-card h" style="--card-w: 22px; position: absolute; left: 34%; top: 46%; margin: -15px 0 0 -11px" role="img" aria-label="Nine of hearts"><span class="rk">9</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg></div>
+<div class="tp-card c" style="--card-w: 22px; position: absolute; left: 48%; top: 46%; margin: -15px 0 0 -11px" role="img" aria-label="Four of clubs"><span class="rk">4</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/></svg></div>
+<div class="tp-card h" style="--card-w: 22px; position: absolute; left: 62%; top: 46%; margin: -15px 0 0 -11px; transform: scaleX(0.5)" role="img" aria-label="Seven of hearts, mid turn"><span class="rk">7</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg></div>
+<div class="tp-card slot" style="--card-w: 22px; position: absolute; left: 76%; top: 46%; margin: -15px 0 0 -11px"></div>
+<span class="tp-tag" style="position: absolute; left: 88%; top: 6px; margin-left: -24px; height: 18px; font-size: 11px; padding: 0 5px">98 / 2</span>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">300 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· in-out</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">The card turns, the win % moves with it</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> Card</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="At the river the best five lift and the hand is named">
+<div style="position: absolute; inset: 0; background: radial-gradient(ellipse 60% 80% at 50% 50%, rgba(255,214,150,0.1), rgba(0,0,0,0.6) 85%)"></div>
+<div style="position: absolute; left: 0; right: 0; top: 44px; text-align: center; font-size: 12px; font-weight: 750; color: #f2f5f7">Set of kings</div>
+<div class="tp-card s win" style="--card-w: 22px; position: absolute; left: 20%; top: 44%; margin: -15px 0 0 -11px" role="img" aria-label="Ace of spades, lifted"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg></div>
+<div class="tp-card h win" style="--card-w: 22px; position: absolute; left: 34%; top: 44%; margin: -15px 0 0 -11px" role="img" aria-label="Nine of hearts, lifted"><span class="rk">9</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg></div>
+<div class="tp-card c dim" style="--card-w: 22px; position: absolute; left: 48%; top: 44%; margin: -15px 0 0 -11px" role="img" aria-label="Four of clubs, dimmed"><span class="rk">4</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/></svg></div>
+<div class="tp-card h dim" style="--card-w: 22px; position: absolute; left: 62%; top: 44%; margin: -15px 0 0 -11px" role="img" aria-label="Seven of hearts, dimmed"><span class="rk">7</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg></div>
+<div class="tp-card c win" style="--card-w: 22px; position: absolute; left: 76%; top: 44%; margin: -15px 0 0 -11px" role="img" aria-label="King of clubs, lifted"><span class="rk">K</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/></svg></div>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">River <span class="c-3" style="font-weight: 600; font-size: 12px">· best five lift</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Others dim and the hand is named above the board</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> none</div></div>
+</div>
+
+</div>
+</section>
+
+<!-- 5 POT PUSH -->
+<section class="tp-panel" aria-label="Pot push" style="flex: 1 1 0; min-height: 0; padding: 10px 14px 10px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px"><h2 class="t-h3">Pot push</h2><span class="t-small c-3">Winner: 180 ms lift, 520 ms pot push, 600 ms count-up · chips arc 50 ms apart</span></div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; flex: 1; min-height: 0">
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="The winning cards lift">
+<div class="tp-card c win" style="--card-w: 22px; position: absolute; left: 36%; top: 40%; margin: -15px 0 0 -11px" role="img" aria-label="King of clubs, lifted"><span class="rk">K</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/></svg></div>
+<div class="tp-card h win" style="--card-w: 22px; position: absolute; left: 50%; top: 40%; margin: -15px 0 0 -11px" role="img" aria-label="Nine of hearts, lifted"><span class="rk">9</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg></div>
+<div class="tp-card s win" style="--card-w: 22px; position: absolute; left: 64%; top: 40%; margin: -15px 0 0 -11px" role="img" aria-label="Ace of spades, lifted"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg></div>
+<i style="position: absolute; left: 50%; top: 86%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #1a2329; border: 2px solid #f6d48a"></i>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">180 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· lift, out</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">The winning five lift 8 px, brass outline</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> none</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="Chips arc from the pot to the winner">
+<span class="tp-chipstack" style="position: absolute; left: 44%; top: 6px"><i class="tp-chip v500"></i><i class="tp-chip v500"></i></span>
+<span class="tp-chipstack" style="position: absolute; left: 56%; top: 14px"><i class="tp-chip v100"></i></span>
+<span class="tp-chipstack" style="position: absolute; left: 66%; top: 24px"><i class="tp-chip v100"></i></span>
+<span class="tp-chipstack" style="position: absolute; left: 74%; top: 34px"><i class="tp-chip v25"></i></span>
+<i style="position: absolute; left: 88%; top: 50%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: #1a2329; border: 2px solid #f6d48a"></i>
+<span class="tp-pot" style="position: absolute; left: 6%; top: 12px"><span class="label" style="font-size: 10px">Pot</span><span class="total" style="font-size: 17px">5,950</span></span>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">520 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· out</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Chips arc to the winner, 50 ms apart</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> Pot: chip clicks rising in pitch, 400 ms</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="The winner's stack counts up in brass">
+<div style="position: absolute; left: 50%; top: 9px; width: 110px; margin-left: -55px; padding: 5px 8px; border-radius: 10px; text-align: center; background: rgba(60,44,14,0.92); border: 1px solid #f6d48a"><div style="font-size: 12px; font-weight: 650; color: #b9c5cc; line-height: 1.2">Mika</div><div class="t-num" style="font-size: 17px; line-height: 1.2; color: #f6d48a">9,150</div></div>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">600 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· settle</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">The plate turns warm, the stack counts up in brass</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> none</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="Big pot: the lamp warms and widens once">
+<div style="position: absolute; inset: 0; background: radial-gradient(ellipse 80% 90% at 50% 45%, rgba(255,200,120,0.3), rgba(255,200,120,0) 75%)"></div>
+<span class="tp-pot" style="position: absolute; left: 50%; top: 4px; margin-left: -26px"><span class="label" style="font-size: 10px">Pot</span><span class="total" style="font-size: 17px">24,800</span></span>
+<span class="tp-tag brass" style="position: absolute; left: 50%; top: 41px; margin-left: -22px; height: 18px; font-size: 11px; padding: 0 6px; background: rgba(0,0,0,0.5)">248 BB</span>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">+800 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· in-out</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Pot of 100 BB or more: the lamp warms and widens once. No shake</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> Big pot: adds a 70 Hz thump, 300 ms</div></div>
+</div>
+
+</div>
+</section>
+
+<!-- 6 CHAIN SEAL -->
+<section class="tp-panel" aria-label="Chain seal" style="flex: 1 1 0; min-height: 0; padding: 10px 14px 10px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px"><h2 class="t-h3">Chain seal</h2><span class="t-small c-3">Seal step 150 ms out · hand final 600 ms in-out · play never waits for a seal</span></div>
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; flex: 1; min-height: 0">
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="Signed: hollow ring">
+<span class="tp-act call" style="position: absolute; left: 50%; top: 12px; margin-left: -48px; gap: 8px">Call 400<i class="tp-seal" style="width: 14px; height: 14px"></i></span>
+<span style="position: absolute; left: 0; right: 0; top: 44px; text-align: center; font-size: 12px; font-weight: 700; color: #f2f5f7">Signed</span>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">0 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· hollow ring</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Signed by your session key, applied at the table</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> none</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="Sent: dotted ring">
+<span class="tp-act call" style="position: absolute; left: 50%; top: 12px; margin-left: -48px; gap: 8px">Call 400<i class="tp-seal sent" style="width: 14px; height: 14px"></i></span>
+<span style="position: absolute; left: 0; right: 0; top: 44px; text-align: center; font-size: 12px; font-weight: 700; color: #f2f5f7">Sent</span>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">150 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· out</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Dotted ring: broadcast by the relayer</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> none</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="Included: ring with a center dot">
+<span class="tp-act call" style="position: absolute; left: 50%; top: 12px; margin-left: -48px; gap: 8px">Call 400<i class="tp-seal included" style="width: 14px; height: 14px"></i></span>
+<span style="position: absolute; left: 0; right: 0; top: 44px; text-align: center; font-size: 12px; font-weight: 700; color: #f2f5f7">Included</span>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">150 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· out</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Center dot: in a block, after [BLOCK TIME]</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> none</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: radial-gradient(ellipse 80% 95% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="Final: solid mint disc">
+<span class="tp-act call" style="position: absolute; left: 50%; top: 12px; margin-left: -48px; gap: 8px">Call 400<i class="tp-seal final" style="width: 14px; height: 14px"></i></span>
+<span style="position: absolute; left: 0; right: 0; top: 44px; text-align: center; font-size: 12px; font-weight: 700; color: #f2f5f7">Final</span>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">150 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· out</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Solid disc: final, after [FINALITY]</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> none</div></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="position: relative; height: 62px; flex: none; border-radius: 10px; overflow: hidden; background: #0b0f12; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.35)" role="img" aria-label="A pulse of light on the brass inlay of the rail">
+<div style="position: absolute; left: 50%; top: 50%; width: 150px; height: 52px; margin: -26px 0 0 -75px">
+<div class="tp-rail"></div>
+<div class="tp-inlay is-final" style="inset: 5px; border-width: 2px"></div>
+<div class="tp-felt" style="inset: 9px"></div>
+</div>
+</div>
+<div style="border-top: 2px solid #3a4952; padding-top: 6px; position: relative; display: flex; flex-direction: column; gap: 2px"><i style="position: absolute; left: 0; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: #e9b44c"></i>
+<div class="t-num" style="font-size: 14px">600 ms <span class="c-3" style="font-weight: 600; font-size: 12px">· in-out</span></div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc">Hand final: one pulse on the inlay</div>
+<div class="t-small" style="font-size: 12px; color: #b9c5cc"><span class="c-tel" style="font-weight: 700">Sound</span> Final: soft bell, 880 Hz, off by default</div></div>
+</div>
+
+</div>
+</section>
+
+</div>
+
+<!-- RIGHT COLUMN -->
+<aside style="flex: none; width: 322px; display: flex; flex-direction: column; gap: 8px" aria-label="Speed modes, motion rules and reduced motion">
+
+<section class="tp-panel" aria-label="Speed modes" style="padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px">
+<div class="t-micro">Speed modes · set in the table menu</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; gap: 10px; align-items: flex-start"><span class="tp-tag" style="width: 112px; justify-content: center; flex: none">Off</span><span class="t-small c-2">No travel. States change at once.</span></div>
+<div style="display: flex; gap: 10px; align-items: flex-start"><span class="tp-tag tel" style="width: 112px; justify-content: center; flex: none">Fast ×0.5</span><span class="t-small c-2">Half the durations. The sweat is 250 ms.</span></div>
+<div style="display: flex; gap: 10px; align-items: flex-start"><span class="tp-tag brass" style="width: 112px; justify-content: center; flex: none">Normal</span><span class="t-small c-2">Every duration as shown on this sheet.</span></div>
+<div style="display: flex; gap: 10px; align-items: flex-start"><span class="tp-tag" style="width: 112px; justify-content: center; flex: none; white-space: nowrap">Cinematic ×1.4</span><span class="t-small c-2">1.4 times the durations and a slower sweat. Meant for one table.</span></div>
+</div>
+<div class="t-small c-3">Motion drops to Fast at two tables and to Off at four, unless the player pinned a mode.</div>
+</section>
+
+<section class="tp-panel" aria-label="Motion rules" style="padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 10px">
+<div class="t-micro">Motion rules</div>
+<ol class="t-small c-2" style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px">
+<li>No animation hides, pauses or delays the clock.</li>
+<li>Every sequence longer than 400 ms ends at once on a click or key press.</li>
+<li>Feedback scales with the pot in big blinds. Frequent events stay short.</li>
+<li>Sound and picture start on the same frame.</li>
+<li>Reduced motion, or Off mode, replaces travel and turning with a 120 ms fade and stops every looping animation.</li>
+<li>Only transform and opacity animate.</li>
+</ol>
+</section>
+
+<section class="tp-panel" aria-label="Other moments" style="padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 8px; flex: 1 1 0; min-height: 0">
+<div class="t-micro">Other moments, same table</div>
+<div class="tp-kv t-small"><span>Your turn</span><span>200 ms, out</span></div>
+<div class="t-small c-3" style="margin-top: -6px">The action bar rises 10 px, the plate border turns brass, the lamp leans toward your seat and your cards lift 6 px. Sound: two sine notes, E5 then A5, 90 ms each.</div>
+<div class="tp-kv t-small"><span>Seat joins or leaves</span><span>240 ms, out</span></div>
+<div class="t-small c-3" style="margin-top: -6px">The seat fades and rises 10 px.</div>
+<div class="tp-kv t-small"><span>Clock tick</span><span>1 kHz, 30 ms</span></div>
+<div class="t-small c-3" style="margin-top: -6px">Each of the last five seconds.</div>
+</section>
+
+<section class="tp-panel" aria-label="Reduced motion" style="padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 8px">
+<div class="t-micro">Reduced motion</div>
+<p class="t-small c-2">The system setting is honored, and Off mode is one click away. Travel and turning become a 120 ms fade. Looping animations stop, including the pulse on the seat to act. The clock keeps running.</p>
+<div style="display: flex; align-items: center; gap: 10px"><span class="tp-toggle on" role="img" aria-label="On"></span><span class="t-small" style="font-weight: 600">Follow the system setting</span></div>
+</section>
+
+<section class="tp-panel" aria-label="Sound" style="padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 8px">
+<div class="t-micro">Sound</div>
+<p class="t-small c-2">Synthesized in the browser with Web Audio, so there is no audio file to license. Each sound is panned to its seat and starts after the first click. Mute is the M key.</p>
+</section>
+
+</aside>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1300}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

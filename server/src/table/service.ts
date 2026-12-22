@@ -1,0 +1,93 @@
+// Wires the table service from config: relayer, chain adapter, one loop per table, the hub and the routes.
+import type { ServerConfig } from "../config";
+import type { Db } from "../db/types";
+import { playersRepo } from "../repos/players";
+import { statsRepo } from "../repos/stats";
+import { createChainAdapter } from "./chain";
+import { HandRecorder, RECORDER_FLUSH_LIMIT_MS } from "./handRecorder";
+import { TableHub } from "./hub";
+import { Relayer } from "./relayer";
+import { STOP_TABLES_LIMIT_MS } from "./shutdown";
+import { checkTableTimeouts } from "./timeGate";
+import { createHandIdGenerator, TableLoop, type LoopLogger } from "./tableLoop";
+import { TxTimings } from "./txTimings";
+import { chainFor, createViemTransport } from "./viemTransport";
+import type { TableRoutesDeps } from "./ws";
+
+export interface TableService {
+  routes: TableRoutesDeps;
+  loops: ReadonlyMap<number, TableLoop>;
+  /** Stops new hands, gives running hands a grace period, sweeps rake and claims hand fees once. */
+  stop(): Promise<void>;
+}
+
+export async function startTableService(config: ServerConfig, db: Db, log: LoopLogger): Promise<TableService | null> {
+  const env = config.table;
+  if (env === null) return null;
+  const chain = chainFor(config.telcoin.network, env.rpcUrl);
+  const { publicClient, address, transport } = createViemTransport({ chain, rpcUrl: env.rpcUrl, privateKey: env.relayerKey, pollMs: env.pollMs });
+  const timings = new TxTimings();
+  const relayer = await Relayer.create({
+    transport,
+    expectedChainId: config.telcoin.network.chainId,
+    feeCeilingWei: env.feeCeilingWei,
+    receiptTimeoutMs: env.receiptTimeoutMs,
+    onHalt: (reason) => log.error({ reason }, "relayer halted"),
+    onReceipt: (timing) => timings.record(timing),
+  });
+  const adapter = createChainAdapter({
+    publicClient,
+    relayer,
+    relayerAddress: address,
+    handLedger: env.handLedger,
+    playerVault: env.playerVault,
+    chainId: config.telcoin.network.chainId,
+    warn: (message) => log.warn({}, message),
+  });
+  const players = playersRepo(db);
+  const identity = async (owner: string) => {
+    const row = await players.findByAddress(owner);
+    return row === null ? null : { username: row.username, country: row.country };
+  };
+  const recorder = new HandRecorder({
+    store: statsRepo(db),
+    scope: `${config.telcoin.network.chainId}:${env.handLedger.toLowerCase()}`,
+    logger: log,
+  });
+  const handIds = createHandIdGenerator();
+  const loops = new Map<number, TableLoop>();
+  const hubRef: { hub: TableHub | null } = { hub: null };
+  const sink = {
+    publish: (table: number, message: Parameters<TableHub["publish"]>[1]) => hubRef.hub?.publish(table, message),
+    sendTo: (owner: Parameters<TableHub["sendTo"]>[0], message: Parameters<TableHub["sendTo"]>[1]) => hubRef.hub?.sendTo(owner, message),
+    isOnline: (owner: Parameters<TableHub["isOnline"]>[0]) => hubRef.hub?.isOnline(owner) ?? false,
+  };
+  for (const table of env.tableIds) {
+    loops.set(table, new TableLoop({ table, chain: adapter, sink, identity, handIds, options: env.loop, timings, logger: log, recorder }));
+  }
+  // Refuse to start on a table whose contract timeouts leave no safe room, before any loop touches the chain.
+  for (const table of env.tableIds) checkTableTimeouts(table, (await adapter.loadTable(table)).config, env.loop);
+  const hub = new TableHub({ chain: adapter, loops, identity });
+  hubRef.hub = hub;
+  for (const loop of loops.values()) await loop.start();
+  return {
+    loops,
+    routes: {
+      hub,
+      loops,
+      webOrigin: config.webOrigin,
+      info: {
+        chainId: config.telcoin.network.chainId,
+        contracts: { complianceRegistry: env.complianceRegistry, playerVault: env.playerVault, handLedger: env.handLedger },
+        explorerUrl: config.telcoin.network.blockExplorerUrls?.[0] ?? null,
+        publicWsUrl: env.publicWsUrl,
+      },
+    },
+    stop: async () => {
+      // A second short of the caller's limit, so waiting for the statistics never turns a clean stop into a failed one.
+      const flushUntil = Date.now() + STOP_TABLES_LIMIT_MS - 1_000;
+      await Promise.all([...loops.values()].map((loop) => loop.stop()));
+      await recorder.flush(Math.min(RECORDER_FLUSH_LIMIT_MS, flushUntil - Date.now()));
+    },
+  };
+}

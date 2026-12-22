@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "node .cursor/hooks/gm-session-start.cjs",
+        "timeout": 15
+      }
+    ],
+    "sessionEnd": [
+      {
+        "command": "node .cursor/hooks/gm-session-end.cjs",
+        "timeout": 30
+      }
+    ]
+  }
+}

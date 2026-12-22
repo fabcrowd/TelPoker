@@ -1,0 +1,65 @@
+import { formatTel, parseWeiString, type LobbySeatView, type LobbyTableStats, type LobbyTableView } from "@telcoinpoker/shared";
+import { EMPTY_VALUE } from "../format";
+import { telText } from "../table/amounts";
+
+export interface LobbyFilter {
+  hideFull: boolean;
+  search: string;
+}
+
+/** A halted or stopped table takes no buy-in. */
+export const isOpen = (table: LobbyTableView): boolean => table.status !== "halted" && table.status !== "stopped";
+
+export const isFull = (table: LobbyTableView): boolean => table.seats.length >= table.maxSeats;
+
+export const hasFreeSeat = (table: LobbyTableView): boolean => isOpen(table) && !isFull(table);
+
+export function filterTables(tables: readonly LobbyTableView[], { hideFull, search }: LobbyFilter): LobbyTableView[] {
+  const wanted = search.trim().toLowerCase();
+  return tables.filter((t) => !(hideFull && isFull(t)) && t.name.toLowerCase().includes(wanted));
+}
+
+export function mySeat(table: LobbyTableView, username: string | null): LobbySeatView | null {
+  return username === null ? null : (table.seats.find((s) => s.username === username) ?? null);
+}
+
+/** The first table with a free seat. One where the player already sits is passed over: a player holds one seat per table. */
+export function quickSeat(tables: readonly LobbyTableView[], username: string | null): LobbyTableView | null {
+  return tables.find((t) => hasFreeSeat(t) && mySeat(t, username) === null) ?? null;
+}
+
+export function stackAtTables(tables: readonly LobbyTableView[], username: string | null): bigint {
+  return tables.reduce((sum, t) => sum + parseWeiString(mySeat(t, username)?.stack ?? "0"), 0n);
+}
+
+const counted = (n: number, noun: string): string => `${n.toLocaleString("en-US")} ${noun}${n === 1 ? "" : "s"}`;
+
+export function summary(tables: readonly LobbyTableView[]): string {
+  const seated = tables.reduce((sum, t) => sum + t.seats.length, 0);
+  return `${counted(tables.filter(isOpen).length, "table")} open · ${counted(seated, "player")} seated`;
+}
+
+/** For text that has decimals: "0.10" is "0.1", "10,000.00" is "10,000". */
+const dropZeros = (text: string): string => text.replace(/\.?0+$/, "");
+
+/** An exact TEL amount without trailing zeros: "0.0005", "0.1", "10,000". */
+export const shortTel = (wei: string | bigint): string => dropZeros(telText(wei));
+
+const FELT_DECIMALS = 5;
+
+/** An amount on the small felt: cut after five decimals, never rounded up. The exact value goes in the title. */
+export const feltTel = (wei: string): string => dropZeros(formatTel(parseWeiString(wei), FELT_DECIMALS));
+
+export function avgPotText({ avgPotBb }: LobbyTableStats): string {
+  return avgPotBb === null ? EMPTY_VALUE : `${avgPotBb.toLocaleString("en-US", { maximumFractionDigits: 1 })} BB`;
+}
+
+const RADIUS_X = 38;
+const RADIUS_Y = 37;
+
+/** Where a seat's centre goes on the small felt, in percent of its box: seat 0 at the bottom, then clockwise. */
+export function seatSpot(seat: number, maxSeats: number): { left: number; top: number } {
+  const angle = Math.PI / 2 + (2 * Math.PI * seat) / maxSeats;
+  const round = (v: number): number => Math.round(v * 10) / 10;
+  return { left: round(50 + RADIUS_X * Math.cos(angle)), top: round(50 + RADIUS_Y * Math.sin(angle)) };
+}

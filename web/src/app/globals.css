@@ -1,0 +1,179 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: var(--font, system-ui, sans-serif);
+  font-size: 15px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums lining-nums;
+  -webkit-font-smoothing: antialiased;
+  background: var(--ink-900);
+  color: var(--text);
+}
+/* Dark native controls and scrollbars. Not at a table, whose controls are drawn and measured without it. */
+html:not(:has(.tp)) { color-scheme: dark; }
+a { color: var(--tel-400); }
+a:hover { color: var(--tel-300); }
+:focus-visible { outline: 3px solid var(--brass-300); outline-offset: 2px; }
+h1 { margin: 0 0 16px; font-size: 30px; line-height: 1.15; font-weight: 750; font-stretch: 112%; overflow-wrap: anywhere; }
+h2 { margin: 0 0 12px; font-size: 21px; line-height: 1.25; font-weight: 700; font-stretch: 108%; }
+/* The table page's headings take their size from .t-h3, which names no width. */
+:where(.tp) h2 { font-stretch: 100%; }
+
+/* The table page undoes the 28 px above and below (.shell in Table.module.css), so that padding stays the same at every width. */
+.page { max-width: 1336px; margin: 0 auto; padding: 28px 32px; }
+/* The footer sits at the bottom of a short page. The table page has no footer, so nothing here applies to it. */
+body:has(> .site-footer) { display: flex; flex-direction: column; min-height: 100dvh; }
+body:has(> .site-footer) > .page { flex: 1 0 auto; width: 100%; }
+.stack { display: flex; flex-direction: column; gap: 20px; }
+.card { background: var(--ink-800); border: 1px solid var(--line); border-radius: var(--r-l); padding: 20px; }
+.card-narrow { max-width: 560px; margin: 0 auto; }
+.muted { color: var(--text-2); font-size: 14px; line-height: 20px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+
+.field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px; }
+.field label { font-weight: 600; font-size: 14px; color: var(--text-2); }
+.field [data-country] { border-color: var(--line-strong); }
+.input, .select {
+  font: inherit;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-m);
+  background: var(--ink-850);
+  color: var(--text);
+}
+.input { width: 100%; }
+
+.btn {
+  font: inherit;
+  font-weight: 650;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: var(--r-m);
+  border: 1px solid var(--brass-300);
+  background: var(--brass-500);
+  color: var(--text-on-brass);
+  cursor: pointer;
+  text-decoration: none;
+  transition: transform var(--t-tap) var(--ease-out), background var(--t-tap) linear;
+}
+.btn:hover { background: var(--brass-400); color: var(--text-on-brass); }
+.btn:active:not(:disabled) { transform: translateY(1px) scale(0.985); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-secondary { background: var(--ink-700); color: var(--text); border-color: var(--line-strong); }
+.btn-secondary:hover { background: var(--ink-600); color: var(--text); }
+@media (prefers-reduced-motion: reduce) { .btn { transition: none; } .btn:active:not(:disabled) { transform: none; } }
+
+.checkbox { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; }
+.checkbox input { width: 20px; height: 20px; accent-color: var(--tel-400); }
+
+.status-ok { color: var(--mint-400); }
+.status-bad { color: var(--coral-400); }
+.error { color: var(--coral-400); margin: 8px 0 0; }
+.banner {
+  background: #2a2108;
+  border: 1px solid var(--brass-700);
+  border-radius: var(--r-m);
+  padding: 12px 16px;
+  color: var(--amber-400);
+  font-weight: 500;
+}
+.address { font-family: ui-monospace, Consolas, monospace; font-size: 14px; word-break: break-all; }
+
+.t { border-collapse: separate; border-spacing: 0; overflow: clip; width: 100%; font-size: 14px; }
+.t th { text-align: left; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); padding: 12px 14px; border-bottom: 1px solid var(--line); }
+.t td { padding: 12px 14px; border-bottom: 1px solid var(--line); color: var(--text-2); }
+.t tbody th { font-size: 14px; font-weight: 650; letter-spacing: 0; text-transform: none; color: var(--text); }
+.t tbody tr:last-child > * { border-bottom: 0; }
+.t .num { text-align: right; font-variant-numeric: tabular-nums; font-stretch: 88%; }
+.t td.num { font-weight: 650; }
+.table-wrap { background: var(--ink-800); border: 1px solid var(--line); border-radius: var(--r-l); overflow-x: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.layout-table { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 900px) { .layout-table { grid-template-columns: 1fr; } }
+.warn { background: #2b1512; border: 1px solid var(--coral-600); border-radius: var(--r-m); padding: 10px 14px; color: var(--text); font-weight: 500; }
+@media (max-width: 700px) { .page { padding: 28px 16px; } }
+
+/* Lamplight tokens (docs/UI-DESIGN.md section 3, source docs/design/canvas/project/tp.css). */
+:root {
+  /* Room (ground) */
+  --ink-950: #07090b;
+  --ink-900: #0b0f12;
+  --ink-850: #0f1518;
+  --ink-800: #12181c;
+  --ink-750: #161e23;
+  --ink-700: #1a2329;
+  --ink-600: #232e35;
+  --line: #2a363d;
+  --line-strong: #3a4952;
+
+  /* Text */
+  --text: #f2f5f7;
+  --text-2: #b9c5cc;
+  --text-3: #8d9ca6;
+  --text-on-brass: #1a1206;
+
+  /* Brass: the one warm accent. Pot, primary action, the hero's turn. */
+  --brass-300: #f6d48a;
+  --brass-400: #efc266;
+  --brass-500: #e9b44c;
+  --brass-600: #c9963a;
+  --brass-700: #8f6a26;
+
+  /* TEL blue: anything on chain, and the call button. */
+  --tel-300: #8fd6ff;
+  --tel-400: #4cc2ff;
+  --tel-500: #2a9be0;
+  --tel-600: #1c76b8;
+  --tel-700: #155a8e;
+
+  /* Status */
+  --mint-400: #5bd6a0;
+  --mint-600: #1f8f62;
+  --amber-400: #f2c14e;
+  --coral-400: #ff7a6b;
+  --coral-600: #c9402f;
+
+  /* Felt themes. Default is Adiri teal. */
+  --felt-hi: #24808a;
+  --felt-mid: #17636c;
+  --felt-lo: #0c3d45;
+  --rail-hi: #3d2c22;
+  --rail-mid: #251a15;
+  --rail-lo: #150f0c;
+
+  /* Cards */
+  --card-face: #fbfaf6;
+  --card-edge: #d9d6cc;
+  --suit-s: #14181b;
+  --suit-h: #d62f3a;
+  --suit-d: #1f6fd6;
+  --suit-c: #1c8a4a;
+  --card-w: 56px;
+
+  /* Type */
+  --font: "Archivo Variable", "Archivo", "Segoe UI", system-ui, sans-serif;
+
+  /* Shape and depth */
+  --r-s: 6px;
+  --r-m: 10px;
+  --r-l: 14px;
+  --r-xl: 20px;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-3: 0 24px 60px rgba(0, 0, 0, 0.6);
+
+  /* Motion. "Normal" speed. Fast = x0.5, Cinematic = x1.4, Off = 0. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-settle: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --t-tap: 90ms;
+  --t-deal: 240ms;
+  --t-flip: 260ms;
+  --t-chip: 320ms;
+  --t-pot: 520ms;
+}

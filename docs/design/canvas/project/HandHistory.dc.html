@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hand history</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="hand-history" style="min-height: 2240px; display: flex; flex-direction: column">
+
+<svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false"><defs>
+<path id="p-sp" d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/>
+<path id="p-he" d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/>
+<path id="p-di" d="M12 1.8 20 12 12 22.2 4 12z"/>
+<path id="p-cl" d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/>
+</defs></svg>
+
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 8px 24px; background: #0f1518; border-bottom: 1px solid #2a363d">
+<div style="display: flex; align-items: center; gap: 8px 22px; flex-wrap: wrap">
+<a href="Lobby.dc.html" class="tp-brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="1.5" width="18" height="21" rx="4" fill="#e9b44c"/><path transform="translate(5.4 5.2) scale(0.55)" fill="#12181c" d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg>TelcoinPoker</a>
+<nav class="tp-nav" aria-label="Main" style="flex-wrap: wrap">
+<a href="Lobby.dc.html">Cash games</a><a href="Tournaments.dc.html">Tournaments</a><a href="Leaderboard.dc.html">Leaderboard</a><a href="HandHistory.dc.html" class="on">Hands</a><a href="Trust.dc.html">How it is secured</a>
+</nav>
+</div>
+<div style="display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap">
+<span class="tp-tag tel"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>Session key 3h 42m</span>
+<div style="display: flex; flex-direction: column; align-items: flex-end"><span class="t-micro">Lobby balance</span><span class="tp-balance" style="font-size: 16px">4,200<span class="unit">TEL</span></span></div>
+<a href="Cashier.dc.html" class="tp-btn small primary">Cashier</a>
+<a href="Profile.dc.html" aria-label="Your profile, river_fox" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: #eef3f5; text-decoration: none; font-weight: 650; font-size: 14px"><svg viewBox="0 0 60 60" width="34" height="34" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#c9963a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#3d2c22"/><circle cx="30" cy="25" r="11" fill="#d9a77e"/><path d="M19 23c0-8 5-12 11-12s11 4 11 12c-3-4-7-6-11-6s-8 2-11 6z" fill="#3d2c22"/></svg>river_fox</a>
+<a href="Settings.dc.html" class="tp-iconbtn" aria-label="Settings" style="width: 40px; height: 40px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/></svg></a>
+</div>
+</header>
+
+<main style="max-width: 1320px; margin: 0 auto; width: 100%; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 20px; flex: 1">
+
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 class="t-h1">Hand history</h1>
+<p class="c-2" style="max-width: 640px">1,284 hands settled on chain. Every hand is public, so every number here can be checked.</p>
+</div>
+<span class="tp-tag mint"><i class="tp-seal final" aria-hidden="true"></i>All 1,284 hands final</span>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+
+<!-- Left column: filters and the hand list -->
+<div style="flex: 1 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+<section class="tp-panel" aria-label="Filters" style="padding: 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px">
+<label class="tp-field">Table
+<select class="tp-input"><option>All tables</option><option>Adiri 1 (50 / 100 TEL)</option><option>Adiri 2 (25 / 50 TEL)</option><option>Adiri 3 (5 / 10 TEL)</option></select></label>
+<label class="tp-field">Date
+<select class="tp-input"><option>Today</option><option>Last 7 days</option><option>Last 30 days</option><option>All time</option></select></label>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 4px 20px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px"><span id="f-sd">Went to showdown</span><button class="tp-toggle" role="switch" aria-checked="false" aria-labelledby="f-sd"></button></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px"><span id="f-won">Won</span><button class="tp-toggle" role="switch" aria-checked="false" aria-labelledby="f-won"></button></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px"><span id="f-pot">Pots over 50 BB</span><button class="tp-toggle" role="switch" aria-checked="false" aria-labelledby="f-pot"></button></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px"><span id="f-star">Starred</span><button class="tp-toggle" role="switch" aria-checked="false" aria-labelledby="f-star"></button></div>
+</div>
+</section>
+
+<section class="tp-panel" aria-label="Hands" style="overflow: hidden">
+<div style="overflow-x: auto">
+<table class="tp-table-data" style="min-width: 560px">
+<thead><tr><th scope="col">Hand</th><th scope="col">Your cards</th><th scope="col">Board</th><th scope="col" style="text-align: right">Result, TEL</th><th scope="col" style="position: relative"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Star</span></th></tr></thead>
+<tbody>
+
+<tr class="is-sel">
+<th scope="row"><a href="HandHistory.dc.html" style="color: #f2f5f7; text-decoration: none">#48,213</a><div class="t-small c-3" style="font-weight: 400">14:32 · Adiri 1</div></th>
+<td><span role="img" aria-label="Your cards: king of diamonds, king of spades" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card d"><span class="rk">K</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span><span class="tp-card s"><span class="rk">K</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span></span></td>
+<td><span role="img" aria-label="Board: ace of spades, nine of hearts, four of clubs" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card s"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span><span class="tp-card h"><span class="rk">9</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span><span class="tp-card c"><span class="rk">4</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span></span></td>
+<td class="num c-mint">+1,500</td>
+<td><button aria-label="Unstar hand 48,213" aria-pressed="true" style="width: 44px; height: 44px; border: 0; background: none; color: #efc266; display: inline-flex; align-items: center; justify-content: center"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg></button></td>
+</tr>
+
+<tr>
+<th scope="row"><a href="HandHistory.dc.html" style="color: #f2f5f7; text-decoration: none">#48,212</a><div class="t-small c-3" style="font-weight: 400">14:30 · Adiri 1</div></th>
+<td><span role="img" aria-label="Your cards: queen of clubs, jack of clubs" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card c"><span class="rk">Q</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span><span class="tp-card c"><span class="rk">J</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span></span></td>
+<td class="c-3">Folded before the flop</td>
+<td class="num c-coral">−100</td>
+<td><button aria-label="Star hand 48,212" aria-pressed="false" style="width: 44px; height: 44px; border: 0; background: none; color: #8d9ca6; display: inline-flex; align-items: center; justify-content: center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg></button></td>
+</tr>
+
+<tr>
+<th scope="row"><a href="HandHistory.dc.html" style="color: #f2f5f7; text-decoration: none">#48,211</a><div class="t-small c-3" style="font-weight: 400">14:28 · Adiri 1</div></th>
+<td><span role="img" aria-label="Your cards: seven of hearts, seven of clubs" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card h"><span class="rk">7</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span><span class="tp-card c"><span class="rk">7</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span></span></td>
+<td><span role="img" aria-label="Board: queen of spades, seven of diamonds, two of clubs, jack of hearts, three of spades" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card s"><span class="rk">Q</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span><span class="tp-card d"><span class="rk">7</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span><span class="tp-card c"><span class="rk">2</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span><span class="tp-card h"><span class="rk">J</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span><span class="tp-card s"><span class="rk">3</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span></span></td>
+<td class="num c-mint">+2,200</td>
+<td><button aria-label="Star hand 48,211" aria-pressed="false" style="width: 44px; height: 44px; border: 0; background: none; color: #8d9ca6; display: inline-flex; align-items: center; justify-content: center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg></button></td>
+</tr>
+
+<tr>
+<th scope="row"><a href="HandHistory.dc.html" style="color: #f2f5f7; text-decoration: none">#48,210</a><div class="t-small c-3" style="font-weight: 400">14:27 · Adiri 1</div></th>
+<td><span role="img" aria-label="Your cards: ace of diamonds, five of diamonds" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card d"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span><span class="tp-card d"><span class="rk">5</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span></span></td>
+<td><span role="img" aria-label="Board: nine of diamonds, king of diamonds, two of spades" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card d"><span class="rk">9</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span><span class="tp-card d"><span class="rk">K</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span><span class="tp-card s"><span class="rk">2</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span></span></td>
+<td class="num c-coral">−300</td>
+<td><button aria-label="Star hand 48,210" aria-pressed="false" style="width: 44px; height: 44px; border: 0; background: none; color: #8d9ca6; display: inline-flex; align-items: center; justify-content: center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg></button></td>
+</tr>
+
+<tr>
+<th scope="row"><a href="HandHistory.dc.html" style="color: #f2f5f7; text-decoration: none">#48,209</a><div class="t-small c-3" style="font-weight: 400">14:25 · Adiri 1</div></th>
+<td><span role="img" aria-label="Your cards: nine of spades, eight of spades" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card s"><span class="rk">9</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span><span class="tp-card s"><span class="rk">8</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span></span></td>
+<td class="c-3">Folded before the flop</td>
+<td class="num c-coral">−50</td>
+<td><button aria-label="Star hand 48,209" aria-pressed="false" style="width: 44px; height: 44px; border: 0; background: none; color: #8d9ca6; display: inline-flex; align-items: center; justify-content: center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg></button></td>
+</tr>
+
+<tr>
+<th scope="row"><a href="HandHistory.dc.html" style="color: #f2f5f7; text-decoration: none">#48,208</a><div class="t-small c-3" style="font-weight: 400">14:23 · Adiri 1</div></th>
+<td><span role="img" aria-label="Your cards: ace of hearts, king of clubs" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card h"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span><span class="tp-card c"><span class="rk">K</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span></span></td>
+<td><span role="img" aria-label="Board: ace of clubs, seven of spades, three of diamonds, eight of hearts, jack of diamonds" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card c"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span><span class="tp-card s"><span class="rk">7</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span><span class="tp-card d"><span class="rk">3</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span><span class="tp-card h"><span class="rk">8</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span><span class="tp-card d"><span class="rk">J</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span></span></td>
+<td class="num c-mint">+640</td>
+<td><button aria-label="Unstar hand 48,208" aria-pressed="true" style="width: 44px; height: 44px; border: 0; background: none; color: #efc266; display: inline-flex; align-items: center; justify-content: center"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg></button></td>
+</tr>
+
+<tr>
+<th scope="row"><a href="HandHistory.dc.html" style="color: #f2f5f7; text-decoration: none">#48,207</a><div class="t-small c-3" style="font-weight: 400">14:21 · Adiri 1</div></th>
+<td><span role="img" aria-label="Your cards: five of clubs, five of spades" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card c"><span class="rk">5</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span><span class="tp-card s"><span class="rk">5</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span></span></td>
+<td><span role="img" aria-label="Board: king of hearts, ten of spades, four of diamonds" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card h"><span class="rk">K</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span><span class="tp-card s"><span class="rk">10</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span><span class="tp-card d"><span class="rk">4</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span></span></td>
+<td class="num c-coral">−300</td>
+<td><button aria-label="Star hand 48,207" aria-pressed="false" style="width: 44px; height: 44px; border: 0; background: none; color: #8d9ca6; display: inline-flex; align-items: center; justify-content: center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg></button></td>
+</tr>
+
+<tr>
+<th scope="row"><a href="HandHistory.dc.html" style="color: #f2f5f7; text-decoration: none">#48,206</a><div class="t-small c-3" style="font-weight: 400">14:20 · Adiri 1</div></th>
+<td><span role="img" aria-label="Your cards: jack of hearts, ten of hearts" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card h"><span class="rk">J</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span><span class="tp-card h"><span class="rk">10</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span></span></td>
+<td><span role="img" aria-label="Board: nine of hearts, eight of clubs, two of hearts, six of spades, ace of hearts" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card h"><span class="rk">9</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span><span class="tp-card c"><span class="rk">8</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span><span class="tp-card h"><span class="rk">2</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span><span class="tp-card s"><span class="rk">6</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span><span class="tp-card h"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span></span></td>
+<td class="num c-mint">+3,100</td>
+<td><button aria-label="Star hand 48,206" aria-pressed="false" style="width: 44px; height: 44px; border: 0; background: none; color: #8d9ca6; display: inline-flex; align-items: center; justify-content: center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg></button></td>
+</tr>
+
+<tr>
+<th scope="row"><a href="HandHistory.dc.html" style="color: #f2f5f7; text-decoration: none">#48,205</a><div class="t-small c-3" style="font-weight: 400">14:18 · Adiri 1</div></th>
+<td><span role="img" aria-label="Your cards: two of diamonds, three of spades" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card d"><span class="rk">2</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span><span class="tp-card s"><span class="rk">3</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span></span></td>
+<td class="c-3">Folded before the flop</td>
+<td class="num c-coral">−100</td>
+<td><button aria-label="Star hand 48,205" aria-pressed="false" style="width: 44px; height: 44px; border: 0; background: none; color: #8d9ca6; display: inline-flex; align-items: center; justify-content: center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg></button></td>
+</tr>
+
+<tr>
+<th scope="row"><a href="HandHistory.dc.html" style="color: #f2f5f7; text-decoration: none">#48,204</a><div class="t-small c-3" style="font-weight: 400">14:16 · Adiri 1</div></th>
+<td><span role="img" aria-label="Your cards: king of clubs, queen of diamonds" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card c"><span class="rk">K</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span><span class="tp-card d"><span class="rk">Q</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span></span></td>
+<td><span role="img" aria-label="Board: jack of spades, four of clubs, two of diamonds" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card s"><span class="rk">J</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span><span class="tp-card c"><span class="rk">4</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span><span class="tp-card d"><span class="rk">2</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span></span></td>
+<td class="num c-mint">+250</td>
+<td><button aria-label="Star hand 48,204" aria-pressed="false" style="width: 44px; height: 44px; border: 0; background: none; color: #8d9ca6; display: inline-flex; align-items: center; justify-content: center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg></button></td>
+</tr>
+
+<tr>
+<th scope="row"><a href="HandHistory.dc.html" style="color: #f2f5f7; text-decoration: none">#48,203</a><div class="t-small c-3" style="font-weight: 400">14:13 · Adiri 1</div></th>
+<td><span role="img" aria-label="Your cards: eight of diamonds, eight of hearts" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card d"><span class="rk">8</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span><span class="tp-card h"><span class="rk">8</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span></span></td>
+<td><span role="img" aria-label="Board: eight of clubs, king of spades, three of diamonds, five of hearts, queen of clubs" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card c"><span class="rk">8</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span><span class="tp-card s"><span class="rk">K</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span><span class="tp-card d"><span class="rk">3</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span><span class="tp-card h"><span class="rk">5</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span><span class="tp-card c"><span class="rk">Q</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span></span></td>
+<td class="num c-mint">+420</td>
+<td><button aria-label="Star hand 48,203" aria-pressed="false" style="width: 44px; height: 44px; border: 0; background: none; color: #8d9ca6; display: inline-flex; align-items: center; justify-content: center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg></button></td>
+</tr>
+
+<tr>
+<th scope="row"><a href="HandHistory.dc.html" style="color: #f2f5f7; text-decoration: none">#48,202</a><div class="t-small c-3" style="font-weight: 400">14:11 · Adiri 1</div></th>
+<td><span role="img" aria-label="Your cards: ace of spades, queen of spades" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card s"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span><span class="tp-card s"><span class="rk">Q</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span></span></td>
+<td><span role="img" aria-label="Board: five of spades, nine of hearts, jack of clubs" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card s"><span class="rk">5</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span><span class="tp-card h"><span class="rk">9</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span><span class="tp-card c"><span class="rk">J</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span></span></td>
+<td class="num c-coral">−400</td>
+<td><button aria-label="Star hand 48,202" aria-pressed="false" style="width: 44px; height: 44px; border: 0; background: none; color: #8d9ca6; display: inline-flex; align-items: center; justify-content: center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg></button></td>
+</tr>
+
+<tr>
+<th scope="row" style="border-bottom: 0"><a href="HandHistory.dc.html" style="color: #f2f5f7; text-decoration: none">#48,201</a><div class="t-small c-3" style="font-weight: 400">14:09 · Adiri 1</div></th>
+<td><span role="img" aria-label="Your cards: six of clubs, four of hearts" style="display: inline-flex; gap: 3px; --card-w: 26px"><span class="tp-card c"><span class="rk">6</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span><span class="tp-card h"><span class="rk">4</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span></span></td>
+<td class="c-3">Folded before the flop</td>
+<td class="num c-coral">−50</td>
+<td><button aria-label="Star hand 48,201" aria-pressed="false" style="width: 44px; height: 44px; border: 0; background: none; color: #8d9ca6; display: inline-flex; align-items: center; justify-content: center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg></button></td>
+</tr>
+
+</tbody>
+</table>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-top: 1px solid #2a363d">
+<span class="t-small c-3">Showing 12 of 1,284 hands. Results are before rake. Rake [RAKE %], capped at [RAKE CAP].</span>
+<div style="display: flex; gap: 8px"><button class="tp-btn small quiet" disabled>Newer</button><button class="tp-btn small quiet">Older hands</button></div>
+</div>
+</section>
+
+<section class="tp-panel" aria-label="Selected hand summary" style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px"><h2 class="t-h3">Hand #48,213 at a glance</h2><span class="tp-tag mint"><i class="tp-seal final" aria-hidden="true"></i>Settled by the contract</span></div>
+<div class="tp-kv"><span>Your hand</span><span>Pair of kings, small blind</span></div>
+<div class="tp-kv"><span>How it ended</span><span>Both opponents folded on the flop</span></div>
+<div class="tp-kv"><span>Pot</span><span>3,325 TEL</span></div>
+<div class="tp-kv"><span>Rake</span><span>[RAKE %], capped at [RAKE CAP]</span></div>
+<div class="tp-kv"><span>You put in</span><span>1,825 TEL</span></div>
+<div class="tp-kv"><span>You won</span><span class="c-mint">+1,500 TEL before rake</span></div>
+</section>
+
+<section class="tp-panel" aria-label="Rabbit hunt" style="padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 14px 24px; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column; gap: 4px; max-width: 340px"><h2 class="t-h3">Rabbit hunt, free</h2><p class="t-small c-2">The hand ended on the flop. These are the cards that would have come, read from the same public deck. Free for every player.</p></div>
+<div style="display: flex; gap: 14px; --card-w: 56px">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="t-micro">Turn</span><span class="tp-card d" role="img" aria-label="Seven of diamonds"><span class="rk">7</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="t-micro">River</span><span class="tp-card s" role="img" aria-label="Two of spades"><span class="rk">2</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span></div>
+</div>
+</section>
+
+<section class="tp-panel" aria-label="Export" style="padding: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column; gap: 2px"><h2 class="t-h3">Share or export this hand</h2><span class="t-small c-3">The link opens this replay for anyone. The text file is one hand trackers can read.</span></div>
+<div style="display: flex; gap: 10px; flex-wrap: wrap"><button class="tp-btn">Copy link</button><button class="tp-btn">Copy as text</button><button class="tp-btn">Download hand history</button></div>
+</section>
+
+</div>
+
+<!-- Right column: replayer -->
+<div style="flex: 1 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+<section class="tp-panel" aria-label="Replayer" style="padding: 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap">
+<div style="display: flex; flex-direction: column; gap: 2px"><h2 class="t-h2">Hand #48,213</h2><span class="t-small c-3">Adiri 1 · No-limit hold'em · 50 / 100 TEL · 14:32</span></div>
+<span class="tp-tag mint">+1,500 TEL for river_fox</span>
+</div>
+
+<div style="overflow-x: auto">
+<div style="position: relative; height: 360px; min-width: 520px" role="group" aria-label="Table at the end of the hand">
+<div class="tp-table-wrap flat" style="left: 3%; top: 10%; width: 94%; height: 80%">
+<div class="tp-table-plane"><div class="tp-rail"></div><div class="tp-inlay"></div><div class="tp-felt"><div class="tp-betline"></div></div></div>
+</div>
+
+<!-- Lena_K, top centre -->
+<div style="position: absolute; left: 50%; top: 13%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px; opacity: 0.55">
+<span role="img" aria-label="Lena_K's cards: queen of spades, jack of diamonds" style="display: inline-flex; gap: 3px; --card-w: 30px"><span class="tp-card s"><span class="rk">Q</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span><span class="tp-card d"><span class="rk">J</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span></span>
+<div style="display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; background: rgba(11, 15, 18, 0.9); border: 1px solid #2a363d; border-radius: 10px">
+<div class="tp-avatar" style="width: 32px; height: 32px; box-shadow: none; border-width: 1px"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#5b4a7a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#2c2540"/><circle cx="30" cy="25" r="11" fill="#e8c4a2"/><path d="M18 27c-2-10 4-17 12-17s14 7 12 17c-2-6-6-9-12-9s-10 3-12 9z" fill="#c9963a"/></svg><svg class="flag" style="width: 16px; height: 11px" viewBox="0 0 3 3" preserveAspectRatio="none" aria-label="Germany" role="img"><rect width="3" height="1" fill="#111"/><rect y="1" width="3" height="1" fill="#d00"/><rect y="2" width="3" height="1" fill="#fc0"/></svg></div>
+<div><div class="t-small" style="font-weight: 650; line-height: 1.2">Lena_K</div><div class="t-num" style="font-size: 14px; line-height: 1.2">5,100</div></div>
+</div>
+</div>
+
+<!-- Okonkwo, upper left -->
+<div style="position: absolute; left: 21%; top: 25%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px; opacity: 0.55">
+<span role="img" aria-label="Okonkwo's cards: ace of diamonds, jack of diamonds" style="display: inline-flex; gap: 3px; --card-w: 30px"><span class="tp-card d"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span><span class="tp-card d"><span class="rk">J</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span></span>
+<div style="display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; background: rgba(11, 15, 18, 0.9); border: 1px solid #2a363d; border-radius: 10px">
+<div class="tp-avatar" style="width: 32px; height: 32px; box-shadow: none; border-width: 1px"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#1f6f5c"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#0f3d33"/><circle cx="30" cy="25" r="11" fill="#7a4a2e"/><path d="M19 22c0-7 5-11 11-11s11 4 11 11c-3-3-7-4-11-4s-8 1-11 4z" fill="#17110d"/></svg><svg class="flag" style="width: 16px; height: 11px" viewBox="0 0 3 2" preserveAspectRatio="none" aria-label="Nigeria" role="img"><rect width="1" height="2" fill="#008751"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#008751"/></svg></div>
+<div><div class="t-small" style="font-weight: 650; line-height: 1.2">Okonkwo</div><div class="t-num" style="font-size: 14px; line-height: 1.2">8,100</div></div>
+</div>
+</div>
+
+<!-- Sven, upper right -->
+<div style="position: absolute; left: 79%; top: 25%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px; opacity: 0.55">
+<span role="img" aria-label="Sven's cards: jack of spades, ten of spades" style="display: inline-flex; gap: 3px; --card-w: 30px"><span class="tp-card s"><span class="rk">J</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span><span class="tp-card s"><span class="rk">10</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span></span>
+<div style="display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; background: rgba(11, 15, 18, 0.9); border: 1px solid #2a363d; border-radius: 10px">
+<div class="tp-avatar" style="width: 32px; height: 32px; box-shadow: none; border-width: 1px"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#2a5f8f"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#162f48"/><circle cx="30" cy="25" r="11" fill="#f0d2b6"/><path d="M19 24c-1-8 4-13 11-13s12 5 11 13c-2-5-6-7-11-7s-9 2-11 7z" fill="#6b4a2a"/></svg><svg class="flag" style="width: 16px; height: 11px" viewBox="0 0 16 10" preserveAspectRatio="none" aria-label="Sweden" role="img"><rect width="16" height="10" fill="#006aa7"/><rect x="5" width="2" height="10" fill="#fecc00"/><rect y="4" width="16" height="2" fill="#fecc00"/></svg></div>
+<div><div class="t-small" style="font-weight: 650; line-height: 1.2">Sven</div><div class="t-num" style="font-size: 14px; line-height: 1.2">6,350</div></div>
+</div>
+</div>
+
+<!-- Mika, left -->
+<div style="position: absolute; left: 12%; top: 62%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px; opacity: 0.55">
+<span role="img" aria-label="Mika's cards: eight of clubs, five of clubs" style="display: inline-flex; gap: 3px; --card-w: 30px"><span class="tp-card c"><span class="rk">8</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span><span class="tp-card c"><span class="rk">5</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span></span>
+<div style="display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; background: rgba(11, 15, 18, 0.9); border: 1px solid #2a363d; border-radius: 10px">
+<div class="tp-avatar" style="width: 32px; height: 32px; box-shadow: none; border-width: 1px"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#8a3345"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#40131d"/><circle cx="30" cy="25" r="11" fill="#f3d9c0"/><path d="M17 30c-3-12 4-20 13-20s16 8 13 20c-1-8-6-12-13-12s-12 4-13 12z" fill="#14181b"/></svg><svg class="flag" style="width: 16px; height: 11px" viewBox="0 0 3 2" preserveAspectRatio="none" aria-label="Japan" role="img"><rect width="3" height="2" fill="#fff"/><circle cx="1.5" cy="1" r="0.6" fill="#bc002d"/></svg></div>
+<div><div class="t-small" style="font-weight: 650; line-height: 1.2">Mika</div><div class="t-num" style="font-size: 14px; line-height: 1.2">3,200</div></div>
+</div>
+</div>
+
+<!-- Tomasz, right -->
+<div style="position: absolute; left: 88%; top: 62%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px; opacity: 0.55">
+<span role="img" aria-label="Tomasz's cards: seven of hearts, six of hearts" style="display: inline-flex; gap: 3px; --card-w: 30px"><span class="tp-card h"><span class="rk">7</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span><span class="tp-card h"><span class="rk">6</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span></span>
+<div style="display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; background: rgba(11, 15, 18, 0.9); border: 1px solid #2a363d; border-radius: 10px">
+<div class="tp-avatar" style="width: 32px; height: 32px; box-shadow: none; border-width: 1px"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#46525a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#1e252a"/><circle cx="30" cy="25" r="11" fill="#e2b998"/><path d="M19 21c1-6 5-10 11-10s10 4 11 10c-3-2-7-3-11-3s-8 1-11 3z" fill="#8d9ca6"/></svg><svg class="flag" style="width: 16px; height: 11px" viewBox="0 0 3 2" preserveAspectRatio="none" aria-label="Poland" role="img"><rect width="3" height="1" fill="#fff"/><rect y="1" width="3" height="1" fill="#dc143c"/></svg></div>
+<div><div class="t-small" style="font-weight: 650; line-height: 1.2">Tomasz</div><div class="t-num" style="font-size: 14px; line-height: 1.2">12,480</div></div>
+</div>
+</div>
+
+<!-- Board and pot -->
+<div style="position: absolute; left: 50%; top: 43%; transform: translate(-50%, -50%); display: flex; gap: 6px; --card-w: 44px" role="img" aria-label="Board: ace of spades, nine of hearts, four of clubs">
+<span class="tp-card s"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span>
+<span class="tp-card h"><span class="rk">9</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span>
+<span class="tp-card c"><span class="rk">4</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span>
+<span class="tp-card slot"></span><span class="tp-card slot"></span>
+</div>
+<div class="tp-pot" style="position: absolute; left: 50%; top: 63%; transform: translate(-50%, -50%)"><span class="label">Pot, won by river_fox</span><span class="total" style="font-size: 24px">3,325</span></div>
+
+<!-- Hero, bottom centre, winner -->
+<div style="position: absolute; left: 50%; top: 86%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px">
+<span role="img" aria-label="river_fox's cards: king of diamonds, king of spades" style="display: inline-flex; gap: 3px; --card-w: 30px"><span class="tp-card d win" style="transform: none; box-shadow: 0 0 0 2px #efc266, 0 3px 8px rgba(0,0,0,.45)"><span class="rk">K</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span><span class="tp-card s win" style="transform: none; box-shadow: 0 0 0 2px #efc266, 0 3px 8px rgba(0,0,0,.45)"><span class="rk">K</span><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span></span>
+<div style="display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; background: rgba(60, 44, 14, 0.92); border: 1px solid #f6d48a; border-radius: 10px">
+<div class="tp-avatar" style="width: 32px; height: 32px; box-shadow: none; border-width: 1px"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#c9963a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#3d2c22"/><circle cx="30" cy="25" r="11" fill="#d9a77e"/><path d="M19 23c0-8 5-12 11-12s11 4 11 12c-3-4-7-6-11-6s-8 2-11 6z" fill="#3d2c22"/></svg><svg class="flag" style="width: 16px; height: 11px" viewBox="0 0 3 3" preserveAspectRatio="none" aria-label="Netherlands" role="img"><rect width="3" height="1" fill="#ae1c28"/><rect y="1" width="3" height="1" fill="#fff"/><rect y="2" width="3" height="1" fill="#21468b"/></svg></div>
+<div><div class="t-small" style="font-weight: 650; line-height: 1.2">river_fox <span class="c-3">· you</span></div><div class="t-num c-brass" style="font-size: 14px; line-height: 1.2">11,500</div></div>
+</div>
+</div>
+</div>
+</div>
+
+<p class="t-small c-2" style="display: flex; align-items: center; gap: 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Every card becomes public after the hand settles. All six hands are face up here, including the folds.</p>
+
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap">
+<div style="display: flex; align-items: center; gap: 6px" role="group" aria-label="Playback">
+<button class="tp-iconbtn" aria-label="First step"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" x2="5" y1="19" y2="5"/></svg></button>
+<button class="tp-iconbtn" aria-label="Step back"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button>
+<button class="tp-btn chain" aria-label="Play" style="width: 56px; padding: 0"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 3 20 12 6 21 6 3"/></svg></button>
+<button class="tp-iconbtn" aria-label="Step forward" disabled style="opacity: 0.45"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button>
+<button class="tp-iconbtn" aria-label="Last step" disabled style="opacity: 0.45"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" x2="19" y1="5" y2="19"/></svg></button>
+</div>
+<span class="t-small c-2">Step 18 of 18</span>
+<div class="tp-seg" role="group" aria-label="Speed"><button style="min-height: 44px">0.5×</button><button class="on" aria-pressed="true" style="min-height: 44px">1×</button><button style="min-height: 44px">2×</button></div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div class="tp-seg" role="group" aria-label="Street" style="display: flex; overflow-x: auto">
+<button style="flex: 1 0 auto; justify-content: center; min-height: 44px">Preflop</button><button class="on" aria-pressed="true" style="flex: 1 0 auto; justify-content: center; min-height: 44px">Flop</button><button disabled style="flex: 1 0 auto; justify-content: center; opacity: 0.45; min-height: 44px">Turn</button><button disabled style="flex: 1 0 auto; justify-content: center; opacity: 0.45; min-height: 44px">River</button><button disabled style="flex: 1 0 auto; justify-content: center; opacity: 0.45; min-height: 44px">Showdown</button>
+</div>
+<div class="tp-meter" role="img" aria-label="Replay position: end of hand"><i style="width: 100%"></i></div>
+<span class="t-small c-3">The hand ended on the flop, so there was no turn, river or showdown.</span>
+</div>
+</section>
+
+<section class="tp-panel" aria-label="Actions and transactions" style="overflow: hidden">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px; border-bottom: 1px solid #2a363d"><h2 class="t-h3">Every action, with its transaction</h2><span class="t-small c-3">18 transactions</span></div>
+<div style="overflow-x: auto">
+<div style="min-width: 560px">
+
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 8px 16px" class="t-micro"><span>#</span><span>Action</span><span style="text-align: right">TEL</span><span>Transaction</span><span>Block</span></div>
+
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">1</span><span><b>Hand opened</b> <span class="c-2">deck committed</span></span><span></span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain" style="color: #5bd6a0"></i>0x4f2c…a91c</span><span class="c-3">2,418,901</span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">2</span><span><b>Player seeds mixed in, hand started</b></span><span></span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0x7d20…e5a9</span><span class="c-3">2,418,901</span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">3</span><span><b>river_fox</b> <span class="c-2">posts small blind</span></span><span class="t-num" style="text-align: right">50</span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0x71be…0d34</span><span class="c-3">2,418,901</span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">4</span><span><b>Mika</b> <span class="c-2">posts big blind</span></span><span class="t-num" style="text-align: right">100</span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0xa03f…92e8</span><span class="c-3">2,418,902</span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">5</span><span><b>Hole cards dealt</b> <span class="c-2">six players</span></span><span></span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0x18d7…c5a0</span><span class="c-3">2,418,903</span></div>
+
+<div style="padding: 6px 16px; background: #0f1518; border-top: 1px solid #2a363d" class="t-micro">Preflop</div>
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">6</span><span><b>Okonkwo</b> <span class="c-2">raises to</span></span><span class="t-num" style="text-align: right">300</span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0xd9e4…3b71</span><span class="c-3">2,418,904</span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">7</span><span><b>Lena_K</b> <span class="c-2">folds</span></span><span></span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0x62a9…f0c6</span><span class="c-3">2,418,904</span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">8</span><span><b>Sven</b> <span class="c-2">calls</span></span><span class="t-num" style="text-align: right">300</span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0x0bc5…7e29</span><span class="c-3">2,418,905</span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">9</span><span><b>Tomasz</b> <span class="c-2">folds</span></span><span></span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0xe73a…18bd</span><span class="c-3">2,418,906</span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">10</span><span><b>river_fox</b> <span class="c-2">calls</span></span><span class="t-num" style="text-align: right">250</span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0x35f0…a4d2</span><span class="c-3">2,418,906</span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">11</span><span><b>Mika</b> <span class="c-2">folds</span></span><span></span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0x9c18…6e07</span><span class="c-3">2,418,907</span></div>
+
+<div style="padding: 6px 16px; background: #0f1518; border-top: 1px solid #2a363d" class="t-micro">Flop: ace of spades, nine of hearts, four of clubs</div>
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">12</span><span><b>Flop dealt</b></span><span></span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0x2ad6…b93f</span><span class="c-3">2,418,908</span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">13</span><span><b>Okonkwo</b> <span class="c-2">bets</span></span><span class="t-num" style="text-align: right">400</span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0xf41b…05c8</span><span class="c-3">2,418,909</span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">14</span><span><b>Sven</b> <span class="c-2">calls</span></span><span class="t-num" style="text-align: right">400</span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0x57e3…d1a6</span><span class="c-3">2,418,910</span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">15</span><span><b>river_fox</b> <span class="c-2">raises to</span></span><span class="t-num" style="text-align: right">1,525</span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0xc08d…4f72</span><span class="c-3">2,418,911</span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">16</span><span><b>Okonkwo</b> <span class="c-2">folds</span></span><span></span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0x8a69…e3b1</span><span class="c-3">2,418,912</span></div>
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 40px; border-top: 1px solid rgba(42,54,61,.6); font-size: 14px"><span class="c-3 t-small">17</span><span><b>Sven</b> <span class="c-2">folds</span></span><span></span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0x13fc…97d5</span><span class="c-3">2,418,912</span></div>
+
+<div style="display: grid; grid-template-columns: 28px minmax(170px, 1fr) 76px 150px 92px; gap: 10px; align-items: center; padding: 0 16px; min-height: 44px; border-top: 1px solid rgba(233,180,76,.4); background: rgba(233, 180, 76, 0.07); font-size: 14px"><span class="c-brass t-small">18</span><span><b>Hand settled</b> <span class="c-2">river_fox wins</span></span><span class="t-num c-mint" style="text-align: right">3,325</span><span class="c-2" style="display: inline-flex; align-items: center; gap: 8px"><i class="tp-seal final" role="img" aria-label="Final on chain"></i>0xb6a2…2c4e</span><span class="c-3">2,418,913</span></div>
+
+</div>
+</div>
+</section>
+
+<section class="tp-panel" aria-label="Verify this hand" style="padding: 16px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap"><h2 class="t-h2">Verify</h2><span class="t-small c-3">Runs in your browser</span></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px">
+<div class="tp-well" style="padding: 12px; display: flex; flex-direction: column; gap: 4px"><span class="t-micro">Seed commitment</span><span class="t-num" style="font-size: 16px">0x9d1e…37b0</span><span class="t-small c-3">Posted by the dealer before any card was dealt, in block 2,418,901.</span></div>
+<div class="tp-well" style="padding: 12px; display: flex; flex-direction: column; gap: 4px"><span class="t-micro">Revealed server seed</span><span class="t-num" style="font-size: 16px">0xe05a…7f13</span><span class="t-small c-3">Revealed at settle, in block 2,418,913.</span></div>
+</div>
+<div class="tp-well" style="padding: 12px; display: flex; flex-direction: column; gap: 8px">
+<span class="t-micro">Player seeds, one per seat</span>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 6px 24px; font-size: 14px">
+<div class="tp-kv"><span>river_fox</span><span>0x31a8…c4e2</span></div>
+<div class="tp-kv"><span>Mika</span><span>0x7c05…19ab</span></div>
+<div class="tp-kv"><span>Okonkwo</span><span>0xd2f6…8e40</span></div>
+<div class="tp-kv"><span>Lena_K</span><span>0x4b93…a7d1</span></div>
+<div class="tp-kv"><span>Sven</span><span>0xe81c…52f9</span></div>
+<div class="tp-kv"><span>Tomasz</span><span>0x06ad…bc37</span></div>
+</div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap">
+<button class="tp-btn chain">Verify this hand</button>
+<div style="display: inline-flex; align-items: center; gap: 10px" class="c-mint"><i class="tp-seal final" role="img" aria-label="Check passed"></i><span style="font-weight: 650">The deck matches the commitment</span></div>
+</div>
+<p class="t-small c-3">Rebuilt from the revealed seed and the six player seeds. The flop and all six hands match. The operator can see live cards in v1. <a href="Trust.dc.html">How this room is secured</a></p>
+</section>
+
+</div>
+</div>
+
+<p class="t-small c-3" style="margin-top: 4px">Sample data. 18+. Play within your limits. [LICENCE LINE] <a href="Limits.dc.html">Limits and breaks</a> · <a href="Trust.dc.html">How it is secured</a></p>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2240}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

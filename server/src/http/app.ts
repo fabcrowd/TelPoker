@@ -1,0 +1,248 @@
+import cookie from "@fastify/cookie";
+import rateLimit from "@fastify/rate-limit";
+import {
+  LEADERBOARD_METRICS,
+  STATS_PERIODS,
+  validateUsername,
+  type ApiErrorCode,
+  type ApiMeta,
+  type ApiResponse,
+  type LeaderboardEntry,
+  type MyAccount,
+  type PlayerProfileView,
+  type PublicPlayer,
+  type UsernameAvailability,
+} from "@telcoinpoker/shared";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
+import { getAddress, isAddress } from "viem";
+import { ZodError, z } from "zod";
+import { AuthError, createSiweService, type ContractWalletVerifier } from "../auth/siwe";
+import type { ServerConfig } from "../config";
+import type { Db } from "../db/types";
+import { authRepo, SESSION_TTL_SECONDS } from "../repos/auth";
+import { CountryInvalidError, ProfileExistsError, UsernameInvalidError, UsernameTakenError } from "../repos/errors";
+import { playersRepo, type PlayerRow } from "../repos/players";
+import { statsRepo } from "../repos/stats";
+import { registerTableRoutes, type TableRoutesDeps } from "../table/ws";
+
+export interface AppDeps {
+  config: ServerConfig;
+  db: Db;
+  contractWalletVerifier?: ContractWalletVerifier;
+  /** Fastify logger on or off. Tests leave it off. */
+  logger?: boolean;
+  /** The table service routes (game channel and config); omitted when the service is off. */
+  tables?: TableRoutesDeps;
+}
+
+const SESSION_COOKIE = "tp_session";
+const GLOBAL_LIMIT = { max: 300, timeWindow: "1 minute" } as const;
+const AUTH_LIMIT = { max: 10, timeWindow: "1 minute" } as const;
+const USERNAME_LIMIT = { max: 30, timeWindow: "1 minute" } as const;
+const DEFAULT_LEADERBOARD_LIMIT = 50;
+const MAX_LEADERBOARD_LIMIT = 100;
+const MAX_MESSAGE_LENGTH = 2000;
+const MAX_FIELD_LENGTH = 64;
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: ApiErrorCode,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const ok = <T>(data: T, meta?: ApiMeta): ApiResponse<T> =>
+  meta ? { success: true, data, meta } : { success: true, data };
+
+const fail = (code: ApiErrorCode, message: string): ApiResponse<never> => ({ success: false, error: { code, message } });
+
+function parse<S extends z.ZodType>(schema: S, value: unknown): z.output<S> {
+  return schema.parse(value ?? {});
+}
+
+const addressSchema = z.string().max(MAX_FIELD_LENGTH).refine((v) => isAddress(v, { strict: false }));
+const challengeBody = z.object({ address: addressSchema });
+const verifyBody = z.object({
+  message: z.string().min(1).max(MAX_MESSAGE_LENGTH),
+  signature: z.string().regex(/^0x[0-9a-fA-F]{2,400}$/),
+});
+const createProfileBody = z.object({ username: z.string().max(MAX_FIELD_LENGTH), country: z.string().max(MAX_FIELD_LENGTH) });
+const patchProfileBody = z.object({ country: z.string().max(MAX_FIELD_LENGTH).optional(), showOnLeaderboards: z.boolean().optional() });
+const periodSchema = z.enum(STATS_PERIODS as [string, ...string[]]).default("all");
+const periodQuery = z.object({ period: periodSchema });
+const leaderboardQuery = z.object({
+  metric: z.enum(LEADERBOARD_METRICS as [string, ...string[]]).default("net"),
+  period: periodSchema,
+  limit: z.coerce.number().int().min(1).max(MAX_LEADERBOARD_LIMIT).default(DEFAULT_LEADERBOARD_LIMIT),
+});
+
+const toPublic = (p: PlayerRow): PublicPlayer => ({
+  username: p.username,
+  country: p.country,
+  memberSince: p.createdAt.toISOString(),
+});
+
+const toAccount = (address: string, p: PlayerRow | null): MyAccount => ({
+  address: getAddress(address),
+  profile: p ? { ...toPublic(p), showOnLeaderboards: p.showOnLeaderboards } : null,
+});
+
+export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
+  const { config, db } = deps;
+  const app = Fastify({ logger: deps.logger ?? false, trustProxy: config.trustedProxies });
+  const players = playersRepo(db);
+  const auth = authRepo(db);
+  const stats = statsRepo(db);
+  const siwe = createSiweService({
+    auth,
+    webOrigin: config.webOrigin,
+    chainId: config.telcoin.network.chainId,
+    contractWalletVerifier: deps.contractWalletVerifier,
+  });
+  const secureCookie = config.webOrigin.startsWith("https:");
+
+  await app.register(cookie);
+  await app.register(rateLimit, {
+    global: true,
+    ...GLOBAL_LIMIT,
+    errorResponseBuilder: (_req, ctx) =>
+      Object.assign(new Error(`Too many requests. Try again in ${ctx.after}.`), { statusCode: 429 }),
+  });
+
+  // CSRF guard alongside SameSite=Lax: state-changing requests must come from the web origin.
+  app.addHook("onRequest", async (req) => {
+    if (SAFE_METHODS.has(req.method)) return;
+    if (req.headers.origin !== config.webOrigin) throw new HttpError(403, "FORBIDDEN", "Origin not allowed.");
+  });
+  app.addHook("onSend", async (_req, reply) => {
+    reply.header("cache-control", "no-store");
+  });
+
+  app.setNotFoundHandler((_req, reply) => reply.code(404).send(fail("NOT_FOUND", "Not found.")));
+  app.setErrorHandler((err: Error & { statusCode?: number }, req, reply) => {
+    const send = (status: number, code: ApiErrorCode, message: string) => reply.code(status).send(fail(code, message));
+    if (err instanceof HttpError) return send(err.status, err.code, err.message);
+    if (err instanceof AuthError) return send(401, err.code, err.message);
+    if (err instanceof ZodError) return send(400, "BAD_REQUEST", "Invalid request.");
+    if (err instanceof UsernameInvalidError) return send(400, "USERNAME_INVALID", err.message);
+    if (err instanceof CountryInvalidError) return send(400, "COUNTRY_INVALID", err.message);
+    if (err instanceof UsernameTakenError) return send(409, "USERNAME_TAKEN", err.message);
+    if (err instanceof ProfileExistsError) return send(409, "PROFILE_EXISTS", err.message);
+    if (err.statusCode === 429) return send(429, "RATE_LIMITED", "Too many requests. Please slow down.");
+    if (err.statusCode && err.statusCode >= 400 && err.statusCode < 500) {
+      return send(err.statusCode, "BAD_REQUEST", "Invalid request.");
+    }
+    req.log.error({ err, method: req.method, url: req.url }, "unhandled error");
+    return send(500, "INTERNAL", "Something went wrong.");
+  });
+
+  const sessionToken = (req: FastifyRequest): string | undefined => req.cookies[SESSION_COOKIE] || undefined;
+  const callerAddress = async (req: FastifyRequest): Promise<`0x${string}` | null> => {
+    const token = sessionToken(req);
+    const session = token ? await auth.findSession(token) : null;
+    return session?.address ?? null;
+  };
+  const requireAddress = async (req: FastifyRequest): Promise<`0x${string}`> => {
+    const address = await callerAddress(req);
+    if (!address) throw new HttpError(401, "UNAUTHENTICATED", "Sign in first.");
+    return address;
+  };
+  const setSessionCookie = (reply: FastifyReply, token: string): void => {
+    reply.setCookie(SESSION_COOKIE, token, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: SESSION_TTL_SECONDS,
+      secure: secureCookie,
+    });
+  };
+  const clearSessionCookie = (reply: FastifyReply): void => {
+    reply.clearCookie(SESSION_COOKIE, { path: "/", httpOnly: true, sameSite: "lax", secure: secureCookie });
+  };
+
+  app.post("/api/auth/challenge", { config: { rateLimit: AUTH_LIMIT } }, async (req) => {
+    const { address } = parse(challengeBody, req.body);
+    return ok({ message: await siwe.challenge(address) });
+  });
+
+  app.post("/api/auth/verify", { config: { rateLimit: AUTH_LIMIT } }, async (req, reply) => {
+    const { message, signature } = parse(verifyBody, req.body);
+    const { address, token } = await siwe.verify(message, signature, sessionToken(req));
+    setSessionCookie(reply, token);
+    return ok(toAccount(address, await players.findByAddress(address)));
+  });
+
+  app.post("/api/auth/logout", async (req, reply) => {
+    const token = sessionToken(req);
+    if (token) await auth.deleteSession(token);
+    clearSessionCookie(reply);
+    return ok({});
+  });
+
+  app.get("/api/me", async (req) => {
+    const address = await requireAddress(req);
+    return ok(toAccount(address, await players.findByAddress(address)));
+  });
+
+  app.post("/api/me/profile", async (req) => {
+    const address = await requireAddress(req);
+    const { username, country } = parse(createProfileBody, req.body);
+    return ok(toAccount(address, await players.createProfile(address, username, country)));
+  });
+
+  app.patch("/api/me/profile", async (req) => {
+    const address = await requireAddress(req);
+    const patch = parse(patchProfileBody, req.body);
+    const updated = await players.updateProfile(address, patch);
+    if (!updated) throw new HttpError(404, "NOT_FOUND", "Create a profile first.");
+    return ok(toAccount(address, updated));
+  });
+
+  app.get("/api/usernames/:name", { config: { rateLimit: USERNAME_LIMIT } }, async (req) => {
+    const { name } = parse(z.object({ name: z.string().max(MAX_FIELD_LENGTH) }), req.params);
+    const checked = validateUsername(name);
+    let result: UsernameAvailability;
+    if (!checked.ok) result = { available: false, reason: checked.reason === "reserved" ? "reserved" : "invalid" };
+    else result = (await players.findByUsername(checked.username)) ? { available: false, reason: "taken" } : { available: true };
+    return ok(result);
+  });
+
+  app.get("/api/players/:username", async (req) => {
+    const { username } = parse(z.object({ username: z.string().max(MAX_FIELD_LENGTH) }), req.params);
+    const { period } = parse(periodQuery, req.query);
+    const player = await players.findByUsername(username);
+    // Excluded players (staff, self-excluded, compliance) get the same 404 as an unknown player. PLAN 3.11.
+    if (!player || player.excludedReason !== null) throw new HttpError(404, "NOT_FOUND", "Player not found.");
+    const view: PlayerProfileView = {
+      player: toPublic(player),
+      stats: await stats.playerStats(player.address, period as "7d" | "30d" | "all"),
+    };
+    return ok(view, { sampleData: await stats.hasSampleData() });
+  });
+
+  app.get("/api/leaderboard", async (req) => {
+    const q = parse(leaderboardQuery, req.query);
+    const metric = q.metric as "net" | "bb100" | "hands";
+    const period = q.period as "7d" | "30d" | "all";
+    const caller = await callerAddress(req);
+    const page = await stats.leaderboardPage(metric, period, q.limit, caller);
+    const rows: LeaderboardEntry[] = page.rows;
+    return ok(rows, {
+      metric,
+      period,
+      limit: q.limit,
+      total: page.total,
+      sampleData: await stats.hasSampleData(),
+      // Only the caller ever receives their own entry.
+      ...(caller ? { you: page.you } : {}),
+    });
+  });
+
+  if (deps.tables) await registerTableRoutes(app, deps.tables);
+
+  return app;
+}

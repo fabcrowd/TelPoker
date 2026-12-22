@@ -1,0 +1,442 @@
+/* Lamplight component styles, copied from docs/design/canvas/project/tp.css (tokens live in globals.css). */
+.felt-green { --felt-hi: #2a8a5a; --felt-mid: #1c6b45; --felt-lo: #0f4029; }
+.felt-blue { --felt-hi: #2e5fae; --felt-mid: #1f4687; --felt-lo: #112a55; }
+.felt-wine { --felt-hi: #8a3345; --felt-mid: #6b2433; --felt-lo: #40131d; }
+.felt-slate { --felt-hi: #46525a; --felt-mid: #333d44; --felt-lo: #1e252a; }
+.deck-2c { --suit-d: #d62f3a; --suit-c: #14181b; }
+
+/* ---------- Base ---------- */
+.tp {
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text);
+  background: var(--ink-900);
+  font-variant-numeric: tabular-nums lining-nums;
+  -webkit-font-smoothing: antialiased;
+  box-sizing: border-box;
+}
+.tp *, .tp *::before, .tp *::after { box-sizing: border-box; }
+.tp h1, .tp h2, .tp h3, .tp p { margin: 0; }
+.tp button, .tp input, .tp select { font: inherit; color: inherit; }
+.tp button { cursor: pointer; }
+
+/* Type scale. Display uses the wide cut of Archivo; table data uses the narrow cut. */
+.t-display { font-size: 44px; line-height: 1.05; font-weight: 800; font-stretch: 118%; letter-spacing: -0.01em; }
+.t-h1 { font-size: 30px; line-height: 1.15; font-weight: 750; font-stretch: 112%; }
+.t-h2 { font-size: 21px; line-height: 1.25; font-weight: 700; font-stretch: 108%; }
+.t-h3 { font-size: 16px; line-height: 1.3; font-weight: 700; }
+.t-body { font-size: 15px; line-height: 1.5; font-weight: 400; }
+.t-small { font-size: 13px; line-height: 1.45; }
+.t-micro { font-size: 12px; line-height: 1.35; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); }
+.t-num { font-stretch: 88%; font-weight: 700; font-variant-numeric: tabular-nums lining-nums; }
+.c-2 { color: var(--text-2); }
+.c-3 { color: var(--text-3); }
+.c-brass { color: var(--brass-400); }
+.c-tel { color: var(--tel-400); }
+.c-mint { color: var(--mint-400); }
+.c-coral { color: var(--coral-400); }
+
+/* ---------- Surfaces ---------- */
+.tp-panel { background: var(--ink-800); border: 1px solid var(--line); border-radius: var(--r-l); }
+.tp-panel-raised { background: var(--ink-750); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: var(--shadow-2); }
+.tp-well { background: var(--ink-850); border: 1px solid var(--line); border-radius: var(--r-m); }
+.tp-rule { height: 1px; background: var(--line); border: 0; margin: 0; }
+
+/* ---------- Buttons ---------- */
+.tp-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 18px; border-radius: var(--r-m);
+  border: 1px solid var(--line-strong); background: var(--ink-700); color: var(--text);
+  font-weight: 650; font-size: 15px; text-decoration: none; white-space: nowrap;
+  transition: transform var(--t-tap) var(--ease-out), background var(--t-tap) linear;
+}
+.tp-btn:hover { background: var(--ink-600); color: var(--text); }
+.tp-btn:active { transform: translateY(1px) scale(0.985); }
+.tp-btn:focus-visible { outline: 2px solid var(--tel-300); outline-offset: 2px; }
+.tp-btn.primary { background: var(--brass-500); border-color: var(--brass-300); color: var(--text-on-brass); }
+.tp-btn.primary:hover { background: var(--brass-400); color: var(--text-on-brass); }
+.tp-btn.chain { background: var(--tel-600); border-color: var(--tel-400); color: #fff; }
+.tp-btn.chain:hover { background: var(--tel-500); color: #fff; }
+.tp-btn.quiet { background: transparent; border-color: var(--line); color: var(--text-2); }
+/* An offer, not the main action: several empty seats show it at once, so it is an outline until the pointer or focus is on it. */
+.tp-btn.sit { background: transparent; border-color: var(--brass-500); color: var(--brass-300); }
+.tp-btn.sit:hover, .tp-btn.sit:focus-visible { background: var(--brass-500); border-color: var(--brass-300); color: var(--text-on-brass); }
+.tp-btn.danger { background: transparent; border-color: var(--coral-600); color: var(--coral-400); }
+.tp-btn.small { position: relative; min-height: 36px; padding: 0 12px; font-size: 13px; border-radius: var(--r-s); }
+/* A 44 px click area around the smaller drawn button; it takes no room. */
+.tp-btn.small::after { content: ""; position: absolute; left: -1px; right: -1px; top: 50%; height: max(100% + 2px, 44px); translate: 0 -50%; }
+.tp-btn.big { min-height: 56px; padding: 0 26px; font-size: 17px; }
+.tp-btn[disabled], .tp-btn.is-off { opacity: 0.45; cursor: not-allowed; }
+.tp-iconbtn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-m); border: 1px solid var(--line); background: var(--ink-800); color: var(--text-2); }
+.tp-iconbtn:hover { color: var(--text); background: var(--ink-700); }
+
+/* ---------- Inputs ---------- */
+.tp-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.tp-input { min-height: 44px; padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--line-strong); background: var(--ink-850); color: var(--text); font-size: 15px; font-weight: 500; }
+.tp-input:focus-visible { outline: 2px solid var(--tel-300); outline-offset: 1px; }
+.tp-toggle { width: 44px; height: 26px; border-radius: 13px; background: var(--ink-600); border: 1px solid var(--line-strong); position: relative; flex: none; }
+.tp-toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-2); transition: transform 120ms var(--ease-out); }
+.tp-toggle.on { background: var(--tel-600); border-color: var(--tel-400); }
+.tp-toggle.on::after { transform: translateX(18px); background: #fff; }
+
+/* Segmented control and tabs: squared, never pill clusters. */
+.tp-seg { display: inline-flex; padding: 3px; gap: 3px; background: var(--ink-850); border: 1px solid var(--line); border-radius: var(--r-m); }
+.tp-seg > * { min-height: 38px; padding: 0 14px; border: 0; border-radius: 7px; background: transparent; color: var(--text-2); font-weight: 600; font-size: 14px; display: inline-flex; align-items: center; text-decoration: none; }
+.tp-seg > .on { background: var(--ink-600); color: var(--text); box-shadow: var(--shadow-1); }
+.tp-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--line); }
+.tp-tabs > * { padding: 12px 0; min-height: 44px; border: 0; background: none; color: var(--text-3); font-weight: 650; font-size: 15px; border-bottom: 2px solid transparent; margin-bottom: -1px; text-decoration: none; }
+.tp-tabs > .on { color: var(--text); border-bottom-color: var(--brass-500); }
+
+.tp-tag { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px; border-radius: var(--r-s); font-size: 12px; font-weight: 700; letter-spacing: 0.02em; background: var(--ink-600); color: var(--text-2); }
+.tp-tag.brass { background: rgba(233, 180, 76, 0.16); color: var(--brass-300); }
+.tp-tag.tel { background: rgba(76, 194, 255, 0.14); color: var(--tel-300); }
+.tp-tag.mint { background: rgba(91, 214, 160, 0.14); color: var(--mint-400); }
+.tp-tag.coral { background: rgba(255, 122, 107, 0.14); color: var(--coral-400); }
+
+/* ---------- Data table (lobby, history) ---------- */
+.tp-table-data { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.tp-table-data th { text-align: left; padding: 10px 14px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tp-table-data td { padding: 0 14px; height: 52px; border-bottom: 1px solid rgba(42, 54, 61, 0.6); color: var(--text-2); white-space: nowrap; }
+.tp-table-data tr:last-child td { border-bottom: 0; }
+.tp-table-data td.strong, .tp-table-data th[scope="row"] { color: var(--text); font-weight: 650; text-transform: none; letter-spacing: 0; font-size: 14px; }
+.tp-table-data .num { text-align: right; font-stretch: 88%; font-weight: 650; }
+.tp-table-data tr.is-sel td, .tp-table-data tr.is-sel th { background: rgba(233, 180, 76, 0.07); }
+
+/* ---------- The room and the table ---------- */
+.tp-room {
+  position: relative; overflow: hidden;
+  background:
+    radial-gradient(ellipse 58% 44% at 50% 40%, rgba(255, 214, 150, 0.12), rgba(255, 214, 150, 0) 72%),
+    radial-gradient(ellipse 120% 95% at 50% 36%, #18232a 0%, #0b0f12 60%, #06080a 100%);
+}
+/* Seat view: the table plane tilts away from the hero. Seats, cards and chips sit
+   in screen space above it so text stays crisp. */
+.tp-table-wrap { position: absolute; perspective: 1500px; perspective-origin: 50% -10%; }
+.tp-table-plane { position: absolute; inset: 0; transform: rotateX(24deg); transform-origin: 50% 100%; }
+.tp-table-wrap.flat .tp-table-plane { transform: none; }
+.tp-rail {
+  position: absolute; inset: 0; border-radius: 999px;
+  background: linear-gradient(180deg, var(--rail-hi) 0%, var(--rail-mid) 42%, var(--rail-lo) 100%);
+  box-shadow: 0 46px 90px rgba(0, 0, 0, 0.6), inset 0 2px 0 rgba(255, 255, 255, 0.09), inset 0 -8px 16px rgba(0, 0, 0, 0.55);
+}
+/* The chain rail: a brass inlay that carries a light pulse when a transaction is final. */
+.tp-inlay { position: absolute; inset: 13px; border-radius: 999px; border: 2px solid var(--brass-600); opacity: 0.75; }
+.tp-inlay.is-final { border-color: var(--mint-400); opacity: 1; box-shadow: 0 0 18px rgba(91, 214, 160, 0.35); }
+.tp-felt {
+  position: absolute; inset: 22px; border-radius: 999px; overflow: hidden;
+  background: radial-gradient(ellipse 72% 62% at 50% 40%, var(--felt-hi) 0%, var(--felt-mid) 52%, var(--felt-lo) 100%);
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.4), inset 0 22px 60px rgba(0, 0, 0, 0.5);
+}
+.tp-felt::before {
+  content: ""; position: absolute; inset: 0;
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.022) 0 1px, rgba(255, 255, 255, 0) 1px 3px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.05) 0 1px, rgba(0, 0, 0, 0) 1px 3px);
+}
+.tp-betline { position: absolute; inset: 13% 9%; border-radius: 999px; border: 1.5px solid rgba(255, 255, 255, 0.1); }
+.tp-felt-mark { position: absolute; left: 50%; top: 72%; transform: translate(-50%, -50%); font-weight: 800; font-stretch: 122%; font-size: 22px; letter-spacing: 0.14em; color: rgba(255, 255, 255, 0.055); white-space: nowrap; }
+
+/* ---------- Cards ---------- */
+.tp-card {
+  position: relative; flex: none; width: var(--card-w); aspect-ratio: 5 / 7;
+  border-radius: calc(var(--card-w) * 0.1);
+  background: linear-gradient(180deg, #ffffff 0%, var(--card-face) 100%);
+  border: 1px solid var(--card-edge);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 3px 8px rgba(0, 0, 0, 0.45);
+  color: var(--suit-s);
+  transition: transform 180ms var(--ease-out);
+}
+.tp-card.h { color: var(--suit-h); }
+.tp-card.d { color: var(--suit-d); }
+.tp-card.c { color: var(--suit-c); }
+.tp-card .rk { position: absolute; left: 9%; top: 3%; font-weight: 800; font-stretch: 80%; font-size: calc(var(--card-w) * 0.46); line-height: 1; letter-spacing: -0.03em; }
+.tp-card .st { position: absolute; left: 9%; top: 40%; width: 30%; height: auto; fill: currentColor; }
+.tp-card .pip { position: absolute; right: 8%; bottom: 7%; width: 50%; height: auto; fill: currentColor; opacity: 0.92; }
+/* A run-out card's back while it waits (runout.ts): it covers the card's face and goes when the card is edge-on. */
+.tp-sweat-card { position: absolute; inset: -1px; border-radius: inherit; }
+.tp-card.back, .tp-sweat-card {
+  border: 1px solid #0a2c33;
+  background:
+    repeating-linear-gradient(45deg, rgba(246, 212, 138, 0.2) 0 1.5px, rgba(0, 0, 0, 0) 1.5px 7px),
+    repeating-linear-gradient(-45deg, rgba(246, 212, 138, 0.2) 0 1.5px, rgba(0, 0, 0, 0) 1.5px 7px),
+    linear-gradient(160deg, #1b6e78, #0c3d45);
+  box-shadow: inset 0 0 0 3px #f3efe2, inset 0 0 0 4px rgba(0, 0, 0, 0.25), 0 3px 8px rgba(0, 0, 0, 0.45);
+}
+.tp-card.slot { background: rgba(0, 0, 0, 0.16); border: 1.5px dashed rgba(255, 255, 255, 0.16); box-shadow: none; }
+.tp-card.dim { filter: brightness(0.5) saturate(0.6); }
+.tp-card.win { transform: translateY(-8px); box-shadow: 0 0 0 2px var(--brass-400), 0 10px 22px rgba(0, 0, 0, 0.55); }
+.card-s { --card-w: 40px; }
+.card-m { --card-w: 56px; }
+.card-l { --card-w: 68px; }
+.card-xl { --card-w: 86px; }
+.card-hero { --card-w: 104px; }
+
+/* ---------- Chips ---------- */
+.tp-chip {
+  --chip: #e9e6dc;
+  width: 26px; height: 18px; border-radius: 50%; flex: none; position: relative; display: block;
+  background: var(--chip); border: 2px dashed rgba(255, 255, 255, 0.92);
+  box-shadow: 0 3px 0 0 color-mix(in srgb, var(--chip) 58%, #000), 0 5px 5px rgba(0, 0, 0, 0.5);
+}
+.tp-chip.v5 { --chip: #d8402f; }
+.tp-chip.v25 { --chip: #1f8f62; }
+.tp-chip.v100 { --chip: #2b333a; }
+.tp-chip.v500 { --chip: #6a45b8; }
+.tp-chip.v1k { --chip: #e9b44c; }
+.tp-chip.v5k { --chip: #2a9be0; }
+.tp-chipstack { display: inline-flex; flex-direction: column-reverse; padding-bottom: 5px; }
+.tp-chipstack > .tp-chip + .tp-chip { margin-bottom: -14px; }
+.tp-bet { display: inline-flex; align-items: flex-end; gap: 6px; }
+.tp-bet .amt { padding: 2px 8px; border-radius: var(--r-s); background: rgba(0, 0, 0, 0.55); font-weight: 700; font-stretch: 88%; font-size: 14px; color: #fff; }
+.tp-dealer { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffffff, #d9d6cc); color: #14181b; font-weight: 800; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.5), 0 3px 6px rgba(0, 0, 0, 0.4); }
+
+.tp-pot { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+.tp-pot .label { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255, 255, 255, 0.72); }
+.tp-pot .total { font-size: 30px; line-height: 1; font-weight: 800; font-stretch: 88%; color: var(--brass-300); text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); }
+
+/* ---------- Seats ---------- */
+.tp-seat { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 0; width: 148px; }
+.tp-seat > .tp-avatar { margin-bottom: -14px; z-index: 1; }
+.tp-seat > .tp-act { margin-top: 6px; }
+.tp-seat > .tp-avatar .flag { bottom: 13px; right: -6px; }
+.tp-seat.is-hero > .tp-avatar .flag { bottom: -2px; right: -4px; }
+.tp-avatar { position: relative; width: 60px; height: 60px; border-radius: 50%; background: var(--ink-600); border: 2px solid var(--line-strong); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; color: var(--text-2); box-shadow: var(--shadow-2); overflow: visible; }
+.tp-avatar .ring { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); transform: rotate(-90deg); }
+.tp-avatar .ring circle { fill: none; stroke-width: 4; stroke-linecap: round; }
+.tp-avatar .ring .trk { stroke: rgba(255, 255, 255, 0.1); }
+.tp-avatar .ring .bar { stroke: var(--brass-400); }
+.tp-avatar .ring .bar.low { stroke: var(--coral-400); }
+/* The running clock (DrainRing in SeatView.tsx): each half ring turns out of its own half, the right one first, so the ring drains clockwise. */
+.tp-drain { position: absolute; inset: -6px; pointer-events: none; color: var(--brass-400); }
+.tp-drain.low { color: var(--coral-400); }
+.tp-drain > span { position: absolute; inset: 0; clip-path: inset(0 0 0 50%); }
+.tp-drain > span + span { clip-path: inset(0 50% 0 0); }
+.tp-drain svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 4; animation: tp-drain-first var(--turn-ms) linear var(--turn-at) both; }
+.tp-drain > span + span svg { animation-name: tp-drain-second; }
+@keyframes tp-drain-first { 0% { transform: rotate(0deg); } 50%, 100% { transform: rotate(180deg); } }
+@keyframes tp-drain-second { 0%, 50% { transform: rotate(0deg); } 100% { transform: rotate(180deg); } }
+/* Without motion the seconds in words are the clock. */
+.mode-off .tp-avatar .ring, .mode-off .tp-drain { display: none; }
+@media (prefers-reduced-motion: reduce) { .tp-avatar .ring, .tp-drain { display: none; } }
+.tp-avatar .flag { position: absolute; right: -4px; bottom: -2px; width: 20px; height: 14px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.6); overflow: hidden; }
+.tp-plate { width: 100%; padding: 17px 10px 7px; border-radius: var(--r-m); background: rgba(11, 15, 18, 0.88); border: 1px solid var(--line); text-align: center; box-shadow: var(--shadow-2); }
+.tp-plate .name { font-size: 13px; font-weight: 650; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-plate .stack { font-size: 17px; line-height: 1.15; font-weight: 800; font-stretch: 88%; color: var(--text); }
+.tp-seat.is-acting .tp-avatar { border-color: var(--brass-400); }
+.tp-seat.is-acting .tp-plate { border-color: var(--brass-500); box-shadow: 0 0 0 1px var(--brass-600), var(--shadow-2); }
+.tp-seat.is-folded { opacity: 0.45; }
+.tp-seat.is-winner .tp-plate { border-color: var(--brass-300); background: rgba(60, 44, 14, 0.92); }
+.tp-seat.is-winner .stack { color: var(--brass-300); }
+.tp-seat.is-empty .tp-plate { background: transparent; border-style: dashed; border-color: rgba(255, 255, 255, 0.22); color: var(--text-2); }
+.tp-seat.is-hero { width: 190px; }
+.tp-seat.is-hero > .tp-avatar { margin-bottom: 0; }
+.tp-seat.is-hero .tp-plate { padding: 7px 12px; }
+.tp-seat.is-hero .tp-plate .stack { font-size: 20px; }
+.tp-seat.far { transform: translate(-50%, -50%) scale(0.92); }
+.tp-act { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: var(--r-s); font-size: 12px; font-weight: 750; letter-spacing: 0.03em; text-transform: uppercase; background: var(--ink-600); color: var(--text); }
+.tp-act.raise { background: var(--brass-500); color: var(--text-on-brass); }
+.tp-act.call { background: var(--tel-600); color: #fff; }
+.tp-act.check { background: var(--ink-600); color: var(--text); }
+.tp-act.fold { background: transparent; border: 1px solid var(--line-strong); color: var(--text-3); }
+.tp-act.allin { background: var(--coral-600); color: #fff; }
+
+/* Transaction seal: how far one action has travelled on chain.
+   signed -> sent -> included -> final. Shape changes with state, not colour alone. */
+.tp-seal { width: 12px; height: 12px; border-radius: 50%; flex: none; display: inline-block; border: 2px solid currentColor; opacity: 0.7; }
+.tp-seal.sent { border-style: dotted; opacity: 0.85; }
+.tp-seal.included { background: radial-gradient(circle, currentColor 0 38%, rgba(0, 0, 0, 0) 42%); opacity: 1; }
+.tp-seal.final { background: var(--mint-400); border-color: var(--mint-400); opacity: 1; }
+.tp-seal.failed { background: var(--coral-400); border-color: var(--coral-400); border-radius: 2px; opacity: 1; }
+
+/* ---------- Action bar ---------- */
+.tp-actionbar { display: flex; flex-direction: column; gap: 10px; container-type: inline-size; }
+/* As tall as the turn line whose place it takes on the player's turn; its height never depends on what it says. */
+.tp-actstatus { height: 21.75px; font-size: 15px; line-height: 21.75px; white-space: nowrap; }
+.tp-actstatus > p, .tp-actstatus > p > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tp-actstatus .tp-spinner { flex: none; }
+.tp-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tp-action { position: relative; min-height: 64px; border-radius: var(--r-l); border: 1px solid var(--line-strong); background: var(--ink-700); color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-weight: 800; font-size: 18px; font-stretch: 108%; letter-spacing: 0.02em; text-transform: uppercase; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45); transition: transform var(--t-tap) var(--ease-out); }
+.tp-action:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45); }
+.tp-action:focus-visible { outline: 2px solid var(--tel-300); outline-offset: 2px; }
+.tp-action small { font-size: 14px; font-weight: 700; font-stretch: 88%; letter-spacing: 0; text-transform: none; opacity: 0.9; }
+.tp-action.fold { background: var(--ink-700); color: var(--text-2); }
+.tp-action.call { background: var(--tel-600); border-color: var(--tel-400); color: #fff; }
+.tp-action.raise { background: var(--brass-500); border-color: var(--brass-300); color: var(--text-on-brass); }
+.tp .tp-action.confirm { line-height: 1.2; }
+.tp-key { position: absolute; top: 7px; right: 9px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 5px; border: 1px solid currentColor; opacity: 0.55; font-size: 11px; font-weight: 700; letter-spacing: 0; display: inline-flex; align-items: center; justify-content: center; }
+.tp-sizing { display: flex; align-items: center; gap: 8px; }
+.tp-sizing > .tp-iconbtn, .tp-sizing > .tp-input { flex: none; }
+.tp-preset { min-width: 56px; min-height: 44px; padding: 0 10px; border-radius: var(--r-m); border: 1px solid var(--line-strong); background: var(--ink-800); color: var(--text-2); font-weight: 700; font-size: 14px; font-stretch: 92%; }
+.tp-preset.on { border-color: var(--brass-500); color: var(--brass-300); background: rgba(233, 180, 76, 0.1); }
+/* --at (0 to 1) is the thumb's place; the thumb stays inside the track, as the range input's own thumb does. */
+.tp-slider { position: relative; flex: 1 1 160px; min-width: 90px; height: 44px; display: flex; align-items: center; --mid: calc(13px + (100% - 26px) * var(--at, 0)); }
+.tp-slider .trk { width: 100%; height: 6px; border-radius: 3px; background: var(--ink-600); position: relative; }
+.tp-slider .fill { position: absolute; left: 0; top: 0; bottom: 0; width: var(--mid); border-radius: 3px; background: var(--brass-500); }
+.tp-slider input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; appearance: none; }
+.tp-slider input::-webkit-slider-thumb { appearance: none; width: 26px; height: 44px; }
+.tp-slider input::-moz-range-thumb { width: 26px; height: 44px; border: 0; }
+.tp-slider input:focus-visible ~ .thumb { outline: 2px solid var(--brass-300, #f0c872); outline-offset: 3px; }
+.tp-slider .thumb { pointer-events: none; position: absolute; left: var(--mid); top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: var(--brass-300); border: 3px solid var(--ink-900); box-shadow: var(--shadow-2); }
+.tp-preact { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: var(--r-m); border: 1px solid var(--line); background: var(--ink-800); color: var(--text-2); font-weight: 600; font-size: 14px; }
+.tp-preact[disabled] { opacity: 0.45; cursor: not-allowed; }
+.tp-preact .box { flex: none; width: 18px; height: 18px; border-radius: 4px; border: 2px solid var(--line-strong); }
+.tp-preact.on { border-color: var(--tel-400); color: var(--text); }
+.tp-preact.on .box { background: var(--tel-500); border-color: var(--tel-400); }
+
+/* ---------- Small pieces ---------- */
+.tp-kv { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.tp-kv > :first-child { color: var(--text-3); }
+.tp-kv > :last-child { color: var(--text); font-weight: 650; text-align: right; }
+.tp-meter { height: 6px; border-radius: 3px; background: var(--ink-600); overflow: hidden; }
+.tp-meter > i { display: block; height: 100%; border-radius: 3px; background: var(--brass-500); }
+.tp-meter.tel > i { background: var(--tel-500); }
+.tp-meter.mint > i { background: var(--mint-400); }
+.tp-toast { display: inline-flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--r-m); background: var(--ink-700); border: 1px solid var(--line-strong); box-shadow: var(--shadow-2); font-size: 14px; }
+.tp-bubble { position: absolute; padding: 6px 10px; border-radius: 10px 10px 10px 2px; background: #f2f5f7; color: #14181b; font-size: 13px; font-weight: 600; box-shadow: var(--shadow-2); white-space: nowrap; }
+.tp-hud { display: inline-flex; gap: 8px; padding: 2px 7px; border-radius: var(--r-s); background: rgba(0, 0, 0, 0.6); font-size: 11.5px; font-weight: 700; font-stretch: 86%; color: var(--text-2); }
+.tp-hud b { color: var(--text); font-weight: 800; }
+.tp-note-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.tp-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-stretch: 118%; font-size: 19px; letter-spacing: 0.01em; color: var(--text); text-decoration: none; }
+.tp-brand svg { width: 26px; height: 26px; }
+.tp-nav { display: flex; align-items: center; gap: 4px; }
+.tp-nav a { min-height: 44px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: var(--r-m); color: var(--text-2); font-weight: 650; font-size: 14px; text-decoration: none; }
+.tp-nav a:hover { color: var(--text); background: var(--ink-700); }
+.tp-nav a.on { color: var(--text); background: var(--ink-700); }
+.tp-balance { display: inline-flex; align-items: baseline; gap: 6px; font-weight: 800; font-stretch: 88%; }
+.tp-balance .unit { font-size: 0.6em; font-weight: 700; color: var(--text-3); letter-spacing: 0.04em; }
+
+/* ---------- Motion ---------- */
+@keyframes tp-deal { from { transform: translate(var(--from-x, 0), var(--from-y, -120px)) rotate(-12deg) scale(0.7); opacity: 0; } }
+@keyframes tp-pulse { 50% { opacity: 1; } }
+@keyframes tp-rise { from { transform: translateY(10px); opacity: 0; } }
+.a-deal { animation: tp-deal var(--t-deal) var(--ease-out) both; }
+.a-rise { animation: tp-rise 280ms var(--ease-out) both; }
+/* The acting seat glows by fading a still shadow in and out: only opacity is animated, so nothing is painted again on each frame. */
+.a-turn .tp-plate { position: relative; }
+.a-turn .tp-avatar::after, .a-turn .tp-plate::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; box-shadow: 0 0 0 5px rgba(233, 180, 76, 0.35); animation: tp-pulse 1.6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .a-deal, .a-rise, .a-turn .tp-avatar::after, .a-turn .tp-plate::after { animation: none; }
+  .tp-btn, .tp-action, .tp-toggle::after, .tp-card { transition: none; }
+}
+
+
+/* ---------- Stage rules ported from docs/design/prototype/proto.css (the stage is a fixed design size, scaled to fit) ---------- */
+.tp-stage { font-family: var(--font); font-variant-numeric: tabular-nums lining-nums; --c-board: 68px; --c-hero: 104px; --c-opp: 40px; }
+.tp-stage[data-cs="s"] { --c-board: 56px; --c-hero: 86px; --c-opp: 34px; }
+.tp-stage[data-cs="l"] { --c-board: 86px; --c-hero: 120px; --c-opp: 48px; }
+.tp-stage.portrait { --c-board: 44px; --c-hero: 78px; --c-opp: 28px; }
+.tp-stage.portrait[data-cs="s"] { --c-board: 38px; --c-hero: 66px; --c-opp: 24px; }
+.tp-stage.portrait[data-cs="l"] { --c-board: 52px; --c-hero: 90px; --c-opp: 32px; }
+.tp-seat.is-hero { flex-direction: row; width: 250px; gap: 10px; z-index: 3; }
+.tp-seat.is-hero > .tp-avatar { width: 52px; height: 52px; flex: none; }
+.tp-seat.is-hero .tp-plate { flex: 1; text-align: left; }
+.tp-plate .name { max-width: 100%; }
+.tp-seat.is-empty .tp-avatar { background: transparent; }
+.tp-seat.is-empty .tp-avatar.is-ring { border: 1.5px dashed rgba(255, 255, 255, 0.18); box-shadow: none; }
+.tp-bet { white-space: nowrap; z-index: 2; }
+.tp-bet.rev { flex-direction: row-reverse; }
+.tp-pot { z-index: 2; }
+.tp-act.win { background: rgba(91, 214, 160, 0.16); color: var(--mint-400); font-size: 13px; height: 26px; padding: 0 10px; }
+/* An uncalled bet that came back is no win. */
+.tp-act.returned { color: var(--text-2); text-transform: none; letter-spacing: 0; }
+.tp-presets { display: flex; gap: 8px; flex: none; flex-wrap: wrap; }
+/* Too narrow for one row (six presets 376, slider 90, nudges and field 208, gaps 32): the presets take a row of their own. */
+@container (max-width: 705px) {
+  .tp-sizing { flex-wrap: wrap; }
+  .tp-presets { flex: 1 1 100%; }
+  .tp-slider { flex-basis: 90px; }
+}
+/* The narrow stage. Its sizes are the "port" values of lib/table/layout.ts. */
+.tp-stage.portrait .tp-seat { width: 80px; }
+.tp-stage.portrait .tp-seat.is-hero { width: 226px; }
+.tp-stage.portrait .tp-avatar { width: 40px; height: 40px; }
+.tp-stage.portrait .tp-seat > .tp-avatar { margin-bottom: -12px; }
+.tp-stage.portrait .tp-seat.is-hero > .tp-avatar { width: 46px; height: 46px; margin-bottom: 0; }
+.tp-stage.portrait .tp-plate { padding: 14px 3px 4px; border-radius: 8px; }
+.tp-stage.portrait .tp-seat.is-hero .tp-plate { padding: 5px 10px; }
+.tp-stage.portrait .tp-act { height: auto; min-height: 20px; padding: 0 5px; line-height: 1.2; letter-spacing: 0; text-transform: none; text-align: center; justify-content: center; }
+.tp-stage.portrait .tp-bet { gap: 2px; }
+.tp-stage.portrait .tp-chip { width: 14px; height: 10px; }
+.tp-stage.portrait .tp-chipstack > .tp-chip + .tp-chip { margin-bottom: -8px; }
+.tp-stage.portrait .tp-pot { gap: 2px; }
+.tp-stage.portrait .tp-pot .total { font-size: 22px; }
+.tp-stage.portrait .tp-btn.small { min-height: 32px; padding: 0 6px; }
+.tp-testnet { flex: none; margin: 0; padding: 0 7px; border-radius: var(--r-s); font-size: 12px; line-height: 18px; font-weight: 650; font-stretch: 92%; white-space: nowrap; color: var(--amber-400); background: #2a2108; border: 1px solid var(--amber-400); }
+.c-amber { color: var(--amber-400); }
+.tp-input.t-num { font-size: 16px; }
+.tp-raise { width: 120px; text-align: right; }
+.mode-off *, .mode-off *::before, .mode-off *::after { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .tp-bet, .tp-act, .tp-actionbar { animation: none !important; } }
+
+/* Press feedback: a clear pressed state and a ring that fits the lamp light. */
+.tp-btn:active:not([disabled]) { transform: translateY(2px) scale(0.97); filter: brightness(0.82); box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.5); }
+.tp-action:active:not([disabled]) { transform: translateY(3px) scale(0.97); filter: brightness(0.8); box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.55); }
+.tp-btn:focus-visible, .tp-action:focus-visible, .tp-preset:focus-visible, .tp-preact:focus-visible, .tp-iconbtn:focus-visible { outline: 2px solid var(--brass-300, #f0c872); outline-offset: 3px; box-shadow: 0 0 0 5px rgba(233, 180, 76, 0.25); }
+.tp-btn[aria-busy="true"], .tp-actionbar.is-pending .tp-action { cursor: progress; }
+.tp-actionbar.is-pending .tp-action[disabled] { opacity: 0.55; }
+.pending-line { margin: 0; display: flex; align-items: center; gap: 8px; color: var(--brass-300, #f0c872); font-weight: 700; }
+.tp-spinner { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: tp-spin 0.8s linear infinite; vertical-align: -2px; }
+@keyframes tp-spin { to { transform: rotate(360deg); } }
+.tp-act.a-rise { position: relative; }
+.tp-act.a-rise::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: #fff; opacity: 0; animation: tp-flash 900ms ease-out 1; }
+@keyframes tp-flash { 0% { opacity: 0.55; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tp-spinner, .tp-act.a-rise, .tp-act.a-rise::after { animation: none !important; } }
+.mode-off .tp-spinner, .mode-off .tp-act.a-rise { animation: none !important; }
+
+/* Chips in flight (the motion layer sets left/top and animates transform). */
+.tp-flight-chip { position: absolute; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, var(--brass-300, #f0c872), var(--brass-500, #c9963a)); border: 2px dashed rgba(255, 255, 255, 0.7); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.5); pointer-events: none; z-index: 30; }
+.mode-off .tp-flight-chip { display: none; }
+@media (prefers-reduced-motion: reduce) { .tp-flight-chip { display: none; } }
+
+.a-flip { animation: tp-flipin 220ms ease-out both; }
+@keyframes tp-flipin { from { transform: scaleX(0); } }
+.mode-off .a-flip { animation: none; }
+@media (prefers-reduced-motion: reduce) { .a-flip { animation: none; } }
+.tp-flight-card { position: absolute; width: 28px; height: 40px; margin: -20px 0 0 -14px; border-radius: 4px; background: repeating-linear-gradient(45deg, var(--tel-600, #1f6f5c), var(--tel-600, #1f6f5c) 4px, var(--tel-500, #2a8a72) 4px, var(--tel-500, #2a8a72) 8px); border: 1px solid rgba(255, 255, 255, 0.6); pointer-events: none; z-index: 30; }
+.mode-off .tp-flight-card { display: none; }
+@media (prefers-reduced-motion: reduce) { .tp-flight-card { display: none; } }
+
+/* Readable minimums: when the stage is scaled down, its text is enlarged so it still reads at 12 px or more on screen. --fit is textFit() of
+   lib/table/layout.ts, which stops at the smallest scale the layout is tested for; seatHeight, tagBox and betBox there hold the same sizes. */
+.tp-stage .tp-plate .name { font-size: max(15px, calc(14px / var(--fit, 1))); }
+.tp-stage .tp-plate .stack { font-size: max(22px, calc(18px / var(--fit, 1))); }
+.tp-stage .tp-seat.is-hero .tp-plate .stack { font-size: max(24px, calc(20px / var(--fit, 1))); }
+.tp-stage .tp-act { font-size: max(12px, calc(11px / var(--fit, 1))); }
+.tp-stage .tp-bet .amt { font-size: max(14px, calc(12px / var(--fit, 1))); }
+.tp-stage .tp-pot .label { font-size: max(12px, min(14px, calc(12px / var(--fit, 1)))); }
+.tp-stage .tp-plate .t-small { font-size: max(13px, calc(12px / var(--fit, 1))); }
+.tp-stage .tp-btn.small { font-size: max(13px, calc(12px / var(--fit, 1))); }
+/* 44 px on the screen, whatever the stage's scale. */
+.tp-stage .tp-btn.small::after { height: max(100% + 2px, calc(44px / var(--fit, 1))); }
+/* The enlarged stack needs the plate's whole width on a small stage. */
+.tp-stage[data-tight="true"] .tp-seat:not(.is-hero) .tp-plate { padding-inline: 4px; }
+/* On a phone: 11 px or more on screen, in the room of an 80 px seat. */
+.tp-stage.portrait .tp-plate .name { font-size: max(11px, calc(11.2px / var(--fit, 1))); line-height: 1.25; }
+.tp-stage.portrait .tp-plate .stack { font-size: max(13px, calc(12px / var(--fit, 1))); }
+.tp-stage.portrait .tp-seat.is-hero .tp-plate .stack { font-size: max(20px, calc(16px / var(--fit, 1))); }
+.tp-stage.portrait .tp-act { font-size: max(11px, calc(11.1px / var(--fit, 1))); }
+.tp-stage.portrait .tp-bet .amt { font-size: 12px; padding: 1px 3px; }
+.tp-stage.portrait .tp-pot .label { font-size: max(12px, calc(11.1px / var(--fit, 1))); line-height: 1.2; }
+.tp-stage.portrait .tp-plate .t-small { font-size: max(11px, calc(11.2px / var(--fit, 1))); line-height: 1.2; }
+
+/* ---------- The phone's action area: one line, slider row, one scrolling row of presets, three buttons (PORTRAIT_BAND in lib/table/layout.ts) ---------- */
+@media (max-width: 899px) {
+  /* At the bottom, so the three buttons keep their place when there is nothing to size. */
+  .tp-actionbar { position: relative; gap: 6px; margin-top: auto; }
+  /* A message takes the place of the hand's line above the bar, so it adds no height. */
+  .tp-actionbar > .tp-actstatus { position: absolute; left: 0; right: 0; top: -28px; height: 22px; line-height: 22px; font-size: 14px; }
+  .tp-sizing { flex-wrap: wrap; gap: 6px; }
+  .tp-presets { order: 1; flex: 1 1 100%; min-width: 0; flex-wrap: nowrap; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  /* All six fit a 390 px window; the row scrolls only on a narrower one. */
+  .tp-preset { flex: 1 0 auto; min-width: 48px; padding: 0 8px; }
+  /* The scrolling row cuts what stands outside it, so the ring goes inside. */
+  .tp-preset:focus-visible { outline-offset: -3px; box-shadow: none; }
+  .tp-raise { width: 84px; }
+  .tp-actions { gap: 6px; }
+  /* Two classes, to win over .tp button. */
+  .tp .tp-action { min-height: 52px; height: 52px; padding: 0 4px; border-radius: var(--r-m); font-size: 14px; line-height: 1.2; }
+  .tp-action small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+  .tp-action.confirm small, .tp-action .tp-key { display: none; }
+}
+

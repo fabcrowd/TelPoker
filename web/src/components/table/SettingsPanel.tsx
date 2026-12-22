@@ -1,0 +1,64 @@
+"use client";
+
+import type { DiscoveredWallet } from "@telcoinpoker/shared";
+import type { Felt, TableSettings } from "../../lib/table/settings";
+import styles from "./Table.module.css";
+
+const FELTS: { id: Felt; label: string }[] = [
+  { id: "teal", label: "Teal" },
+  { id: "green", label: "Green" },
+  { id: "blue", label: "Blue" },
+  { id: "wine", label: "Wine" },
+  { id: "slate", label: "Slate" },
+];
+
+function Seg<T extends string>({ label, value, options, onPick }: { label: string; value: T; options: { id: T; label: string }[]; onPick: (v: T) => void }) {
+  return (
+    <div className={styles.settingRow} role="group" aria-label={label}>
+      <span>{label}</span>
+      <div className="tp-seg">
+        {options.map((o) => (
+          <button key={o.id} type="button" className={o.id === value ? "on" : ""} aria-pressed={o.id === value} onClick={() => onPick(o.id)}>
+            {o.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export interface SettingsPanelProps {
+  settings: TableSettings;
+  onChange: (patch: Partial<TableSettings>) => void;
+  wallets: DiscoveredWallet[];
+  activeRdns: string | null;
+  onChooseWallet: (rdns: string) => void;
+}
+
+export function SettingsPanel({ settings, onChange, wallets, activeRdns, onChooseWallet }: SettingsPanelProps) {
+  return (
+    <section className={`tp-panel ${styles.section}`} aria-label="Table settings" data-testid="settings">
+      <h2 className="t-h3">Table settings</h2>
+      <Seg label="Felt" value={settings.felt} options={FELTS} onPick={(felt) => onChange({ felt })} />
+      <Seg label="Deck" value={settings.deck} options={[{ id: "4c", label: "Four-color" }, { id: "2c", label: "Two-color" }]} onPick={(deck) => onChange({ deck })} />
+      <Seg label="Card size" value={settings.cards} options={[{ id: "s", label: "Small" }, { id: "m", label: "Medium" }, { id: "l", label: "Large" }]} onPick={(cards) => onChange({ cards })} />
+      <Seg label="View" value={settings.view} options={[{ id: "seat", label: "Seat (tilted)" }, { id: "classic", label: "Classic (flat)" }]} onPick={(view) => onChange({ view })} />
+      <Seg label="Motion" value={settings.motion} options={[{ id: "off", label: "Off" }, { id: "fast", label: "Fast" }, { id: "normal", label: "Normal" }, { id: "cinematic", label: "Cinematic" }]} onPick={(motion) => onChange({ motion })} />
+      <Seg label="Sound" value={settings.sound ? "on" : "off"} options={[{ id: "off", label: "Off" }, { id: "on", label: "On" }]} onPick={(v) => onChange(v === "on" ? { sound: true, muted: false } : { sound: false })} />
+      <Seg label="Show amounts in big blinds" value={settings.units} options={[{ id: "tel", label: "Off" }, { id: "bb", label: "On" }]} onPick={(units) => onChange({ units })} />
+      {wallets.length > 1 ? (
+        <div className="tp-field">
+          <label htmlFor="wallet-picker">Wallet</label>
+          <select id="wallet-picker" className="tp-input" value={activeRdns ?? ""} onChange={(e) => onChooseWallet(e.target.value)} data-testid="wallet-picker">
+            {wallets.map((w) => (
+              <option key={w.info.rdns} value={w.info.rdns}>
+                {w.info.name}
+              </option>
+            ))}
+          </select>
+          <span className="t-small c-3">Changing the wallet signs you out here, so the table never mixes two accounts.</span>
+        </div>
+      ) : null}
+    </section>
+  );
+}

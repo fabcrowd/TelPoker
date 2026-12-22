@@ -1,0 +1,31 @@
+{
+  "name": "telcoinpoker",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/shared",
+    "server",
+    "web",
+    "adiri"
+  ],
+  "scripts": {
+    "adiri:keygen": "npm run keygen -w @telcoinpoker/adiri",
+    "adiri:wallet": "npm run wallet -w @telcoinpoker/adiri",
+    "adiri:read": "npm run live:read -w @telcoinpoker/adiri",
+    "adiri:fork": "npm run live:fork -w @telcoinpoker/adiri",
+    "adiri:funded": "npm run live:funded -w @telcoinpoker/adiri",
+    "adiri:verify": "npm run verify -w @telcoinpoker/adiri",
+    "adiri:report": "npm run report -w @telcoinpoker/adiri",
+    "adiri:table:chain": "npm run table:chain -w @telcoinpoker/adiri --",
+    "adiri:table:breakages": "npm run table:breakages -w @telcoinpoker/adiri",
+    "adiri:table:sweep": "npm run table:sweep -w @telcoinpoker/adiri --",
+    "adiri:table:fork": "npm run table:browser -w @telcoinpoker/adiri --",
+    "adiri:table": "npm run table:browser -w @telcoinpoker/adiri -- real",
+    "check": "npm run build -w @telcoinpoker/shared && npm run typecheck --workspaces && npm test --workspaces && npm run build -w @telcoinpoker/web",
+    "e2e": "npm run build -w @telcoinpoker/shared && npm run e2e -w @telcoinpoker/web",
+    "adiri:table:play": "npm run table:play -w @telcoinpoker/adiri -- real",
+    "adiri:table:play:fork": "npm run table:play -w @telcoinpoker/adiri --",
+    "adiri:table:rescue": "npm run table:rescue -w @telcoinpoker/adiri --",
+    "adiri:table:rescue:proof": "npm run table:rescue-proof -w @telcoinpoker/adiri"
+  }
+}

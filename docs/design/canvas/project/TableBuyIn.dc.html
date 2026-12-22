@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Table, buy-in sheet</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="table-buyin" style="width: 1440px; height: 900px; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<header style="height: 56px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 20px; background: #0f1518; border-bottom: 1px solid #2a363d">
+<div style="display: flex; align-items: center; gap: 14px">
+<a href="Lobby.dc.html" class="tp-iconbtn" aria-label="Back to lobby" style="width: 40px; height: 40px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></a>
+<div style="display: flex; flex-direction: column; gap: 1px">
+<div style="font-size: 16px; font-weight: 750; font-stretch: 108%">Adiri 1</div>
+<div class="t-small c-3">No-limit hold'em · 6 seats · 50 / 100 TEL · Hand #48,213</div>
+</div>
+<span class="t-small c-3" style="margin-left: 12px; padding-left: 12px; border-left: 1px solid #2a363d">Sample data</span>
+</div>
+<div style="display: flex; align-items: center; gap: 10px">
+<span class="tp-tag">Watching · 2 on the rail</span>
+<span class="tp-tag tel"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>Session key 3h 42m</span>
+<div style="display: flex; flex-direction: column; align-items: flex-end; padding: 0 6px">
+<span class="t-micro">Lobby balance</span>
+<span class="tp-balance" style="font-size: 16px">4,200<span class="unit">TEL</span></span>
+</div>
+<button class="tp-iconbtn" aria-label="Table settings" style="width: 40px; height: 40px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/></svg></button>
+</div>
+</header>
+
+<main class="tp-room" style="flex: 1; min-height: 0">
+
+<div class="tp-table-wrap" style="left: 170px; top: 56px; width: 1100px; height: 620px">
+<div class="tp-table-plane">
+<div class="tp-rail"></div>
+<div class="tp-inlay"></div>
+<div class="tp-felt"><div class="tp-betline"></div><div class="tp-felt-mark">TELCOINPOKER</div></div>
+</div>
+</div>
+
+<div class="tp-seat far" style="left: 720px; top: 62px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#5b4a7a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#2c2540"/><circle cx="30" cy="25" r="11" fill="#e8c4a2"/><path d="M18 27c-2-10 4-17 12-17s14 7 12 17c-2-6-6-9-12-9s-10 3-12 9z" fill="#c9963a"/></svg>
+<svg class="flag" viewBox="0 0 3 3" preserveAspectRatio="none" aria-label="Germany" role="img"><rect width="3" height="1" fill="#111"/><rect y="1" width="3" height="1" fill="#d00"/><rect y="2" width="3" height="1" fill="#fc0"/></svg></div>
+<div class="tp-plate"><div class="name">Lena_K</div><div class="stack">5,100</div></div>
+</div>
+
+<div class="tp-seat far" style="left: 300px; top: 166px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#1f6f5c"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#0f3d33"/><circle cx="30" cy="25" r="11" fill="#7a4a2e"/><path d="M19 22c0-7 5-11 11-11s11 4 11 11c-3-3-7-4-11-4s-8 1-11 4z" fill="#17110d"/></svg>
+<svg class="flag" viewBox="0 0 3 2" preserveAspectRatio="none" aria-label="Nigeria" role="img"><rect width="1" height="2" fill="#008751"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#008751"/></svg></div>
+<div class="tp-plate"><div class="name">Okonkwo</div><div class="stack">8,100</div></div>
+</div>
+
+<div class="tp-seat far" style="left: 1140px; top: 166px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#2a5f8f"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#162f48"/><circle cx="30" cy="25" r="11" fill="#f0d2b6"/><path d="M19 24c-1-8 4-13 11-13s12 5 11 13c-2-5-6-7-11-7s-9 2-11 7z" fill="#6b4a2a"/></svg>
+<svg class="flag" viewBox="0 0 16 10" preserveAspectRatio="none" aria-label="Sweden" role="img"><rect width="16" height="10" fill="#006aa7"/><rect x="5" width="2" height="10" fill="#fecc00"/><rect y="4" width="16" height="2" fill="#fecc00"/></svg></div>
+<div class="tp-plate"><div class="name">Sven</div><div class="stack">6,350</div></div>
+</div>
+
+<div class="tp-seat" style="left: 150px; top: 450px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#8a3345"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#40131d"/><circle cx="30" cy="25" r="11" fill="#f3d9c0"/><path d="M17 30c-3-12 4-20 13-20s16 8 13 20c-1-8-6-12-13-12s-12 4-13 12z" fill="#14181b"/></svg>
+<svg class="flag" viewBox="0 0 3 2" preserveAspectRatio="none" aria-label="Japan" role="img"><rect width="3" height="2" fill="#fff"/><circle cx="1.5" cy="1" r="0.6" fill="#bc002d"/></svg></div>
+<div class="tp-plate"><div class="name">Mika</div><div class="stack">3,200</div></div>
+</div>
+
+<div class="tp-seat" style="left: 1290px; top: 450px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#46525a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#1e252a"/><circle cx="30" cy="25" r="11" fill="#e2b998"/><path d="M19 21c1-6 5-10 11-10s10 4 11 10c-3-2-7-3-11-3s-8 1-11 3z" fill="#8d9ca6"/></svg>
+<svg class="flag" viewBox="0 0 3 2" preserveAspectRatio="none" aria-label="Poland" role="img"><rect width="3" height="1" fill="#fff"/><rect y="1" width="3" height="1" fill="#dc143c"/></svg></div>
+<div class="tp-plate"><div class="name">Tomasz</div><div class="stack">12,480</div></div>
+</div>
+<span class="tp-dealer" style="position: absolute; left: 1236px; top: 356px" role="img" aria-label="Dealer button">D</span>
+
+<div style="position: absolute; left: 392px; top: 200px; display: flex" aria-label="Okonkwo's cards, face down" role="img">
+<div class="tp-card back card-s" style="transform: rotate(-6deg)"></div><div class="tp-card back card-s" style="margin-left: -18px; transform: rotate(5deg)"></div>
+</div>
+<div style="position: absolute; left: 986px; top: 200px; display: flex" aria-label="Sven's cards, face down" role="img">
+<div class="tp-card back card-s" style="transform: rotate(-5deg)"></div><div class="tp-card back card-s" style="margin-left: -18px; transform: rotate(6deg)"></div>
+</div>
+<div style="position: absolute; left: 242px; top: 432px; display: flex" aria-label="Mika's cards, face down" role="img">
+<div class="tp-card back card-s" style="transform: rotate(-6deg)"></div><div class="tp-card back card-s" style="margin-left: -18px; transform: rotate(5deg)"></div>
+</div>
+<div style="position: absolute; left: 1136px; top: 432px; display: flex" aria-label="Tomasz's cards, face down" role="img">
+<div class="tp-card back card-s" style="transform: rotate(-5deg)"></div><div class="tp-card back card-s" style="margin-left: -18px; transform: rotate(6deg)"></div>
+</div>
+
+<div style="position: absolute; inset: 0; background: rgba(7, 9, 11, 0.5); z-index: 5" aria-hidden="true"></div>
+
+<div class="tp-seat is-empty" style="left: 720px; top: 752px; z-index: 7">
+<div class="tp-avatar" style="border: 2px dashed #efc266; background: rgba(233, 180, 76, 0.1); color: #efc266"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg></div>
+<div class="tp-plate" style="border-style: solid; border-color: #e9b44c; background: rgba(60, 44, 14, 0.9); box-shadow: 0 0 0 1px #8f6a26"><div class="name" style="color: #f6d48a; font-weight: 750">Sit here</div><div class="stack" style="font-size: 14px; color: #eef3f5">Min 2,000 TEL</div></div>
+</div>
+
+<section class="tp-panel-raised" aria-label="Buy in" style="position: absolute; left: 500px; top: 120px; width: 440px; z-index: 6; padding: 16px 20px 12px; display: flex; flex-direction: column; gap: 10px; background: #161e23; border-color: #3a4952">
+
+<div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px">
+<div>
+<h2 class="t-h3" style="font-size: 18px">Sit down at Adiri 1</h2>
+<div class="t-small c-2">No-limit hold'em · blinds 50 / 100 TEL · 1 BB = 100 TEL</div>
+</div>
+<span class="tp-tag">Seat 4</span>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 12px">
+<label for="buyin-amount" class="t-micro" style="color: #a9b8c0">Buy in from your lobby balance</label>
+<div style="display: flex; align-items: center; gap: 8px"><input id="buyin-amount" class="tp-input t-num" aria-label="Buy-in amount, in TEL" value="10,000" style="width: 118px; text-align: right; font-size: 18px"><span class="c-2" style="font-weight: 700; font-size: 13px">TEL</span></div>
+</div>
+<div class="tp-slider" role="slider" aria-label="Buy-in amount" aria-valuemin="4000" aria-valuemax="10000" aria-valuenow="10000" tabindex="0" style="flex: none; height: 32px; margin: 0 6px"><div class="trk"><div class="fill" style="width: 100%"></div></div><div class="thumb" style="left: 100%"></div></div>
+<div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; color: #a9b8c0"><span>Min 2,000 TEL · 20 BB</span><span>Max 10,000 TEL · 100 BB</span></div>
+<div style="display: flex; gap: 8px">
+<button class="tp-preset" style="flex: 1; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2">20 BB<span style="font-size: 12px; font-weight: 600; color: #a9b8c0">2,000</span></button>
+<button class="tp-preset" style="flex: 1; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2">50 BB<span style="font-size: 12px; font-weight: 600; color: #a9b8c0">5,000</span></button>
+<button class="tp-preset on" style="flex: 1; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.2">100 BB<span style="font-size: 12px; font-weight: 600; color: #f6d48a">10,000</span></button>
+</div>
+</div>
+
+<div class="tp-well" style="padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; border-color: rgba(242, 193, 78, 0.45)">
+<div style="display: flex; align-items: center; gap: 8px; color: #f2c14e; font-weight: 750; font-size: 15px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>You are 5,800 TEL short</div>
+<div class="tp-kv" style="font-size: 13px"><span style="color: #a9b8c0">Buy-in 10,000 TEL, lobby balance 4,200 TEL</span><span>Short 5,800 TEL</span></div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">
+<div style="display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#4cc2ff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg>Add 5,800 TEL from your wallet</div>
+<span class="t-small" style="color: #a9b8c0">Wallet 12,650 TEL</span>
+</div>
+<div class="t-small" style="color: #a9b8c0">Your wallet asks you to confirm once, here. Then you sit down.</div>
+</div>
+
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
+<div class="tp-well" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px 8px 12px"><span id="lbl-topup" style="font-size: 13px; font-weight: 600; line-height: 1.3">Auto top-up to 100&nbsp;BB</span><button class="tp-toggle" role="switch" aria-checked="false" aria-labelledby="lbl-topup" style="padding: 0"></button></div>
+<div class="tp-well" style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px 8px 12px"><span id="lbl-bb" style="font-size: 13px; font-weight: 600; line-height: 1.3">Wait for the big blind</span><button class="tp-toggle" role="switch" aria-checked="false" aria-labelledby="lbl-bb" style="padding: 0"></button></div>
+</div>
+
+<div class="t-small" style="display: flex; align-items: center; gap: 8px; color: #b9c5cc"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>One signature from your session key. The relayer pays the fee.</div>
+
+<div style="display: flex; gap: 10px">
+<button class="tp-btn quiet" style="flex: none">Cancel</button>
+<button class="tp-btn primary" style="flex: 1">Add TEL and sit down</button>
+</div>
+
+<div class="t-small" style="text-align: center; color: #a9b8c0">Daily buy-in limit: <a href="Limits.dc.html" style="font-weight: 650">20,300 TEL left today</a></div>
+
+<span aria-hidden="true" style="position: absolute; left: 50%; bottom: -9px; width: 16px; height: 16px; margin-left: -8px; background: #161e23; border-right: 1px solid #3a4952; border-bottom: 1px solid #3a4952; transform: rotate(45deg)"></span>
+</section>
+
+</main>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

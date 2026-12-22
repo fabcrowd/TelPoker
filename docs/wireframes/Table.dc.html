@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Table</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#2F5BEA}a:hover{color:#1E3FB0}
+</style>
+</helmet>
+<div style="min-height: 900px; background: #F3F4F6; font-family: Inter, system-ui, sans-serif; color: #111827">
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 14px 32px; background: #FFFFFF; border-bottom: 1px solid #D1D5DB">
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: baseline"><span style="font-size: 20px; font-weight: 700">Adiri 1</span><span style="font-size: 14px; color: #4B5563">NLHE 6-max · 50 / 100 TEL · Hand #[HAND ID]</span></div>
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; font-size: 14px"><span>Session key valid <b>3h 42m</b></span><span>Lobby 4,200 TEL</span><button style="font: inherit; font-weight: 600; min-height: 44px; padding: 0 14px; border: 1px solid #D1D5DB; border-radius: 8px; background: #FFFFFF; color: #111827">Add chips (next hand)</button><a href="Cashier.dc.html" style="min-height: 44px; display: inline-flex; align-items: center; font-weight: 600">Leave table</a></div>
+</div>
+<div style="max-width: 1280px; margin: 0 auto; padding: 24px 32px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+<div style="flex: 999 1 640px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<div style="position: relative; width: 100%; aspect-ratio: 16 / 9; min-height: 340px">
+<div style="position: absolute; left: 8%; top: 12%; right: 8%; bottom: 12%; border-radius: 999px; background: #E5E7EB; border: 10px solid #D1D5DB"></div>
+<div style="position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%); display: flex; gap: 8px">
+<div style="width: 44px; height: 62px; border-radius: 6px; background: #FFFFFF; border: 1px solid #9CA3AF; display: flex; align-items: center; justify-content: center; font-weight: 700">A♠</div>
+<div style="width: 44px; height: 62px; border-radius: 6px; background: #FFFFFF; border: 1px solid #9CA3AF; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #B91C1C">9♥</div>
+<div style="width: 44px; height: 62px; border-radius: 6px; background: #FFFFFF; border: 1px solid #9CA3AF; display: flex; align-items: center; justify-content: center; font-weight: 700">4♣</div>
+<div style="width: 44px; height: 62px; border-radius: 6px; background: #F3F4F6; border: 1px dashed #9CA3AF"></div>
+<div style="width: 44px; height: 62px; border-radius: 6px; background: #F3F4F6; border: 1px dashed #9CA3AF"></div>
+</div>
+<div style="position: absolute; left: 50%; top: 58%; transform: translate(-50%, -50%); font-size: 15px; font-weight: 700; text-align: center">Pot 1,450 TEL<br><span style="font-size: 12px; font-weight: 500; color: #374151">escrowed in HandLedger</span></div>
+<div style="position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: 150px; background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 10px; padding: 8px 10px; font-size: 13px; line-height: 18px; text-align: center"><b>Seat 1</b><br>3,200 TEL · folded</div>
+<div style="position: absolute; right: 0; top: 18%; width: 150px; background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 10px; padding: 8px 10px; font-size: 13px; line-height: 18px; text-align: center"><b>Seat 2</b><br>8,900 TEL · bet 400</div>
+<div style="position: absolute; right: 0; bottom: 18%; width: 150px; background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 10px; padding: 8px 10px; font-size: 13px; line-height: 18px; text-align: center"><b>Seat 3</b><br>5,100 TEL · thinking</div>
+<div style="position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); width: 170px; background: #FFFFFF; border: 2px solid #2F5BEA; border-radius: 10px; padding: 8px 10px; font-size: 13px; line-height: 18px; text-align: center"><b>You · Seat 4</b><br>10,000 TEL · K♦ K♠</div>
+<div style="position: absolute; left: 0; bottom: 18%; width: 150px; background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 10px; padding: 8px 10px; font-size: 13px; line-height: 18px; text-align: center"><b>Seat 5</b><br>2,750 TEL · call 400</div>
+<div style="position: absolute; left: 0; top: 18%; width: 150px; background: #F9FAFB; border: 1px dashed #9CA3AF; border-radius: 10px; padding: 8px 10px; font-size: 13px; line-height: 18px; text-align: center; color: #4B5563"><b>Seat 6</b><br>Empty · sit here</div>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 12px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+<button style="font: inherit; font-weight: 600; min-height: 48px; padding: 0 22px; border: 1px solid #D1D5DB; border-radius: 8px; background: #FFFFFF; color: #111827">Fold</button>
+<button style="font: inherit; font-weight: 600; min-height: 48px; padding: 0 22px; border: 1px solid #D1D5DB; border-radius: 8px; background: #FFFFFF; color: #111827">Call 400</button>
+<label style="display: flex; gap: 8px; align-items: center; font-size: 14px">Raise to<input type="number" value="1200" style="font: inherit; width: 110px; min-height: 44px; padding: 0 10px; border: 1px solid #D1D5DB; border-radius: 8px; box-sizing: border-box"></label>
+<button style="font: inherit; font-weight: 600; min-height: 48px; padding: 0 22px; border: 0; border-radius: 8px; background: #2F5BEA; color: #FFFFFF">Raise</button>
+<span style="margin-left: auto; font-size: 14px; color: #4B5563">Time bank 18 s</span>
+</div>
+<div style="font-size: 13px; line-height: 20px; color: #4B5563">Each click is signed by your session key (no wallet pop-up) and sent on chain as HandLedger.act by the relayer. Play continues at once. If the relayer has not included it in [K] s, your browser submits it itself.</div>
+</div>
+</div>
+<div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+<div style="background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 16px; line-height: 22px">Deck seeds</h2>
+<div style="font-size: 13px; line-height: 20px; color: #374151; word-break: break-all">Server seed hash 0x4f1c…e29a, committed last hand. Your seed and 4 others mixed in at startHand.</div>
+<a href="https://telscan.io/" style="font-size: 14px; min-height: 32px; display: inline-flex; align-items: center">View startHand tx</a>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #D1D5DB; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+<h2 style="margin: 0; font-size: 16px; line-height: 22px">This hand on chain</h2>
+<div style="display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 18px">
+<div style="display: flex; justify-content: space-between; gap: 8px"><span>startHand</span><span style="color: #047857; font-weight: 600">Final</span></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span>postBlind · seat 5 · 50</span><span style="color: #047857; font-weight: 600">Final</span></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span>postBlind · seat 1 · 100</span><span style="color: #047857; font-weight: 600">Final</span></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span>act · you · raise 300</span><span style="color: #047857; font-weight: 600">Final</span></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span>act · seat 2 · bet 400</span><span style="color: #047857; font-weight: 600">Included</span></div>
+<div style="display: flex; justify-content: space-between; gap: 8px"><span>act · seat 5 · call 400</span><span style="color: #B45309; font-weight: 600">Broadcast</span></div>
+</div>
+<div style="border-top: 1px solid #E5E7EB; padding-top: 10px; font-size: 13px; color: #374151">9 TEL transactions so far · gas paid by relayer</div>
+</div>
+<div style="background: #FFFFFF; border: 1px dashed #9CA3AF; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 8px">
+<h2 style="margin: 0; font-size: 16px; line-height: 22px">After the hand</h2>
+<div style="font-size: 13px; line-height: 20px; color: #374151">settle reveals the server seed. The contract rebuilds the deck, ranks the hands, pays the pots and takes rake. Verify deck repeats that in your browser.</div>
+<button style="font: inherit; font-size: 14px; font-weight: 600; min-height: 44px; border: 1px solid #D1D5DB; border-radius: 8px; background: #FFFFFF; color: #111827">Verify deck</button>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

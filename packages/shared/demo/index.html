@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>TelcoinPoker wallet demo</title>
+    <style>
+      body { font: 15px/1.5 system-ui, sans-serif; max-width: 560px; margin: 48px auto; padding: 0 16px; color: #1b1f24; }
+      button { font: inherit; padding: 10px 16px; border: 1px solid #2c5cc5; background: #2c5cc5; color: #fff; border-radius: 6px; cursor: pointer; }
+      button:disabled { opacity: 0.5; cursor: default; }
+      #log { margin-top: 20px; padding: 12px; background: #f3f5f8; border-radius: 6px; white-space: pre-wrap; font-family: ui-monospace, monospace; font-size: 13px; min-height: 3em; }
+    </style>
+  </head>
+  <body>
+    <h1>Add Telcoin Network</h1>
+    <p>One click: the site connects to your wallet, then MetaMask switches to the network you pick, adding it first if needed. MetaMask asks you to approve; nothing is sent.</p>
+    <select id="network" aria-label="Network"></select>
+    <select id="wallet" aria-label="Wallet"></select>
+    <button id="add">Connect and add the network</button>
+    <h2>Fund the Adiri test wallet</h2>
+    <p>The <a id="faucet" target="_blank" rel="noreferrer">Adiri faucet</a> needs a connected wallet, so request test TEL for your own address there, then send some on to the test wallet below.</p>
+    <p><input id="to" size="46" placeholder="Test wallet address (0x...)" aria-label="Test wallet address" /></p>
+    <p><small>Run <code>npm run adiri:wallet</code> at the repo root to print it.</small></p>
+    <p><input id="amount" value="1" size="8" aria-label="Amount in TEL" /> TEL <button id="send">Send test TEL on Adiri</button></p>
+    <div id="log" aria-live="polite"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

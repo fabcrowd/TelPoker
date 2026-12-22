@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Table, chain states</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="table-chain" style="width: 1440px; height: 900px; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<header style="height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 20px; background: #0f1518; border-bottom: 1px solid #2a363d">
+<div style="display: flex; align-items: baseline; gap: 14px">
+<h1 style="font-size: 16px; font-weight: 750; font-stretch: 108%">Chain states at the table</h1>
+<span class="t-small c-3">Play never waits for a seal. These four situations change what the table shows.</span>
+<span class="t-small c-3" style="padding-left: 12px; border-left: 1px solid #2a363d">Sample data</span>
+</div>
+<div style="display: flex; align-items: center; gap: 18px; font-size: 12px; font-weight: 600; color: #b9c5cc">
+<span style="display: inline-flex; align-items: center; gap: 6px"><i class="tp-seal"></i>Signed</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><i class="tp-seal sent"></i>Sent</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><i class="tp-seal included"></i>Included</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><i class="tp-seal final"></i>Final</span>
+</div>
+</header>
+
+<main style="flex: 1; min-height: 0; padding: 16px; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; gap: 16px; background: #0b0f12">
+
+<!-- (a) Relayer slow -->
+<section class="tp-panel" aria-label="Relayer slow" style="overflow: hidden; display: flex; flex-direction: column; min-height: 0">
+<div class="tp-room" style="flex: 1; min-height: 0">
+<div class="tp-table-wrap flat" style="left: 28px; top: -90px; width: 640px; height: 330px">
+<div class="tp-table-plane"><div class="tp-rail"></div><div class="tp-inlay"></div><div class="tp-felt"><div class="tp-betline"></div></div></div>
+</div>
+
+<div class="tp-seat far" style="left: 100px; top: 78px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#1f6f5c"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#0f3d33"/><circle cx="30" cy="25" r="11" fill="#7a4a2e"/><path d="M19 22c0-7 5-11 11-11s11 4 11 11c-3-3-7-4-11-4s-8 1-11 4z" fill="#17110d"/></svg>
+<svg class="flag" viewBox="0 0 3 2" preserveAspectRatio="none" aria-label="Nigeria" role="img"><rect width="1" height="2" fill="#008751"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#008751"/></svg></div>
+<div class="tp-plate"><div class="name">Okonkwo</div><div class="stack">8,100</div></div>
+<span class="tp-act raise">Raise 400<i class="tp-seal final" role="img" aria-label="Final on chain"></i></span>
+</div>
+<div class="tp-seat far" style="left: 596px; top: 78px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#2a5f8f"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#162f48"/><circle cx="30" cy="25" r="11" fill="#f0d2b6"/><path d="M19 24c-1-8 4-13 11-13s12 5 11 13c-2-5-6-7-11-7s-9 2-11 7z" fill="#6b4a2a"/></svg>
+<svg class="flag" viewBox="0 0 16 10" preserveAspectRatio="none" aria-label="Sweden" role="img"><rect width="16" height="10" fill="#006aa7"/><rect x="5" width="2" height="10" fill="#fecc00"/><rect y="4" width="16" height="2" fill="#fecc00"/></svg></div>
+<div class="tp-plate"><div class="name">Sven</div><div class="stack">6,350</div></div>
+<span class="tp-act fold">Fold</span>
+</div>
+
+<div class="tp-pot" style="position: absolute; left: 348px; top: 14px; transform: translateX(-50%)"><span class="label">Pot</span><span class="total" style="font-size: 24px">650</span></div>
+
+<div class="card-m" style="position: absolute; left: 348px; top: 92px; transform: translateX(-50%); display: flex" aria-label="Your cards">
+<div class="tp-card d" role="img" aria-label="King of diamonds" style="transform: rotate(-5deg)"><span class="rk">K</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg></div>
+<div class="tp-card s" role="img" aria-label="King of spades" style="margin-left: -18px; transform: rotate(5deg)"><span class="rk">K</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg></div>
+</div>
+
+<span class="tp-act call" style="position: absolute; left: 348px; top: 180px; transform: translateX(-50%)">Call 400<i class="tp-seal sent" role="img" aria-label="Sent, not yet in a block"></i></span>
+
+<div class="tp-seat is-hero" style="left: 348px; top: 240px; flex-direction: row; width: 250px; gap: 10px">
+<div class="tp-avatar" style="width: 52px; height: 52px; flex: none"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#c9963a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#3d2c22"/><circle cx="30" cy="25" r="11" fill="#d9a77e"/><path d="M19 23c0-8 5-12 11-12s11 4 11 12c-3-4-7-6-11-6s-8 2-11 6z" fill="#3d2c22"/></svg>
+<svg class="flag" viewBox="0 0 3 3" preserveAspectRatio="none" aria-label="Netherlands" role="img"><rect width="3" height="1" fill="#ae1c28"/><rect y="1" width="3" height="1" fill="#fff"/><rect y="2" width="3" height="1" fill="#21468b"/></svg></div>
+<div class="tp-plate" style="text-align: left; display: flex; align-items: center; justify-content: space-between; gap: 10px"><div><div class="name">river_fox <span class="c-3">· you</span></div><div class="stack">9,700</div></div><div style="text-align: right"><div class="t-micro" style="color: #f2c14e">Clock running</div><div class="t-num" style="font-size: 17px; color: #eef3f5">0:14</div></div></div>
+</div>
+
+<div style="position: absolute; left: 12px; right: 12px; bottom: 10px; height: 66px; display: flex; align-items: center; gap: 14px; padding: 0 14px; border-radius: 10px; background: #2a2412; border: 1px solid rgba(242, 193, 78, 0.55)">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#f2c14e" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+<div style="flex: 1; min-width: 0">
+<div style="font-size: 15px; font-weight: 750; color: #f2c14e">Your call is taking longer than usual</div>
+<div class="t-small" style="color: #cfd8dd">Signed, but not on chain yet. The on-chain clock is still running.</div>
+</div>
+<button class="tp-btn small chain" style="flex: none">Send it directly from your wallet</button>
+</div>
+</div>
+<div style="flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; height: 46px; border-top: 1px solid #2a363d">
+<span class="tp-tag brass" style="flex: none">Relayer slow</span>
+<span class="t-small" style="color: #b9c5cc">The action stays signed. You can wait, or send it yourself and pay that one fee.</span>
+</div>
+</section>
+
+<!-- (b) Resync -->
+<section class="tp-panel" aria-label="Resync" style="overflow: hidden; display: flex; flex-direction: column; min-height: 0">
+<div class="tp-room" style="flex: 1; min-height: 0">
+<div class="tp-table-wrap flat" style="left: 28px; top: 54px; width: 640px; height: 280px">
+<div class="tp-table-plane"><div class="tp-rail"></div><div class="tp-inlay"></div><div class="tp-felt"><div class="tp-betline"></div></div></div>
+</div>
+
+<div class="tp-seat far" style="left: 80px; top: 170px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#1f6f5c"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#0f3d33"/><circle cx="30" cy="25" r="11" fill="#7a4a2e"/><path d="M19 22c0-7 5-11 11-11s11 4 11 11c-3-3-7-4-11-4s-8 1-11 4z" fill="#17110d"/></svg>
+<svg class="flag" viewBox="0 0 3 2" preserveAspectRatio="none" aria-label="Nigeria" role="img"><rect width="1" height="2" fill="#008751"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#008751"/></svg></div>
+<div class="tp-plate"><div class="name">Okonkwo</div><div class="stack">8,100</div></div>
+</div>
+<div class="tp-seat far" style="left: 616px; top: 170px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#2a5f8f"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#162f48"/><circle cx="30" cy="25" r="11" fill="#f0d2b6"/><path d="M19 24c-1-8 4-13 11-13s12 5 11 13c-2-5-6-7-11-7s-9 2-11 7z" fill="#6b4a2a"/></svg>
+<svg class="flag" viewBox="0 0 16 10" preserveAspectRatio="none" aria-label="Sweden" role="img"><rect width="16" height="10" fill="#006aa7"/><rect x="5" width="2" height="10" fill="#fecc00"/><rect y="4" width="16" height="2" fill="#fecc00"/></svg></div>
+<div class="tp-plate"><div class="name">Sven</div><div class="stack">6,350</div></div>
+</div>
+
+<div class="tp-bet" style="position: absolute; left: 150px; top: 206px"><span class="tp-chipstack"><i class="tp-chip v100"></i><i class="tp-chip v100"></i><i class="tp-chip v100"></i><i class="tp-chip v100"></i></span><span class="amt">400</span></div>
+<div class="tp-bet" style="position: absolute; left: 470px; top: 206px; flex-direction: row-reverse"><span class="tp-chipstack"><i class="tp-chip v100"></i><i class="tp-chip v100"></i><i class="tp-chip v100"></i><i class="tp-chip v100"></i></span><span class="amt">400</span></div>
+
+<div class="card-m" style="position: absolute; left: 348px; top: 210px; transform: translateX(-50%); display: flex" aria-label="Your cards">
+<div class="tp-card d" role="img" aria-label="King of diamonds" style="transform: rotate(-5deg)"><span class="rk">K</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg></div>
+<div class="tp-card s" role="img" aria-label="King of spades" style="margin-left: -18px; transform: rotate(5deg)"><span class="rk">K</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg></div>
+</div>
+<div class="tp-seat is-hero" style="left: 348px; top: 322px; flex-direction: row; width: 250px; gap: 10px">
+<div class="tp-avatar" style="width: 44px; height: 44px; flex: none"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#c9963a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#3d2c22"/><circle cx="30" cy="25" r="11" fill="#d9a77e"/><path d="M19 23c0-8 5-12 11-12s11 4 11 12c-3-4-7-6-11-6s-8 2-11 6z" fill="#3d2c22"/></svg></div>
+<div class="tp-plate" style="text-align: left; padding: 5px 12px"><div class="name">river_fox <span class="c-3">· you</span></div><div class="stack" style="font-size: 17px">9,700</div></div>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; top: 44px; bottom: 0; background: rgba(7, 9, 11, 0.38); z-index: 2" aria-hidden="true"></div>
+
+<div class="tp-panel-raised" style="position: absolute; left: 190px; top: 52px; width: 316px; z-index: 3; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; background: #161e23; border-color: #3a4952">
+<div style="display: flex; align-items: center; gap: 10px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4cc2ff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg><h2 class="t-h3" style="font-size: 17px">Catching up with the chain</h2></div>
+<div class="t-small" style="color: #cfd8dd">The table is paused while it catches up. Your chips are safe in the table contract. Play resumes from the last valid action.</div>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; background: #0f1518; border-bottom: 1px solid #2a363d; z-index: 4">
+<div style="display: flex; align-items: center; gap: 10px"><span style="font-size: 14px; font-weight: 750; font-stretch: 108%">Adiri 1</span><span class="tp-tag brass">Table paused</span></div>
+<a href="Cashier.dc.html" class="tp-btn small quiet" data-exit="enabled">Leave table</a>
+</div>
+</div>
+<div style="flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; height: 46px; border-top: 1px solid #2a363d">
+<span class="tp-tag brass" style="flex: none">Resync</span>
+<span class="t-small" style="color: #b9c5cc">The table pauses for everyone. Chips and cards stay put. Leave table stays on.</span>
+</div>
+</section>
+
+<!-- (c) Voided hand -->
+<section class="tp-panel" aria-label="Voided hand" style="overflow: hidden; display: flex; flex-direction: column; min-height: 0">
+<div class="tp-room" style="flex: 1; min-height: 0">
+<div class="tp-table-wrap flat" style="left: 28px; top: 54px; width: 640px; height: 280px">
+<div class="tp-table-plane"><div class="tp-rail"></div><div class="tp-inlay"></div><div class="tp-felt"><div class="tp-betline"></div></div></div>
+</div>
+
+<div class="tp-seat far" style="left: 74px; top: 150px; z-index: 3">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#1f6f5c"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#0f3d33"/><circle cx="30" cy="25" r="11" fill="#7a4a2e"/><path d="M19 22c0-7 5-11 11-11s11 4 11 11c-3-3-7-4-11-4s-8 1-11 4z" fill="#17110d"/></svg>
+<svg class="flag" viewBox="0 0 3 2" preserveAspectRatio="none" aria-label="Nigeria" role="img"><rect width="1" height="2" fill="#008751"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#008751"/></svg></div>
+<div class="tp-plate"><div class="name">Okonkwo</div><div class="stack">8,500</div></div>
+<span class="tp-tag mint" style="margin-top: 6px">Returned 400</span>
+</div>
+<div class="tp-seat far" style="left: 622px; top: 150px; z-index: 3">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#2a5f8f"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#162f48"/><circle cx="30" cy="25" r="11" fill="#f0d2b6"/><path d="M19 24c-1-8 4-13 11-13s12 5 11 13c-2-5-6-7-11-7s-9 2-11 7z" fill="#6b4a2a"/></svg>
+<svg class="flag" viewBox="0 0 16 10" preserveAspectRatio="none" aria-label="Sweden" role="img"><rect width="16" height="10" fill="#006aa7"/><rect x="5" width="2" height="10" fill="#fecc00"/><rect y="4" width="16" height="2" fill="#fecc00"/></svg></div>
+<div class="tp-plate"><div class="name">Sven</div><div class="stack">6,750</div></div>
+<span class="tp-tag mint" style="margin-top: 6px">Returned 400</span>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; top: 44px; bottom: 0; background: rgba(7, 9, 11, 0.38); z-index: 2" aria-hidden="true"></div>
+
+<div class="tp-panel-raised" style="position: absolute; left: 148px; top: 58px; width: 400px; z-index: 3; padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 10px; background: #161e23; border-color: #3a4952">
+<div>
+<h2 class="t-h3" style="font-size: 17px">Hand #48,240 was voided</h2>
+<div class="t-small" style="color: #cfd8dd">Every bet goes back to the player who made it.</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 5px; padding: 9px 12px; border-radius: 8px; background: #0f1518; border: 1px solid #2a363d">
+<div class="t-micro" style="color: #a9b8c0">Bets returned</div>
+<div class="tp-kv" style="font-size: 13px"><span style="color: #eef3f5; font-weight: 650">river_fox <span style="color: #a9b8c0; font-weight: 500">· you</span></span><span>100 TEL</span></div>
+<div class="tp-kv" style="font-size: 13px"><span style="color: #eef3f5">Okonkwo</span><span>400 TEL</span></div>
+<div class="tp-kv" style="font-size: 13px"><span style="color: #eef3f5">Sven</span><span>400 TEL</span></div>
+</div>
+<div class="tp-kv"><span style="color: #b9c5cc">Your share of the operator bond, paid by the same transaction</span><span>[BOND SHARE] TEL</span></div>
+<a href="HandHistory.dc.html" class="tp-btn">View transaction</a>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; background: #0f1518; border-bottom: 1px solid #2a363d; z-index: 4">
+<div style="display: flex; align-items: center; gap: 10px"><span style="font-size: 14px; font-weight: 750; font-stretch: 108%">Adiri 1</span><span class="tp-tag coral">Hand voided</span></div>
+<a href="Cashier.dc.html" class="tp-btn small quiet" data-exit="enabled">Leave table</a>
+</div>
+</div>
+<div style="flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; height: 46px; border-top: 1px solid #2a363d">
+<span class="tp-tag coral" style="flex: none">Voided hand</span>
+<span class="t-small" style="color: #b9c5cc">Everyone gets their bets back, plus a share of the operator bond, paid in the same transaction.</span>
+</div>
+</section>
+
+<!-- (d) Force exit -->
+<section class="tp-panel" aria-label="Force exit" style="overflow: hidden; display: flex; flex-direction: column; min-height: 0">
+<div class="tp-room" style="flex: 1; min-height: 0">
+<div class="tp-table-wrap flat" style="left: 28px; top: 54px; width: 640px; height: 280px">
+<div class="tp-table-plane"><div class="tp-rail"></div><div class="tp-inlay"></div><div class="tp-felt"><div class="tp-betline"></div></div></div>
+</div>
+
+<div class="tp-seat far" style="left: 74px; top: 170px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#1f6f5c"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#0f3d33"/><circle cx="30" cy="25" r="11" fill="#7a4a2e"/><path d="M19 22c0-7 5-11 11-11s11 4 11 11c-3-3-7-4-11-4s-8 1-11 4z" fill="#17110d"/></svg>
+<svg class="flag" viewBox="0 0 3 2" preserveAspectRatio="none" aria-label="Nigeria" role="img"><rect width="1" height="2" fill="#008751"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#008751"/></svg></div>
+<div class="tp-plate"><div class="name">Okonkwo</div><div class="stack">8,100</div></div>
+</div>
+<div class="tp-seat far" style="left: 622px; top: 170px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#2a5f8f"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#162f48"/><circle cx="30" cy="25" r="11" fill="#f0d2b6"/><path d="M19 24c-1-8 4-13 11-13s12 5 11 13c-2-5-6-7-11-7s-9 2-11 7z" fill="#6b4a2a"/></svg>
+<svg class="flag" viewBox="0 0 16 10" preserveAspectRatio="none" aria-label="Sweden" role="img"><rect width="16" height="10" fill="#006aa7"/><rect x="5" width="2" height="10" fill="#fecc00"/><rect y="4" width="16" height="2" fill="#fecc00"/></svg></div>
+<div class="tp-plate"><div class="name">Sven</div><div class="stack">6,350</div></div>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; top: 44px; bottom: 0; background: rgba(7, 9, 11, 0.38); z-index: 2" aria-hidden="true"></div>
+
+<div class="tp-panel-raised" style="position: absolute; left: 148px; top: 58px; width: 400px; z-index: 3; padding: 14px 18px 16px; display: flex; flex-direction: column; gap: 10px; background: #161e23; border-color: #3a4952">
+<div>
+<h2 class="t-h3" style="font-size: 17px">The operator has not responded for <span style="white-space: nowrap">[FORCE EXIT WINDOW]</span></h2>
+<div class="t-small" style="color: #cfd8dd; margin-top: 4px">Take your 9,700 TEL off the table yourself. This needs nothing from the operator.</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span class="t-micro" style="color: #a9b8c0">First</span>
+<a href="Cashier.dc.html" class="tp-btn primary" data-exit="enabled">Force exit to my lobby balance</a>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span class="t-micro" style="color: #a9b8c0">Then</span>
+<a href="Cashier.dc.html" class="tp-btn" data-exit="enabled">Withdraw to wallet</a>
+</div>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; top: 0; height: 44px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; background: #0f1518; border-bottom: 1px solid #2a363d; z-index: 4">
+<div style="display: flex; align-items: center; gap: 10px"><span style="font-size: 14px; font-weight: 750; font-stretch: 108%">Adiri 1</span><span class="tp-tag brass">Operator not responding</span></div>
+<a href="Cashier.dc.html" class="tp-btn small" data-exit="enabled">Force exit</a>
+</div>
+</div>
+<div style="flex: none; display: flex; align-items: center; gap: 12px; padding: 0 16px; height: 46px; border-top: 1px solid #2a363d">
+<span class="tp-tag brass" style="flex: none">Force exit</span>
+<span class="t-small" style="color: #b9c5cc">If the operator stops settling, Leave table becomes Force exit. It is never disabled.</span>
+</div>
+</section>
+
+</main>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

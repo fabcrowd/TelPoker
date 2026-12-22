@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="settings" style="min-height: 2780px; display: flex; flex-direction: column">
+
+<svg width="0" height="0" style="position: absolute" aria-hidden="true" focusable="false"><defs>
+<path id="p-sp" d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/>
+<path id="p-he" d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/>
+<path id="p-di" d="M12 1.8 20 12 12 22.2 4 12z"/>
+<path id="p-cl" d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/>
+</defs></svg>
+
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 8px 24px; background: #0f1518; border-bottom: 1px solid #2a363d">
+<div style="display: flex; align-items: center; gap: 8px 22px; flex-wrap: wrap">
+<a href="Lobby.dc.html" class="tp-brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="1.5" width="18" height="21" rx="4" fill="#e9b44c"/><path transform="translate(5.4 5.2) scale(0.55)" fill="#12181c" d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg>TelcoinPoker</a>
+<nav class="tp-nav" aria-label="Main" style="flex-wrap: wrap">
+<a href="Lobby.dc.html">Cash games</a><a href="Tournaments.dc.html">Tournaments</a><a href="Leaderboard.dc.html">Leaderboard</a><a href="HandHistory.dc.html">Hands</a><a href="Trust.dc.html">How it is secured</a>
+</nav>
+</div>
+<div style="display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap">
+<span class="tp-tag tel"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>Session key 3h 42m</span>
+<div style="display: flex; flex-direction: column; align-items: flex-end"><span class="t-micro">Lobby balance</span><span class="tp-balance" style="font-size: 16px">4,200<span class="unit">TEL</span></span></div>
+<a href="Cashier.dc.html" class="tp-btn small primary">Cashier</a>
+<a href="Profile.dc.html" aria-label="Your profile, river_fox" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: #eef3f5; text-decoration: none; font-weight: 650; font-size: 14px"><svg viewBox="0 0 60 60" width="34" height="34" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#c9963a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#3d2c22"/><circle cx="30" cy="25" r="11" fill="#d9a77e"/><path d="M19 23c0-8 5-12 11-12s11 4 11 12c-3-4-7-6-11-6s-8 2-11 6z" fill="#3d2c22"/></svg>river_fox</a>
+<a href="Settings.dc.html" class="tp-iconbtn" aria-label="Settings" style="width: 40px; height: 40px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/></svg></a>
+</div>
+</header>
+
+<main style="max-width: 1320px; margin: 0 auto; width: 100%; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 20px; flex: 1">
+
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 class="t-h1">Settings</h1>
+<p class="c-2" style="max-width: 680px">Changes save as you make them, and follow your account to every device. A redesign of ours never resets them.</p>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start">
+
+<nav aria-label="Settings sections" style="flex: 1 1 200px; max-width: 260px; min-width: 0; align-self: flex-start">
+<div class="tp-nav" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 2px">
+<a href="#table" class="on">Table</a><a href="#cards">Cards</a><a href="#betting">Betting</a><a href="#at-table">At the table</a><a href="#motion">Motion</a><a href="#sound">Sound</a><a href="#hotkeys">Hotkeys</a><a href="#popups">Pop-ups</a><a href="#privacy">Privacy</a><a href="#account">Account</a>
+</div>
+</nav>
+
+<div style="flex: 999 1 560px; min-width: 0; columns: 440px 2; column-gap: 20px">
+
+<!-- Table -->
+<section id="table" class="tp-panel" aria-labelledby="h-table" style="break-inside: avoid; margin-bottom: 20px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<h2 id="h-table" class="t-h2">Table view</h2>
+<div class="tp-seg" role="group" aria-label="Table view" style="align-self: flex-start; flex-wrap: wrap">
+<button class="on" aria-pressed="true" style="flex-direction: column; gap: 8px; padding: 10px 12px 8px; height: auto">
+<span aria-hidden="true" style="position: relative; display: block; width: 96px; height: 58px; border-radius: 6px; background: #0b0f12; overflow: hidden">
+<span style="position: absolute; left: 14px; right: 14px; top: 7px; bottom: 9px; border-radius: 999px; background: radial-gradient(ellipse at 50% 35%, #24808a, #17636c 55%, #0c3d45); border: 3px solid #3d2c22; transform: perspective(90px) rotateX(26deg)"></span>
+<span style="position: absolute; left: 45px; top: 47px; width: 6px; height: 6px; border-radius: 50%; background: #e9b44c"></span>
+<span style="position: absolute; left: 7px; top: 34px; width: 6px; height: 6px; border-radius: 50%; background: #b9c5cc"></span>
+<span style="position: absolute; left: 20px; top: 10px; width: 6px; height: 6px; border-radius: 50%; background: #b9c5cc"></span>
+<span style="position: absolute; left: 45px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: #b9c5cc"></span>
+<span style="position: absolute; left: 70px; top: 10px; width: 6px; height: 6px; border-radius: 50%; background: #b9c5cc"></span>
+<span style="position: absolute; left: 83px; top: 34px; width: 6px; height: 6px; border-radius: 50%; background: #b9c5cc"></span>
+</span>Seat</button>
+<button aria-pressed="false" style="flex-direction: column; gap: 8px; padding: 10px 12px 8px; height: auto">
+<span aria-hidden="true" style="position: relative; display: block; width: 96px; height: 58px; border-radius: 6px; background: #0b0f12; overflow: hidden">
+<span style="position: absolute; left: 9px; right: 9px; top: 9px; bottom: 9px; border-radius: 999px; background: radial-gradient(ellipse at 50% 35%, #24808a, #17636c 55%, #0c3d45); border: 3px solid #3d2c22"></span>
+<span style="position: absolute; left: 45px; top: 48px; width: 6px; height: 6px; border-radius: 50%; background: #e9b44c"></span>
+<span style="position: absolute; left: 25px; top: 46px; width: 6px; height: 6px; border-radius: 50%; background: #b9c5cc"></span>
+<span style="position: absolute; left: 65px; top: 46px; width: 6px; height: 6px; border-radius: 50%; background: #b9c5cc"></span>
+<span style="position: absolute; left: 5px; top: 36px; width: 6px; height: 6px; border-radius: 50%; background: #b9c5cc"></span>
+<span style="position: absolute; left: 85px; top: 36px; width: 6px; height: 6px; border-radius: 50%; background: #b9c5cc"></span>
+<span style="position: absolute; left: 8px; top: 16px; width: 6px; height: 6px; border-radius: 50%; background: #b9c5cc"></span>
+<span style="position: absolute; left: 82px; top: 16px; width: 6px; height: 6px; border-radius: 50%; background: #b9c5cc"></span>
+<span style="position: absolute; left: 28px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: #b9c5cc"></span>
+<span style="position: absolute; left: 62px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: #b9c5cc"></span>
+</span>Classic</button>
+<button aria-pressed="false" style="flex-direction: column; gap: 8px; padding: 10px 12px 8px; height: auto">
+<span aria-hidden="true" style="position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; width: 96px; height: 58px; padding: 4px; border-radius: 6px; background: #0b0f12; box-sizing: border-box">
+<span style="border-radius: 8px; background: radial-gradient(ellipse at 50% 35%, #24808a, #0c3d45); border: 2px solid #3d2c22"></span>
+<span style="border-radius: 8px; background: radial-gradient(ellipse at 50% 35%, #24808a, #0c3d45); border: 2px solid #e9b44c"></span>
+<span style="border-radius: 8px; background: radial-gradient(ellipse at 50% 35%, #24808a, #0c3d45); border: 2px solid #3d2c22"></span>
+<span style="border-radius: 8px; background: radial-gradient(ellipse at 50% 35%, #24808a, #0c3d45); border: 2px solid #3d2c22"></span>
+</span>Tile</button>
+</div>
+<p class="t-small c-3">Seat view tilts the table away from you. Classic is flat and denser, and is the default for nine seats. Tile is Classic scaled down when two or more tables are open.</p>
+<hr class="tp-rule">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-weight: 650">Felt color</div>
+<div role="group" aria-label="Felt color" style="display: flex; gap: 12px; flex-wrap: wrap">
+<button aria-label="Adiri teal" aria-pressed="true" style="width: 76px; padding: 4px; border-radius: 10px; border: 2px solid #e9b44c; background: transparent; display: flex; flex-direction: column; gap: 6px; align-items: center"><span style="display: block; width: 100%; height: 44px; border-radius: 6px; background: radial-gradient(ellipse at 40% 30%, var(--felt-hi), var(--felt-mid) 55%, var(--felt-lo))"></span><span class="t-small" style="color: #f2f5f7">Adiri</span></button>
+<button class="felt-green" aria-label="Classic green" aria-pressed="false" style="width: 76px; padding: 4px; border-radius: 10px; border: 1px solid #2a363d; background: transparent; display: flex; flex-direction: column; gap: 6px; align-items: center"><span style="display: block; width: 100%; height: 44px; border-radius: 6px; background: radial-gradient(ellipse at 40% 30%, var(--felt-hi), var(--felt-mid) 55%, var(--felt-lo))"></span><span class="t-small c-2">Green</span></button>
+<button class="felt-blue" aria-label="Night blue" aria-pressed="false" style="width: 76px; padding: 4px; border-radius: 10px; border: 1px solid #2a363d; background: transparent; display: flex; flex-direction: column; gap: 6px; align-items: center"><span style="display: block; width: 100%; height: 44px; border-radius: 6px; background: radial-gradient(ellipse at 40% 30%, var(--felt-hi), var(--felt-mid) 55%, var(--felt-lo))"></span><span class="t-small c-2">Blue</span></button>
+<button class="felt-wine" aria-label="Wine" aria-pressed="false" style="width: 76px; padding: 4px; border-radius: 10px; border: 1px solid #2a363d; background: transparent; display: flex; flex-direction: column; gap: 6px; align-items: center"><span style="display: block; width: 100%; height: 44px; border-radius: 6px; background: radial-gradient(ellipse at 40% 30%, var(--felt-hi), var(--felt-mid) 55%, var(--felt-lo))"></span><span class="t-small c-2">Wine</span></button>
+<button class="felt-slate" aria-label="Slate" aria-pressed="false" style="width: 76px; padding: 4px; border-radius: 10px; border: 1px solid #2a363d; background: transparent; display: flex; flex-direction: column; gap: 6px; align-items: center"><span style="display: block; width: 100%; height: 44px; border-radius: 6px; background: radial-gradient(ellipse at 40% 30%, var(--felt-hi), var(--felt-mid) 55%, var(--felt-lo))"></span><span class="t-small c-2">Slate</span></button>
+</div>
+</div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap">
+<div style="flex: 1 1 240px"><div style="font-weight: 650">Rail finish</div><div class="t-small c-3">The wood and leather around the felt.</div></div>
+<div class="tp-seg" role="group" aria-label="Rail finish"><button class="on" aria-pressed="true">Walnut</button><button aria-pressed="false">Black leather</button><button aria-pressed="false">Oak</button></div>
+</div>
+</section>
+
+<!-- Cards -->
+<section id="cards" class="tp-panel" aria-labelledby="h-cards" style="break-inside: avoid; margin-bottom: 20px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<h2 id="h-cards" class="t-h2">Cards</h2>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap">
+<div style="flex: 1 1 260px"><div style="font-weight: 650">Four-color deck</div><div class="t-small c-3">Spades black, hearts red, diamonds blue, clubs green. Off gives red and black.</div></div>
+<button class="tp-toggle on" role="switch" aria-checked="true" aria-label="Four-color deck"></button>
+</div>
+<hr class="tp-rule">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="font-weight: 650">Deck back</div>
+<div role="group" aria-label="Deck back" style="display: flex; gap: 12px; flex-wrap: wrap">
+<button aria-label="Teal lattice" aria-pressed="true" style="padding: 6px; border-radius: 10px; border: 2px solid #e9b44c; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="tp-card back" style="--card-w: 40px"></span><span class="t-small" style="color: #f2f5f7">Teal</span></button>
+<button aria-label="Navy" aria-pressed="false" style="padding: 6px; border-radius: 10px; border: 1px solid #2a363d; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="tp-card back" style="--card-w: 40px; background: repeating-linear-gradient(45deg, rgba(246,212,138,0.2) 0 1.5px, rgba(0,0,0,0) 1.5px 7px), repeating-linear-gradient(-45deg, rgba(246,212,138,0.2) 0 1.5px, rgba(0,0,0,0) 1.5px 7px), linear-gradient(160deg, #2e5fae, #112a55)"></span><span class="t-small c-2">Navy</span></button>
+<button aria-label="Wine" aria-pressed="false" style="padding: 6px; border-radius: 10px; border: 1px solid #2a363d; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="tp-card back" style="--card-w: 40px; background: repeating-linear-gradient(45deg, rgba(246,212,138,0.2) 0 1.5px, rgba(0,0,0,0) 1.5px 7px), repeating-linear-gradient(-45deg, rgba(246,212,138,0.2) 0 1.5px, rgba(0,0,0,0) 1.5px 7px), linear-gradient(160deg, #8a3345, #40131d)"></span><span class="t-small c-2">Wine</span></button>
+<button aria-label="Graphite" aria-pressed="false" style="padding: 6px; border-radius: 10px; border: 1px solid #2a363d; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="tp-card back" style="--card-w: 40px; background: repeating-linear-gradient(45deg, rgba(246,212,138,0.2) 0 1.5px, rgba(0,0,0,0) 1.5px 7px), repeating-linear-gradient(-45deg, rgba(246,212,138,0.2) 0 1.5px, rgba(0,0,0,0) 1.5px 7px), linear-gradient(160deg, #46525a, #1e252a)"></span><span class="t-small c-2">Graphite</span></button>
+</div>
+</div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap">
+<div style="flex: 1 1 240px"><div style="font-weight: 650">Card size</div><div class="t-small c-3">S is 40 px wide, M 56, L 68, XL 86. It never changes on its own.</div></div>
+<div class="tp-seg" role="group" aria-label="Card size"><button aria-pressed="false">S</button><button aria-pressed="false">M</button><button class="on" aria-pressed="true">L</button><button aria-pressed="false">XL</button></div>
+</div>
+<div class="tp-well" style="padding: 16px 18px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; --card-w: 68px; background: radial-gradient(ellipse at 50% 30%, #17636c, #0c3d45)" role="group" aria-label="Sample cards at size L">
+<span class="tp-card s" role="img" aria-label="Ace of spades"><span class="rk">A</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-sp"/></svg></span>
+<span class="tp-card h" role="img" aria-label="King of hearts"><span class="rk">K</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-he"/></svg></span>
+<span class="tp-card d" role="img" aria-label="Queen of diamonds"><span class="rk">Q</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-di"/></svg></span>
+<span class="tp-card c" role="img" aria-label="Jack of clubs"><span class="rk">J</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span>
+<span class="tp-card c" role="img" aria-label="Ten of clubs"><span class="rk">10</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><use href="#p-cl"/></svg></span>
+<span class="tp-card back" role="img" aria-label="Card back"></span>
+<span class="t-small" style="color: #eef3f5; margin-left: 6px">Live sample at L</span>
+</div>
+</section>
+
+<!-- Betting -->
+<section id="betting" class="tp-panel" aria-labelledby="h-betting" style="break-inside: avoid; margin-bottom: 20px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<h2 id="h-betting" class="t-h2">Betting</h2>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap"><span style="font-weight: 650">Preflop presets</span><span class="t-small c-3">Times the big blind, or Pot, or All-in</span></div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<input class="tp-input tp-preset" aria-label="Preflop preset 1" value="2.2×" style="width: 64px; padding: 0 4px; text-align: center">
+<input class="tp-input tp-preset" aria-label="Preflop preset 2" value="2.5×" style="width: 64px; padding: 0 4px; text-align: center">
+<input class="tp-input tp-preset" aria-label="Preflop preset 3" value="3×" style="width: 64px; padding: 0 4px; text-align: center">
+<input class="tp-input tp-preset" aria-label="Preflop preset 4" value="4×" style="width: 64px; padding: 0 4px; text-align: center">
+<input class="tp-input tp-preset" aria-label="Preflop preset 5" value="Pot" style="width: 64px; padding: 0 4px; text-align: center">
+<input class="tp-input tp-preset" aria-label="Preflop preset 6" value="All-in" style="width: 64px; padding: 0 4px; text-align: center">
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap"><span style="font-weight: 650">Postflop presets</span><span class="t-small c-3">Percent of the pot, or Pot, or All-in</span></div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<input class="tp-input tp-preset" aria-label="Postflop preset 1" value="25%" style="width: 64px; padding: 0 4px; text-align: center">
+<input class="tp-input tp-preset" aria-label="Postflop preset 2" value="33%" style="width: 64px; padding: 0 4px; text-align: center">
+<input class="tp-input tp-preset" aria-label="Postflop preset 3" value="50%" style="width: 64px; padding: 0 4px; text-align: center">
+<input class="tp-input tp-preset" aria-label="Postflop preset 4" value="75%" style="width: 64px; padding: 0 4px; text-align: center">
+<input class="tp-input tp-preset" aria-label="Postflop preset 5" value="Pot" style="width: 64px; padding: 0 4px; text-align: center">
+<input class="tp-input tp-preset" aria-label="Postflop preset 6" value="All-in" style="width: 64px; padding: 0 4px; text-align: center">
+</div>
+</div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap">
+<div style="flex: 1 1 260px"><div style="font-weight: 650">Show amounts in</div><div class="t-small c-3">At the table. The cashier and receipts always show TEL.</div></div>
+<div class="tp-seg" role="group" aria-label="Show amounts in"><button class="on" aria-pressed="true">TEL</button><button aria-pressed="false">BB</button></div>
+</div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap">
+<div style="flex: 1 1 260px"><div style="font-weight: 650">Confirm all-in</div><div class="t-small c-3">Hold the button for 400 ms with mouse or touch. On the keyboard, press the key twice.</div></div>
+<button class="tp-toggle on" role="switch" aria-checked="true" aria-label="Confirm all-in"></button>
+</div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap">
+<div style="flex: 1 1 260px"><div style="font-weight: 650">Confirm fold when check is free</div><div class="t-small c-3">Asks "Check instead?" in place, with no pop-up.</div></div>
+<button class="tp-toggle on" role="switch" aria-checked="true" aria-label="Confirm fold when check is free"></button>
+</div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap">
+<div style="flex: 1 1 260px"><div style="font-weight: 650">Default auto top-up</div><div class="t-small c-3">Off unless you turn it on. Hidden where a regulator forbids automatic top-ups.</div></div>
+<label class="tp-field"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Auto top-up level</span><select class="tp-input" style="min-width: 160px"><option selected>Off</option><option>60 BB</option><option>100 BB</option><option>Table maximum</option></select></label>
+</div>
+</section>
+
+<!-- At the table -->
+<section id="at-table" class="tp-panel" aria-labelledby="h-at-table" style="break-inside: avoid; margin-bottom: 20px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<h2 id="h-at-table" class="t-h2">At the table</h2>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Stats on seats (HUD)</div><div class="t-small c-3">Shows hands, VPIP and PFR under each name.</div></div><button class="tp-toggle on" role="switch" aria-checked="true" aria-label="Stats on seats"></button></div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Note colors on seats</div><div class="t-small c-3">A small dot in the color you gave a player.</div></div><button class="tp-toggle on" role="switch" aria-checked="true" aria-label="Note colors on seats"></button></div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Squeeze cards on touch</div><div class="t-small c-3">Drag a corner to peek at your cards.</div></div><button class="tp-toggle on" role="switch" aria-checked="true" aria-label="Squeeze cards on touch"></button></div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Auto-muck losing hands</div><div class="t-small c-3">Your losing cards are not shown unless you choose to.</div></div><button class="tp-toggle on" role="switch" aria-checked="true" aria-label="Auto-muck losing hands"></button></div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Show my cards when everyone folds</div><div class="t-small c-3">Never shows nothing. Ask offers a Show button.</div></div><div class="tp-seg" role="group" aria-label="Show my cards when everyone folds"><button class="on" aria-pressed="true">Never</button><button aria-pressed="false">Ask</button></div></div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Stream mode</div><div class="t-small c-3">Hides your hole cards on screen.</div></div><button class="tp-toggle" role="switch" aria-checked="false" aria-label="Stream mode"></button></div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Chat</div><div class="t-small c-3">Shows the table chat panel.</div></div><button class="tp-toggle on" role="switch" aria-checked="true" aria-label="Chat"></button></div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Reactions</div><div class="t-small c-3">Shows the quick emotes other players send.</div></div><button class="tp-toggle on" role="switch" aria-checked="true" aria-label="Reactions"></button></div>
+</section>
+
+<!-- Motion -->
+<section id="motion" class="tp-panel" aria-labelledby="h-motion" style="break-inside: avoid; margin-bottom: 20px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<h2 id="h-motion" class="t-h2">Motion</h2>
+<div class="tp-seg" role="group" aria-label="Motion" style="align-self: flex-start; flex-wrap: wrap"><button aria-pressed="false">Off</button><button aria-pressed="false">Fast</button><button class="on" aria-pressed="true">Normal</button><button aria-pressed="false">Cinematic</button></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px">
+<div class="tp-well" style="padding: 12px 14px"><div style="font-weight: 650">Off</div><div class="t-small c-2">Shows results instantly. Nothing travels or turns.</div></div>
+<div class="tp-well" style="padding: 12px 14px"><div style="font-weight: 650">Fast</div><div class="t-small c-2">Half the length.</div></div>
+<div class="tp-well" style="padding: 12px 14px; border-color: #e9b44c"><div style="font-weight: 650">Normal</div><div class="t-small c-2">The standard timings.</div></div>
+<div class="tp-well" style="padding: 12px 14px"><div style="font-weight: 650">Cinematic</div><div class="t-small c-2">1.4 times as long. Meant for one table.</div></div>
+</div>
+<p class="t-small c-2" style="display: flex; align-items: center; gap: 8px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>Follows your system's reduce-motion setting. When that is on, travel and turning become a 120 ms fade.</p>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap">
+<div style="flex: 1 1 260px"><div style="font-weight: 650">Keep this mode with several tables open</div><div class="t-small c-3">Off lets the room drop to Fast at two tables and to Off at four.</div></div>
+<button class="tp-toggle" role="switch" aria-checked="false" aria-label="Keep this mode with several tables open"></button>
+</div>
+</section>
+
+<!-- Sound -->
+<section id="sound" class="tp-panel" aria-labelledby="h-sound" style="break-inside: avoid; margin-bottom: 20px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<h2 id="h-sound" class="t-h2">Sound</h2>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap">
+<div style="flex: 1 1 220px"><div style="font-weight: 650">Master volume</div><div class="t-small c-3">70%</div></div>
+<div class="tp-slider" role="slider" aria-label="Master volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="70" tabindex="0" style="flex: 1 1 220px; max-width: 360px"><div class="trk"><div class="fill" style="width: 70%"></div></div><div class="thumb" style="left: 70%"></div></div>
+</div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Deal</div><div class="t-small c-3">A soft sweep for each card.</div></div><button class="tp-toggle on" role="switch" aria-checked="true" aria-label="Deal sound"></button></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Chips</div><div class="t-small c-3">Bets, calls and raises, panned to the seat.</div></div><button class="tp-toggle on" role="switch" aria-checked="true" aria-label="Chips sound"></button></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Your turn</div><div class="t-small c-3">Two notes when the clock starts on you.</div></div><button class="tp-toggle on" role="switch" aria-checked="true" aria-label="Your turn sound"></button></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Win</div><div class="t-small c-3">Chip clicks as the pot reaches the winner.</div></div><button class="tp-toggle on" role="switch" aria-checked="true" aria-label="Win sound"></button></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Chat</div><div class="t-small c-3">A tick when a message arrives.</div></div><button class="tp-toggle" role="switch" aria-checked="false" aria-label="Chat sound"></button></div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap">
+<div style="flex: 1 1 260px"><div style="font-weight: 650">Mute everything</div><div class="t-small c-3">Mute with <kbd style="display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 5px; border: 1px solid #3a4952; background: #1a2329; font: 700 12px Archivo, sans-serif; color: #f2f5f7">M</kbd> at any table.</div></div>
+<button class="tp-btn">Mute</button>
+</div>
+</section>
+
+<!-- Hotkeys -->
+<section id="hotkeys" class="tp-panel" aria-labelledby="h-hotkeys" style="break-inside: avoid; margin-bottom: 20px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><h2 id="h-hotkeys" class="t-h2">Hotkeys</h2><button class="tp-btn small">Edit</button></div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0 32px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-top: 1px solid #2a363d"><span>Fold</span><kbd style="display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid #3a4952; background: #1a2329; font: 700 13px Archivo, sans-serif; color: #f2f5f7">F</kbd></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-top: 1px solid #2a363d"><span>Check or call</span><kbd style="display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid #3a4952; background: #1a2329; font: 700 13px Archivo, sans-serif; color: #f2f5f7">C</kbd></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-top: 1px solid #2a363d"><span>Raise</span><kbd style="display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid #3a4952; background: #1a2329; font: 700 13px Archivo, sans-serif; color: #f2f5f7">R</kbd></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-top: 1px solid #2a363d"><span>Size presets</span><kbd style="display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid #3a4952; background: #1a2329; font: 700 13px Archivo, sans-serif; color: #f2f5f7">1 to 6</kbd></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-top: 1px solid #2a363d"><span>Bigger or smaller size</span><kbd style="display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid #3a4952; background: #1a2329; font: 700 13px Archivo, sans-serif; color: #f2f5f7">+ and −</kbd></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-top: 1px solid #2a363d"><span>Confirm</span><kbd style="display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid #3a4952; background: #1a2329; font: 700 13px Archivo, sans-serif; color: #f2f5f7">Enter</kbd></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-top: 1px solid #2a363d"><span>Pre-action</span><kbd style="display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid #3a4952; background: #1a2329; font: 700 13px Archivo, sans-serif; color: #f2f5f7">Space</kbd></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-top: 1px solid #2a363d"><span>Time bank</span><kbd style="display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid #3a4952; background: #1a2329; font: 700 13px Archivo, sans-serif; color: #f2f5f7">T</kbd></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-top: 1px solid #2a363d"><span>TEL or big blinds</span><kbd style="display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid #3a4952; background: #1a2329; font: 700 13px Archivo, sans-serif; color: #f2f5f7">B</kbd></div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; border-top: 1px solid #2a363d"><span>Mute</span><kbd style="display: inline-flex; align-items: center; justify-content: center; min-width: 30px; height: 30px; padding: 0 8px; border-radius: 6px; border: 1px solid #3a4952; background: #1a2329; font: 700 13px Archivo, sans-serif; color: #f2f5f7">M</kbd></div>
+</div>
+<p class="t-small c-3">A hotkey never fires while a text field has focus.</p>
+</section>
+
+<!-- Pop-ups -->
+<section id="popups" class="tp-panel" aria-labelledby="h-popups" style="break-inside: avoid; margin-bottom: 20px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<h2 id="h-popups" class="t-h2">Pop-ups</h2>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Bring the table to the front on your turn</div><div class="t-small c-3">Useful when several tables are open in separate tabs.</div></div><button class="tp-toggle on" role="switch" aria-checked="true" aria-label="Bring the table to the front on your turn"></button></div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Play a sound on your turn</div><div class="t-small c-3">Works even when the tab is in the background.</div></div><button class="tp-toggle on" role="switch" aria-checked="true" aria-label="Play a sound on your turn"></button></div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Take focus from the window you are in</div><div class="t-small c-3">Never. There is no switch for this, on purpose.</div></div><span class="tp-tag">Never</span></div>
+</section>
+
+<!-- Privacy -->
+<section id="privacy" class="tp-panel" aria-labelledby="h-privacy" style="break-inside: avoid; margin-bottom: 20px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<h2 id="h-privacy" class="t-h2">Privacy</h2>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Hide me from leaderboards</div><div class="t-small c-3">You stay off the 7 day, 30 day and all time lists.</div></div><button class="tp-toggle" role="switch" aria-checked="false" aria-label="Hide me from leaderboards"></button></div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Hide my stats</div><div class="t-small c-3">Your profile shows dashes instead of VPIP, PFR and the rest.</div></div><button class="tp-toggle" role="switch" aria-checked="false" aria-label="Hide my stats"></button></div>
+<hr class="tp-rule">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px 24px; flex-wrap: wrap"><div style="flex: 1 1 260px"><div style="font-weight: 650">Hide my country</div><div class="t-small c-3">Your flag is replaced by a plain disc.</div></div><button class="tp-toggle" role="switch" aria-checked="false" aria-label="Hide my country"></button></div>
+<p class="t-small c-3">Every hand is public on chain, so these switches change what this room shows, not what the chain records.</p>
+</section>
+
+<!-- Account -->
+<section id="account" class="tp-panel" aria-labelledby="h-account" style="break-inside: avoid; margin-bottom: 20px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<h2 id="h-account" class="t-h2">Account</h2>
+<div class="tp-kv"><span>Username</span><span>river_fox</span></div>
+<div class="tp-kv"><span>Country</span><span>Netherlands</span></div>
+<div class="tp-kv"><span>Wallet</span><span>0x7a3…91c</span></div>
+<hr class="tp-rule">
+<div style="display: flex; gap: 10px; flex-wrap: wrap"><a href="Limits.dc.html" class="tp-btn">Limits and breaks</a><button class="tp-btn quiet">Sign out</button></div>
+</section>
+
+</div>
+</div>
+
+<p class="t-small c-3" style="margin-top: 4px">Sample data. 18+. Play within your limits. [LICENCE LINE] <a href="Limits.dc.html">Limits and breaks</a> · <a href="Trust.dc.html">How it is secured</a></p>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2780}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

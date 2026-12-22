@@ -1,0 +1,242 @@
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { playerVaultAbi } from "@telcoinpoker/shared";
+import { encodeFunctionResult } from "viem";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CallData } from "../../lib/table/chain";
+import { CONFIG } from "../../lib/table/fixtures";
+import type { TxOutcome, TxRecord } from "../../lib/table/tx";
+import type { TxList } from "../../lib/table/useTxList";
+import type { WalletSession } from "../../lib/table/useWalletSession";
+import { Cashier } from "./Cashier";
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+const TEL = 10n ** 18n;
+const HOUR = 60 * 60 * 1000;
+const PROMPT_TIMEOUT = 3 * 60 * 1000;
+const HASH = `0x${"ab".repeat(32)}` as const;
+const provider = { request: async () => "0x0" };
+const CHAIN = { provider, reader: provider, config: CONFIG, owner: "0x00000000000000000000000000000000000000d4" };
+const sessionWith =(lobby: bigint): WalletSession =>
+  ({
+    account: "0x00000000000000000000000000000000000000d4", decision: "ready", networkName: "Telcoin Adiri Testnet", wallet: 5n, lobby,
+    chain: CHAIN,
+  }) as unknown as WalletSession;
+
+const withdrawButton = (): HTMLButtonElement => screen.getByTestId("withdraw-button") as HTMLButtonElement;
+const type = (id: string, value: string): boolean => fireEvent.change(screen.getByTestId(id), { target: { value } });
+const pendingLine = (): string | null => screen.queryByTestId("withdraw-pending")?.textContent ?? null;
+
+function setup() {
+  let records: TxRecord[] = [];
+  let lobby = 10n * TEL;
+  const ends: ((outcome: TxOutcome) => void)[] = [];
+  const send = (label: string, call: CallData): Promise<TxOutcome> => {
+    records = [{ id: records.length + 1, label, hash: null, status: "sent", message: null, call }, ...records];
+    return new Promise<TxOutcome>((resolve) => ends.push(resolve));
+  };
+  const runOutcome = vi.fn(send);
+  const run = vi.fn(async (label: string, call: CallData): Promise<boolean> => (await send(label, call)) === "included");
+  const view = () => <Cashier session={sessionWith(lobby)} txs={{ txs: records, run, runOutcome } satisfies TxList} config={CONFIG} atTable={null} />;
+  const { rerender } = render(view());
+  const refresh = (): void => rerender(view());
+  return {
+    run,
+    runOutcome,
+    refresh,
+    withdraw: (amount: string): void => {
+      type("withdraw-amount", amount);
+      fireEvent.click(withdrawButton());
+      refresh();
+    },
+    /** The wallet answered: the nth transaction (from 0, in sending order) has a hash. */
+    mine: (nth: number): void => {
+      records = records.map((r) => (r.id === nth + 1 ? { ...r, hash: HASH } : r));
+      refresh();
+    },
+    end: (nth: number, outcome: TxOutcome): Promise<void> => act(async () => ends[nth]!(outcome)),
+    later: (ms: number): void => {
+      vi.advanceTimersByTime(ms);
+      refresh();
+    },
+    setLobby: (wei: bigint): void => {
+      lobby = wei;
+      refresh();
+    },
+  };
+}
+
+describe("Withdraw in the cashier", () => {
+  it("stays enabled and works while a deposit is pending", () => {
+    const { run, runOutcome } = setup();
+    type("add-tel-amount", "3");
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    expect((screen.getByTestId("add-tel-button") as HTMLButtonElement).disabled).toBe(true);
+    expect(withdrawButton().disabled).toBe(false);
+    type("withdraw-amount", "1");
+    fireEvent.click(withdrawButton());
+    expect(run.mock.calls.map((c) => c[0])).toEqual(["Add TEL"]);
+    expect(runOutcome.mock.calls.map((c) => c[0])).toEqual(["Withdraw"]);
+  });
+
+  it("does not send the same withdrawal twice while it is pending, says so, and allows another amount", async () => {
+    const t = setup();
+    t.withdraw("1");
+    fireEvent.click(withdrawButton());
+    expect(t.runOutcome).toHaveBeenCalledTimes(1);
+    expect(withdrawButton().disabled).toBe(false);
+    expect(withdrawButton().textContent).toBe("Confirm in your wallet");
+    expect(pendingLine()).toContain("1.00 TEL");
+    type("withdraw-amount", "2");
+    expect(withdrawButton().textContent).toBe("Withdraw");
+    fireEvent.click(withdrawButton());
+    expect(t.runOutcome).toHaveBeenCalledTimes(2);
+    await t.end(0, "included");
+    await t.end(1, "included");
+    expect(pendingLine()).toBeNull();
+    fireEvent.click(withdrawButton());
+    expect(t.runOutcome).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe("the lock on a withdrawal the chain has not included yet", () => {
+  it("lasts as long as there is no receipt, also after the page stopped watching while the chain cannot be read", async () => {
+    const t = setup();
+    t.withdraw("1");
+    t.mine(0);
+    t.later(HOUR);
+    expect(withdrawButton().textContent).toBe("Waiting for the chain");
+    await t.end(0, "unknown");
+    t.later(HOUR);
+    fireEvent.click(withdrawButton());
+    expect(t.runOutcome).toHaveBeenCalledTimes(1);
+    expect(withdrawButton().disabled).toBe(false);
+    t.withdraw("2");
+    expect(t.runOutcome).toHaveBeenCalledTimes(2);
+  });
+
+  /** The chain as the read client sees it: the owner's lobby balance, next nonce, and what it knows of the pending transaction. */
+  function chainAnswers(chain: { lobby: bigint | null; nextNonce: number; txNonce: number | null; receipt: object | null }) {
+    vi.spyOn(provider, "request").mockImplementation((async ({ method }: { method: string }) => {
+      if (method === "eth_getTransactionCount") return `0x${chain.nextNonce.toString(16)}`;
+      if (method === "eth_getTransactionByHash") return chain.txNonce === null ? null : { nonce: `0x${chain.txNonce.toString(16)}` };
+      if (method === "eth_getTransactionReceipt") return chain.receipt;
+      if (method === "eth_call" && chain.lobby !== null) return encodeFunctionResult({ abi: playerVaultAbi, functionName: "lobbyBalance", result: chain.lobby });
+      throw new Error("unreadable");
+    }) as never);
+    return chain;
+  }
+  const polls = (n: number): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(n * 15_000)));
+
+  it("ends after the page stopped watching, once a fresh read shows the lobby balance unchanged, and the amount can be sent again", async () => {
+    const chain = chainAnswers({ lobby: null, nextNonce: 5, txNonce: null, receipt: null });
+    const t = setup();
+    t.withdraw("1");
+    t.mine(0);
+    await t.end(0, "unknown");
+    await polls(2);
+    expect(pendingLine()).not.toBeNull();
+    chain.lobby = 10n * TEL;
+    await polls(1);
+    expect(pendingLine()).toBeNull();
+    fireEvent.click(withdrawButton());
+    expect(t.runOutcome).toHaveBeenCalledTimes(2);
+  });
+
+  it("ends soon after the player cancelled it in the wallet: another transaction took its nonce and it has no receipt", async () => {
+    const chain = chainAnswers({ lobby: 10n * TEL, nextNonce: 5, txNonce: 5, receipt: null });
+    const t = setup();
+    t.withdraw("1");
+    t.mine(0);
+    await polls(4);
+    expect(pendingLine()).not.toBeNull();
+    Object.assign(chain, { nextNonce: 6, txNonce: null });
+    await polls(2);
+    expect(pendingLine()).toBeNull();
+  });
+
+  it("is not ended by the nonce when the withdrawal itself was mined, nor when its nonce was never seen", async () => {
+    chainAnswers({ lobby: 10n * TEL, nextNonce: 6, txNonce: 5, receipt: { status: "0x1" } });
+    const t = setup();
+    t.withdraw("1");
+    t.mine(0);
+    await polls(4);
+    expect(pendingLine()).not.toBeNull();
+    chainAnswers({ lobby: 10n * TEL, nextNonce: 9, txNonce: null, receipt: null });
+    t.withdraw("2");
+    t.mine(1);
+    await polls(4);
+    expect(pendingLine()).toContain("2.00 TEL");
+  });
+
+  it("a wallet error with no hash keeps the lock for the prompt timeout: the withdrawal may have been broadcast", async () => {
+    chainAnswers({ lobby: 10n * TEL, nextNonce: 5, txNonce: null, receipt: null });
+    const t = setup();
+    t.withdraw("1");
+    await t.end(0, "unknown");
+    await polls(4);
+    t.refresh();
+    expect(pendingLine()).not.toBeNull();
+    t.later(PROMPT_TIMEOUT);
+    expect(pendingLine()).toBeNull();
+  });
+
+  it("does not keep Add TEL off for longer than the prompt timeout", () => {
+    const t = setup();
+    t.withdraw("1");
+    t.mine(0);
+    expect((screen.getByTestId("add-tel-button") as HTMLButtonElement).disabled).toBe(true);
+    t.later(PROMPT_TIMEOUT);
+    expect((screen.getByTestId("add-tel-button") as HTMLButtonElement).disabled).toBe(false);
+    expect(pendingLine()).not.toBeNull();
+  });
+
+  it.each(["included", "failed", "rejected"] as const)("ends when the transaction is %s", async (outcome) => {
+    const t = setup();
+    t.withdraw("1");
+    await t.end(0, outcome);
+    expect(pendingLine()).toBeNull();
+  });
+
+  it("ends when the lobby balance has dropped by the amount, and stays ended if the balance rises again", () => {
+    const t = setup();
+    t.withdraw("4");
+    t.mine(0);
+    t.setLobby(7n * TEL);
+    expect(pendingLine()).not.toBeNull();
+    t.setLobby(6n * TEL);
+    expect(pendingLine()).toBeNull();
+    t.setLobby(10n * TEL);
+    expect(pendingLine()).toBeNull();
+  });
+
+  it("is not ended by the drop of an earlier withdrawal that was still pending", () => {
+    const t = setup();
+    t.withdraw("3");
+    t.mine(0);
+    t.withdraw("2");
+    t.mine(1);
+    t.setLobby(7n * TEL);
+    expect(pendingLine()).toContain("2.00 TEL");
+    expect(pendingLine()).not.toContain("3.00 TEL");
+    t.setLobby(5n * TEL);
+    expect(pendingLine()).toBeNull();
+  });
+
+  it("ends after three minutes only while the wallet prompt was never answered", () => {
+    const t = setup();
+    t.withdraw("1");
+    t.later(PROMPT_TIMEOUT - 1000);
+    expect(pendingLine()).not.toBeNull();
+    t.later(1000);
+    expect(pendingLine()).toBeNull();
+    // The late answer: the transaction exists after all, so the lock is back.
+    t.mine(0);
+    expect(withdrawButton().textContent).toBe("Waiting for the chain");
+  });
+});

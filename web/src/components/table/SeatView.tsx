@@ -1,0 +1,225 @@
+import type { PublicSeatView } from "@telcoinpoker/shared";
+import { memo, type CSSProperties } from "react";
+import { CountryFlag } from "../CountryFlag";
+import { amountText, type AmountContext } from "../../lib/table/amounts";
+import { tagLabel, type ActionTag } from "../../lib/table/actionLog";
+import { TAG_GAP, type Point, type Side, type TagAnchor, type TagPlace } from "../../lib/table/layout";
+import { sameValue } from "../../lib/table/sameValue";
+import { clockText } from "../../lib/table/topBarInfo";
+import { CountText } from "./CountText";
+import { CardFace } from "./CardFace";
+import { Portrait } from "./Portrait";
+import { useTurnClock } from "./turnClock";
+import styles from "./Table.module.css";
+
+const RING_LENGTH = 207.3;
+const SeatFlag = memo(CountryFlag);
+const IN_TEL: AmountContext = { units: "tel", bigBlind: 0n };
+
+export interface SeatViewProps {
+  seatNo: number;
+  at: Point;
+  side: Side;
+  seat: PublicSeatView | undefined;
+  isHero: boolean;
+  isTurn: boolean;
+  /** When this seat's action clock ends (wall-clock ms), or null. With `totalMs` the ring runs by itself and needs no `clock`. */
+  deadlineMs?: number | null;
+  /** The full length of the action clock. */
+  totalMs?: number;
+  /** Share of the action clock left (0 to 1) while it is this seat's turn: moves the ring in steps when there is no `deadlineMs`. */
+  clock?: number | null;
+  clockLow: boolean;
+  pendingBuyIn: boolean;
+  /** The player pressed Sit here for this seat and the table has not shown them seated yet. */
+  sitting?: boolean;
+  /** Whole seconds left on the action clock while it is this seat's turn. */
+  seconds?: number | null;
+  pendingLeave: boolean;
+  canSit: boolean;
+  minBuyIn: string;
+  /** What the seat won in the hand just settled, as wei text, or null. */
+  won: string | null;
+  /** What came back to the seat because nobody called it, as wei text, when it won no pot. */
+  returned?: string | null;
+  /** The units the player chose for amounts on the table. */
+  amounts?: AmountContext;
+  onSit: (seatNo: number) => void;
+  /** Shift (stage px) that keeps the revealed cards inside the stage; see `revealShift`. */
+  revealShift?: readonly [number, number];
+  /** The seat's last action on this street (derived from consecutive states); stays until the next street. */
+  action?: ActionTag | null;
+  /** Where the seat's tags hang; see `tagPlace`. */
+  tagPlace?: TagPlace;
+  /** Keeps the tags clear of the cards at the seat; see `tagAnchor`. */
+  tagAnchor?: TagAnchor;
+  /** The narrow stage has no room for an amount in the tag; the chips beside the seat carry it. */
+  shortTags?: boolean;
+  /** The stack to show while the finished hand is held (stack plus payout, wei); `data-wei` keeps the confirmed stack. */
+  shownStack?: string;
+  /** The seat's hole cards from the hand's result, to turn over at the seat after the hand settles. `lit` names the winning cards; null when no hand was ranked. */
+  reveal?: { handId: string; cards: [number, number]; lit?: readonly number[] | null } | null;
+}
+
+const actionClass = (kind: ActionTag["kind"]): string => (kind === "raise" || kind === "bet" ? "raise" : kind === "allin" ? "allin" : kind === "call" ? "call" : "check");
+const SHORT_TAG: Record<ActionTag["kind"], string> = { fold: "Fold", check: "Check", call: "Call", bet: "Bet", raise: "Raise", allin: "All in", sb: "SB", bb: "BB" };
+/** The blinds never repeat their amount: the chips beside the seat show it. */
+const tagText = (tag: ActionTag, short: boolean, amounts: AmountContext): string => (short || tag.kind === "sb" || tag.kind === "bb" ? SHORT_TAG[tag.kind] : amounts.units === "bb" ? tagLabel(tag, (wei) => amountText(wei, amounts).text) : tag.text);
+
+function tagStyle(anchor: TagAnchor | undefined): CSSProperties | undefined {
+  if (anchor?.edge === "right") return { left: "auto", right: anchor.inset, translate: "none", alignItems: "flex-end" };
+  if (anchor?.edge === "left") return { left: anchor.inset, translate: "none", alignItems: "flex-start" };
+  return anchor && anchor.lift > 0 ? { bottom: `calc(100% + ${TAG_GAP + anchor.lift}px)` } : undefined;
+}
+
+function Ring({ clock, low }: { clock: number | null; low: boolean }) {
+  const offset = RING_LENGTH * (1 - Math.max(0, Math.min(1, clock ?? 0)));
+  return (
+    <svg className="ring" viewBox="0 0 72 72" aria-hidden="true" style={{ opacity: clock === null ? 0 : 1 }}>
+      <circle className="trk" cx="36" cy="36" r="33" />
+      <circle className={`bar ${low ? "low" : ""}`} cx="36" cy="36" r="33" strokeDasharray={RING_LENGTH} strokeDashoffset={offset} />
+    </svg>
+  );
+}
+
+/**
+ * The ring of a running clock: one CSS animation as long as the whole clock, started in the past by the time already used,
+ * so it needs no render while it runs. Two half rings turn out of sight one after the other, because a rotation is all it
+ * may animate. The parent gives it a new key for a new deadline, which starts it again.
+ */
+function DrainRing({ deadlineMs, totalMs, low }: { deadlineMs: number; totalMs: number; low: boolean }) {
+  const clock = useTurnClock(deadlineMs, totalMs);
+  return (
+    <>
+      <svg className="ring" viewBox="0 0 72 72" aria-hidden="true">
+        <circle className="trk" cx="36" cy="36" r="33" />
+      </svg>
+      <span className={`tp-drain ${low ? "low" : ""}`} style={clock} aria-hidden="true">
+        <span>
+          <svg viewBox="0 0 72 72">
+            <path d="M36 3a33 33 0 0 1 0 66" />
+          </svg>
+        </span>
+        <span>
+          <svg viewBox="0 0 72 72">
+            <path d="M36 69a33 33 0 0 1 0-66" />
+          </svg>
+        </span>
+      </span>
+    </>
+  );
+}
+
+export const SeatView = memo(function SeatView(p: SeatViewProps) {
+  const { seat } = p;
+  const live = seat !== undefined && seat.inHand && !seat.folded;
+  const lit = p.reveal?.lit ?? null;
+  // One tag for what the seat did: "All in" replaces a blind that took the last chips.
+  const action = p.action && p.action.kind !== "fold" && (!seat?.allIn || p.action.kind === "allin") ? p.action : null;
+  const amounts = p.amounts ?? IN_TEL;
+  const inBb = amounts.units === "bb";
+  const shownAmount = (wei: string): string => amountText(wei, amounts).text;
+  // The exact TEL value, when the text is in big blinds.
+  const exact = (wei: string): string | undefined => (inBb ? amountText(wei, amounts).title : undefined);
+  const outcome = p.won ? { won: true, wei: p.won } : p.returned ? { won: false, wei: p.returned } : null;
+  const leaving = seat !== undefined && (seat.leaving || p.pendingLeave);
+  // The top seat has the pot under its one row of tags, so there the leave gives way to what the seat did.
+  const leavingHidden = p.side === "t" && seat !== undefined && (seat.folded || action !== null || seat.allIn || outcome !== null);
+  const classes = ["tp-seat", p.isHero ? "is-hero" : "", seat ? "" : "is-empty", seat?.folded ? "is-folded" : "", p.won ? "is-winner" : "", p.isTurn ? "is-acting a-turn" : ""];
+  return (
+    <div
+      className={classes.join(" ")}
+      style={{ left: p.at[0], top: p.at[1] }}
+      data-side={p.side}
+      data-testid={`seat-${p.seatNo}`}
+      data-mine={p.isHero ? "true" : "false"}
+      data-turn={p.isTurn ? "true" : "false"}
+    >
+      {p.reveal && !p.isHero ? (
+        <div className={`${styles.cardsBox} ${styles.revealBox}`} data-testid={`seat-${p.seatNo}-cards`} style={p.revealShift ? { translate: `${p.revealShift[0]}px ${p.revealShift[1]}px` } : undefined}>
+          <div className={`${styles.cardsRow} ${styles.cardsRowRevealed}`} data-testid={`seat-${p.seatNo}-revealed`}>
+            {p.reveal.cards.map((c) => (
+              <CardFace key={c} card={c} className="a-flip" revealedHand={p.reveal?.handId} win={lit?.includes(c)} dim={lit !== null && !lit.includes(c)} />
+            ))}
+          </div>
+        </div>
+      ) : live && !p.isHero ? (
+        <div className={styles.cardsBox} data-testid={`seat-${p.seatNo}-cards`}>
+          <div className={styles.cardsRow}>
+            <CardFace card={null} className="a-deal" />
+            <CardFace card={null} className="a-deal" />
+          </div>
+        </div>
+      ) : null}
+      {seat ? (
+        <>
+          <div className="tp-avatar">
+            <Portrait name={seat.username} />
+            {p.deadlineMs != null && p.totalMs ? <DrainRing key={`${p.deadlineMs}:${p.totalMs}`} deadlineMs={p.deadlineMs} totalMs={p.totalMs} low={p.clockLow} /> : <Ring clock={p.clock ?? null} low={p.clockLow} />}
+            {!p.isHero && p.isTurn && p.seconds != null ? (
+              <span className={`${styles.count} ${p.clockLow ? styles.countLow : ""}`} data-testid={`seat-${p.seatNo}-seconds`} aria-hidden="true">
+                {p.seconds}
+              </span>
+            ) : null}
+            <span className={styles.flagSlot}>
+              <SeatFlag code={seat.country} />
+            </span>
+          </div>
+          <div className="tp-plate" data-testid={`seat-${p.seatNo}-plate`}>
+            <div className="name">
+              {seat.username}
+              {p.isHero ? <span className="c-3"> · you</span> : null}
+            </div>
+            <div className="stack">
+              <span data-testid={`seat-${p.seatNo}-stack`} data-wei={seat.stack} title={exact(p.shownStack ?? seat.stack)}>
+                <CountText wei={p.shownStack ?? seat.stack} format={shownAmount} />
+                {inBb ? null : <span className={styles.unit}> TEL</span>}
+              </span>
+            </div>
+            {p.isHero && p.isTurn && p.seconds != null ? (
+              <span className={styles.heroTurn} data-testid="hero-turn">
+                YOUR TURN
+                <time data-testid="hero-clock">{clockText(p.seconds)}</time>
+              </span>
+            ) : null}
+
+          </div>
+          <div className={styles.tagSlot} data-place={p.tagPlace ?? "below"} style={tagStyle(p.tagAnchor)}>
+            <div className={styles.tagRow}>
+              {seat.folded ? <span className="tp-act fold a-rise">Fold<span className="sr-only">ed</span></span> : action ? <span className={`tp-act ${actionClass(action.kind)} a-rise`} data-testid={`seat-${p.seatNo}-action`} data-kind={action.kind} key={action.text}>{tagText(action, p.shortTags === true, amounts)}</span> : null}
+              {/* What the hand paid takes the place of "All in", which stays for screen readers. */}
+              {seat.allIn && action === null ? <span className={outcome ? "sr-only" : "tp-act allin a-rise"}>All in</span> : null}
+              {outcome ? <span className={`tp-act ${outcome.won ? "win" : "returned"} a-rise`} title={exact(outcome.wei)}>{outcome.won ? "Won" : "Returned"} {shownAmount(outcome.wei)}</span> : null}
+            </div>
+            {leaving ? <span className={leavingHidden ? "sr-only" : "tp-act a-rise"}>Leaving<span className="sr-only"> after this hand</span></span> : null}
+          </div>
+        </>
+      ) : !p.sitting && !p.pendingBuyIn && !p.canSit ? (
+        // Nothing to do here, so the seat is only a faint ring; it stands in for the plate in the layout check.
+        <div className="tp-avatar is-ring" role="img" aria-label={`Seat ${p.seatNo + 1}, empty`} data-testid={`seat-${p.seatNo}-plate`} />
+      ) : (
+        <>
+          <div className="tp-avatar" style={{ borderStyle: "dashed", background: "transparent" }} aria-hidden="true" />
+          <div className="tp-plate" data-testid={`seat-${p.seatNo}-plate`}>
+            {p.sitting ? (
+              <div className="name" data-testid={`seat-${p.seatNo}-sitting`} role="status">
+                <span className="tp-spinner" aria-hidden="true" /> Sitting…
+              </div>
+            ) : p.pendingBuyIn ? (
+              <div className="name" data-testid={`seat-${p.seatNo}-pending`}>
+                <span className="tp-spinner" aria-hidden="true" /> Joining…
+              </div>
+            ) : (
+              <>
+                <button type="button" className="tp-btn small sit" onClick={() => p.onSit(p.seatNo)} data-testid={`sit-here-${p.seatNo}`}>
+                  Sit here
+                </button>
+                <div className="t-small c-3" title={exact(p.minBuyIn)}>{p.shortTags ? "Min" : "Min buy-in"} {shownAmount(p.minBuyIn)}</div>
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}, sameValue);

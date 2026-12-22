@@ -1,0 +1,102 @@
+/* Lamplight leaderboard. Source: docs/design/canvas/project/Leaderboard.dc.html and tp.css. */
+/* Collapses with the heading's 16 px to the artboard's 4. */
+.sub { margin: -12px 0 0; color: var(--text-2); font-size: 13px; line-height: 19px; }
+
+.controls { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; }
+.control { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.label { color: var(--text-3); font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+
+/* `clip`, not `hidden`: a scroll box here would stop the pinned row from sticking to the window. */
+.panel { min-width: 0; background: var(--ink-800); border: 1px solid var(--line); border-radius: var(--r-l); overflow: clip; }
+
+.table { width: 100%; border-collapse: separate; border-spacing: 0; color: var(--text-2); font-size: 14px; line-height: 20px; }
+.table thead th {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.table thead th[data-ranked] { color: var(--text); }
+.sortMark { width: 8px; height: 6px; margin-left: 6px; vertical-align: 2px; }
+
+.row > * { height: 52px; padding: 0 14px; border-bottom: 1px solid rgba(42, 54, 61, 0.6); }
+.table > tbody:last-child > tr:last-child > * { border-bottom: 0; }
+.row:hover > * { background: var(--ink-750); }
+
+.table .rank { width: 72px; text-align: right; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; }
+.row .rank { color: var(--text); font-weight: 650; }
+.rankMark { display: inline-block; min-width: 28px; line-height: 26px; text-align: center; border: 1px solid transparent; border-radius: var(--r-s); }
+/* The brass inlay: the top three get a thin frame, nothing louder. */
+.row[data-top] .rankMark { border-color: var(--brass-700); color: var(--brass-300); font-weight: 800; }
+
+.playerCell { text-align: left; font-weight: 650; }
+/* The link's hit area covers this whole box. */
+.player {
+  position: relative;
+  display: grid;
+  grid-template: "portrait flag name" / 30px auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  min-height: 48px;
+}
+.portrait { grid-area: portrait; position: relative; width: 30px; height: 30px; }
+.flag { grid-area: flag; display: inline-flex; }
+.flag [data-country] { border-color: var(--line-strong); }
+.name { grid-area: name; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.name a { color: var(--text); text-decoration: none; overflow-wrap: anywhere; scroll-margin-bottom: 72px; }
+.name a::after { content: ""; position: absolute; inset: 0; }
+.name a:hover { color: var(--tel-300); text-decoration: underline; text-underline-offset: 3px; }
+.name a:focus-visible { outline: 2px solid var(--tel-300); outline-offset: 2px; border-radius: 2px; }
+.row[data-top] .name a { font-weight: 750; }
+.youTag { flex: none; padding: 0 6px; border: 1px solid var(--brass-700); border-radius: var(--r-s); color: var(--brass-300); font-size: 12px; line-height: 18px; font-weight: 700; }
+.others { display: none; }
+
+.table .value { text-align: right; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.row .value { font-weight: 600; }
+.row .value[data-ranked] { color: var(--text); font-weight: 750; }
+.row .value[data-sign="positive"] { color: var(--mint-400); }
+.row .value[data-sign="negative"] { color: var(--coral-400); }
+
+.table .more { height: 36px; padding: 0 14px; color: var(--text-3); font-size: 13px; border-bottom: 0; }
+
+.row[data-you] > *, .row[data-you]:hover > * { background: color-mix(in srgb, var(--brass-500) 7%, var(--ink-800)); }
+/* Opaque and above the link hit areas, because other rows scroll under it. */
+.pinned { position: sticky; bottom: 0; z-index: 1; outline: 1px solid var(--brass-700); outline-offset: -1px; }
+.pinned .rankMark { color: var(--brass-300); }
+
+.side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.note { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; background: var(--ink-800); border: 1px solid var(--line); border-radius: var(--r-l); }
+.note h2 { margin: 0; color: var(--text); font-size: 16px; line-height: 21px; font-weight: 700; font-stretch: 100%; }
+.note p { margin: 0; color: var(--text-2); font-size: 13px; line-height: 19px; }
+.note .hiddenNow { color: var(--text); font-weight: 600; }
+
+.empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 28px 24px; background: var(--ink-800); border: 1px solid var(--line); border-radius: var(--r-l); }
+.empty h2 { margin: 0; color: var(--text); font-size: 21px; line-height: 26px; font-weight: 700; font-stretch: 108%; }
+.empty p { margin: 0 0 6px; color: var(--text-2); font-size: 15px; line-height: 22px; }
+
+@media (max-width: 1000px) {
+  .layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Phone: rank, player and the ranked value; the other two values move under the name. A fixed layout, so no value can push the table sideways. */
+@media (max-width: 720px) {
+  .table { table-layout: fixed; }
+  .table .value:not([data-ranked]), .table .moreRest { display: none; }
+  .table .more { padding: 0 8px; }
+  .table thead th { padding: 10px 8px; }
+  .row > * { height: 64px; padding: 0 8px; }
+  .table .rank { width: 48px; }
+  .table .value { width: 112px; padding-right: 14px; }
+  .table thead .value { white-space: normal; }
+  .row .value { overflow-wrap: anywhere; white-space: normal; }
+  .player { grid-template: "portrait name name" auto "portrait flag others" auto / 30px auto minmax(0, 1fr); align-content: center; gap: 2px 8px; min-height: 60px; padding: 6px 0; }
+  .others { grid-area: others; display: block; color: var(--text-3); font-size: 12px; line-height: 16px; font-weight: 500; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; }
+}

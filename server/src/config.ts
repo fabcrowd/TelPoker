@@ -1,0 +1,210 @@
+import { isIP } from "node:net";
+import { ADIRI_PRESET_ENV, loadTelcoinConfig, loadTelcoinNetwork, type TelcoinConfig } from "@telcoinpoker/shared";
+import { isAddress, isHex, type Address, type Hex } from "viem";
+import { z } from "zod";
+import { DEFAULT_LOOP_OPTIONS, type LoopOptions } from "./table/types";
+import { DEFAULT_RECEIPT_POLL_MS } from "./table/viemTransport";
+
+export class ServerConfigError extends Error {
+  constructor(
+    message: string,
+    readonly key: string,
+  ) {
+    super(message);
+    this.name = "ServerConfigError";
+  }
+}
+
+export interface ServerConfig {
+  nodeEnv: string;
+  databaseUrl: string;
+  /** Exact origin, no trailing slash, e.g. http://localhost:3000. */
+  webOrigin: string;
+  host: string;
+  port: number;
+  /** Peers whose x-forwarded-for the server believes (IPs or CIDRs). Passed to Fastify trustProxy as a fixed list. */
+  trustedProxies: string[];
+  telcoin: TelcoinConfig;
+  /** Null unless the table service is configured (see table/ in server/.env.example). */
+  table: TableEnvConfig | null;
+}
+
+export interface TableEnvConfig {
+  tableIds: number[];
+  handLedger: Address;
+  playerVault: Address;
+  complianceRegistry: Address;
+  /** The relayer's private key. Read from env only; never logged or returned. */
+  relayerKey: Hex;
+  /** Optional local RPC override (anvil); else the network preset's first RPC URL. */
+  rpcUrl: string;
+  feeCeilingWei: bigint;
+  receiptTimeoutMs: number;
+  /** How often a pending receipt is polled, in milliseconds. */
+  pollMs: number;
+  loop: LoopOptions;
+  /** Absolute ws(s) URL shown to clients; derived from the request host when unset. */
+  publicWsUrl: string | null;
+}
+
+const DEFAULT_PORT = 4000;
+const DEFAULT_HOST = "127.0.0.1";
+const LOOPBACK_PROXIES: readonly string[] = ["127.0.0.1", "::1"];
+const MAX_PREFIX_V4 = 32;
+const MAX_PREFIX_V6 = 128;
+
+/** Splits a comma-separated list; null when any entry is not an IP address or a CIDR. */
+function parseProxyList(raw: string): string[] | null {
+  const entries = raw.split(",").map((entry) => entry.trim());
+  for (const entry of entries) {
+    const [ip = "", prefix, ...rest] = entry.split("/");
+    const family = isIP(ip);
+    if (family === 0 || rest.length > 0) return null;
+    const maxPrefix = family === 4 ? MAX_PREFIX_V4 : MAX_PREFIX_V6;
+    if (prefix !== undefined && !(/^\d{1,3}$/.test(prefix) && Number(prefix) <= maxPrefix)) return null;
+  }
+  return entries;
+}
+
+/** A bare origin: scheme, host and optional port only. A trailing slash is the one allowed extra. */
+function isBareOrigin(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  return /^https?:$/.test(url.protocol) && url.origin === value.replace(/\/$/, "");
+}
+
+const envSchema = z.object({
+  NODE_ENV: z.string().default("development"),
+  DATABASE_URL: z
+    .string()
+    .refine((v) => /^(postgres(ql)?:\/\/|pglite:.+)/.test(v), {
+      message: "must start with postgres://, postgresql:// or pglite:memory / pglite:<dir>",
+    }),
+  WEB_ORIGIN: z
+    .string()
+    .refine(isBareOrigin, { message: "must be a bare http(s) origin: no path, query, hash or credentials" }),
+  TRUSTED_PROXIES: z
+    .string()
+    .optional()
+    .refine((v) => v === undefined || v.trim() === "" || parseProxyList(v) !== null, {
+      message: "must be a comma-separated list of IP addresses or CIDRs",
+    }),
+  PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_PORT),
+  HOST: z.string().min(1).default(DEFAULT_HOST),
+});
+
+const TABLE_REQUIRED = ["TABLE_IDS", "HAND_LEDGER_ADDRESS", "PLAYER_VAULT_ADDRESS", "COMPLIANCE_REGISTRY_ADDRESS", "RELAYER_PRIVATE_KEY"] as const;
+const DEFAULT_FEE_CEILING_WEI = 1_000_000_000n;
+const DEFAULT_RECEIPT_TIMEOUT_SECONDS = 600;
+const MS_PER_SECOND = 1000;
+/** Faster than this only loads the RPC: a block takes about 2 s. */
+const MIN_POLL_MS = 100;
+
+function tableError(message: string, key: string): ServerConfigError {
+  return new ServerConfigError(`Invalid config key ${key}: ${message}`, key);
+}
+
+function seconds(env: Record<string, string | undefined>, key: string, fallbackMs: number): number {
+  const raw = env[key]?.trim();
+  if (!raw) return fallbackMs;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0) throw tableError("must be a positive number of seconds", key);
+  return Math.round(value * MS_PER_SECOND);
+}
+
+/** setTimeout overflows above about 24.8 days and then fires at once; a gap this long is a typo anyway. */
+export const MAX_HAND_GAP_SECONDS = 60;
+
+function handGapMs(env: Record<string, string | undefined>, key: string, fallbackMs: number): number {
+  const ms = seconds(env, key, fallbackMs);
+  if (ms > MAX_HAND_GAP_SECONDS * MS_PER_SECOND) throw tableError(`must be at most ${MAX_HAND_GAP_SECONDS} seconds`, key);
+  return ms;
+}
+
+function pollMs(env: Record<string, string | undefined>, key: string, fallbackMs: number): number {
+  const ms = seconds(env, key, fallbackMs);
+  if (ms < MIN_POLL_MS) throw tableError(`must be at least ${MIN_POLL_MS / MS_PER_SECOND} seconds`, key);
+  return ms;
+}
+
+function address(env: Record<string, string | undefined>, key: string): Address {
+  const raw = env[key]?.trim() ?? "";
+  if (!isAddress(raw, { strict: false })) throw tableError("not a valid EVM address", key);
+  return raw as Address;
+}
+
+/** The table service is off unless every required key is set; a partial set fails fast naming the first missing key. */
+function loadTableEnv(env: Record<string, string | undefined>, networkRpc: string): TableEnvConfig | null {
+  const missing = TABLE_REQUIRED.filter((key) => !env[key]?.trim());
+  if (missing.length === TABLE_REQUIRED.length) return null;
+  if (missing.length > 0) throw tableError("required when any table service key is set", missing[0] as string);
+  const ids = (env.TABLE_IDS ?? "").split(",").map((v) => Number(v.trim()));
+  if (ids.some((id) => !Number.isInteger(id) || id < 1)) throw tableError("must be comma-separated table ids from 1", "TABLE_IDS");
+  const key = (env.RELAYER_PRIVATE_KEY ?? "").trim();
+  if (!isHex(key) || key.length !== 66) throw tableError("must be 0x followed by 64 hex digits", "RELAYER_PRIVATE_KEY");
+  const ceiling = env.RELAYER_FEE_CEILING_WEI?.trim();
+  if (ceiling && !/^[1-9][0-9]{0,30}$/.test(ceiling)) throw tableError("must be a positive integer in wei", "RELAYER_FEE_CEILING_WEI");
+  const wsUrl = env.PUBLIC_WS_URL?.trim();
+  if (wsUrl && !/^wss?:\/\//.test(wsUrl)) throw tableError("must start with ws:// or wss://", "PUBLIC_WS_URL");
+  return {
+    tableIds: ids,
+    handLedger: address(env, "HAND_LEDGER_ADDRESS"),
+    playerVault: address(env, "PLAYER_VAULT_ADDRESS"),
+    complianceRegistry: address(env, "COMPLIANCE_REGISTRY_ADDRESS"),
+    relayerKey: key as Hex,
+    rpcUrl: env.TABLE_RPC_URL?.trim() || networkRpc,
+    feeCeilingWei: ceiling ? BigInt(ceiling) : DEFAULT_FEE_CEILING_WEI,
+    receiptTimeoutMs: seconds(env, "RELAYER_RECEIPT_TIMEOUT_SECONDS", DEFAULT_RECEIPT_TIMEOUT_SECONDS * MS_PER_SECOND),
+    pollMs: pollMs(env, "TABLE_POLL_SECONDS", DEFAULT_RECEIPT_POLL_MS),
+    loop: {
+      ...DEFAULT_LOOP_OPTIONS,
+      seedWaitMs: seconds(env, "TABLE_SEED_WAIT_SECONDS", DEFAULT_LOOP_OPTIONS.seedWaitMs),
+      idlePollMs: seconds(env, "TABLE_IDLE_POLL_SECONDS", DEFAULT_LOOP_OPTIONS.idlePollMs),
+      handGapMs: handGapMs(env, "TABLE_HAND_GAP_SECONDS", DEFAULT_LOOP_OPTIONS.handGapMs),
+    },
+    publicWsUrl: wsUrl || null,
+  };
+}
+
+/**
+ * Mainnet needs a bridge source chain; Adiri has none, so its chain values come from the network loader alone.
+ * The adiri preset is applied by loadTelcoinNetwork; the EID is the preset's.
+ */
+function loadChain(env: Record<string, string | undefined>): TelcoinConfig {
+  if (env.TELCOIN_NETWORK?.trim().toLowerCase() === "adiri") {
+    return { network: loadTelcoinNetwork(env), sources: {}, telcoinNetworkEid: Number(ADIRI_PRESET_ENV.TELCOIN_NETWORK_EID) };
+  }
+  return loadTelcoinConfig(env);
+}
+
+/** Fails fast, naming the offending key. Chain values come only from shared loadTelcoinConfig. */
+export function loadConfig(env: Record<string, string | undefined>): ServerConfig {
+  const parsed = envSchema.safeParse(env);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const key = String(issue?.path[0] ?? "env");
+    throw new ServerConfigError(`Invalid config key ${key}: ${issue?.message ?? "invalid"}`, key);
+  }
+  const v = parsed.data;
+  if (v.NODE_ENV === "production" && v.DATABASE_URL.startsWith("pglite:")) {
+    throw new ServerConfigError("Invalid config key DATABASE_URL: pglite is dev/test only and is refused in production", "DATABASE_URL");
+  }
+  const proxyList = v.TRUSTED_PROXIES?.trim() ? parseProxyList(v.TRUSTED_PROXIES) : null;
+  if (v.NODE_ENV === "production" && !proxyList) {
+    throw new ServerConfigError(
+      "Invalid config key TRUSTED_PROXIES: required in production (comma-separated IPs or CIDRs of the proxies in front of the API)",
+      "TRUSTED_PROXIES",
+    );
+  }
+  const telcoin = loadChain(env);
+  return {
+    nodeEnv: v.NODE_ENV,
+    trustedProxies: proxyList ?? [...LOOPBACK_PROXIES],
+    databaseUrl: v.DATABASE_URL,
+    webOrigin: new URL(v.WEB_ORIGIN).origin,
+    host: v.HOST,
+    port: v.PORT,
+    telcoin,
+    table: loadTableEnv(env, telcoin.network.rpcUrls[0] as string),
+  };
+}

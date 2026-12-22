@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Foundations, Lamplight design system</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="foundations" style="width: 1440px; height: 1500px; position: relative; overflow: hidden">
+
+<div style="position: absolute; inset: 0; padding: 20px 40px 0; display: flex; flex-direction: column; gap: 12px">
+
+<header style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; height: 46px; flex: none">
+<div style="display: flex; align-items: baseline; gap: 18px">
+<h1 class="t-display" style="font-size: 40px">Lamplight</h1><span class="t-small c-3" style="margin-left: 14px">Sample data</span>
+<span class="t-body c-2">TelcoinPoker design system. One lamp over the felt: realism on the table, everything else flat and quiet.</span>
+</div>
+<span class="t-small c-3" style="padding-bottom: 4px">Archivo · Lucide icons · values from tp.css</span>
+</header>
+
+<div style="display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; flex: 1; min-height: 0; align-content: start">
+
+<!-- COLOR -->
+<section class="tp-panel" aria-label="Color" style="grid-column: span 12; padding: 12px 18px 12px">
+<div class="t-micro" style="margin-bottom: 10px">Color</div>
+<div style="display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px 18px">
+
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: #0b0f12; border: 1px solid #3a4952"></span><div><div class="t-small" style="font-weight: 700">Room <span class="t-num c-2">#0b0f12</span></div><div class="t-small c-3">App background.</div></div></div>
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: #12181c; border: 1px solid #3a4952"></span><div><div class="t-small" style="font-weight: 700">Panel <span class="t-num c-2">#12181c</span></div><div class="t-small c-3">Panels and data tables.</div></div></div>
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: #1a2329; border: 1px solid #3a4952"></span><div><div class="t-small" style="font-weight: 700">Raised <span class="t-num c-2">#1a2329</span></div><div class="t-small c-3">Buttons and hovered rows.</div></div></div>
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: #2a363d; border: 1px solid #3a4952"></span><div><div class="t-small" style="font-weight: 700">Line <span class="t-num c-2">#2a363d</span></div><div class="t-small c-3">Borders and rules.</div></div></div>
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: #f2f5f7"></span><div><div class="t-small" style="font-weight: 700">Text <span class="t-num c-2">#f2f5f7</span></div><div class="t-small c-3">Primary text.</div></div></div>
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: #b9c5cc"></span><div><div class="t-small" style="font-weight: 700">Text 2 <span class="t-num c-2">#b9c5cc</span></div><div class="t-small c-3">Secondary text and help copy.</div></div></div>
+
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: #8d9ca6"></span><div><div class="t-small" style="font-weight: 700">Text 3 <span class="t-num c-2">#8d9ca6</span></div><div class="t-small c-3">Labels, 6:1 on room.</div></div></div>
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: #e9b44c"></span><div><div class="t-small" style="font-weight: 700">Brass <span class="t-num c-2">#e9b44c</span></div><div class="t-small c-3">Pot, raise, seat to act.</div></div></div>
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: linear-gradient(90deg, #1c76b8 50%, #4cc2ff 50%)"></span><div><div class="t-small" style="font-weight: 700">TEL blue <span class="t-num c-2">#1c76b8</span></div><div class="t-small c-3">On chain, call, links. Light #4cc2ff.</div></div></div>
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: #5bd6a0"></span><div><div class="t-small" style="font-weight: 700">Mint <span class="t-num c-2">#5bd6a0</span></div><div class="t-small c-3">Final on chain, success.</div></div></div>
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: #f2c14e"></span><div><div class="t-small" style="font-weight: 700">Amber <span class="t-num c-2">#f2c14e</span></div><div class="t-small c-3">Needs attention.</div></div></div>
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: #ff7a6b"></span><div><div class="t-small" style="font-weight: 700">Coral <span class="t-num c-2">#ff7a6b</span></div><div class="t-small c-3">Errors, all-in, last 5 s.</div></div></div>
+
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: #1c6b45"></span><div><div class="t-small" style="font-weight: 700">Felt green <span class="t-num c-2">#1c6b45</span></div><div class="t-small c-3">Classic felt theme.</div></div></div>
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: #1f4687"></span><div><div class="t-small" style="font-weight: 700">Felt blue <span class="t-num c-2">#1f4687</span></div><div class="t-small c-3">Night felt theme.</div></div></div>
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: #6b2433"></span><div><div class="t-small" style="font-weight: 700">Felt wine <span class="t-num c-2">#6b2433</span></div><div class="t-small c-3">Wine felt theme.</div></div></div>
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: #333d44"></span><div><div class="t-small" style="font-weight: 700">Felt slate <span class="t-num c-2">#333d44</span></div><div class="t-small c-3">Slate felt theme.</div></div></div>
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: linear-gradient(180deg, #3d2c22, #150f0c)"></span><div><div class="t-small" style="font-weight: 700">Rail <span class="t-num c-2">#3d2c22</span></div><div class="t-small c-3">Walnut, in every theme.</div></div></div>
+<div style="display: flex; gap: 12px"><span style="width: 44px; height: 44px; border-radius: 8px; flex: none; background: #17636c"></span><div><div class="t-small" style="font-weight: 700">Felt teal <span class="t-num c-2">#17636c</span></div><div class="t-small c-3">Adiri, the default felt.</div></div></div>
+
+</div>
+</section>
+
+<!-- TYPE -->
+<section class="tp-panel" aria-label="Type" style="grid-column: span 5; padding: 12px 18px 12px; display: flex; flex-direction: column; gap: 10px">
+<div class="t-micro">Type · Archivo</div>
+<div style="display: flex; gap: 22px">
+<div style="flex: 1 1 0; min-width: 0">
+<div style="font-size: 84px; line-height: 0.95; font-weight: 800; font-stretch: 118%; letter-spacing: -0.02em">Aa</div>
+<div class="t-small c-3" style="margin-top: 6px">Display 118%, 800</div>
+</div>
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<div class="t-num" style="font-size: 34px; line-height: 1">12,650</div>
+<div class="t-small c-3">Numbers 88%, tabular</div>
+<div class="t-num t-small" style="text-align: right; width: 96px; line-height: 1.5; margin-top: 2px"><div>1,111</div><div>9,700</div><div>50 / 100</div></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 5px; border-top: 1px solid var(--line); padding-top: 10px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px"><span class="t-display">Display</span><span class="t-small c-3" style="white-space: nowrap">t-display · 44</span></div>
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px"><span class="t-h1">Screen title</span><span class="t-small c-3" style="white-space: nowrap">t-h1 · 30</span></div>
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px"><span class="t-h2">Section title</span><span class="t-small c-3" style="white-space: nowrap">t-h2 · 21</span></div>
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px"><span class="t-h3">Heading three</span><span class="t-small c-3" style="white-space: nowrap">t-h3 · 16</span></div>
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px"><span class="t-body">Body copy for reading</span><span class="t-small c-3" style="white-space: nowrap">t-body · 15</span></div>
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px"><span class="t-small">Small help text</span><span class="t-small c-3" style="white-space: nowrap">t-small · 13</span></div>
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px"><span class="t-micro">Label</span><span class="t-small c-3" style="white-space: nowrap">t-micro · 12</span></div>
+</div>
+</section>
+
+<!-- BUTTONS AND CONTROLS -->
+<section class="tp-panel" aria-label="Buttons and controls" style="grid-column: span 7; padding: 12px 18px 12px; display: flex; flex-direction: column; gap: 8px">
+<div class="t-micro">Buttons and controls</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+<button class="tp-btn">Default</button>
+<button class="tp-btn primary">Primary</button>
+<button class="tp-btn chain">On chain</button>
+<button class="tp-btn quiet">Quiet</button>
+<button class="tp-btn danger">Danger</button>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+<button class="tp-btn small">Small</button>
+<button class="tp-btn big primary">Big</button>
+<button class="tp-btn" disabled>Disabled</button>
+<button class="tp-btn" style="outline: 2px solid #8fd6ff; outline-offset: 2px">Focus</button>
+<button class="tp-iconbtn" aria-label="Settings"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/></svg></button>
+<span class="t-small c-3">Variants, sizes, disabled, focus ring, icon button</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center">
+<div class="tp-seg" role="group" aria-label="Segmented control sample"><button class="on">Hold'em</button><button>Omaha</button><button>Hide full</button></div>
+<div class="tp-tabs" role="tablist" aria-label="Tabs sample" style="gap: 20px"><button class="on" role="tab" aria-selected="true">Cash games</button><button role="tab" aria-selected="false">Tournaments</button><button role="tab" aria-selected="false">History</button></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: center">
+<label style="display: inline-flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600"><span class="tp-toggle on" role="img" aria-label="On"></span>On</label>
+<label style="display: inline-flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600"><span class="tp-toggle" role="img" aria-label="Off"></span>Off</label>
+<label class="tp-field" style="width: 190px">Raise to, in TEL<input class="tp-input t-num" value="1,525" style="text-align: right"></label>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span class="tp-tag">Neutral</span><span class="tp-tag brass">Brass</span><span class="tp-tag tel">On chain</span><span class="tp-tag mint">Final</span><span class="tp-tag coral">All-in</span></div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+<button class="tp-preset">25%</button><button class="tp-preset on">50%</button><button class="tp-preset">Pot</button><button class="tp-preset">All-in</button>
+<div class="tp-slider" role="slider" aria-label="Slider sample" aria-valuemin="0" aria-valuemax="100" aria-valuenow="40" tabindex="0" style="flex: 1 1 120px"><div class="trk"><div class="fill" style="width: 40%"></div></div><div class="thumb" style="left: 40%"></div></div>
+<button class="tp-preact"><span class="box"></span>Check or fold</button><button class="tp-preact on"><span class="box"></span>Call 400</button>
+</div>
+<div class="t-small c-3">Preset (off, on), slider, pre-action (off, on). Controls are squared; nothing is a pill.</div>
+</section>
+
+<!-- CARDS -->
+<section class="tp-panel" aria-label="Cards" style="grid-column: span 8; padding: 12px 18px 12px; display: flex; flex-direction: column; gap: 10px">
+<div class="t-micro">Cards · four-color deck, two-color deck, sizes, states</div>
+<div style="display: flex; gap: 26px; align-items: flex-start">
+
+<div style="display: flex; flex-direction: column; gap: 10px; flex: none">
+<div class="t-small c-3">Four-color deck</div>
+<div class="card-m" style="display: flex; gap: 8px">
+<div class="tp-card s" role="img" aria-label="Ace of spades"><span class="rk">A</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg></div>
+<div class="tp-card h" role="img" aria-label="King of hearts"><span class="rk">K</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg></div>
+<div class="tp-card d" role="img" aria-label="Queen of diamonds"><span class="rk">Q</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg></div>
+<div class="tp-card c" role="img" aria-label="Jack of clubs"><span class="rk">J</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/></svg></div>
+</div>
+<div class="t-small c-3">Two-color deck (a setting)</div>
+<div class="card-m deck-2c" style="display: flex; gap: 8px">
+<div class="tp-card s" role="img" aria-label="Ace of spades"><span class="rk">A</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg></div>
+<div class="tp-card h" role="img" aria-label="King of hearts"><span class="rk">K</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg></div>
+<div class="tp-card d" role="img" aria-label="Queen of diamonds"><span class="rk">Q</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg></div>
+<div class="tp-card c" role="img" aria-label="Jack of clubs"><span class="rk">J</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/></svg></div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px; flex: none">
+<div class="t-small c-3">Sizes: S 40, M 56, L 68, XL 86, hero 104</div>
+<div style="display: flex; align-items: flex-end; gap: 10px">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div class="tp-card h card-s" role="img" aria-label="Queen of hearts, small"><span class="rk">Q</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg></div><span class="t-small c-3">card-s</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div class="tp-card h card-m" role="img" aria-label="Queen of hearts, medium"><span class="rk">Q</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg></div><span class="t-small c-3">card-m</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div class="tp-card h card-l" role="img" aria-label="Queen of hearts, large"><span class="rk">Q</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg></div><span class="t-small c-3">card-l</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div class="tp-card h card-xl" role="img" aria-label="Queen of hearts, extra large"><span class="rk">Q</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg></div><span class="t-small c-3">card-xl</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><div class="tp-card h card-hero" role="img" aria-label="Queen of hearts, hero size"><span class="rk">Q</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg></div><span class="t-small c-3">card-hero</span></div>
+</div>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 10px; flex: 1 1 0; min-width: 0">
+<div class="t-small c-3">States</div>
+<div class="card-s" style="display: grid; grid-template-columns: repeat(2, 50px); gap: 14px 28px; padding-top: 6px">
+<div style="display: flex; flex-direction: column; gap: 6px"><div class="tp-card back" role="img" aria-label="Card back"></div><span class="t-small c-3">Back</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div class="tp-card slot" role="img" aria-label="Empty board slot"></div><span class="t-small c-3">Slot</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div class="tp-card d dim" role="img" aria-label="Dimmed card"><span class="rk">K</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg></div><span class="t-small c-3">Dim</span></div>
+<div style="display: flex; flex-direction: column; gap: 6px"><div class="tp-card s win" role="img" aria-label="Winning card, lifted"><span class="rk">K</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg></div><span class="t-small c-3">Win</span></div>
+</div>
+</div>
+
+</div>
+</section>
+
+<!-- CHIPS -->
+<section class="tp-panel" aria-label="Chips" style="grid-column: span 4; padding: 12px 18px 12px; display: flex; flex-direction: column; gap: 10px">
+<div class="t-micro">Chips · denominations in TEL</div>
+<div style="border-radius: 10px; padding: 14px 12px 10px; background: radial-gradient(ellipse 80% 90% at 50% 30%, #24808a 0%, #17636c 55%, #0c3d45 100%); display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: flex-end">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="tp-chipstack"><i class="tp-chip v5"></i><i class="tp-chip v5"></i><i class="tp-chip v5"></i><i class="tp-chip v5"></i></span><span class="t-num" style="font-size: 13px">5</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="tp-chipstack"><i class="tp-chip v25"></i><i class="tp-chip v25"></i><i class="tp-chip v25"></i><i class="tp-chip v25"></i></span><span class="t-num" style="font-size: 13px">25</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="tp-chipstack"><i class="tp-chip v100"></i><i class="tp-chip v100"></i><i class="tp-chip v100"></i><i class="tp-chip v100"></i></span><span class="t-num" style="font-size: 13px">100</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="tp-chipstack"><i class="tp-chip v500"></i><i class="tp-chip v500"></i><i class="tp-chip v500"></i><i class="tp-chip v500"></i></span><span class="t-num" style="font-size: 13px">500</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="tp-chipstack"><i class="tp-chip v1k"></i><i class="tp-chip v1k"></i><i class="tp-chip v1k"></i><i class="tp-chip v1k"></i></span><span class="t-num" style="font-size: 13px">1,000</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 6px"><span class="tp-chipstack"><i class="tp-chip v5k"></i><i class="tp-chip v5k"></i><i class="tp-chip v5k"></i><i class="tp-chip v5k"></i></span><span class="t-num" style="font-size: 13px">5,000</span></div>
+</div>
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 8px">
+<div class="tp-bet"><span class="tp-chipstack"><i class="tp-chip v100"></i><i class="tp-chip v100"></i><i class="tp-chip v25"></i></span><span class="amt">225</span></div>
+<span class="tp-dealer" role="img" aria-label="Dealer button">D</span>
+<div class="tp-pot"><span class="label">Pot</span><span class="total" style="font-size: 26px">1,850</span></div>
+</div>
+</div>
+<div class="t-small c-3">Chips are shorthand; the number beside them is the truth. A bet is one stack of at most five chips.</div>
+</section>
+
+<!-- SEATS -->
+<section class="tp-panel" aria-label="Seats" style="grid-column: span 12; padding: 12px 18px 12px; display: flex; flex-direction: column; gap: 10px">
+<div class="t-micro">Seats · every state</div>
+<div style="border-radius: 12px; padding: 16px 12px 12px; background: radial-gradient(ellipse 70% 90% at 50% 20%, #24808a 0%, #17636c 52%, #0c3d45 100%); display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 8px; justify-items: center">
+
+<div class="seatcell" style="display: flex; flex-direction: column; align-items: center; gap: 10px; height: 190px; width: 100%">
+<div class="tp-seat is-empty" style="position: relative; left: auto; top: auto; transform: none; width: 132px; margin-top: 46px"><div class="tp-plate" style="padding: 10px"><div class="name" style="color: #eef3f5">Sit here</div><div class="stack" style="font-size: 14px; color: #eef3f5">Min 2,000</div></div></div>
+<span style="margin-top: auto; font-size: 13px; font-weight: 700; color: #eef3f5">Empty</span>
+</div>
+
+<div class="seatcell" style="display: flex; flex-direction: column; align-items: center; gap: 10px; height: 190px; width: 100%">
+<div class="tp-seat" style="position: relative; left: auto; top: auto; transform: none; width: 132px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#2a5f8f"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#162f48"/><circle cx="30" cy="25" r="11" fill="#f0d2b6"/><path d="M19 24c-1-8 4-13 11-13s12 5 11 13c-2-5-6-7-11-7s-9 2-11 7z" fill="#6b4a2a"/></svg>
+<svg class="flag" viewBox="0 0 16 10" preserveAspectRatio="none" aria-label="Sweden" role="img"><rect width="16" height="10" fill="#006aa7"/><rect x="5" width="2" height="10" fill="#fecc00"/><rect y="4" width="16" height="2" fill="#fecc00"/></svg></div>
+<div class="tp-plate"><div class="name">Sven</div><div class="stack">6,350</div></div>
+<div style="display: flex; margin-top: 8px" role="img" aria-label="Two cards, face down"><div class="tp-card back" style="--card-w: 28px; transform: rotate(-6deg)"></div><div class="tp-card back" style="--card-w: 28px; margin-left: -10px; transform: rotate(5deg)"></div></div>
+</div>
+<span style="margin-top: auto; font-size: 13px; font-weight: 700; color: #eef3f5">Waiting</span>
+</div>
+
+<div class="seatcell" style="display: flex; flex-direction: column; align-items: center; gap: 10px; height: 190px; width: 100%">
+<div class="tp-seat is-acting a-turn" style="position: relative; left: auto; top: auto; transform: none; width: 132px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#1f6f5c"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#0f3d33"/><circle cx="30" cy="25" r="11" fill="#7a4a2e"/><path d="M19 22c0-7 5-11 11-11s11 4 11 11c-3-3-7-4-11-4s-8 1-11 4z" fill="#17110d"/></svg>
+<svg class="ring" viewBox="0 0 72 72" aria-hidden="true"><circle class="trk" cx="36" cy="36" r="33"/><circle class="bar" cx="36" cy="36" r="33" stroke-dasharray="207.3" stroke-dashoffset="70"/></svg>
+<svg class="flag" viewBox="0 0 3 2" preserveAspectRatio="none" aria-label="Nigeria" role="img"><rect width="1" height="2" fill="#008751"/><rect x="1" width="1" height="2" fill="#fff"/><rect x="2" width="1" height="2" fill="#008751"/></svg></div>
+<div class="tp-plate"><div class="name">Okonkwo</div><div class="stack">8,100</div></div>
+<span class="tp-act check">To act 0:14</span>
+</div>
+<span style="margin-top: auto; font-size: 13px; font-weight: 700; color: #eef3f5">Acting, brass ring</span>
+</div>
+
+<div class="seatcell" style="display: flex; flex-direction: column; align-items: center; gap: 10px; height: 190px; width: 100%">
+<div class="tp-seat is-folded" style="position: relative; left: auto; top: auto; transform: none; width: 132px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#5b4a7a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#2c2540"/><circle cx="30" cy="25" r="11" fill="#e8c4a2"/><path d="M18 27c-2-10 4-17 12-17s14 7 12 17c-2-6-6-9-12-9s-10 3-12 9z" fill="#c9963a"/></svg>
+<svg class="flag" viewBox="0 0 3 3" preserveAspectRatio="none" aria-label="Germany" role="img"><rect width="3" height="1" fill="#111"/><rect y="1" width="3" height="1" fill="#d00"/><rect y="2" width="3" height="1" fill="#fc0"/></svg></div>
+<div class="tp-plate"><div class="name">Lena_K</div><div class="stack">5,100</div></div>
+<span class="tp-act fold">Fold</span>
+</div>
+<span style="margin-top: auto; font-size: 13px; font-weight: 700; color: #eef3f5">Folded</span>
+</div>
+
+<div class="seatcell" style="display: flex; flex-direction: column; align-items: center; gap: 10px; height: 190px; width: 100%">
+<div class="tp-seat" style="position: relative; left: auto; top: auto; transform: none; width: 132px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#46525a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#1e252a"/><circle cx="30" cy="25" r="11" fill="#e2b998"/><path d="M19 21c1-6 5-10 11-10s10 4 11 10c-3-2-7-3-11-3s-8 1-11 3z" fill="#8d9ca6"/></svg>
+<svg class="flag" viewBox="0 0 3 2" preserveAspectRatio="none" aria-label="Poland" role="img"><rect width="3" height="1" fill="#fff"/><rect y="1" width="3" height="1" fill="#dc143c"/></svg></div>
+<div class="tp-plate"><div class="name">Tomasz</div><div class="stack">0</div></div>
+<span class="tp-act allin">All-in 12,480</span>
+</div>
+<span style="margin-top: auto; font-size: 13px; font-weight: 700; color: #eef3f5">All-in</span>
+</div>
+
+<div class="seatcell" style="display: flex; flex-direction: column; align-items: center; gap: 10px; height: 190px; width: 100%">
+<div class="tp-seat is-winner" style="position: relative; left: auto; top: auto; transform: none; width: 132px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#8a3345"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#40131d"/><circle cx="30" cy="25" r="11" fill="#f3d9c0"/><path d="M17 30c-3-12 4-20 13-20s16 8 13 20c-1-8-6-12-13-12s-12 4-13 12z" fill="#14181b"/></svg>
+<svg class="flag" viewBox="0 0 3 2" preserveAspectRatio="none" aria-label="Japan" role="img"><rect width="3" height="2" fill="#fff"/><circle cx="1.5" cy="1" r="0.6" fill="#bc002d"/></svg></div>
+<div class="tp-plate"><div class="name">Mika</div><div class="stack">9,150</div></div>
+<span class="tp-act raise">Wins 5,950</span>
+</div>
+<span style="margin-top: auto; font-size: 13px; font-weight: 700; color: #eef3f5">Winner</span>
+</div>
+
+<div class="seatcell" style="display: flex; flex-direction: column; align-items: center; gap: 10px; height: 190px; width: 100%">
+<div class="tp-seat" style="position: relative; left: auto; top: auto; transform: none; width: 132px">
+<div class="tp-avatar" style="filter: grayscale(1) brightness(0.8)"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#2a5f8f"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#162f48"/><circle cx="30" cy="25" r="11" fill="#e8c4a2"/><path d="M19 22c0-7 5-11 11-11s11 4 11 11c-3-3-7-4-11-4s-8 1-11 4z" fill="#6b4a2a"/></svg>
+<svg class="flag" viewBox="0 0 3 3" preserveAspectRatio="none" aria-label="Estonia" role="img"><rect width="3" height="1" fill="#0072ce"/><rect y="1" width="3" height="1" fill="#111"/><rect y="2" width="3" height="1" fill="#fff"/></svg></div>
+<div class="tp-plate"><div class="name">Dmitri_88</div><div class="stack" style="font-size: 14px; color: #b9c5cc">Sitting out</div></div>
+</div>
+<span style="margin-top: auto; font-size: 13px; font-weight: 700; color: #eef3f5">Sitting out</span>
+</div>
+
+<div class="seatcell" style="display: flex; flex-direction: column; align-items: center; gap: 10px; height: 190px; width: 100%">
+<div class="tp-seat" style="position: relative; left: auto; top: auto; transform: none; width: 132px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#1f6f5c"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#0f3d33"/><circle cx="30" cy="25" r="11" fill="#c28a5c"/><path d="M18 25c-1-9 4-14 12-14s13 5 12 14c-2-5-6-8-12-8s-10 3-12 8z" fill="#17110d"/></svg>
+<svg class="flag" viewBox="0 0 20 14" preserveAspectRatio="none" aria-label="Brazil" role="img"><rect width="20" height="14" fill="#009c3b"/><path d="M10 2 18 7 10 12 2 7z" fill="#ffdf00"/><circle cx="10" cy="7" r="2.6" fill="#002776"/></svg></div>
+<div class="tp-plate"><div class="name">Camila</div><div class="stack">4,400</div></div>
+<span class="tp-act" style="gap: 5px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18.84 12.25 1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="m5.17 11.75-1.71 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71"/><path d="M8 2v3"/><path d="M2 8h3"/><path d="M16 22v-3"/><path d="M22 16h-3"/></svg>Away</span>
+</div>
+<span style="margin-top: auto; font-size: 13px; font-weight: 700; color: #eef3f5">Disconnected</span>
+</div>
+
+<div class="seatcell" style="display: flex; flex-direction: column; align-items: center; gap: 10px; height: 190px; width: 100%">
+<div class="tp-seat is-hero is-acting" style="position: relative; left: auto; top: auto; transform: none; width: 132px">
+<div class="tp-avatar"><svg viewBox="0 0 60 60" style="width: 100%; height: 100%; border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#c9963a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#3d2c22"/><circle cx="30" cy="25" r="11" fill="#d9a77e"/><path d="M19 23c0-8 5-12 11-12s11 4 11 12c-3-4-7-6-11-6s-8 2-11 6z" fill="#3d2c22"/></svg>
+<svg class="ring" viewBox="0 0 72 72" aria-hidden="true"><circle class="trk" cx="36" cy="36" r="33"/><circle class="bar" cx="36" cy="36" r="33" stroke-dasharray="207.3" stroke-dashoffset="150"/></svg>
+<svg class="flag" viewBox="0 0 3 3" preserveAspectRatio="none" aria-label="Netherlands" role="img"><rect width="3" height="1" fill="#ae1c28"/><rect y="1" width="3" height="1" fill="#fff"/><rect y="2" width="3" height="1" fill="#21468b"/></svg></div>
+<div class="tp-plate" style="margin-top: 8px"><div class="name">river_fox <span class="c-3">· you</span></div><div class="stack">9,700</div></div>
+</div>
+<span style="margin-top: auto; font-size: 13px; font-weight: 700; color: #eef3f5">Hero, larger plate</span>
+</div>
+
+</div>
+</section>
+
+<!-- CHAIN SEALS -->
+<section class="tp-panel" aria-label="Chain seals" style="grid-column: span 4; padding: 12px 18px 12px; display: flex; flex-direction: column; gap: 10px">
+<div class="t-micro">Chain seals</div>
+<div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; text-align: center">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i class="tp-seal c-tel" style="width: 22px; height: 22px; border-width: 3px"></i><span class="t-small" style="font-weight: 700">Signed</span><span class="t-small c-3" style="font-size: 12px">hollow ring</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i class="tp-seal sent c-tel" style="width: 22px; height: 22px; border-width: 3px"></i><span class="t-small" style="font-weight: 700">Sent</span><span class="t-small c-3" style="font-size: 12px">dotted ring</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i class="tp-seal included c-tel" style="width: 22px; height: 22px; border-width: 3px"></i><span class="t-small" style="font-weight: 700">Included</span><span class="t-small c-3" style="font-size: 12px">center dot</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i class="tp-seal final" style="width: 22px; height: 22px; border-width: 3px"></i><span class="t-small" style="font-weight: 700">Final</span><span class="t-small c-3" style="font-size: 12px">solid disc</span></div>
+<div style="display: flex; flex-direction: column; align-items: center; gap: 8px"><i class="tp-seal failed" style="width: 22px; height: 22px; border-width: 3px"></i><span class="t-small" style="font-weight: 700">Failed</span><span class="t-small c-3" style="font-size: 12px">solid square</span></div>
+</div>
+<p class="t-small c-2">Shape, not color alone, carries the state. Play never waits for a seal.</p>
+</section>
+
+<!-- FELT THEMES -->
+<section class="tp-panel" aria-label="Felt themes" style="grid-column: span 4; padding: 12px 18px 12px; display: flex; flex-direction: column; gap: 10px">
+<div class="t-micro">Felt themes · the rail stays walnut</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px">
+<div class="felt-green" style="display: flex; flex-direction: column; gap: 6px; align-items: center"><div style="width: 100%; height: 56px; border-radius: 999px; padding: 5px; background: linear-gradient(180deg, #3d2c22, #150f0c)"><div style="width: 100%; height: 100%; border-radius: 999px; background: radial-gradient(ellipse 72% 62% at 50% 40%, var(--felt-hi), var(--felt-mid) 52%, var(--felt-lo))"></div></div><span class="t-small" style="font-weight: 700">Green</span></div>
+<div class="felt-blue" style="display: flex; flex-direction: column; gap: 6px; align-items: center"><div style="width: 100%; height: 56px; border-radius: 999px; padding: 5px; background: linear-gradient(180deg, #3d2c22, #150f0c)"><div style="width: 100%; height: 100%; border-radius: 999px; background: radial-gradient(ellipse 72% 62% at 50% 40%, var(--felt-hi), var(--felt-mid) 52%, var(--felt-lo))"></div></div><span class="t-small" style="font-weight: 700">Blue</span></div>
+<div class="felt-wine" style="display: flex; flex-direction: column; gap: 6px; align-items: center"><div style="width: 100%; height: 56px; border-radius: 999px; padding: 5px; background: linear-gradient(180deg, #3d2c22, #150f0c)"><div style="width: 100%; height: 100%; border-radius: 999px; background: radial-gradient(ellipse 72% 62% at 50% 40%, var(--felt-hi), var(--felt-mid) 52%, var(--felt-lo))"></div></div><span class="t-small" style="font-weight: 700">Wine</span></div>
+<div class="felt-slate" style="display: flex; flex-direction: column; gap: 6px; align-items: center"><div style="width: 100%; height: 56px; border-radius: 999px; padding: 5px; background: linear-gradient(180deg, #3d2c22, #150f0c)"><div style="width: 100%; height: 100%; border-radius: 999px; background: radial-gradient(ellipse 72% 62% at 50% 40%, var(--felt-hi), var(--felt-mid) 52%, var(--felt-lo))"></div></div><span class="t-small" style="font-weight: 700">Slate</span></div>
+</div>
+<p class="t-small c-2">Classes felt-green, felt-blue, felt-wine, felt-slate. Adiri teal is the default.</p>
+</section>
+
+<!-- ACTION BUTTONS -->
+<section class="tp-panel" aria-label="Action buttons" style="grid-column: span 4; padding: 12px 18px 12px; display: flex; flex-direction: column; gap: 10px">
+<div class="t-micro">Action buttons · fixed places, never resize</div>
+<div class="tp-actions" style="gap: 8px">
+<button class="tp-action fold" style="font-size: 16px">Fold<span class="tp-key" aria-hidden="true">F</span></button>
+<button class="tp-action call" style="font-size: 16px">Call<small>400 TEL</small><span class="tp-key" aria-hidden="true">C</span></button>
+<button class="tp-action raise" style="font-size: 16px">Raise<small>1,525 TEL</small><span class="tp-key" aria-hidden="true">R</span></button>
+</div>
+<p class="t-small c-2">Fold grey, call TEL blue, raise brass. 64 px tall on desktop, 56 px on a phone.</p>
+</section>
+
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

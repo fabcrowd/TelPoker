@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How this room is secured</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="trust" style="min-height: 1880px; display: flex; flex-direction: column">
+
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 8px 24px; background: #0f1518; border-bottom: 1px solid #2a363d">
+<div style="display: flex; align-items: center; gap: 8px 22px; flex-wrap: wrap">
+<a href="Lobby.dc.html" class="tp-brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="1.5" width="18" height="21" rx="4" fill="#e9b44c"/><path transform="translate(5.4 5.2) scale(0.55)" fill="#12181c" d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg>TelcoinPoker</a>
+<nav class="tp-nav" aria-label="Main" style="flex-wrap: wrap">
+<a href="Lobby.dc.html">Cash games</a><a href="Tournaments.dc.html">Tournaments</a><a href="Leaderboard.dc.html">Leaderboard</a><a href="HandHistory.dc.html">Hands</a><a href="Trust.dc.html" class="on">How it is secured</a>
+</nav>
+</div>
+<div style="display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap">
+<span class="tp-tag tel"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>Session key 3h 42m</span>
+<div style="display: flex; flex-direction: column; align-items: flex-end"><span class="t-micro">Lobby balance</span><span class="tp-balance" style="font-size: 16px">4,200<span class="unit">TEL</span></span></div>
+<a href="Cashier.dc.html" class="tp-btn small primary">Cashier</a>
+<a href="Profile.dc.html" aria-label="Your profile, river_fox" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: #eef3f5; text-decoration: none; font-weight: 650; font-size: 14px"><svg viewBox="0 0 60 60" width="34" height="34" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#c9963a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#3d2c22"/><circle cx="30" cy="25" r="11" fill="#d9a77e"/><path d="M19 23c0-8 5-12 11-12s11 4 11 12c-3-4-7-6-11-6s-8 2-11 6z" fill="#3d2c22"/></svg>river_fox</a>
+<a href="Settings.dc.html" class="tp-iconbtn" aria-label="Settings" style="width: 40px; height: 40px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/></svg></a>
+</div>
+</header>
+
+<main style="max-width: 1320px; margin: 0 auto; width: 100%; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 24px; flex: 1">
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 class="t-h1">How this room is secured</h1>
+<p class="c-2" style="max-width: 760px">What the contract enforces, what the operator can see and do, and how you can check a hand yourself. We state the limits of v1 in plain words.</p>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; align-items: stretch">
+
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 14px" aria-labelledby="h-contract">
+<span class="tp-tag mint" style="align-self: flex-start"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Enforced on chain</span>
+<h2 class="t-h2" id="h-contract">What the contract enforces</h2>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px" class="c-2">
+<li><strong style="color: #eef3f5">The contract decides winners.</strong> It computes them from the revealed seed. The operator never enters a payout.</li>
+<li><strong style="color: #eef3f5">Chips are conserved per hand.</strong> Nothing is created or lost between buy-in and settle.</li>
+<li><strong style="color: #eef3f5">Rake cannot exceed the cap</strong> of [RAKE CAP], and none is taken if no flop is dealt.</li>
+<li><strong style="color: #eef3f5">You can always leave.</strong> requestLeave, forceExit and voidHand are never blocked.</li>
+<li><strong style="color: #eef3f5">Withdrawals go only to your own wallet.</strong> No one can send them elsewhere.</li>
+</ul>
+</section>
+
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 14px" aria-labelledby="h-operator">
+<span class="tp-tag brass" style="align-self: flex-start"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>Operator trust</span>
+<h2 class="t-h2" id="h-operator">What the operator can see and do</h2>
+<p style="font-weight: 700; font-size: 17px; color: #f6d48a">The operator can see live cards in v1.</p>
+<p class="t-small c-2">This is the same as at today's centralized rooms. These controls limit it:</p>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px" class="c-2">
+<li>Staff and operator addresses are refused at buy-in.</li>
+<li>Seed material stays in the dealer process.</li>
+<li>The operator posts a bond that is shared out to the players if a hand is voided.</li>
+<li>Every card becomes public after the hand settles.</li>
+</ul>
+<p class="t-small c-3">The first two are policy controls, not mathematical ones.</p>
+</section>
+
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 14px" aria-labelledby="h-check">
+<span class="tp-tag tel" style="align-self: flex-start"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>Check it yourself</span>
+<h2 class="t-h2" id="h-check">How to check a hand yourself</h2>
+<ol style="margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 10px" class="c-2">
+<li>Before the deal, the dealer posts a commitment to its seed.</li>
+<li>Every player seed is then mixed in. Together they cut the deck.</li>
+<li>When the hand ends, the dealer reveals its seed to the contract.</li>
+<li>Re-derive the deck from the seeds and compare it with the cards that were dealt.</li>
+</ol>
+<div class="tp-well" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; margin-top: auto">
+<span class="t-micro">Hand #48,213 receipt (sample)</span>
+<div class="tp-kv"><span>Seed commitment</span><span class="t-num">0x9d1e…37b0</span></div>
+<div class="tp-kv"><span>Revealed seed</span><span class="t-num">0xe05a…7f13</span></div>
+<a href="HandHistory.dc.html" class="tp-btn small chain" style="align-self: flex-start">Verify</a>
+</div>
+</section>
+
+</div>
+
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 14px" aria-labelledby="h-chain">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap">
+<h2 class="t-h2" id="h-chain">What goes on chain in one hand</h2>
+<span class="c-2">Per hand: <strong style="color: #eef3f5">12 to 22 transactions</strong></span>
+</div>
+<div style="overflow-x: auto">
+<table class="tp-table-data" style="min-width: 760px">
+<thead><tr><th scope="col">Event</th><th scope="col">Who signs</th><th scope="col">What it changes</th></tr></thead>
+<tbody>
+<tr><th scope="row" style="height: 52px; padding: 0 14px; border-bottom: 1px solid rgba(42, 54, 61, 0.6)">Hand open</th><td>Relayer (operator)</td><td>Commits the hash of the dealer's seed and the seated players</td></tr>
+<tr><th scope="row" style="height: 52px; padding: 0 14px; border-bottom: 1px solid rgba(42, 54, 61, 0.6)">Player seeds and start</th><td>Your session key</td><td>Adds your seed to the deck and starts the hand</td></tr>
+<tr><th scope="row" style="height: 52px; padding: 0 14px; border-bottom: 1px solid rgba(42, 54, 61, 0.6)">Blinds</th><td>Relayer</td><td>Moves the blinds into the pot from the posting seats</td></tr>
+<tr><th scope="row" style="height: 52px; padding: 0 14px; border-bottom: 1px solid rgba(42, 54, 61, 0.6)">Deal, per street</th><td>Relayer</td><td>Posts hole-card commitments and each board card</td></tr>
+<tr><th scope="row" style="height: 52px; padding: 0 14px; border-bottom: 1px solid rgba(42, 54, 61, 0.6)">Bet, call, raise, check, fold</th><td>Your session key</td><td>Moves your chips into the pot, or folds your hand</td></tr>
+<tr><th scope="row" style="height: 52px; padding: 0 14px; border-bottom: 1px solid rgba(42, 54, 61, 0.6)">Time bank</th><td>Your session key</td><td>Adds time to your own action clock</td></tr>
+<tr><th scope="row" style="height: 52px; padding: 0 14px; border-bottom: 1px solid rgba(42, 54, 61, 0.6)">Settle</th><td>Relayer</td><td>Contract rebuilds the deck, ranks hands, pays the pot, takes rake</td></tr>
+<tr><th scope="row" style="height: 52px; padding: 0 14px; border-bottom: 1px solid rgba(42, 54, 61, 0.6)">Rake sweep</th><td>Relayer</td><td>Moves unswept rake to the treasury</td></tr>
+<tr><th scope="row" style="height: 52px; padding: 0 14px; border-bottom: 1px solid rgba(42, 54, 61, 0.6)">Buy-in</th><td>Your session key</td><td>Moves TEL from your lobby balance into the table</td></tr>
+<tr><th scope="row" style="height: 52px; padding: 0 14px; border-bottom: 1px solid rgba(42, 54, 61, 0.6)">Leave table</th><td>Your session key</td><td>Returns your stack to your lobby balance when the hand settles</td></tr>
+<tr><th scope="row" style="height: 52px; padding: 0 14px; border-bottom: 1px solid rgba(42, 54, 61, 0.6)">Withdraw</th><td>Your wallet</td><td>Sends TEL from your lobby balance to your own wallet</td></tr>
+</tbody>
+</table>
+</div>
+<p class="t-small c-3">Every transaction has a Telscan link in your hand history. Network fees for table actions are paid by the relayer and covered by the rake.</p>
+</section>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; align-items: stretch">
+
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 14px" aria-labelledby="h-not">
+<h2 class="t-h2" id="h-not">What v1 does not do</h2>
+<ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px" class="c-2">
+<li>It does not hide cards from the operator.</li>
+<li>It is not a mental-poker or zero-knowledge shuffle. That is planned for a later version.</li>
+<li>It makes no claim of cryptographic fairness against the operator. You can check that the deck was not chosen, that the betting was legal and that the payout was correct.</li>
+</ul>
+</section>
+
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 14px" aria-labelledby="h-money">
+<h2 class="t-h2" id="h-money">Your money</h2>
+<p style="font-weight: 650">We never sell TEL.</p>
+<p class="c-2">"Buy TEL" opens a licensed partner's widget, [ON-RAMP PARTNER]. The TEL goes to your own wallet. Delivery straight to Telcoin Network is not yet confirmed, so until it is the partner delivers on Ethereum, Polygon or Base and the Get TEL guide brings it across.</p>
+<p style="font-weight: 650">The session key moves TEL only between your lobby balance and tables.</p>
+<p class="c-2">It cannot withdraw and cannot send TEL anywhere else. It expires at the time shown in the header, and you can end it at any time.</p>
+<a href="Cashier.dc.html" class="tp-btn small" data-exit="enabled" style="align-self: flex-start; margin-top: auto">Withdraw</a>
+</section>
+
+</div>
+
+<p class="t-small c-3" style="margin-top: auto; padding-top: 12px">Sample data. 18+. Play within your limits. [LICENCE LINE] &nbsp;<a href="Limits.dc.html">Limits and breaks</a> &nbsp;<a href="Trust.dc.html">How it is secured</a></p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1880}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

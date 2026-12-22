@@ -1,0 +1,16 @@
+.flag {
+  display: inline-block;
+  width: 24px;
+  height: 16px;
+  flex: none;
+  border: 1px solid #d1d5db;
+  box-sizing: content-box;
+  line-height: 0;
+  vertical-align: middle;
+  overflow: hidden;
+}
+.flag svg {
+  display: block;
+  width: 24px;
+  height: 16px;
+}

@@ -1,0 +1,63 @@
+/* Lamplight header: quiet, flat and dark, so the table is the only bright thing on screen (UI-DESIGN 3). */
+.header {
+  display: flex;
+  gap: 8px 20px;
+  align-items: center;
+  min-height: 60px;
+  padding: 7px 24px;
+  background: var(--ink-850);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-2);
+}
+.brand {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 19px;
+  font-weight: 800;
+  font-stretch: 118%;
+  letter-spacing: 0.01em;
+  color: var(--text);
+  text-decoration: none;
+}
+.brand:hover { color: var(--text); }
+.nav {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+}
+.account {
+  display: flex;
+  min-width: 0;
+  margin-left: auto;
+}
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: var(--r-m);
+  color: var(--text-2);
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.link:hover, .link[aria-current] {
+  background: var(--ink-700);
+  color: var(--text);
+}
+/* A long username ends in an ellipsis before it pushes the bar wider than the window. */
+.account [data-username] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The two pages take a row of their own under the brand and the account. */
+@media (max-width: 700px) {
+  .header { flex-wrap: wrap; justify-content: space-between; padding: 6px 16px; }
+  /* What is left of the row beside the brand, so a long name shortens and never wraps the bar. */
+  .account { flex: 1 1 0; justify-content: flex-end; }
+  .nav { order: 1; flex: 1 0 100%; }
+  .nav .link { flex: 1; justify-content: center; }
+}

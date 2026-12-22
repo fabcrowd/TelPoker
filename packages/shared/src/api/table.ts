@@ -1,0 +1,291 @@
+// WebSocket protocol and HTTP types of the table service (PLAN 3.12). Wei, hand IDs and nonces travel as decimal
+// strings; there is no bigint in JSON. Every client message has a zod schema, and the server parses before it acts.
+import { isAddress, type Address, type Hex } from "viem";
+import { z } from "zod";
+
+export const TABLE_WS_PATH = "/ws";
+/** Largest client frame the server accepts, in bytes. */
+export const MAX_CLIENT_FRAME_BYTES = 4096;
+export const MAX_WEI_DIGITS = 40;
+
+const decimal = (maxDigits: number) => z.string().regex(new RegExp(`^(0|[1-9][0-9]{0,${maxDigits - 1}})$`));
+const weiString = decimal(MAX_WEI_DIGITS);
+const handIdString = decimal(20);
+const nonceString = decimal(78);
+const addressString = z
+  .string()
+  .refine((v) => isAddress(v, { strict: false }), { message: "not an EVM address" })
+  .transform((v) => v as Address);
+const signatureString = z
+  .string()
+  .regex(/^0x[0-9a-fA-F]{130}$/)
+  .transform((v) => v as Hex);
+const bytes32String = z
+  .string()
+  .regex(/^0x[0-9a-fA-F]{64}$/)
+  .transform((v) => v as Hex);
+const tableId = z.number().int().min(1).max(0xffff_ffff);
+const seatNumber = z.number().int().min(0).max(8);
+const deadlineSeconds = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+
+// ---------------------------------------------------------------- client to server
+
+export const authMessageSchema = z.object({ type: z.literal("auth"), owner: addressString, signature: signatureString });
+export const watchMessageSchema = z.object({ type: z.literal("watch"), table: tableId });
+export const seedMessageSchema = z.object({
+  type: z.literal("seed"),
+  table: tableId,
+  handId: handIdString,
+  seat: seatNumber,
+  playerSeed: bytes32String,
+  signature: signatureString,
+});
+export const actionMessageSchema = z.object({
+  type: z.literal("action"),
+  table: tableId,
+  handId: handIdString,
+  seq: z.number().int().min(0).max(0xffff_ffff),
+  /** 0 fold, 1 check, 2 call, 3 raise-to. */
+  action: z.number().int().min(0).max(3),
+  amount: weiString,
+  deadline: deadlineSeconds,
+  signature: signatureString,
+});
+export const buyInMessageSchema = z.object({
+  type: z.literal("buyIn"),
+  table: tableId,
+  seat: seatNumber,
+  amount: weiString,
+  nonce: nonceString,
+  deadline: deadlineSeconds,
+  signature: signatureString,
+});
+export const leaveMessageSchema = z.object({
+  type: z.literal("leave"),
+  table: tableId,
+  nonce: nonceString,
+  deadline: deadlineSeconds,
+  signature: signatureString,
+});
+export const pingMessageSchema = z.object({ type: z.literal("ping") });
+
+export const clientMessageSchema = z.discriminatedUnion("type", [
+  authMessageSchema,
+  watchMessageSchema,
+  seedMessageSchema,
+  actionMessageSchema,
+  buyInMessageSchema,
+  leaveMessageSchema,
+  pingMessageSchema,
+]);
+
+export type ClientAuthMessage = z.output<typeof authMessageSchema>;
+export type ClientWatchMessage = z.output<typeof watchMessageSchema>;
+export type ClientSeedMessage = z.output<typeof seedMessageSchema>;
+export type ClientActionMessage = z.output<typeof actionMessageSchema>;
+export type ClientBuyInMessage = z.output<typeof buyInMessageSchema>;
+export type ClientLeaveMessage = z.output<typeof leaveMessageSchema>;
+export type ClientMessage = z.output<typeof clientMessageSchema>;
+
+/** The text a client signs with its session key to prove it holds the key. Binds the chain and the contract. */
+export function tableAuthMessage(input: { chainId: number; handLedger: Address; nonce: string }): string {
+  return [
+    "TelcoinPoker table session",
+    `Chain: ${input.chainId}`,
+    `Table contract: ${input.handLedger.toLowerCase()}`,
+    `Nonce: ${input.nonce}`,
+    "Signing this sends no transaction and costs no gas.",
+  ].join("\n");
+}
+
+// ---------------------------------------------------------------- server to client
+
+export type TableStatus = "starting" | "idle" | "running" | "halted" | "stopped";
+export type HandStage = "opening" | "seeds" | "dealing" | "betting" | "settling";
+
+export interface TableRulesView {
+  smallBlind: string;
+  bigBlind: string;
+  minBuyIn: string;
+  maxBuyIn: string;
+  maxSeats: number;
+  rakeBps: number;
+  rakeCap: string;
+  /** The contract's `actTimeout`, in seconds. */
+  actionSeconds: number;
+  /** Wei each dealt-in seat pays per hand, kept by the table at settle and refunded on a void. Optional for older clients. */
+  handFee?: string;
+  /** The contract's timeouts in seconds of chain time. `actTimeout` equals `actionSeconds`. Optional for older clients. */
+  actTimeout?: number;
+  seedTimeout?: number;
+  settleTimeout?: number;
+}
+
+export interface PublicSeatView {
+  seat: number;
+  username: string;
+  country: string;
+  stack: string;
+  leaving: boolean;
+  inHand: boolean;
+  folded: boolean;
+  allIn: boolean;
+  /** Chips committed on the current street. */
+  streetBet: string;
+  /** Chips committed in the whole hand. */
+  committed: string;
+}
+
+export interface LegalView {
+  fold: boolean;
+  check: boolean;
+  /** Chips a call pays (capped at the stack), or null when nothing is owed. */
+  call: string | null;
+  /** Raise-to bounds: the seat's total street commitment after the raise. Null when raising is not allowed. */
+  raiseMin: string | null;
+  raiseMax: string | null;
+}
+
+export interface TurnView {
+  seat: number;
+  seq: number;
+  legal: LegalView;
+  /**
+   * Wall-clock milliseconds when the action clock ends: the contract's deadline (`lastProgress` plus `actTimeout`, chain time) moved to
+   * the server's clock by the offset the server measured from recent blocks. The one to count down to; the server sends no `deadlineAt`.
+   */
+  deadlineMs: number;
+  /** Unix seconds when the contract lets anyone time this turn out: the hand's `lastProgress` plus `actTimeout`. */
+  deadlineAt?: number;
+}
+
+/**
+ * What an entry of `PublicHandView.actions` was. A call or raise that leaves the seat with no chips is `allIn`
+ * (a blind that does so keeps its blind kind). `bet` is a raise-to over a street bet of zero. A timeout that checks
+ * is reported as `check`; one that folds is `timeoutFold`.
+ */
+export type HandActionKind = "smallBlind" | "bigBlind" | "fold" | "check" | "call" | "bet" | "raise" | "allIn" | "timeoutFold";
+
+/**
+ * One confirmed change of chips or status, in chain order. Only confirmed steps appear.
+ * `seq` is the contract's action number (timeouts use one too); the two blinds come before the first action and use
+ * -2 (small blind) and -1 (big blind), so sorting by `seq` gives the exact order.
+ * `amount` is the wei the seat added by this step and `to` the seat's total commitment on `street` afterwards,
+ * both decimal strings.
+ */
+export interface HandActionView {
+  seq: number;
+  seat: number;
+  street: number;
+  kind: HandActionKind;
+  amount: string;
+  to: string;
+}
+
+export interface PublicHandView {
+  handId: string;
+  stage: HandStage;
+  buttonSeat: number | null;
+  street: number;
+  board: number[];
+  pot: string;
+  betToMatch: string;
+  turn: TurnView | null;
+  /** Unix seconds of the hand's last progress on the chain, the base of every contract timeout. Optional for older clients. */
+  lastProgress?: number;
+  /** Every confirmed step of this hand so far, in order. Optional so older clients keep working. */
+  actions?: HandActionView[];
+}
+
+export interface PendingView {
+  id: string;
+  kind: "buyIn" | "leave";
+  username: string;
+  seat: number | null;
+  amount: string | null;
+}
+
+export interface HandResultSeat {
+  seat: number;
+  username: string;
+  folded: boolean;
+  /** Null when the hand was voided before the deal. */
+  hole: [number, number] | null;
+  committed: string;
+  payout: string;
+  /** Wei this seat paid as hand fee and did not get back: "0" with no fee or after a void. Optional for older clients. */
+  handFee?: string;
+}
+
+/**
+ * One pot after rake, in award order (main pot first). `winners` split `amount`; a winner's amounts over all pots
+ * add up to the seat's `payout`. Chips returned to a player because nobody matched them (the uncalled part) are not
+ * a pot: they appear in `payout` and in `uncalled`, but in no entry of `pots`.
+ */
+export interface PotView {
+  amount: string;
+  winners: { seat: number; amount: string }[];
+}
+
+export interface HandResultView {
+  handId: string;
+  voided: boolean;
+  board: number[];
+  seats: HandResultSeat[];
+  rake: string;
+  uncalled: string;
+  /** Optional so older clients keep working. */
+  pots?: PotView[];
+  /** Sum of the seats' `handFee`. Optional for older clients. */
+  handFeeTotal?: string;
+}
+
+export interface PublicTableState {
+  table: number;
+  status: TableStatus;
+  haltReason: string | null;
+  rules: TableRulesView;
+  seats: PublicSeatView[];
+  pending: PendingView[];
+  hand: PublicHandView | null;
+  lastResult: HandResultView | null;
+  handsPlayed: number;
+}
+
+export type TableErrorCode =
+  | "BAD_MESSAGE"
+  | "NOT_AUTHENTICATED"
+  | "AUTH_FAILED"
+  | "NO_PROFILE"
+  | "UNKNOWN_TABLE"
+  | "NOT_SEATED"
+  | "NOT_YOUR_TURN"
+  | "STALE"
+  | "ILLEGAL"
+  | "REJECTED"
+  | "HALTED"
+  | "REMOVED"
+  | "RATE_LIMITED";
+
+export type ServerMessage =
+  | { type: "hello"; nonce: string; chainId: number; handLedger: Address; authMessage: string }
+  | { type: "authed"; owner: Address; username: string | null }
+  | { type: "state"; state: PublicTableState }
+  /** Sent to the owner of the seat only, after the hole deal is on chain. */
+  | { type: "hole"; table: number; handId: string; seat: number; cards: [number, number]; salt: Hex }
+  /** Sent to the owner of a snapshot seat: sign Seed(table, handId, seat, playerSeed) with the session key. */
+  | { type: "seedRequest"; table: number; handId: string; seat: number; deadlineMs: number }
+  | { type: "result"; table: number; result: HandResultView }
+  | { type: "error"; code: TableErrorCode; message: string }
+  | { type: "pong" };
+
+// ---------------------------------------------------------------- HTTP
+
+export interface TableServiceConfig {
+  chainId: number;
+  contracts: { complianceRegistry: Address; playerVault: Address; handLedger: Address };
+  tables: { table: number; rules: TableRulesView }[];
+  /** Absolute ws(s) URL of the game channel. */
+  wsUrl: string;
+  explorerUrl: string | null;
+}

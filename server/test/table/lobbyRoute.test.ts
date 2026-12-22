@@ -1,0 +1,153 @@
+import type { ApiResponse, HandResultView, LobbyTableView } from "@telcoinpoker/shared";
+import type { FastifyInstance } from "fastify";
+import { afterEach, describe, expect, it } from "vitest";
+import { loadConfig } from "../../src/config";
+import { createDb, migrate } from "../../src/db";
+import { buildApp } from "../../src/http/app";
+import { TableHub } from "../../src/table/hub";
+import { SettledHands, settledPot } from "../../src/table/lobbyRoute";
+import type { TableLoop } from "../../src/table/tableLoop";
+import { LEDGER } from "./fakeLedger";
+import { setup, until, type PlayerSpec, type Scenario } from "./harness";
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const BB = 10n;
+
+const result = (handId: string, committed: string[], extra: Partial<HandResultView> = {}): HandResultView => ({
+  handId,
+  voided: false,
+  board: [],
+  rake: "0",
+  uncalled: "0",
+  seats: committed.map((c, seat) => ({ seat, username: `p${seat}`, folded: false, hole: null, committed: c, payout: "0" })),
+  ...extra,
+});
+
+describe("settled hands of the last hour", () => {
+  it("takes the pot from what was committed, without the uncalled part", () => {
+    expect(settledPot(result("1", ["100", "40"], { uncalled: "60" }))).toBe(80n);
+  });
+
+  it("gives no rate for nine hands and one for ten", () => {
+    const hands = new SettledHands();
+    for (let i = 1; i <= 9; i++) hands.note(result(String(i), ["20", "20"]), i * MINUTE);
+    expect(hands.rates(10 * MINUTE, BB)).toEqual({ handsPerHour: null, avgPotBb: null });
+    hands.note(result("10", ["20", "35"]), 10 * MINUTE);
+    // Nine pots of 40 and one of 55: 415 over ten hands is 41.5, or 4.15 big blinds.
+    expect(hands.rates(10 * MINUTE, BB)).toEqual({ handsPerHour: 10, avgPotBb: 4.15 });
+  });
+
+  it("counts a hand once however often it is seen, and never a voided one", () => {
+    const hands = new SettledHands();
+    for (let i = 1; i <= 9; i++) hands.note(result(String(i), ["20", "20"]), 0);
+    hands.note(result("9", ["20", "20"]), 1);
+    hands.note(result("10", ["20", "20"], { voided: true }), 1);
+    expect(hands.rates(1, BB).handsPerHour).toBeNull();
+  });
+
+  it("forgets hands older than an hour", () => {
+    const hands = new SettledHands();
+    for (let i = 1; i <= 12; i++) hands.note(result(String(i), ["20", "20"]), i * MINUTE);
+    expect(hands.rates(HOUR + 2 * MINUTE, BB).handsPerHour).toBe(10);
+    expect(hands.rates(HOUR + 3 * MINUTE, BB).handsPerHour).toBeNull();
+  });
+});
+
+describe("GET /api/tables", () => {
+  let app: FastifyInstance | null = null;
+  let scenario: Scenario | null = null;
+  afterEach(async () => {
+    await scenario?.loop.stop(0);
+    await app?.close();
+    app = null;
+    scenario = null;
+  });
+
+  async function start(specs: PlayerSpec[], handGapMs = 0): Promise<{ s: Scenario; read: () => Promise<{ raw: string; tables: LobbyTableView[] }> }> {
+    const s = setup(specs, { handGapMs, config: { handFee: 1n } });
+    scenario = s;
+    const loops = new Map<number, TableLoop>([[1, s.loop]]);
+    const hub = new TableHub({ chain: s.ledger, loops, identity: async () => null });
+    // The scripted players listen to the harness sink; the hub gets the same public messages.
+    const toPlayers = s.sink.publish.bind(s.sink);
+    s.sink.publish = (table, message) => {
+      hub.publish(table, message);
+      toPlayers(table, message);
+    };
+    await s.loop.start();
+    const db = createDb("pglite:memory");
+    await migrate(db);
+    const built = await buildApp({
+      config: loadConfig({ DATABASE_URL: "pglite:memory", WEB_ORIGIN: "http://localhost:3000", TELCOIN_NETWORK: "adiri" }),
+      db,
+      tables: {
+        hub,
+        loops,
+        webOrigin: "http://localhost:3000",
+        info: { chainId: 2017, contracts: { complianceRegistry: LEDGER, playerVault: LEDGER, handLedger: LEDGER }, explorerUrl: null, publicWsUrl: null },
+      },
+    });
+    app = built;
+    const read = async () => {
+      const res = await built.inject({ method: "GET", url: "/api/tables" });
+      expect(res.statusCode).toBe(200);
+      const body = res.json() as ApiResponse<LobbyTableView[]>;
+      if (!body.success) throw new Error("not a success");
+      return { raw: res.body, tables: body.data };
+    };
+    return { s, read };
+  }
+
+  it("lists a waiting table with its rules and who sits there, and nothing else", async () => {
+    const { s, read } = await start([{ seat: 2, stack: 1_000n }]);
+    const { raw, tables } = await read();
+    const config = s.ledger.core.config;
+    expect(tables).toEqual([
+      {
+        id: 1,
+        name: "Table 1",
+        game: "No-limit hold'em",
+        smallBlind: config.smallBlind.toString(),
+        bigBlind: config.bigBlind.toString(),
+        minBuyIn: config.minBuyIn.toString(),
+        maxBuyIn: config.maxBuyIn.toString(),
+        handFee: "1",
+        maxSeats: config.maxSeats,
+        seats: [{ seat: 2, username: "alice", country: "US", stack: "1000" }],
+        status: "idle",
+        handInPlay: false,
+        pot: null,
+        stats: { handsSettled: 0, handsPerHour: null, avgPotBb: null },
+      },
+    ]);
+    expect(raw).not.toMatch(/0x/);
+  });
+
+  it("shows the pot of a hand in play, without cards, seeds or addresses", async () => {
+    const { s, read } = await start([
+      { seat: 0, stack: 1_000n, silentAction: true },
+      { seat: 1, stack: 1_000n, silentAction: true },
+    ]);
+    await until(() => s.loop.state().hand?.turn != null, "a turn");
+    const { raw, tables } = await read();
+    const { smallBlind, bigBlind } = s.ledger.core.config;
+    expect(tables[0]?.handInPlay).toBe(true);
+    expect(tables[0]?.pot).toBe((smallBlind + bigBlind).toString());
+    expect(raw).not.toMatch(/0x|hole|board|seed|owner|salt/i);
+    for (const p of s.players) expect(raw.toLowerCase()).not.toContain(p.address.slice(2).toLowerCase());
+  });
+
+  it("gives the rates once ten hands have settled", async () => {
+    const { s, read } = await start([
+      { seat: 0, stack: 100_000n },
+      { seat: 1, stack: 100_000n },
+    ]);
+    await until(() => s.loop.state().handsPlayed >= 11, "eleven hands", 20_000);
+    const stats = (await read()).tables[0]?.stats;
+    expect(stats?.handsSettled).toBeGreaterThanOrEqual(11);
+    expect(stats?.handsPerHour).toBeGreaterThanOrEqual(10);
+    // Two calling stations put one big blind each into every pot.
+    expect(stats?.avgPotBb).toBe(2);
+  }, 30_000);
+});

@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Limits and breaks</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="limits" style="min-height: 1380px; display: flex; flex-direction: column">
+
+<header style="display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 8px 24px; background: #0f1518; border-bottom: 1px solid #2a363d">
+<div style="display: flex; align-items: center; gap: 8px 22px; flex-wrap: wrap">
+<a href="Lobby.dc.html" class="tp-brand"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="1.5" width="18" height="21" rx="4" fill="#e9b44c"/><path transform="translate(5.4 5.2) scale(0.55)" fill="#12181c" d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg>TelcoinPoker</a>
+<nav class="tp-nav" aria-label="Main" style="flex-wrap: wrap">
+<a href="Lobby.dc.html">Cash games</a><a href="Tournaments.dc.html">Tournaments</a><a href="Leaderboard.dc.html">Leaderboard</a><a href="HandHistory.dc.html">Hands</a><a href="Trust.dc.html">How it is secured</a>
+</nav>
+</div>
+<div style="display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap">
+<span class="tp-tag tel"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>Session key 3h 42m</span>
+<div style="display: flex; flex-direction: column; align-items: flex-end"><span class="t-micro">Lobby balance</span><span class="tp-balance" style="font-size: 16px">4,200<span class="unit">TEL</span></span></div>
+<a href="Cashier.dc.html" class="tp-btn small primary">Cashier</a>
+<a href="Profile.dc.html" aria-label="Your profile, river_fox" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: #eef3f5; text-decoration: none; font-weight: 650; font-size: 14px"><svg viewBox="0 0 60 60" width="34" height="34" style="border-radius: 50%" aria-hidden="true"><circle cx="30" cy="30" r="30" fill="#c9963a"/><path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill="#3d2c22"/><circle cx="30" cy="25" r="11" fill="#d9a77e"/><path d="M19 23c0-8 5-12 11-12s11 4 11 12c-3-4-7-6-11-6s-8 2-11 6z" fill="#3d2c22"/></svg>river_fox</a>
+<a href="Settings.dc.html" class="tp-iconbtn" aria-label="Settings" style="width: 40px; height: 40px"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21v-7"/><path d="M4 10V3"/><path d="M12 21v-9"/><path d="M12 8V3"/><path d="M20 21v-5"/><path d="M20 12V3"/><path d="M2 14h4"/><path d="M10 8h4"/><path d="M18 16h4"/></svg></a>
+</div>
+</header>
+
+<main style="max-width: 1320px; margin: 0 auto; width: 100%; box-sizing: border-box; padding: 24px; display: flex; flex-direction: column; gap: 20px; flex: 1">
+
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 class="t-h1">Limits and breaks</h1>
+<p class="c-2" style="max-width: 720px">Limits on deposits and buy-ins, breaks and self-exclusion are signed with your wallet and enforced by the contract. Reminders are kept by the app.</p>
+</div>
+
+<div class="tp-well" style="display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap; padding: 14px 18px; border-color: #1c76b8">
+<div style="display: flex; align-items: center; gap: 12px; flex: 1 1 360px">
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#4cc2ff" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+<p style="font-weight: 650">Limits stop money coming in. They never stop you leaving a table or withdrawing.</p>
+</div>
+<a href="Cashier.dc.html" class="tp-btn small chain" data-exit="enabled">Withdraw</a>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+
+<div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 18px" aria-labelledby="h-deposit">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h2 class="t-h2" id="h-deposit">Deposit limit</h2>
+<p class="t-small c-2">The most you can add to your lobby balance in each period.</p>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<label class="tp-field" for="dep-day">Daily (TEL)<input id="dep-day" class="tp-input" type="text" inputmode="numeric" value="5,000"></label>
+<div class="tp-meter" role="img" aria-label="2,000 of 5,000 used today"><i style="width: 40%"></i></div>
+<span class="t-small c-2">2,000 used today, 3,000 left</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<label class="tp-field" for="dep-week">Weekly (TEL)<input id="dep-week" class="tp-input" type="text" inputmode="numeric" value="20,000"></label>
+<div class="tp-meter" role="img" aria-label="3,400 of 20,000 used this week"><i style="width: 17%"></i></div>
+<span class="t-small c-2">3,400 used this week</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<label class="tp-field" for="dep-month">Monthly (TEL)<input id="dep-month" class="tp-input" type="text" inputmode="numeric" value="50,000"></label>
+<div class="tp-meter" role="img" aria-label="9,100 of 50,000 used this month"><i style="width: 18.2%"></i></div>
+<span class="t-small c-2">9,100 used this month</span>
+</div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; flex-wrap: wrap">
+<p class="t-small c-2" style="flex: 1 1 320px">Lowering a limit takes effect at once. Raising one takes effect after [COOLING PERIOD].</p>
+<button class="tp-btn chain">Save deposit limits</button>
+</div>
+</section>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px">
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 14px" aria-labelledby="h-buyin">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h2 class="t-h2" id="h-buyin">Buy-in limit per day</h2>
+<p class="t-small c-2">The most you can move from your lobby balance to tables in one day.</p>
+</div>
+<label class="tp-field" for="buyin-day">Per day (TEL)<input id="buyin-day" class="tp-input" type="text" inputmode="numeric" value="30,000"></label>
+<div class="tp-meter" role="img" aria-label="9,700 of 30,000 used today"><i style="width: 32.3%"></i></div>
+<span class="t-small c-2">9,700 used today at Adiri 1, 20,300 left</span>
+<button class="tp-btn chain" style="align-self: flex-start">Save buy-in limit</button>
+</section>
+
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 14px" aria-labelledby="h-loss">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap"><h2 class="t-h2" id="h-loss">Loss limit</h2><span class="tp-tag">Reminder, not signed</span></div>
+<p class="t-small c-2">A reminder, not a block. When your net loss in a week reaches it, we ask you to take a break before the next hand.</p>
+</div>
+<label class="tp-field" for="loss-week">Per week (TEL)<input id="loss-week" class="tp-input" type="text" inputmode="numeric" value="3,000"></label>
+<div class="tp-meter" role="img" aria-label="800 of 3,000 used this week"><i style="width: 26.7%"></i></div>
+<span class="t-small c-2">800 net loss this week</span>
+<button class="tp-btn" style="align-self: flex-start">Save loss limit</button>
+</section>
+</div>
+
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 14px" aria-labelledby="h-remind">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap"><h2 class="t-h2" id="h-remind">Session reminder</h2><span class="tp-tag">Reminder, not signed</span></div>
+<p class="t-small c-2">A message with your time played and net result. You acknowledge it before the next hand is dealt to you.</p>
+</div>
+<div class="tp-seg" role="group" aria-label="Reminder every" style="align-self: flex-start; flex-wrap: wrap">
+<button type="button" aria-pressed="false">Every 30 minutes</button><button type="button" class="on" aria-pressed="true">Every 60 minutes</button><button type="button" aria-pressed="false">Every 120 minutes</button>
+</div>
+</section>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px">
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 14px" aria-labelledby="h-break">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h2 class="t-h2" id="h-break">Take a break</h2>
+<p class="t-small c-2">No deposits or sit downs for the time you pick. A break can be extended and never shortened. You can always withdraw.</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<button class="tp-btn" style="flex: 1 1 auto">24 hours</button><button class="tp-btn" style="flex: 1 1 auto">7 days</button><button class="tp-btn" style="flex: 1 1 auto">30 days</button>
+</div>
+</section>
+
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 14px; border-color: #c9402f" aria-labelledby="h-excl">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h2 class="t-h2" id="h-excl">Self-exclusion</h2>
+<p class="t-small c-2">You will not be able to deposit or sit down. You can always withdraw. Your lobby balance is sent to your wallet in the same transaction. A stack at a table goes straight to your wallet when you leave. It can be extended and never shortened.</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<button class="tp-btn danger" style="flex: 1 1 auto">6 months</button><button class="tp-btn danger" style="flex: 1 1 auto">1 year</button><button class="tp-btn danger" style="flex: 1 1 auto">5 years</button><button class="tp-btn danger" style="flex: 1 1 auto">Permanent</button>
+</div>
+</section>
+</div>
+
+</div>
+
+<aside style="flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; gap: 20px">
+
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 14px" aria-labelledby="h-today">
+<h2 class="t-h2" id="h-today">Your session today</h2>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div class="tp-kv"><span>Time played</span><span>2 h 14 m</span></div>
+<div class="tp-kv"><span>Net result</span><span class="c-mint">+640 TEL</span></div>
+<div class="tp-kv"><span>Hands</span><span>186</span></div>
+<div class="tp-kv"><span>Tables open</span><span>1 (Adiri 1)</span></div>
+</div>
+<a href="HandHistory.dc.html" class="tp-btn small quiet" style="align-self: flex-start">See your hands</a>
+</section>
+
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 14px" aria-labelledby="h-tier">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px">
+<h2 class="t-h2" id="h-tier">Verification tier</h2>
+<span class="tp-tag tel">Tier 1</span>
+</div>
+<p class="t-small c-2">Verification gates money coming in. It never gates money going out.</p>
+<div style="display: flex; flex-direction: column; gap: 10px">
+<div class="tp-kv"><span>Tier 1 limit</span><span>[TIER 1 LIMIT]</span></div>
+<div class="tp-kv"><span>Tier 2 limit</span><span>[TIER 2 LIMIT]</span></div>
+</div>
+<div class="tp-meter tel" role="img" aria-label="Buy-ins used against Tier 1"><i style="width: 58%"></i></div>
+<p class="t-small c-2">Next tier needs: a government ID check and proof of address. Your buy-ins count toward the tier limit.</p>
+<a href="Onboard.dc.html" class="tp-btn small chain" style="align-self: flex-start">Start Tier 2 check</a>
+</section>
+
+<section class="tp-panel" style="padding: 22px; display: flex; flex-direction: column; gap: 12px" aria-labelledby="h-help">
+<h2 class="t-h2" id="h-help">Need to talk to someone</h2>
+<p class="t-small c-2">Free, private support is available at any hour.</p>
+<p style="font-weight: 650">[HELPLINE]</p>
+<a href="Trust.dc.html" style="min-height: 44px; display: inline-flex; align-items: center">How this room is secured</a>
+</section>
+
+</aside>
+</div>
+
+<p class="t-small c-3" style="margin-top: auto; padding-top: 12px">Sample data. 18+. Play within your limits. [LICENCE LINE] &nbsp;<a href="Limits.dc.html">Limits and breaks</a> &nbsp;<a href="Trust.dc.html">How it is secured</a></p>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1380}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

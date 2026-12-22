@@ -1,0 +1,309 @@
+/* Table layout: shell, top bar, room, action area and drawer. Lamplight tokens live in globals.css, pieces in app/table/lamplight.css. */
+.shell {
+  position: relative;
+  display: grid;
+  /* The bar runs over the room and the drawer, so an open drawer never squeezes it. */
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh;
+  /* The root layout pads the page; the table runs edge to edge and carries its own bar in place of the site header. */
+  margin: -28px calc(50% - 50vw);
+  width: 100vw;
+  overflow: hidden;
+  background: var(--ink-900);
+}
+.main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
+.connection { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 20px; color: var(--text-3); white-space: nowrap; }
+.howLink { position: relative; z-index: 1; flex: none; padding: 0; border: 0; background: none; font-size: 12px; line-height: 20px; text-decoration: underline; white-space: nowrap; cursor: pointer; }
+/* A 44 px click area around the one line of text; it takes no room in the bar. */
+.howLink::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; translate: 0 -50%; }
+/* Two classes, to win over .tp button. */
+.notes .howLink { font-size: 12px; color: var(--text-2); }
+.topBar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 56px; padding: 5px 20px; background: var(--ink-850); border-bottom: 1px solid var(--line); }
+.topBar .backLink { flex: none; width: 36px; height: 36px; }
+.topTitle { min-width: 0; flex: 1; }
+.titleLine { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.notes { flex: 0 1 auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
+.metaRow { display: flex; min-width: 0; }
+/* The fee is never cut: the head keeps its width, and wraps only when a line of its own is too short for it. */
+.metaHead { flex: none; max-width: 100%; }
+.metaTail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.tableName { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 16px; font-weight: 750; font-stretch: 108%; line-height: 20px; white-space: nowrap; }
+.barAccount { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; color: var(--text-2); font-size: 14px; font-weight: 650; text-decoration: none; white-space: nowrap; }
+.barAccount:hover { color: var(--text); }
+.barUser { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
+.topRight { display: flex; align-items: center; gap: 10px; flex: none; position: static; }
+.topRight > * { flex: none; position: static; margin: 0; }
+.sep { width: 1px; height: 28px; background: var(--line); margin: 0 6px; }
+.roomWrap { position: relative; min-height: 0; display: grid; }
+.room { position: relative; overflow: hidden; min-height: 0; }
+.stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.pos { position: absolute; translate: -50% -50%; }
+.roomDim { position: absolute; inset: -400px; opacity: 0; pointer-events: none; transition: opacity 300ms var(--ease-out);
+  background: radial-gradient(ellipse 520px 300px at 50% calc(50% - 20px), rgba(5, 8, 10, 0) 0 40%, rgba(5, 8, 10, 0.7) 100%); }
+.roomDim.on { opacity: 1; }
+/* All-in: the lamp narrows to the board while the room dims (UI-DESIGN 5.8). */
+.roomDim::after { content: ""; position: absolute; left: 50%; top: calc(50% - 20px); width: 620px; height: 260px; margin: -130px 0 0 -310px; opacity: 0; transform: scale(1.7); transition: transform 300ms var(--ease-in-out), opacity 300ms var(--ease-in-out);
+  background: radial-gradient(ellipse 50% 50%, rgba(255, 200, 120, 0.22), rgba(255, 200, 120, 0) 70%); }
+.roomDim.on::after { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: reduce) { .roomDim::after { transition: none; } }
+.lamp { width: 760px; height: 300px; opacity: 0; pointer-events: none; transition: opacity 300ms var(--ease-out);
+  background: radial-gradient(ellipse 50% 50%, rgba(255, 200, 120, 0.32), rgba(255, 200, 120, 0) 70%); }
+.lamp.on { opacity: 1; }
+.deck { width: var(--c-opp); height: calc(var(--c-opp) * 1.4); --card-w: var(--c-opp); }
+.deck > span { position: absolute; left: 0; top: 0; }
+.deck > span:nth-child(2) { translate: 1px -2px; }
+.deck > span:nth-child(3) { translate: 2px -4px; }
+.board { display: flex; gap: 10px; --card-w: var(--c-board); }
+.heroHand { z-index: 2; display: flex; flex-direction: column; align-items: center; --card-w: var(--c-hero); }
+/* The commitment line sits beside the cards, on empty felt, so the bets, the cards and the plate never cover it. */
+.heroHand > p { position: absolute; left: calc(100% + 14px); top: 50%; translate: 0 -50%; z-index: 3; width: 190px; white-space: normal; height: auto; text-align: left; line-height: 1.3; padding-block: 4px; border-radius: var(--r-m); }
+.heroCards { display: flex; }
+.heroCards > span { transition: translate 120ms var(--ease-out); }
+.heroCards > span:not(:global(.win)):hover { translate: 0 -8px; }
+/* A winning card is already lifted by .tp-card.win; on the narrow stage the viewer's cards stay down, because the board is right above them. */
+:global(.tp-stage.portrait) .heroCards > :global(.tp-card.win) { transform: none; }
+.commit { font-size: max(11px, min(17px, calc(12px / var(--fit, 1)))); height: auto; min-height: 22px; margin: 0; }
+.commitBad { max-width: 320px; margin: 0; padding: 6px 10px; border-radius: var(--r-m); background: rgba(201, 64, 47, 0.9); color: #fff; font-size: 12px; font-weight: 650; text-align: center; }
+.cardsBox { position: absolute; top: 34px; width: max-content; z-index: 1; }
+/* Cards never shrink: width from --card-w, height from the aspect ratio, and the row overflows toward the table centre. */
+.cardsRow { display: flex; flex: none; width: max-content; --card-w: var(--c-opp); }
+.cardsRow > .tp-card { flex: none; width: var(--card-w); min-width: var(--card-w); aspect-ratio: 5 / 7; }
+.cardsRow > span + span { margin-left: calc(var(--card-w) * -0.45); rotate: 5deg; }
+[data-side="l"] > .cardsBox, [data-side="t"] > .cardsBox { left: calc(100% - 12px); }
+[data-side="r"] > .cardsBox { right: calc(100% - 12px); }
+/* The bottom seat has no free side above it, so its cards sit beside the plate and never cover the name or the stack. */
+[data-side="c"] > .cardsBox { top: 30px; left: calc(100% + 6px); }
+/* On the narrow stage a side seat's cards stand beside its avatar, over the plate's edge (cardsOrigin in lib/table/layout.ts). */
+:global(.tp-stage.portrait) [data-side="l"] > .cardsBox { top: -6px; left: calc(50% + 10px); }
+:global(.tp-stage.portrait) [data-side="r"] > .cardsBox { top: -6px; right: calc(50% + 10px); }
+/* Revealed cards stand above the avatar, which they cover on the narrow stage. */
+.cardsBox.revealBox { z-index: 2; }
+.portrait { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 50%; }
+/* The flag hangs off the avatar's bottom-right edge, so it covers a shoulder and never the face. */
+.flagSlot { position: absolute; right: -11px; bottom: 0; line-height: 0; }
+:global(.tp-stage.portrait) .flagSlot { right: -15px; bottom: -2px; }
+:global(.tp-stage .is-hero) .flagSlot { right: -4px; bottom: -2px; }
+/* Where the tags hang is decided by tagPlace in lib/table/layout.ts; the gaps here are its TAG_GAP_BELOW, TAG_GAP and TAG_STACK_GAP.
+   With cards on show SeatView sets the side or the height that keeps the tags clear of them (tagAnchor). */
+.tagSlot { position: absolute; top: calc(100% + 4px); left: 50%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 4px; white-space: nowrap; z-index: 4; }
+.tagSlot[data-place="above"] { top: auto; bottom: calc(100% + 8px); }
+.tagSlot[data-place="beside"] { top: 50%; left: calc(100% + 8px); translate: 0 -50%; align-items: flex-start; }
+/* On the narrow stage "Won 0.0038" takes two lines. The widths are PORT_TAG_MAX_W. */
+:global(.tp-stage.portrait) .tagSlot { width: max-content; max-width: 80px; white-space: normal; }
+:global(.tp-stage.portrait) .tagSlot[data-place="beside"] { max-width: 70px; }
+.tagRow { display: flex; gap: 4px; }
+.tagRow:empty { display: none; }
+.unit { font-size: max(11px, calc(12px / var(--fit, 1))); font-weight: 600; color: var(--text-3); }
+/* No room for the word beside an enlarged stack; the table has one currency. */
+:global(.tp-stage.portrait) .unit, :global(.tp-stage[data-tight="true"]) .unit { display: none; }
+.notice { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 22; max-width: calc(100% - 24px); padding: 10px 14px; border-radius: var(--r-m); background: var(--ink-700); border: 1px solid var(--line-strong); font-size: 14px; box-shadow: var(--shadow-2); }
+.noticeWarn { border-color: var(--coral-600); }
+.pickBar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.prompt { position: absolute; left: 16px; bottom: 16px; z-index: 21; width: 320px; max-width: calc(100% - 32px); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+.keyPrompt { left: 50%; bottom: 50%; translate: -50% 50%; width: 380px; }
+/* No live connection: the felt dims under a card, below the notices and prompts. The short delay keeps a quick reconnect from flashing it. */
+.connectionCover { position: absolute; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding: 72px 16px 0; background: rgba(5, 8, 10, 0.6); pointer-events: none; animation: tp-cover 200ms linear 400ms both; }
+.connectionCard { max-width: 380px; padding: 14px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; pointer-events: auto; }
+.connectionCard p { margin: 0; }
+@keyframes tp-cover { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Action area ---------- */
+.actionArea { position: relative; min-height: 176px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); justify-content: center; align-items: stretch; padding: 0 24px; background: var(--ink-850); border-top: 1px solid var(--line); }
+.clockBar { position: absolute; left: 0; top: -1px; height: 3px; width: 100%; background: var(--brass-500); transform-origin: left; transform: scaleX(0); }
+/* One run of the whole clock, started in the past by the time already used (turnClock.ts), as the ring's .tp-drain. Without motion the seconds in words are the clock. */
+.clockBar.running { animation: tp-clock-bar var(--turn-ms) linear var(--turn-at) both; }
+@keyframes tp-clock-bar { from { transform: none; } to { transform: scaleX(0); } }
+@media (prefers-reduced-motion: reduce) { .clockBar.running { animation: none; } }
+.clockBar.low { background: var(--coral-400); }
+.actionArea[data-log="column"] { grid-template-columns: 216px minmax(0, 800px) 216px; grid-template-rows: minmax(0, 1fr); column-gap: 16px; }
+.actionArea[data-log="strip"] > :global(.tp-log) { grid-row: 1; }
+.actionMain { justify-self: center; width: min(100%, 800px); display: flex; flex-direction: column; justify-content: center; gap: 10px; padding: 10px 0; }
+.turnLine { margin: 0; font-size: 15px; font-weight: 650; color: var(--text-2); }
+.actionHint { margin: 0; min-height: 64px; display: flex; align-items: center; color: var(--text-2); font-size: 16px; }
+/* Between hands: what the last hand paid, in one line, and what comes next. */
+.handSummary { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.handSummary p { margin: 0; }
+.handSummary .handTitle { line-height: 1.25; }
+.handLine { min-width: 0; }
+
+/* ---------- Drawer and its sections ---------- */
+.drawer { width: 380px; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--ink-800); border-left: 1px solid var(--line); outline: none; }
+.drawerClosed { display: none; }
+.drawerHead { flex: none; padding: 0 14px; border-bottom: 1px solid var(--line); }
+.drawerStatus { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-top: 8px; }
+.drawerTabs { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.drawerTabs > :global(.tp-tabs) { gap: 18px; border-bottom: 0; }
+.drawerTabs > :global(.tp-tabs) > * { font-size: 14px; font-weight: 650; white-space: nowrap; }
+.drawerTabs > :global(.tp-tabs) > *:not(:global(.on)) { color: var(--text-3); }
+.drawerTabs > :global(.tp-tabs) > *:focus-visible, .drawerClose:focus-visible { outline: 2px solid var(--brass-300); outline-offset: -2px; }
+.drawerClose { flex: none; width: 36px; height: 36px; margin-right: -8px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-s); background: none; color: var(--text-2); }
+.drawerClose:hover { color: var(--text); background: var(--ink-700); }
+/* Only the open tab scrolls; the tabs and the close button stay in place. */
+.drawerBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px; }
+.drawerPanel { display: flex; flex-direction: column; gap: 12px; }
+.drawerPanel[hidden] { display: none; }
+.section { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.balances { margin: 0; display: grid; gap: 10px; }
+.balances dd { margin: 0; }
+.inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.inline > input { flex: 1; min-width: 120px; }
+.exit { display: flex; flex-direction: column; gap: 4px; }
+.txRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.settingRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; font-size: 14px; }
+.settingRow .tp-seg { flex-wrap: wrap; justify-content: flex-end; }
+.settingRow .tp-seg > * { min-height: 36px; padding: 0 10px; font-size: 13px; cursor: pointer; }
+.receiptCards { display: flex; gap: 4px; --card-w: 32px; flex-wrap: wrap; }
+.receiptTable { width: 100%; font-size: 13px; border-collapse: collapse; }
+.receiptTable th { text-align: left; font-size: 12px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; padding: 4px 6px; }
+.receiptTable td { padding: 6px; border-top: 1px solid var(--line); vertical-align: middle; }
+.backdrop { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; background: rgba(7, 9, 11, 0.7); }
+.sheet { width: min(100%, 460px); padding: 16px 18px calc(16px + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; display: flex; flex-direction: column; gap: 10px; }
+.quick { display: flex; gap: 8px; }
+
+/* ---------- Narrow windows and phones: the portrait stage, the drawer as a bottom sheet ---------- */
+/* The game and the player's name go first, so the blinds and the fee stay whole beside the bar's buttons. */
+@media (max-width: 1359px) {
+  .metaGame { display: none; }
+}
+@media (max-width: 1279px) {
+  .topRight .barUser { display: none; }
+  .topRight { gap: 6px; }
+}
+@media (min-width: 1101px) and (max-width: 1699px) {
+  .drawer { width: 340px; }
+}
+/* 1100 px is FULL_BAR_PX of BarStatus.tsx less one: below it the bar has a menu button and the drawer is a sheet. */
+@media (max-width: 1100px) {
+  .drawer { position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; width: 100%; max-height: 85dvh; border-left: 0; border-top: 1px solid var(--line-strong); border-radius: var(--r-xl) var(--r-xl) 0 0; box-shadow: var(--shadow-3); }
+  .drawerBody { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  .drawerClose { width: 44px; height: 44px; }
+  .shell { grid-template-columns: minmax(0, 1fr); }
+  .sep { display: none; }
+}
+/* Too narrow for the notes beside the buttons: the stakes and the notes take a line each under them. */
+@media (max-width: 760px) {
+  .topBar { flex-wrap: wrap; gap: 4px 8px; padding: 5px 10px; }
+  .topTitle, .titleLine { display: contents; }
+  .topBar .backLink, .topBar .menuBtn { width: 44px; height: 44px; }
+  .topBar .topRight > :global(.tp-btn) { min-height: 44px; }
+  .tableName { order: 1; flex: 1 1 0; }
+  .topRight { order: 2; }
+  .metaRow { order: 3; flex: 0 0 100%; }
+  .notes { order: 4; flex: 0 0 100%; flex-wrap: wrap; gap: 2px 10px; }
+  .connection { display: none; }
+}
+@media (max-width: 899px) {
+  .topRight { gap: 6px; }
+  .heroHand > p { left: 50%; top: auto; bottom: calc(100% + 4px); translate: -50% 0; width: 230px; text-align: center; }
+}
+@media (max-height: 520px) and (min-width: 700px) {
+  .actionArea { min-height: 96px; }
+}
+
+.logPanel { position: static; width: 100%; padding: 6px; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; align-self: stretch; min-height: 0; max-height: 100%; overflow: hidden; }
+.actionArea[data-log="strip"] .logPanel { position: relative; flex-direction: row; align-items: center; height: 36px; padding: 2px 6px; overflow: visible; }
+.actionArea[data-log="strip"] .logBody { position: absolute; left: 0; bottom: calc(100% + 6px); width: 280px; max-height: 40vh; background: var(--ink-800); padding: 8px; border-radius: var(--r-m); box-shadow: var(--shadow-3); z-index: 25; }
+.logBody { width: 100%; max-height: 112px; overflow-y: auto; font-size: 13px; }
+.logList { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 2px; }
+.logStreet { margin-top: 4px; font-weight: 750; text-transform: uppercase; letter-spacing: 0.04em; font-size: 12px; }
+
+.count { position: absolute; left: 50%; bottom: -10px; translate: -50% 0; min-width: 24px; padding: 1px 6px; border-radius: 999px; background: var(--ink-800, #14181b); border: 1px solid var(--brass-400, #e9b44c); color: var(--text); font-size: max(12px, min(16px, calc(12px / var(--fit, 1)))); font-weight: 800; text-align: center; z-index: 3; }
+.countLow { border-color: var(--coral-400, #ff7b6b); color: var(--coral-400, #ff7b6b); }
+
+/* My turn: the whole band lights up, so it cannot be missed. */
+.actionArea[data-my-turn="true"] { border-top: 2px solid var(--brass-400, #e9b44c); background: linear-gradient(180deg, rgba(233, 180, 76, 0.14), var(--ink-850) 60%); box-shadow: 0 -8px 28px rgba(233, 180, 76, 0.22); }
+
+.resultLines { translate: -50% 0; display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: max-content; padding: 4px 12px; border-radius: var(--r-m); background: rgba(11, 15, 18, 0.82); font-weight: 700; font-size: max(13px, min(15px, calc(12px / var(--fit, 1)))); line-height: 18px; color: var(--text); z-index: 4; box-sizing: border-box; }
+:global(.tp-stage.portrait) .resultLines { padding: 4px 8px; }
+.resultRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 18px; }
+.moreLines { margin-left: auto; font-weight: 600; color: var(--text-3); white-space: nowrap; }
+/* Two classes, to win over .tp-btn: the drawn height must be RESULT_LINE_H of lib/table/layout.ts. The ::after keeps a larger click area without taking room. */
+.resultRow .receiptInRow { position: relative; height: 18px; min-height: 0; padding: 0 8px; font-size: max(11px, min(14px, calc(12px / var(--fit, 1)))); line-height: 16px; flex: none; }
+.receiptInRow::after { content: ""; position: absolute; left: -8px; right: -8px; top: 50%; height: calc(44px / var(--fit, 1)); translate: 0 -50%; }
+/* The box ends before the cards revealed at the side seats (RESULT_MAX_W), so a longer line ends in an ellipsis; the action area has it whole. */
+.resultLines p { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Its room is remainingPotsBox in lib/table/layout.ts. */
+.potChips { translate: none; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-variant-numeric: tabular-nums lining-nums; }
+.potChips > span { font-size: max(12px, min(14px, calc(12px / var(--fit, 1)))); white-space: nowrap; }
+/* The pile and the Main/Side line hang off the pot total, so the total never moves; their room is potChipsBox and potSplitBox in lib/table/layout.ts. */
+.potTotal { position: relative; display: inline-flex; }
+.potPile { position: absolute; right: calc(100% + 10px); top: 50%; translate: 0 -50%; display: flex; }
+.potSplit { position: absolute; top: calc(100% + 2px); left: 50%; translate: -50% 0; white-space: nowrap; font-size: max(12px, calc(11px / var(--fit, 1))); line-height: 18px; font-weight: 700; font-stretch: 88%; color: #fff; }
+:global(.tp-stage.portrait) .potSplit { font-size: max(11px, calc(11.1px / var(--fit, 1))); line-height: 15px; }
+/* The bets of the upper seats stand where the pile would. */
+:global(.tp-stage.portrait) .potPile { display: none; }
+.seedRitual { display: flex; gap: 8px; margin-top: -26px; }
+.seedRitual i { width: 12px; height: 12px; border-radius: 50%; background: var(--brass-300, #f0c872); animation: tp-seed 1.4s var(--ease-out) infinite both; }
+@keyframes tp-seed { from { transform: translateY(-34px) scale(0.4); opacity: 0; } 40% { opacity: 1; } 60%, to { transform: none; opacity: 1; } }
+:global(.mode-off) .seedRitual i { animation: none; }
+@media (prefers-reduced-motion: reduce) { .seedRitual i { animation: none; } }
+.preRow { display: inline-flex; align-items: center; gap: 8px; margin-left: 16px; flex-wrap: wrap; }
+
+/* The action tag sits beside the plate (left seats: to the right; right seats: to the left; top seats: below; bottom seat: above), never on the plate below it. */
+.receiptChip { position: absolute; translate: -50% 0; z-index: 6; }
+
+/* Band columns (reference): queued actions on the left, the action content in the middle, "Your hand" on the right. */
+.bandLeft, .bandRight { padding: 12px 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+/* Two by two in the column: title, two rows of 44 px and the one queued line fit the band's minimum height. */
+.bandLeft .preRow { margin-left: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.bandLeft .preRow :global(.tp-preact) { gap: 6px; padding: 0 6px; font-size: 13px; line-height: 1.2; text-align: left; overflow-wrap: anywhere; }
+.preQueued { white-space: nowrap; }
+.bandLeft .preQueued { grid-column: 1 / -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bandTitle { font-size: 12px; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
+.yourHand { display: flex; flex-direction: column; gap: 6px; }
+.handTitle { font-size: 20px; font-weight: 800; color: var(--text); }
+.oddsList { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14px; }
+.oddsList dt { color: var(--text-3); }
+.oddsList dd { margin: 0; text-align: right; font-weight: 750; }
+
+.compactLog { position: static; z-index: 5; width: 100%; height: 100%; overflow: hidden; box-sizing: border-box; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.compactFull { position: absolute; right: 0; bottom: 0; width: 330px; height: auto; max-height: 220px; overflow-y: auto; }
+.compactHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* The row heights are COMPACT_LOG_* in lib/table/layout.ts: three actions and one street divider fill the panel exactly. */
+.compactLog .compactHead > :global(.tp-btn) { min-height: 30px; }
+.compactHead .bandTitle { font-size: max(12px, min(15px, calc(12px / var(--fit, 1)))); }
+.compactLog .logBody, .compactLog > :global(.t-small) { font-size: max(13px, calc(12px / var(--fit, 1))); }
+.compactLines > li { height: 19px; line-height: 19px; font-size: 15px; margin: 0 -4px; padding: 0 4px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compactLines > li[data-newest] { background: rgba(233, 180, 76, 0.16); color: var(--brass-300, #f0c872); }
+.compactLines > .compactStreet { display: flex; align-items: center; gap: 8px; height: 18px; line-height: 18px; font-size: max(11px, min(14px, calc(12px / var(--fit, 1)))); font-weight: 750; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); }
+.compactStreet::after { content: ""; flex: 1; height: 1px; background: var(--line-strong); }
+/* One row, so the enlarged words fit the plate's height (SEAT_BOX.heroH in lib/table/layout.ts). */
+.heroTurn { display: flex; width: fit-content; align-items: baseline; gap: 8px; padding: 2px 8px; border-radius: var(--r-s); border: 1px solid var(--brass-400, #e9b44c); color: var(--brass-300, #f0c872); font-size: max(11px, min(14px, calc(12px / var(--fit, 1)))); font-weight: 800; letter-spacing: 0.06em; line-height: 1.2; white-space: nowrap; }
+.heroTurn time { font-size: 15px; font-variant-numeric: tabular-nums; color: var(--text); }
+:global(.tp-stage.portrait) .heroTurn { gap: 6px; padding: 2px 5px; font-size: max(11px, min(13px, calc(12px / var(--fit, 1)))); }
+:global(.tp-stage.portrait) .heroTurn time { font-size: 14px; }
+
+.compactDock { z-index: 5; }
+/* The shares of the hero's card are REVEAL_SCALE in lib/table/layout.ts. The narrow stage has no room for the winning lift; the brass outline stays. */
+.cardsRowRevealed { --card-w: calc(var(--c-hero) * 0.8); }
+:global(.tp-stage.portrait) .cardsRowRevealed { --card-w: calc(var(--c-hero) * 0.5); }
+:global(.tp-stage.portrait) .cardsRowRevealed > :global(.tp-card.win) { transform: none; }
+.heroHand > .commit { top: 0; translate: none; width: auto; white-space: nowrap; padding: 2px 8px; }
+/* Between the cards and the plate (heroNoteBox). */
+:global(.tp-stage.portrait) .heroHand > .commit { left: 50%; top: calc(100% + 6px); bottom: auto; translate: -50% 0; min-height: 18px; padding: 0 8px; line-height: 18px; font-size: max(11px, calc(11.1px / var(--fit, 1))); }
+
+/* ---------- The phone's action area (PORTRAIT_BAND in lib/table/layout.ts); its bar is in lamplight.css ---------- */
+@media (max-width: 899px) {
+  .actionArea { min-height: calc(200px + env(safe-area-inset-bottom)); padding: 0 12px env(safe-area-inset-bottom); }
+  .actionArea[data-portrait="true"] { grid-template-rows: minmax(0, 1fr); }
+  .actionMain { justify-content: flex-start; gap: 6px; padding: 6px 0 8px; }
+  .handLine { flex: none; height: 22px; overflow: hidden; }
+  .handLine .yourHand { flex-direction: row; align-items: baseline; gap: 10px; }
+  .handLine .bandTitle { display: none; }
+  .handLine .handTitle { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 22px; }
+  .handLine .oddsList { flex: none; margin-left: auto; display: flex; gap: 6px; font-size: 13px; line-height: 22px; }
+  /* What there is to call is on the Call button right under this line. */
+  .handLine .oddsList > :nth-child(-n + 2) { display: none; }
+  /* A message of the action bar stands in the same line. */
+  .actionMain:has(:global(.tp-actstatus) > *) .handLine { visibility: hidden; }
+  /* The queue stands where the buttons of the player's turn will be. */
+  .actionHint { flex: 1; min-height: 0; font-size: 15px; }
+  .actionHint > .preRow { align-self: flex-end; width: 100%; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .actionHint .preQueued { display: none; }
+  .handSummary .handTitle { font-size: 16px; }
+}
+
+.keyChip { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: var(--r-s); border: 1px solid var(--tel-400); background: rgba(31, 111, 92, 0.25); color: var(--text); font-size: 12px; font-weight: 700; white-space: nowrap; flex: none; }
+.keyChipAmber { border-color: var(--brass-400, #e9b44c); background: rgba(233, 180, 76, 0.18); color: var(--brass-300, #f0c872); cursor: pointer; }
+.lobbyBalance { white-space: nowrap; flex: none; }

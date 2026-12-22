@@ -1,0 +1,28 @@
+import type { CountryCode } from "../identity/countries.js";
+
+export type ApiErrorCode = "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "USERNAME_TAKEN" | "USERNAME_INVALID" | "COUNTRY_INVALID" | "PROFILE_EXISTS" | "NONCE_INVALID" | "SIGNATURE_INVALID" | "RATE_LIMITED" | "INTERNAL";
+export type StatsPeriod = "7d" | "30d" | "all";
+export const STATS_PERIODS: readonly StatsPeriod[] = ["7d", "30d", "all"];
+export type LeaderboardMetric = "net" | "bb100" | "hands";
+export const LEADERBOARD_METRICS: readonly LeaderboardMetric[] = ["net", "bb100", "hands"];
+export const MIN_HANDS_FOR_WINRATE = 500; // BB/100 leaderboard eligibility
+export interface ApiMeta { sampleData?: boolean; period?: StatsPeriod; metric?: LeaderboardMetric; limit?: number; total?: number;
+  /** Leaderboard only: the signed-in caller's own entry, null when the caller is not ranked. Absent when signed out. */
+  you?: LeaderboardEntry | null;
+}
+export type ApiResponse<T> = { success: true; data: T; meta?: ApiMeta } | { success: false; error: { code: ApiErrorCode; message: string } };
+export interface PublicPlayer { username: string; country: CountryCode; memberSince: string /* ISO 8601 */ }
+export interface PlayerStats {
+  hands: number;
+  netWei: string;        // decimal string of signed bigint wei, after rake
+  bb100: number | null;  // big blinds won per 100 hands, null when hands = 0
+  vpip: number | null; pfr: number | null; threeBet: number | null; cbet: number | null;
+  wtsd: number | null; wsd: number | null; wwsf: number | null; // ratios 0..1, null when denominator is 0
+  af: number | null;     // postflop (bets+raises)/calls, null when calls = 0
+}
+export interface PlayerProfileView { player: PublicPlayer; stats: PlayerStats }
+export interface MyProfile extends PublicPlayer { showOnLeaderboards: boolean }
+export interface MyAccount { address: `0x${string}`; profile: MyProfile | null }
+export interface LeaderboardEntry { rank: number; username: string; country: CountryCode; hands: number; netWei: string; bb100: number | null }
+export interface UsernameAvailability { available: boolean; reason?: "invalid" | "reserved" | "taken" }
+export interface ChallengeResponse { message: string }

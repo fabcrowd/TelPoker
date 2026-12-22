@@ -1,0 +1,208 @@
+import {
+  MIN_HANDS_FOR_WINRATE,
+  type CountryCode,
+  type LeaderboardMetric,
+  type PlayerStats,
+  type StatsPeriod,
+} from "@telcoinpoker/shared";
+import type { Db } from "../db/types";
+import { extractFacts } from "../stats/facts";
+import { emptySums, toPlayerStats } from "../stats/ratios";
+import type { HandRecord, StatSums } from "../stats/types";
+import { assertHandRecord } from "../stats/validate";
+
+export type HandSource = "seed" | "chain";
+
+// Fixed strings chosen from a validated enum, never user input.
+const PERIOD_SQL: Record<StatsPeriod, string> = {
+  "7d": "and f.ended_at >= now() - interval '7 days'",
+  "30d": "and f.ended_at >= now() - interval '30 days'",
+  all: "",
+};
+
+const FACT_COLUMNS = 17;
+
+export interface LeaderboardRow {
+  rank: number;
+  username: string;
+  country: CountryCode;
+  hands: number;
+  netWei: string;
+  bb100: number | null;
+}
+
+export interface LeaderboardPage {
+  rows: LeaderboardRow[];
+  total: number;
+  you: LeaderboardRow | null;
+}
+
+interface RawSums {
+  hands: number;
+  vpip: number;
+  pfr: number;
+  three_bet_opp: number;
+  three_bet: number;
+  cbet_opp: number;
+  cbet: number;
+  agg_postflop: number;
+  calls_postflop: number;
+  saw_flop: number;
+  went_to_showdown: number;
+  won_at_showdown: number;
+  won_when_saw_flop: number;
+  net_wei: string;
+  net_centi_bb: string;
+}
+
+const SUMS_SQL = `
+  count(*)::int as hands,
+  (count(*) filter (where f.vpip))::int as vpip,
+  (count(*) filter (where f.pfr))::int as pfr,
+  (count(*) filter (where f.three_bet_opp))::int as three_bet_opp,
+  (count(*) filter (where f.three_bet))::int as three_bet,
+  (count(*) filter (where f.cbet_opp))::int as cbet_opp,
+  (count(*) filter (where f.cbet))::int as cbet,
+  coalesce(sum(f.agg_postflop), 0)::int as agg_postflop,
+  coalesce(sum(f.calls_postflop), 0)::int as calls_postflop,
+  (count(*) filter (where f.saw_flop))::int as saw_flop,
+  (count(*) filter (where f.went_to_showdown))::int as went_to_showdown,
+  (count(*) filter (where f.won_at_showdown))::int as won_at_showdown,
+  (count(*) filter (where f.won_when_saw_flop))::int as won_when_saw_flop,
+  coalesce(sum(f.net_wei), 0)::text as net_wei,
+  coalesce(sum(f.net_centi_bb), 0)::text as net_centi_bb`;
+
+const toSums = (r: RawSums): StatSums => ({
+  hands: r.hands,
+  vpip: r.vpip,
+  pfr: r.pfr,
+  threeBetOpp: r.three_bet_opp,
+  threeBet: r.three_bet,
+  cbetOpp: r.cbet_opp,
+  cbet: r.cbet,
+  aggPostflop: r.agg_postflop,
+  callsPostflop: r.calls_postflop,
+  sawFlop: r.saw_flop,
+  wentToShowdown: r.went_to_showdown,
+  wonAtShowdown: r.won_at_showdown,
+  wonWhenSawFlop: r.won_when_saw_flop,
+  netWei: BigInt(r.net_wei),
+  netCentiBb: BigInt(r.net_centi_bb),
+});
+
+const ORDER_SQL: Record<LeaderboardMetric, string> = {
+  net: "sum(f.net_wei) desc",
+  bb100: "sum(f.net_centi_bb)::numeric / count(*) desc",
+  hands: "count(*) desc",
+};
+
+export function statsRepo(db: Db) {
+  return {
+    /** Validates, then stores the hand and its per-player facts in one transaction. Returns false when hand_id was already stored. */
+    async ingestHand(hand: HandRecord, source: HandSource): Promise<boolean> {
+      assertHandRecord(hand);
+      const facts = extractFacts(hand);
+      return db.transaction(async (tx) => {
+        const inserted = await tx.query(
+          `insert into hands (hand_id, table_id, ended_at, big_blind_wei, source)
+           values ($1, $2, $3::timestamptz, $4::numeric, $5)
+           on conflict (hand_id) do nothing returning hand_id`,
+          [hand.handId, hand.tableId, hand.endedAt.toISOString(), hand.bigBlindWei.toString(), source],
+        );
+        if (inserted.length === 0) return false;
+        const params: unknown[] = [];
+        const tuples = facts.map((f, i) => {
+          const o = i * FACT_COLUMNS;
+          params.push(
+            f.handId, f.player.toLowerCase(), f.endedAt.toISOString(),
+            f.vpip, f.pfr, f.threeBetOpp, f.threeBet, f.cbetOpp, f.cbet,
+            f.aggPostflop, f.callsPostflop, f.sawFlop, f.wentToShowdown, f.wonAtShowdown, f.wonWhenSawFlop,
+            f.netWei.toString(), f.netCentiBb.toString(),
+          );
+          const p = (n: number): string => `$${o + n}`;
+          return `(${p(1)}, ${p(2)}, ${p(3)}::timestamptz, ${p(4)}, ${p(5)}, ${p(6)}, ${p(7)}, ${p(8)}, ${p(9)}, ${p(10)}, ${p(11)}, ${p(12)}, ${p(13)}, ${p(14)}, ${p(15)}, ${p(16)}::numeric, ${p(17)}::numeric)`;
+        });
+        await tx.query(
+          `insert into player_hand_facts (hand_id, address, ended_at, vpip, pfr, three_bet_opp, three_bet, cbet_opp, cbet,
+             agg_postflop, calls_postflop, saw_flop, went_to_showdown, won_at_showdown, won_when_saw_flop, net_wei, net_centi_bb)
+           values ${tuples.join(", ")}`,
+          params,
+        );
+        return true;
+      });
+    },
+
+    async playerSums(address: string, period: StatsPeriod): Promise<StatSums> {
+      const rows = await db.query<RawSums>(
+        `select ${SUMS_SQL} from player_hand_facts f where f.address = $1 ${PERIOD_SQL[period]}`,
+        [address.toLowerCase()],
+      );
+      return rows[0] ? toSums(rows[0]) : emptySums();
+    },
+
+    async playerStats(address: string, period: StatsPeriod): Promise<PlayerStats> {
+      return toPlayerStats(await this.playerSums(address, period));
+    },
+
+    /** Only players with a profile, show_on_leaderboards and no excluded_reason. Ties break by username_key. */
+    async leaderboard(metric: LeaderboardMetric, period: StatsPeriod, limit: number): Promise<LeaderboardRow[]> {
+      return (await this.leaderboardPage(metric, period, limit, null)).rows;
+    },
+
+    /** The first `limit` rows, how many players are ranked in all, and the caller's own row (null when the caller is not ranked). One query, so the three agree. */
+    async leaderboardPage(metric: LeaderboardMetric, period: StatsPeriod, limit: number, caller: string | null): Promise<LeaderboardPage> {
+      const having = metric === "bb100" ? "having count(*) >= $3" : "";
+      const params: unknown[] = [limit, caller?.toLowerCase() ?? null, ...(metric === "bb100" ? [MIN_HANDS_FOR_WINRATE] : [])];
+      const rows = await db.query<{
+        rank: number;
+        total: number;
+        is_caller: boolean;
+        username: string;
+        country: CountryCode;
+        hands: number;
+        net_wei: string;
+        net_centi_bb: string;
+      }>(
+        `with ranked as (
+           select p.username, p.country, count(*)::int as hands,
+                  sum(f.net_wei)::text as net_wei, sum(f.net_centi_bb)::text as net_centi_bb,
+                  (row_number() over (order by ${ORDER_SQL[metric]}, p.username_key))::int as rank,
+                  (count(*) over ())::int as total,
+                  coalesce(p.address = $2::text, false) as is_caller
+           from player_hand_facts f
+           join players p on p.address = f.address
+           where p.show_on_leaderboards and p.excluded_reason is null ${PERIOD_SQL[period]}
+           group by p.address, p.username, p.username_key, p.country
+           ${having}
+         )
+         select * from ranked where rank <= $1::int or is_caller order by rank`,
+        params,
+      );
+      const toRow = (r: (typeof rows)[number]): LeaderboardRow => {
+        const stats = toPlayerStats({
+          ...emptySums(),
+          hands: r.hands,
+          netWei: BigInt(r.net_wei),
+          netCentiBb: BigInt(r.net_centi_bb),
+        });
+        return {
+          rank: r.rank,
+          username: r.username,
+          country: r.country,
+          hands: stats.hands,
+          netWei: stats.netWei,
+          bb100: stats.bb100,
+        };
+      };
+      const own = rows.find((r) => r.is_caller);
+      return { rows: rows.filter((r) => r.rank <= limit).map(toRow), total: rows[0]?.total ?? 0, you: own ? toRow(own) : null };
+    },
+
+    async hasSampleData(): Promise<boolean> {
+      const rows = await db.query<{ found: boolean }>("select exists (select 1 from hands where source = 'seed') as found");
+      return rows[0]?.found === true;
+    },
+  };
+}
+
+export type StatsRepo = ReturnType<typeof statsRepo>;

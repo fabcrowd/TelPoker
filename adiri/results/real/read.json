@@ -1,0 +1,181 @@
+{
+  "mode": "real",
+  "suite": "read",
+  "chainId": 2017,
+  "rpcUrl": "https://rpc.adiri.tel",
+  "clientVersion": "0.18.0 (55e0c10ad2147d3e7da40f58e092b47bebfc5485)",
+  "startedAt": "2026-12-21T03:19:11.974Z",
+  "finishedAt": "2026-12-21T03:21:31.072Z",
+  "rateLimitPerSecond": 10,
+  "entries": [
+    {
+      "id": "chain.identity",
+      "label": "Chain ID and client version",
+      "value": "2017; 0.18.0 (55e0c10ad2147d3e7da40f58e092b47bebfc5485)",
+      "unit": "text",
+      "sampleSize": 1,
+      "method": "eth_chainId and web3_clientVersion",
+      "conditions": "public RPC https://rpc.adiri.tel, not our own observer node, at most 10 requests per second",
+      "date": "2026-12-21T03:19:24.366Z"
+    },
+    {
+      "id": "chain.explorer",
+      "label": "Explorer root and block page HTTP status",
+      "value": "200; 200",
+      "unit": "HTTP status",
+      "sampleSize": 2,
+      "method": "GET https://adiri.telscan.io and GET https://adiri.telscan.io/block/<latest - 100>",
+      "conditions": "block 555302; public RPC https://rpc.adiri.tel, not our own observer node, at most 10 requests per second",
+      "date": "2026-12-21T03:19:24.648Z"
+    },
+    {
+      "id": "chain.advance",
+      "label": "Blocks produced between two reads",
+      "value": "1",
+      "unit": "blocks",
+      "sampleSize": 2,
+      "method": "eth_blockNumber polled for up to 120 seconds; on no change the sampled history must have rising timestamps (2626 seconds across 120 blocks)",
+      "conditions": "92.6 seconds apart; public RPC https://rpc.adiri.tel, not our own observer node, at most 10 requests per second",
+      "date": "2026-12-21T03:20:57.251Z"
+    },
+    {
+      "id": "fee.baseFee",
+      "label": "Base fee per gas, minimum over the sample",
+      "value": "7",
+      "unit": "wei",
+      "sampleSize": 120,
+      "method": "eth_getBlockByNumber baseFeePerGas on each block",
+      "conditions": "latest 120 blocks up to 555402; public RPC https://rpc.adiri.tel, not our own observer node, at most 10 requests per second",
+      "date": "2026-12-21T03:20:57.251Z"
+    },
+    {
+      "id": "fee.baseFeeMax",
+      "label": "Base fee per gas, maximum over the sample (changed: no)",
+      "value": "7",
+      "unit": "wei",
+      "sampleSize": 120,
+      "method": "eth_getBlockByNumber baseFeePerGas on each block",
+      "conditions": "latest 120 blocks up to 555402; public RPC https://rpc.adiri.tel, not our own observer node, at most 10 requests per second",
+      "date": "2026-12-21T03:20:57.251Z"
+    },
+    {
+      "id": "blocks.interval",
+      "label": "Mean seconds per block",
+      "value": "22.0672",
+      "unit": "seconds",
+      "sampleSize": 119,
+      "method": "(last timestamp - first timestamp) / number of intervals",
+      "conditions": "119 intervals covering 2626 seconds, blocks 555283 to 555402; timestamps have one-second resolution; public RPC https://rpc.adiri.tel, not our own observer node, at most 10 requests per second",
+      "date": "2026-12-21T03:20:57.252Z"
+    },
+    {
+      "id": "blocks.intervalSpread",
+      "label": "Per-block timestamp differences: min, median, p95, max, standard deviation",
+      "value": "1; 11; 81; 367; 37.863",
+      "unit": "seconds (integers)",
+      "sampleSize": 119,
+      "method": "difference of consecutive block timestamps, summarised",
+      "conditions": "119 intervals covering 2626 seconds, blocks 555283 to 555402; timestamps have one-second resolution; public RPC https://rpc.adiri.tel, not our own observer node, at most 10 requests per second",
+      "date": "2026-12-21T03:20:57.252Z"
+    },
+    {
+      "id": "blocks.gasLimit",
+      "label": "Gas limit per block (minimum; maximum equal if the same)",
+      "value": "30000000; 30000000",
+      "unit": "gas",
+      "sampleSize": 120,
+      "method": "eth_getBlockByNumber gasLimit",
+      "conditions": "latest 120 blocks up to 555402; public RPC https://rpc.adiri.tel, not our own observer node, at most 10 requests per second",
+      "date": "2026-12-21T03:20:57.252Z"
+    },
+    {
+      "id": "blocks.gasUsedRatio",
+      "label": "Mean gas used divided by gas limit",
+      "value": "0.006202",
+      "unit": "ratio",
+      "sampleSize": 120,
+      "method": "mean of gasUsed / gasLimit per block",
+      "conditions": "latest 120 blocks up to 555402; public RPC https://rpc.adiri.tel, not our own observer node, at most 10 requests per second",
+      "date": "2026-12-21T03:20:57.252Z"
+    },
+    {
+      "id": "finality.safe",
+      "label": "Lag of the safe block behind latest",
+      "value": "0",
+      "unit": "blocks",
+      "sampleSize": 1,
+      "method": "eth_getBlockByNumber safe against latest read at the same moment",
+      "conditions": "safe block 555403, latest 555403; public RPC https://rpc.adiri.tel, not our own observer node, at most 10 requests per second",
+      "date": "2026-12-21T03:20:57.458Z"
+    },
+    {
+      "id": "finality.finalized",
+      "label": "Lag of the finalized block behind latest",
+      "value": "0",
+      "unit": "blocks",
+      "sampleSize": 1,
+      "method": "eth_getBlockByNumber finalized against latest read at the same moment",
+      "conditions": "finalized block 555403, latest 555403; public RPC https://rpc.adiri.tel, not our own observer node, at most 10 requests per second",
+      "date": "2026-12-21T03:20:57.617Z"
+    },
+    {
+      "id": "finality.hashStability",
+      "label": "Block hashes unchanged after re-reading",
+      "value": "unchanged",
+      "unit": "text",
+      "sampleSize": 20,
+      "method": "hashes of the newest sampled blocks read again after the delay",
+      "conditions": "30 seconds later; blocks 555383 to 555402; public RPC https://rpc.adiri.tel, not our own observer node, at most 10 requests per second",
+      "date": "2026-12-21T03:21:29.563Z"
+    },
+    {
+      "id": "features.opcodes",
+      "label": "Opcode probes (PUSH0, MCOPY, TSTORE/TLOAD) returned the expected value",
+      "value": "present",
+      "unit": "text",
+      "sampleSize": 3,
+      "method": "eth_call with creation code and no to; the result must equal 42",
+      "conditions": "public RPC https://rpc.adiri.tel, not our own observer node, at most 10 requests per second",
+      "date": "2026-12-21T03:21:29.865Z"
+    },
+    {
+      "id": "features.precompiles",
+      "label": "Precompile probes (ecrecover, sha256, modexp, BN254 add, mul, pairing, blake2f, P256VERIFY)",
+      "value": "ecrecover=present, sha256=present, modexp=present, bn254Add=present, bn254Mul=present, bn254Pairing=present, blake2f=present, p256verify=absent",
+      "unit": "text",
+      "sampleSize": 8,
+      "method": "eth_call to the precompile address; present only if the output equals a known answer",
+      "conditions": "public RPC https://rpc.adiri.tel, not our own observer node, at most 10 requests per second",
+      "date": "2026-12-21T03:21:30.663Z"
+    },
+    {
+      "id": "features.code",
+      "label": "Contract code at the canonical addresses",
+      "value": "create2Deployer=present, multicall3=present, entryPointV06=absent, entryPointV07=present",
+      "unit": "text",
+      "sampleSize": 4,
+      "method": "eth_getCode at the canonical address",
+      "conditions": "public RPC https://rpc.adiri.tel, not our own observer node, at most 10 requests per second",
+      "date": "2026-12-21T03:21:31.071Z"
+    }
+  ],
+  "features": {
+    "tag.safe": "present",
+    "tag.finalized": "present",
+    "opcode.PUSH0": "present",
+    "opcode.MCOPY": "present",
+    "opcode.TSTORE_TLOAD": "present",
+    "precompile.ecrecover": "present",
+    "precompile.sha256": "present",
+    "precompile.modexp": "present",
+    "precompile.bn254Add": "present",
+    "precompile.bn254Mul": "present",
+    "precompile.bn254Pairing": "present",
+    "precompile.blake2f": "present",
+    "precompile.p256verify": "absent",
+    "code.create2Deployer": "present",
+    "code.multicall3": "present",
+    "code.entryPointV06": "absent",
+    "code.entryPointV07": "present"
+  }
+}

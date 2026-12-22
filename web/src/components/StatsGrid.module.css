@@ -1,0 +1,39 @@
+.grid {
+  display: grid;
+  /* A tile grows to fit its widest value, so a large "Net won" stays on one line. */
+  grid-template-columns: repeat(auto-fill, minmax(150px, max-content));
+  gap: 12px;
+  margin: 0;
+}
+.stat {
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--ink-800);
+  padding: 12px 14px;
+  cursor: help;
+  max-width: 100%;
+  overflow-x: auto;
+}
+.label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.value {
+  margin: 4px 0 0;
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 750;
+  font-stretch: 88%;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.positive {
+  color: var(--mint-400);
+}
+.negative {
+  color: var(--coral-400);
+}

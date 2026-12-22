@@ -1,0 +1,87 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const read = (path: string): string => readFileSync(resolve(process.cwd(), path), "utf8");
+const globals = read("src/app/globals.css");
+const sheets = {
+  globals,
+  header: read("src/app/Header.module.css"),
+  footer: read("src/app/Footer.module.css"),
+  tabs: read("src/components/Tabs.module.css"),
+  stats: read("src/components/StatsGrid.module.css"),
+};
+
+/** The value of one property in the rule that starts a line with exactly this selector. */
+function declared(sheet: string, selector: string, property: string): string {
+  const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const body = new RegExp(`(?:^|\\n)${escaped} \\{([^}]*)\\}`).exec(sheet)?.[1];
+  const value = new RegExp(`(?:^|[;\\s])${property}: ([^;]+);`).exec(body ?? "")?.[1];
+  if (value === undefined) throw new Error(`No ${property} in ${selector}`);
+  return value;
+}
+
+function hex(value: string): string {
+  const token = /^var\((--[a-z0-9-]+)\)$/.exec(value)?.[1];
+  const found = token ? new RegExp(`\\n  ${token}: (#[0-9a-f]{6});`).exec(globals)?.[1] : value;
+  if (!found || !/^#[0-9a-f]{6}$/.test(found)) throw new Error(`No hex colour for ${value}`);
+  return found;
+}
+
+function luminance(color: string): number {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+  const [light = 0, dark = 0] = [luminance(hex(a)), luminance(hex(b))].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+const PAGE_SURFACES = ["var(--ink-900)", "var(--ink-850)", "var(--ink-800)"];
+const TEXT_MIN = 4.5;
+const RING_MIN = 3;
+
+describe("contrast on the dark site", () => {
+  it.each(["body", "a", "a:hover", ".muted", ".status-ok", ".status-bad", ".error", ".t th", ".t td"])("%s is readable on every page surface", (selector) => {
+    for (const surface of PAGE_SURFACES) expect(contrast(declared(globals, selector, "color"), surface), surface).toBeGreaterThanOrEqual(TEXT_MIN);
+  });
+
+  it.each([
+    ["globals", ".btn"],
+    ["globals", ".btn:hover"],
+    ["globals", ".btn-secondary"],
+    ["globals", ".btn-secondary:hover"],
+    ["globals", ".input, .select"],
+    ["globals", ".banner"],
+    ["globals", ".warn"],
+    ["header", ".link:hover, .link[aria-current]"],
+    ["tabs", ".active,\n.active:hover"],
+  ] as const)("%s %s is readable on its own background", (sheet, selector) => {
+    expect(contrast(declared(sheets[sheet], selector, "color"), declared(sheets[sheet], selector, "background"))).toBeGreaterThanOrEqual(TEXT_MIN);
+  });
+
+  it.each([
+    ["header", ".link", "header", ".header"],
+    ["footer", ".footer", "globals", "body"],
+    ["tabs", ".tab", "tabs", ".tabs"],
+    ["stats", ".label", "stats", ".stat"],
+    ["stats", ".positive", "stats", ".stat"],
+    ["stats", ".negative", "stats", ".stat"],
+  ] as const)("%s %s is readable on %s %s", (sheet, selector, behindSheet, behind) => {
+    expect(contrast(declared(sheets[sheet], selector, "color"), declared(sheets[behindSheet], behind, "background"))).toBeGreaterThanOrEqual(TEXT_MIN);
+  });
+
+  it("draws a focus ring of at least 3:1 on every surface a control stands on", () => {
+    const ring = /var\(--[a-z0-9-]+\)/.exec(declared(globals, ":focus-visible", "outline"))?.[0] ?? "";
+    for (const surface of [...PAGE_SURFACES, "var(--ink-750)", "var(--ink-700)", "var(--ink-600)"]) expect(contrast(ring, surface), surface).toBeGreaterThanOrEqual(RING_MIN);
+  });
+
+  it("leaves no light surface in the site's own rules", () => {
+    const rules = globals.slice(0, globals.indexOf("/* Lamplight tokens"));
+    for (const [, color = ""] of rules.matchAll(/background: ([^;]+);/g)) {
+      if (color === "none" || color.startsWith("var(--brass")) continue;
+      expect(luminance(hex(color)), color).toBeLessThan(0.05);
+    }
+  });
+});
