@@ -36,7 +36,9 @@ Owner's words: "prepare for launching on telcoinpoker.com via adiri. be fully re
 - [x] `api` A record, server bring-up (`docs/LAUNCH.md` section 7) and go-live checks: `https://api.telcoinpoker.com/healthz` and `/readyz` 200 with table 1 running, lobby lists Table 1, `/table/1` connected, `/leaderboard` 200, sign-in and sign-out with a throwaway wallet, `npm run launch:status` clean (2026-12-22)
 - [ ] Owner: `SSR_SHARED_SECRET` in Netlify, copied from `infra/.env` on the host (the site works without it; the API then rate-limits all server-rendered traffic as one client)
 - [ ] Owner: play one full hand on the hosted table with real wallets (sit, buy in, play, leave, withdraw)
-- [ ] Owner decision: switch off SSH password login on the host (the key works), and set up the copy of database dumps off the host
+- [x] Restore drill on the host passed, and the database dumps were copied to the owner's PC once (`%USERPROFILE%\TelcoinPokerBackups\copy-dumps.ps1`, 2026-12-22)
+- [ ] Owner: run that copy script at least once a week, or put it on a schedule
+- [ ] Owner decision: switch off SSH password login on the host (the key works)
 
 ## Goal done: UI/UX design from the poker-room research (2026-12-20)
 
