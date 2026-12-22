@@ -28,6 +28,10 @@ export default function TermsPage() {
           <strong>Your local law.</strong> Do not use this site where online poker with test tokens would be unlawful for you.
         </li>
         <li>
+          <strong>No player checks or limits.</strong> This testnet site has no location check, no identity check, no deposit limits and no
+          self-exclusion tool.
+        </li>
+        <li>
           <strong>Age.</strong> You must be 18 or older to use this site.
         </li>
         <li>

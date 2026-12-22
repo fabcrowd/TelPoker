@@ -113,11 +113,16 @@ export async function cleanStopSeen(r: Pick<StackProof, "stack" | "print" | "exp
   r.expect(code === 0 && cleanStops(await r.stack.serverLog()) === cleanBefore + 1, `${what}: clean stop with exit code 0`);
 }
 
+/** The address the account page visits come from, as Netlify would name it. A documentation address (RFC 5737), so nothing else uses its bucket. */
+const NAMED_VISITOR = "203.0.113.76";
+
 /** Loads the account page in a new tab and reads the HTML that the web server sent, before any script runs. */
 export async function accountPageProblems(p: Player): Promise<string[]> {
   const context = p.page.context();
   const cookie = (await context.cookies(STACK_API_ORIGIN)).find((c) => c.httpOnly);
   const page = await context.newPage();
+  // Netlify adds this header on the real site; no edge does here.
+  await page.setExtraHTTPHeaders({ "x-nf-client-connection-ip": NAMED_VISITOR });
   try {
     const res = await page.goto(`${WEB_ORIGIN}/account`);
     const html = (await res?.text()) ?? "";
@@ -139,20 +144,19 @@ async function bucketLeft(client: string, secret: string): Promise<{ left: numbe
 
 /** A documentation address (RFC 5737): no real client has it, so its bucket is untouched. */
 const UNUSED_CLIENT = "203.0.113.77";
-const LOOPBACK_CLIENTS = ["127.0.0.1", "::1"];
 
 /**
- * Call it right after a page was rendered. The API must count the web server's calls for the visitor it names: the loopback
- * address of this machine's browsers has then used some of its requests, and a wrong secret must not open another bucket.
+ * Call it right after a page was rendered. The API must count the web server's calls for the visitor it names: that address
+ * has then used some of its requests, and a wrong secret must not open another bucket.
  */
 export async function ssrHeaderProblems(secret: string, print: Print): Promise<string[]> {
-  const visitors = await Promise.all(LOOPBACK_CLIENTS.map((c) => bucketLeft(c, secret)));
+  const visitor = await bucketLeft(NAMED_VISITOR, secret);
   const fresh = await bucketLeft(UNUSED_CLIENT, secret);
   const wrong = await bucketLeft("203.0.113.78", "x".repeat(64));
-  print(`SSR headers: requests left ${visitors.map((v, i) => `${v.left} for ${LOOPBACK_CLIENTS[i]}`).join(", ")}; ${fresh.left} for an unused address; ${wrong.left} with a wrong secret (limit ${fresh.limit})`);
+  print(`SSR headers: requests left ${visitor.left} for ${NAMED_VISITOR}; ${fresh.left} for an unused address; ${wrong.left} with a wrong secret (limit ${fresh.limit})`);
   return [
     ...(fresh.left === fresh.limit - 1 ? [] : ["the API did not accept the SSR headers for an unused address"]),
-    ...(visitors.some((v) => v.left < v.limit - 1) ? [] : ["the web server's own calls were not counted for the visitor it named"]),
+    ...(visitor.left < visitor.limit - 1 ? [] : ["the web server's own calls were not counted for the visitor it named"]),
     ...(wrong.left < wrong.limit - 1 ? [] : ["the API accepted the visitor's address with a wrong secret"]),
   ];
 }

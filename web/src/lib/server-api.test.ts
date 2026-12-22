@@ -31,10 +31,10 @@ describe("serverApi", () => {
     expect(headers).toMatchObject({ "x-tp-ssr-secret": SECRET, "x-tp-client-ip": "203.0.113.9", cookie: "tp_session=abc" });
   });
 
-  it("falls back to the first x-forwarded-for entry", async () => {
+  it("does not vouch for an x-forwarded-for entry, which a visitor can set", async () => {
     vi.stubEnv("SSR_SHARED_SECRET", SECRET);
     const { headers } = await sent({ "x-forwarded-for": "198.51.100.7, 10.0.0.2" });
-    expect(headers["x-tp-client-ip"]).toBe("198.51.100.7");
+    expect(headers).toEqual({ cookie: "tp_session=abc", "x-forwarded-for": "198.51.100.7, 10.0.0.2" });
   });
 
   it("does not vouch for a visitor whose address it does not know", async () => {

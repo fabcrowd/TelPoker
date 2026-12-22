@@ -31,6 +31,7 @@ describe("/terms", () => {
     for (const part of [/no real money/i, /without (any )?warranty/i, /redeploy/i, /unlawful/i, /18 or older/i, /not a gambling licen[cs]e/i, /not legal advice/i]) {
       expect(text()).toMatch(part);
     }
+    expect(text()).toContain("This testnet site has no location check, no identity check, no deposit limits and no self-exclusion tool.");
     expect(screen.getByRole("link", { name: /GitHub/ }).getAttribute("href")).toBe(PROJECT_URL);
   });
 });

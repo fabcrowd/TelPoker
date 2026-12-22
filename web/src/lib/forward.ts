@@ -16,7 +16,7 @@ export function buildApiHeaders(cookie: string, forwardedFor: string | null): Re
  * that the call comes from this web tier. Empty without the secret, or when the visitor's address is unknown.
  */
 export function buildSsrIdentity(secret: string | undefined, incoming: Headers): Record<string, string> {
-  // Netlify sets the first header itself, over anything the visitor sent.
-  const visitor = incoming.get("x-nf-client-connection-ip")?.trim() || incoming.get("x-forwarded-for")?.split(",")[0]?.trim();
+  // Netlify sets this header itself, over anything the visitor sent. x-forwarded-for is no substitute: a visitor can set it.
+  const visitor = incoming.get("x-nf-client-connection-ip")?.trim();
   return secret && visitor ? { "x-tp-ssr-secret": secret, "x-tp-client-ip": visitor } : {};
 }

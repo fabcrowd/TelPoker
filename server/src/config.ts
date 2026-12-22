@@ -149,9 +149,12 @@ function address(env: Record<string, string | undefined>, key: string): Address 
 }
 
 /** The table service is off unless every required key is set; a partial set fails fast naming the first missing key. */
-function loadTableEnv(env: Record<string, string | undefined>, networkRpc: string): TableEnvConfig | null {
+function loadTableEnv(env: Record<string, string | undefined>, network: TelcoinConfig["network"]): TableEnvConfig | null {
   const missing = TABLE_REQUIRED.filter((key) => !env[key]?.trim());
   if (missing.length === TABLE_REQUIRED.length) return null;
+  if (network.chainId !== Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID)) {
+    throw tableError(`the table service is not audited and runs on the Adiri testnet only, not on chain ${network.chainId}`, "TELCOIN_NETWORK");
+  }
   if (missing.length > 0) throw tableError("required when any table service key is set", missing[0] as string);
   const ids = (env.TABLE_IDS ?? "").split(",").map((v) => Number(v.trim()));
   if (ids.some((id) => !Number.isInteger(id) || id < 1)) throw tableError("must be comma-separated table ids from 1", "TABLE_IDS");
@@ -169,7 +172,7 @@ function loadTableEnv(env: Record<string, string | undefined>, networkRpc: strin
     playerVault: address(env, "PLAYER_VAULT_ADDRESS"),
     complianceRegistry: address(env, "COMPLIANCE_REGISTRY_ADDRESS"),
     relayerKey: key as Hex,
-    rpcUrl: env.TABLE_RPC_URL?.trim() || networkRpc,
+    rpcUrl: env.TABLE_RPC_URL?.trim() || (network.rpcUrls[0] as string),
     feeCeilingWei: ceiling ? BigInt(ceiling) : DEFAULT_FEE_CEILING_WEI,
     relayerMinBalanceWei: minBalance ? BigInt(minBalance) : DEFAULT_RELAYER_MIN_BALANCE_WEI,
     receiptTimeoutMs: seconds(env, "RELAYER_RECEIPT_TIMEOUT_SECONDS", DEFAULT_RECEIPT_TIMEOUT_SECONDS * MS_PER_SECOND),
@@ -252,7 +255,7 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
   }
   const telcoin = loadChain(env);
   const webOrigin = new URL(v.WEB_ORIGIN).origin;
-  const table = loadTableEnv(env, telcoin.network.rpcUrls[0] as string);
+  const table = loadTableEnv(env, telcoin.network);
   if (v.NODE_ENV === "production") checkPublicWsUrl(env, webOrigin, table !== null);
   return {
     nodeEnv: v.NODE_ENV,

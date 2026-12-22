@@ -26,7 +26,8 @@ export default function AboutPage() {
         <li>The deck is computed from all those seeds together.</li>
         <li>Your session key signs your folds, calls and raises, and the server sends each one to the chain. A small fee per hand repays the gas.</li>
         <li>After the last bet the server reveals its seed. The contract rebuilds the deck, checks the cards, ranks the hands and pays the pot.</li>
-        <li>If the server stops during a hand, a player can void the hand after a waiting time, and every chip bet in it goes back.</li>
+        <li>If the server stops during a hand, a player can void the hand after any open turns are timed out and a waiting time has passed. Every chip bet in
+          it then goes back.</li>
       </ol>
 
       <h2>What you should know before you trust it</h2>
