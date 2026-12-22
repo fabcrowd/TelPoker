@@ -9,7 +9,7 @@ import { createDb, migrate } from "../../src/db";
 import { buildApp } from "../../src/http/app";
 import { playersRepo } from "../../src/repos/players";
 import { startTableService } from "../../src/table/service";
-import { until } from "../table/harness";
+import { highS, until } from "../table/harness";
 import { CHAIN_ID, deploy, newRoles, startAnvil, type Anvil } from "./chain";
 import { WsClient } from "./wsClient";
 
@@ -102,6 +102,8 @@ describe.skipIf(!RUN)("table service on a local anvil", () => {
       for (const [i, c] of clients.entries()) await c.buyIn(i, BUY_IN);
       await until(() => (clients[0]?.state?.seats.length ?? 0) === 3, "three seats on the chain", 60_000);
       const [alice, bob, carol] = clients as [WsClient, WsClient, WsClient];
+      // From here on Carol sends each seed signed in the high-s form first, which the contract would refuse in startHand.
+      carol.rewriteSeedSignature = highS;
 
       // Bob leaves while a hand is being played.
       await until(() => (alice.state?.handsPlayed ?? 0) >= 2 && alice.state?.hand?.stage === "betting", "a hand in progress", LONG);
@@ -160,7 +162,9 @@ describe.skipIf(!RUN)("table service on a local anvil", () => {
       expect(totalFees).toBeGreaterThan(0n);
       // Wallets lose their own gas, the rake and the hand fees; the relayer (not one of the three players) holds the fees.
       expect(walletDelta + totalFees + swept + claimed).toBe(0n);
-      for (const c of clients) expect(c.errors.filter((e) => !e.startsWith("STALE"))).toEqual([]);
+      const refusedSeed = "AUTH_FAILED: The seed is not signed by your session key.";
+      expect(carol.errors.filter((e) => e === refusedSeed).length).toBeGreaterThanOrEqual(2);
+      for (const c of clients) expect(c.errors.filter((e) => !e.startsWith("STALE") && !(c === carol && e === refusedSeed))).toEqual([]);
     },
     LONG + 120_000,
   );

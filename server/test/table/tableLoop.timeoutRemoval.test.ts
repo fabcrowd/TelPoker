@@ -156,6 +156,43 @@ describe("a seat that keeps timing out", () => {
     expect(s.loop.status).not.toBe("halted");
   }, 45_000);
 
+  it("is removed when the chain would refuse its actions two hands running", async () => {
+    const s = (current = setup(three(), { config: { actTimeout: 1 } }));
+    const bob = s.players[1] as TestPlayer;
+    const simulate = s.ledger.simulate.bind(s.ledger);
+    let bobActs = false;
+    s.ledger.simulate = (call) => (call.kind === "act" && bobActs ? Promise.resolve("Expired") : simulate(call));
+    const replies: unknown[] = [];
+    const answered = new Set<string>();
+    const publish = s.sink.publish.bind(s.sink);
+    const answer = async (handId: string, seq: number): Promise<void> => {
+      const deadline = Math.floor(Date.now() / 1000) + 3600;
+      const typed = actionTypedData(pokerDomain(2017, LEDGER), { table: 1, handId: BigInt(handId), seq, action: 0, amount: 0n, deadline: BigInt(deadline) });
+      const signature = await bob.session.signTypedData(typed);
+      bobActs = true;
+      try {
+        replies.push(await s.loop.submitAction(bob.address, { type: "action", table: 1, handId, seq, action: 0, amount: "0", deadline, signature }));
+      } finally {
+        bobActs = false;
+      }
+    };
+    s.sink.publish = (table, msg) => {
+      publish(table, msg);
+      const hand = msg.type === "state" ? msg.state.hand : null;
+      if (!hand?.turn || hand.turn.seat !== 1 || answered.has(`${hand.handId}:${hand.turn.seq}`)) return;
+      answered.add(`${hand.handId}:${hand.turn.seq}`);
+      void answer(hand.handId, hand.turn.seq);
+    };
+    await s.loop.start();
+    await until(() => dealtIn(s).length >= 3, "a third hand", 40_000);
+
+    expect(replies.length).toBeGreaterThanOrEqual(2);
+    for (const reply of replies) expect(reply).toEqual({ ok: false, code: "REJECTED", message: "The chain would refuse that action: Expired" });
+    expect(dealtIn(s).slice(0, 3)).toEqual([[0, 1, 2], [0, 1, 2], [0, 2]]);
+    expect(removedNotices(s, 1)).toEqual([REASON]);
+    expect(s.loop.status).not.toBe("halted");
+  }, 45_000);
+
   it("is removed when the actions sent for it are not signed by its session key", async () => {
     const s = (current = setup(three(), { config: { actTimeout: 1 } }));
     const bob = s.players[1] as TestPlayer;
