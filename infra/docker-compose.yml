@@ -1,0 +1,148 @@
+# The API host: Caddy (TLS and reverse proxy), one server process, Postgres and a daily database dump.
+# Values come from infra/.env (copy infra/.env.example). Start: docker compose -f infra/docker-compose.yml up -d
+# `docker compose config` prints the values, secrets included: never paste its output anywhere.
+name: telcoinpoker
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: "5"
+
+services:
+  caddy:
+    image: caddy:2.11-alpine
+    restart: unless-stopped
+    depends_on:
+      - server
+    # IPv4 only, on purpose. Docker hands an IPv6 visitor to an IPv4 network through its own proxy process, and every
+    # such visitor would then have the same address in the rate limits. So the DNS name must not have an AAAA record.
+    ports:
+      - "0.0.0.0:80:80"
+      - "0.0.0.0:443:443"
+    environment:
+      API_SITE_ADDRESS: ${API_SITE_ADDRESS:?set it in infra/.env}
+      ACME_EMAIL: ${ACME_EMAIL:?set it in infra/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      edge:
+        # Named again in TRUSTED_PROXIES below. Change both together.
+        ipv4_address: 172.30.57.10
+    logging: *logging
+
+  # One process, never more: each table sends its transactions from one relayer key in nonce order, and the table hub
+  # and the rate limits live in memory. Do not set `deploy.replicas` or use `--scale`.
+  server:
+    image: ${SERVER_IMAGE:?set it in infra/.env}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # A stop lets the running hand finish. The server ends by itself within about 55 s.
+    stop_grace_period: 60s
+    # No published port: only Caddy reaches the server.
+    expose:
+      - "4000"
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "4000"
+      DATABASE_URL: postgres://telcoinpoker:${POSTGRES_PASSWORD:?set it in infra/.env}@postgres:5432/telcoinpoker
+      # Caddy's exact address, not the subnet: the server believes X-Forwarded-For from this peer and from nobody else.
+      TRUSTED_PROXIES: 172.30.57.10
+      WEB_ORIGIN: ${WEB_ORIGIN:?set it in infra/.env}
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+      PUBLIC_WS_URL: ${PUBLIC_WS_URL:-}
+      SSR_SHARED_SECRET: ${SSR_SHARED_SECRET:-}
+      TELCOIN_NETWORK: ${TELCOIN_NETWORK:?set it in infra/.env}
+      # The table service is off while all five of these are empty. A partial set stops the server at start.
+      TABLE_IDS: ${TABLE_IDS:-}
+      HAND_LEDGER_ADDRESS: ${HAND_LEDGER_ADDRESS:-}
+      PLAYER_VAULT_ADDRESS: ${PLAYER_VAULT_ADDRESS:-}
+      COMPLIANCE_REGISTRY_ADDRESS: ${COMPLIANCE_REGISTRY_ADDRESS:-}
+      RELAYER_PRIVATE_KEY: ${RELAYER_PRIVATE_KEY:-}
+      TABLE_RPC_URL: ${TABLE_RPC_URL:-}
+      RELAYER_MIN_BALANCE_WEI: ${RELAYER_MIN_BALANCE_WEI:-}
+      WS_MAX_CONNECTIONS: ${WS_MAX_CONNECTIONS:-}
+      WS_MAX_CONNECTIONS_PER_IP: ${WS_MAX_CONNECTIONS_PER_IP:-}
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - edge
+      - data
+    logging: *logging
+
+  postgres:
+    # A new major version cannot read the old one's files. Move with a dump and a restore, never by editing this tag.
+    image: postgres:18-trixie
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: telcoinpoker
+      POSTGRES_DB: telcoinpoker
+      # Read only when the volume is empty. Changing it later needs `alter role` as well.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in infra/.env}
+    volumes:
+      # From version 18 on, the image keeps its data in a versioned folder under this path (not /data as before).
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: the temporary server of the first start listens on the socket only, and must not count as ready.
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=telcoinpoker", "--dbname=telcoinpoker"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - data
+    logging: *logging
+
+  # A dump a day into infra/backups/ on the host. See docs/LAUNCH.md for the copy off the host and the restore drill.
+  backup:
+    # The same image as the database: pg_dump must not be older than the server it reads.
+    image: postgres:18-trixie
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["bash", "/scripts/daily.sh"]
+    environment:
+      PGHOST: postgres
+      PGUSER: telcoinpoker
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set it in infra/.env}
+      PGDATABASE: telcoinpoker
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+    volumes:
+      - ./backup:/scripts:ro
+      - ./backups:/backups
+    healthcheck:
+      # Healthy while the newest dump is younger than 26 hours.
+      test: ["CMD-SHELL", "find /backups -maxdepth 1 -name 'telcoinpoker-*.dump' -mmin -1560 | grep -q ."]
+      interval: 5m
+      timeout: 10s
+      retries: 1
+      start_period: 2m
+    networks:
+      - data
+    logging: *logging
+
+networks:
+  edge:
+    # A fixed subnet, so that Caddy can have a fixed address. If 172.30.57.0/24 is in use on the host, pick another
+    # private range and change the two addresses above with it.
+    ipam:
+      config:
+        - subnet: 172.30.57.0/24
+          # Addresses given out automatically come from the upper half, so no other container can take Caddy's.
+          ip_range: 172.30.57.128/25
+  data:
+    # No way out to the internet for the database and the backup.
+    internal: true
+
+volumes:
+  caddy-data:
+  caddy-config:
+  postgres-data:

@@ -1,0 +1,33 @@
+# Public entry point of the API: TLS, then a reverse proxy to the one server process.
+# Every value that differs between hosts comes from infra/.env through docker-compose.yml.
+{
+	email {$ACME_EMAIL}
+	servers {
+		# HTTP/3 runs on UDP 443, which docker-compose.yml does not publish. Without this Caddy would advertise it.
+		protocols h1 h2
+	}
+}
+
+# A bare host name (api.example.com) makes Caddy get and renew a certificate and redirect http to https.
+# An address with http:// turns TLS off; only the rehearsal uses that.
+{$API_SITE_ADDRESS} {
+	# zstd or gzip for responses of 512 bytes or more; application/json is in the default list of types.
+	encode
+
+	# Applies to HTTP bodies. The server limits WebSocket frames itself (MAX_CLIENT_FRAME_BYTES).
+	request_body {
+		max_size 64KB
+	}
+
+	header {
+		# This host only. No includeSubDomains or preload: those would bind names this file does not serve.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# WebSocket upgrades need no setting: reverse_proxy performs them.
+	# Client address: Caddy ignores an X-Forwarded-For sent by the client and writes the address of the TCP peer.
+	# That is the default only while no `trusted_proxies` is set here, so never set it unless a CDN is put in front.
+	# https://caddyserver.com/docs/caddyfile/directives/reverse_proxy
+	reverse_proxy server:4000
+}

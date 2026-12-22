@@ -1,15 +1,20 @@
 import { redirect } from "next/navigation";
 import { LoginButton } from "../../components/LoginButton";
+import { NewHere } from "../../components/NewHere";
+import { getTableChainId } from "../../lib/network";
 import { getMe } from "../../lib/server-api";
 
 export default async function LoginPage() {
-  const me = await getMe();
+  const [me, chainId] = await Promise.all([getMe(), getTableChainId()]);
   if (me) redirect(me.profile ? "/account" : "/welcome");
   return (
-    <div className="card card-narrow">
-      <h1>Sign in</h1>
-      <p className="muted">One signature. No gas and no transaction.</p>
-      <LoginButton />
+    <div className="stack card-narrow">
+      <div className="card">
+        <h1>Sign in</h1>
+        <p className="muted">One signature. No gas and no transaction.</p>
+        <LoginButton chainId={chainId} />
+      </div>
+      <NewHere chainId={chainId} open />
     </div>
   );
 }

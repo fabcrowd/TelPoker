@@ -1,8 +1,11 @@
 // Wires the table service from config: relayer, chain adapter, one loop per table, the hub and the routes.
+import type { TableStatus } from "@telcoinpoker/shared";
 import type { ServerConfig } from "../config";
 import type { Db } from "../db/types";
+import type { TableHealth, TableHealthState } from "../http/health";
 import { playersRepo } from "../repos/players";
 import { statsRepo } from "../repos/stats";
+import { watchBalance } from "./balanceWatch";
 import { createChainAdapter } from "./chain";
 import { HandRecorder, RECORDER_FLUSH_LIMIT_MS } from "./handRecorder";
 import { TableHub } from "./hub";
@@ -16,9 +19,16 @@ import type { TableRoutesDeps } from "./ws";
 
 export interface TableService {
   routes: TableRoutesDeps;
+  health: TableHealth;
   loops: ReadonlyMap<number, TableLoop>;
   /** Stops new hands, gives running hands a grace period, sweeps rake and claims hand fees once. */
   stop(): Promise<void>;
+}
+
+/** A waiting table is "running" too: it serves players. */
+export function tableState(status: TableStatus, stopping: boolean): TableHealthState {
+  if (status === "halted") return "halted";
+  return stopping || status === "stopped" ? "stopping" : "running";
 }
 
 export async function startTableService(config: ServerConfig, db: Db, log: LoopLogger): Promise<TableService | null> {
@@ -61,6 +71,7 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
     publish: (table: number, message: Parameters<TableHub["publish"]>[1]) => hubRef.hub?.publish(table, message),
     sendTo: (owner: Parameters<TableHub["sendTo"]>[0], message: Parameters<TableHub["sendTo"]>[1]) => hubRef.hub?.sendTo(owner, message),
     isOnline: (owner: Parameters<TableHub["isOnline"]>[0]) => hubRef.hub?.isOnline(owner) ?? false,
+    offlineSince: (owner: Parameters<TableHub["offlineSince"]>[0]) => hubRef.hub?.offlineSince(owner) ?? null,
   };
   for (const table of env.tableIds) {
     loops.set(table, new TableLoop({ table, chain: adapter, sink, identity, handIds, options: env.loop, timings, logger: log, recorder }));
@@ -70,8 +81,18 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
   const hub = new TableHub({ chain: adapter, loops, identity });
   hubRef.hub = hub;
   for (const loop of loops.values()) await loop.start();
+  const balance = watchBalance({
+    read: () => publicClient.getBalance({ address }),
+    minWei: env.relayerMinBalanceWei,
+    warn: (obj, msg) => log.warn(obj, msg),
+  });
+  let stopping = false;
   return {
     loops,
+    health: {
+      tables: () => [...loops].map(([table, loop]) => ({ table, state: tableState(loop.status, stopping) })),
+      relayer: () => ({ address, ...balance.last() }),
+    },
     routes: {
       hub,
       loops,
@@ -84,6 +105,8 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
       },
     },
     stop: async () => {
+      stopping = true;
+      balance.stop();
       // A second short of the caller's limit, so waiting for the statistics never turns a clean stop into a failed one.
       const flushUntil = Date.now() + STOP_TABLES_LIMIT_MS - 1_000;
       await Promise.all([...loops.values()].map((loop) => loop.stop()));

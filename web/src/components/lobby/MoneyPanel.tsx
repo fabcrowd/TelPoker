@@ -54,6 +54,22 @@ function Balance({ name, wei, testId }: { name: string; wei: bigint | null; test
   );
 }
 
+/** The room's first table. Its page opens, with the cashier, whether or not the server lists a table. */
+const FIRST_TABLE = 1;
+
+/** The way to the cashier while no table is listed: a lobby balance outlives the table it was meant for. */
+export function CashierPanel() {
+  return (
+    <section className={`${styles.panel} ${styles.money}`} aria-label="Your money" data-testid="lobby-cashier">
+      <h2 className={styles.h3}>Your money</h2>
+      <p className={styles.sub}>Your lobby balance stays yours while no table is open. You can see it and withdraw it in the cashier.</p>
+      <Link href={`/table/${FIRST_TABLE}`} className={styles.btn}>
+        Open the cashier
+      </Link>
+    </section>
+  );
+}
+
 export function SignInPanel() {
   return (
     <section className={`${styles.panel} ${styles.money}`} aria-label="Sign in" data-testid="lobby-sign-in">

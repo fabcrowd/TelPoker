@@ -26,7 +26,7 @@ import { API_ORIGIN, HAND_GAP_SECONDS, PLAYER_COUNTRIES, TABLE_ID, WEB_ORIGIN } 
 import { allRecords, auditFromChain, claimedFeesFromChain, claimLeftoverFees, extraEntries, perHandCounts, sessionSpeed, settleWallets, summarizeLatency, sweepLeftoverRake, waitForRelayerIdle } from "../src/table/browser/finish.js";
 import { Film, FILM_VIEWPORT } from "../src/table/browser/film.js";
 import { layoutFails } from "../src/table/browser/layoutGeometry.js";
-import { FakeOutsider } from "../src/table/browser/guest.js";
+import { FakeOutsider, guestRemoval, type GuestAbsence } from "../src/table/browser/guest.js";
 import { PHONE_BOT_INDEX, PHONE_SPECTATOR } from "../src/table/browser/phone.js";
 import type { Player } from "../src/table/browser/player.js";
 import { launchBrowsers, type Browsers } from "../src/table/browser/launch.js";
@@ -58,7 +58,11 @@ async function clientVersion(mode: Mode): Promise<string> {
 }
 
 async function main(): Promise<number> {
-  const opts: PlayOptions = parsePlayArgs(process.argv.slice(2));
+  const args = process.argv.slice(2);
+  // --guest-idles (fork only): like --guest-stays, but the guest stops acting after one hand and the server must remove its seat.
+  // --guest-closes (fork only): the same, but the guest closes its page between hands.
+  const absence: GuestAbsence | undefined = args.includes("--guest-idles") ? "idles" : args.includes("--guest-closes") ? "closes" : undefined;
+  const opts: PlayOptions = parsePlayArgs(absence !== undefined ? [...args, "--guest-stays"] : args);
   const { mode } = opts;
   const partial: PartialRun = {};
   const stats = newStats();
@@ -170,7 +174,7 @@ async function main(): Promise<number> {
     print(`Play: ${WEB_ORIGIN}/table/${TABLE_ID}`);
     print(`The table stays open for ${opts.minutes} min. Stop it with Ctrl+C, or create the file ${stopFile}.`);
     if (opts.guest !== "none") {
-      guest = new FakeOutsider(opts.guest, reader, env.bigBlind, rng, stats.latenciesMs, print);
+      guest = new FakeOutsider(opts.guest, reader, env.bigBlind, rng, stats.latenciesMs, print, absence);
       const g = guest;
       orch.afterTick = () => g.step();
       void g.start(opts.headed).catch((e: unknown) => {
@@ -220,7 +224,18 @@ async function main(): Promise<number> {
     if (opts.guest === "stays") {
       const g = lobbies.find((l) => l.owner.toLowerCase() === guest?.address.toLowerCase());
       if (g === undefined || g.lobby === 0n) stats.violations.push("the guest stayed seated, but its stack was not found in its lobby balance after removeSeat");
-      if (toRemove.length === 0) stats.violations.push("the guest stayed seated, but removeSeat had no seat to remove");
+      if (absence !== undefined) {
+        const removal = guestRemoval(audited.input, guest?.address ?? "", guest?.closedAt ?? null);
+        if (removal.line !== "") print(removal.line);
+        stats.violations.push(...removal.problems);
+        const wanted = PLAYER_DEPOSIT_WEI - REBUY_WEI + removal.paid;
+        if (g?.lobby !== wanted) stats.violations.push(`the removed guest's lobby balance is ${String(g?.lobby)} wei, expected ${wanted}`);
+        else print(`the removed guest's lobby balance is ${wanted} wei: its deposit less its buy-in, plus the stack removeSeat paid`);
+      }
+      if (absence === "idles") {
+        print(`idle guest's page: removal notice ${guest?.sawNotice === true ? "shown" : "NOT shown"}, seat ${guest?.sawSeatFree === true ? "shown as free" : "NOT shown as free"}`);
+        if (guest?.sawNotice !== true || guest.sawSeatFree !== true) stats.violations.push("the idle guest's page did not show the removal");
+      } else if (absence === undefined && toRemove.length === 0) stats.violations.push("the guest stayed seated, but removeSeat had no seat to remove");
     }
     extra = [
       ...extraEntries({

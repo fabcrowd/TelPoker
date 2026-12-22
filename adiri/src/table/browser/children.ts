@@ -82,13 +82,13 @@ export function earlierVaultsEnv(earlierVaults: readonly string[]): Record<strin
   return earlierVaults.length === 0 ? {} : { NEXT_PUBLIC_EARLIER_VAULTS: earlierVaults.join(",") };
 }
 
-/** API_ORIGIN is read by next.config.ts at build time, so the build gets it too. */
-export function buildWeb(earlierVaults: readonly string[] = []): Promise<void> {
-  return runNode("next build", WEB_DIR, [nextBin(), "build"], { API_ORIGIN, ...earlierVaultsEnv(earlierVaults) });
+/** API_ORIGIN is read by next.config.ts at build time, so the build gets it too. `extra` replaces or adds settings (an API on an origin of its own). */
+export function buildWeb(earlierVaults: readonly string[] = [], extra: Record<string, string> = {}): Promise<void> {
+  return runNode("next build", WEB_DIR, [nextBin(), "build"], { API_ORIGIN, ...earlierVaultsEnv(earlierVaults), ...extra });
 }
 
-export function startWeb(earlierVaults: readonly string[] = []): Child {
-  return spawnNode("web", WEB_DIR, [nextBin(), "start", "--port", String(WEB_PORT)], { API_ORIGIN, ...earlierVaultsEnv(earlierVaults) }, []);
+export function startWeb(earlierVaults: readonly string[] = [], extra: Record<string, string> = {}): Child {
+  return spawnNode("web", WEB_DIR, [nextBin(), "start", "--port", String(WEB_PORT)], { API_ORIGIN, ...earlierVaultsEnv(earlierVaults), ...extra }, []);
 }
 
 export interface ServerEnv {
@@ -125,7 +125,12 @@ export function startServer(env: ServerEnv): Child {
     TABLE_STDIN_STOP: "1",
     ...(env.rpcUrl !== undefined ? { TABLE_RPC_URL: env.rpcUrl } : {}),
   };
-  return spawnNode("server", SERVER_DIR, ["--import", "tsx", "src/main.ts"], extra, [env.relayerKey], "pipe");
+  return startServerWith(extra, [env.relayerKey]);
+}
+
+/** Starts the server with exactly these settings on top of the parent's environment; `secrets` are removed from the output it keeps. */
+export function startServerWith(settings: Record<string, string>, secrets: readonly Hex[]): Child {
+  return spawnNode("server", SERVER_DIR, ["--import", "tsx", "src/main.ts"], settings, secrets, "pipe");
 }
 
 /** Polls a URL until it answers, the child exits, or the time runs out. */

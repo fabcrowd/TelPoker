@@ -16,7 +16,7 @@ const settle = (ms = 0): Promise<void> => act(async () => void (await vi.advance
 /** Renders the page as the server sent it, with a server that keeps answering the same list. */
 async function show(tables: LobbyTableView[] | null, me: MyAccount | null = null): Promise<void> {
   if (tables !== null) vi.mocked(loadTables).mockResolvedValue(tables);
-  render(<Lobby initialTables={tables} me={me} networkName="Telcoin Adiri Testnet" />);
+  render(<Lobby initialTables={tables} me={me} networkName="Telcoin Adiri Testnet" chainId={2017} />);
   await settle();
 }
 const aside = () => within(screen.getByTestId("lobby-preview"));
@@ -114,9 +114,19 @@ describe("Lobby without tables or without a connection", () => {
     expect(loadBalances).not.toHaveBeenCalled();
   });
 
+  it("still leads a player to the cashier when no table is listed", async () => {
+    await show([], ME);
+    expect(within(screen.getByTestId("lobby-cashier")).getByRole("link", { name: "Open the cashier" }).getAttribute("href")).toBe("/table/1");
+  });
+
+  it("offers no cashier to a visitor, who has no balance yet", async () => {
+    await show([]);
+    expect(screen.queryByTestId("lobby-cashier")).toBeNull();
+  });
+
   it("marks the list as old when a refresh fails, and clears that when one works", async () => {
     vi.mocked(loadTables).mockRejectedValueOnce(new Error("down")).mockResolvedValue([lobbyTable(1, 3)]);
-    render(<Lobby initialTables={[lobbyTable(1, 2)]} me={null} networkName={null} />);
+    render(<Lobby initialTables={[lobbyTable(1, 2)]} me={null} networkName={null} chainId={null} />);
     await settle();
     expect(screen.getByTestId("lobby-connection").textContent).toContain("Connection lost, retrying");
     expect(screen.getByTestId("lobby-content").getAttribute("data-stale")).toBe("true");
@@ -132,6 +142,18 @@ describe("Lobby without tables or without a connection", () => {
     expect(screen.queryByTestId("lobby-empty")).toBeNull();
     expect(screen.getByTestId("lobby-unknown")).toBeTruthy();
     expect(screen.getByTestId("lobby-connection").textContent).toContain("Connection lost, retrying");
+  });
+});
+
+describe("New here?", () => {
+  const block = () => screen.getByTestId("new-here") as HTMLDetailsElement;
+
+  it("is open for a visitor and closed for a signed-in player", async () => {
+    await show([lobbyTable(1, 2)]);
+    expect(block().open).toBe(true);
+    cleanup();
+    await show([lobbyTable(1, 2)], ME);
+    expect(block().open).toBe(false);
   });
 });
 

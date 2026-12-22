@@ -1,7 +1,8 @@
+import "server-only";
 import type { MyAccount } from "@telcoinpoker/shared";
 import { cookies, headers } from "next/headers";
 import { ApiError, apiRequest, type ApiResult } from "./api";
-import { buildApiHeaders } from "./forward";
+import { buildApiHeaders, buildSsrIdentity } from "./forward";
 
 export function apiOrigin(): string {
   return process.env.API_ORIGIN ?? "http://localhost:4000";
@@ -16,10 +17,10 @@ export const SERVER_API_TIMEOUT_MS = 4_000;
 /** For server components: calls the API directly and forwards the visitor's cookies and x-forwarded-for chain. */
 export async function serverApi<T>(path: string): Promise<ApiResult<T>> {
   const cookie = (await cookies()).toString();
-  const forwardedFor = (await headers()).get("x-forwarded-for");
+  const incoming = await headers();
   return apiRequest<T>(`/api${path}`, {
     baseUrl: apiOrigin(),
-    headers: buildApiHeaders(cookie, forwardedFor),
+    headers: { ...buildApiHeaders(cookie, incoming.get("x-forwarded-for")), ...buildSsrIdentity(process.env.SSR_SHARED_SECRET, incoming) },
     timeoutMs: SERVER_API_TIMEOUT_MS,
   });
 }

@@ -13,5 +13,8 @@
   padding: 0 32px 28px;
 }
 .inner p { margin: 0; }
+/* 44 px to tap, without making the footer taller than its text on a wide screen. */
+.links { display: flex; gap: 8px; margin: -12px 0 -12px auto; }
+.links a { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; }
 .network { color: var(--amber-400); font-weight: 600; }
-@media (max-width: 700px) { .inner { padding: 0 16px 24px; } }
+@media (max-width: 700px) { .inner { padding: 0 16px 24px; } .links { margin: 0; } }

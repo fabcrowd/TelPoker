@@ -12,7 +12,7 @@ const writeLog = (level: string) => (obj: object, msg: string): void => {
   process.stderr.write(`${JSON.stringify({ level, msg, ...obj })}\n`);
 };
 const tables = await startTableService(config, db, { info: writeLog("info"), warn: writeLog("warn"), error: writeLog("error") });
-const app = await buildApp({ config, db, logger: true, tables: tables?.routes });
+const app = await buildApp({ config, db, logger: true, tables: tables?.routes, health: tables?.health });
 
 let stopping = false;
 const shutdown = async (): Promise<void> => {

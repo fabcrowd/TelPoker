@@ -24,6 +24,11 @@ export interface ServerConfig {
   port: number;
   /** Peers whose x-forwarded-for the server believes (IPs or CIDRs). Passed to Fastify trustProxy as a fixed list. */
   trustedProxies: string[];
+  /** Domain attribute of the session cookie; null keeps the cookie on the API's own host. */
+  cookieDomain: string | null;
+  /** Lets the web server name its visitor's address (http/clientAddress.ts). Never logged. */
+  ssrSharedSecret: string | null;
+  ws: { maxConnections: number; maxConnectionsPerIp: number };
   telcoin: TelcoinConfig;
   /** Null unless the table service is configured (see table/ in server/.env.example). */
   table: TableEnvConfig | null;
@@ -39,6 +44,8 @@ export interface TableEnvConfig {
   /** Optional local RPC override (anvil); else the network preset's first RPC URL. */
   rpcUrl: string;
   feeCeilingWei: bigint;
+  /** Under this the relayer counts as low: a warning and a flag in /readyz. */
+  relayerMinBalanceWei: bigint;
   receiptTimeoutMs: number;
   /** How often a pending receipt is polled, in milliseconds. */
   pollMs: number;
@@ -95,6 +102,14 @@ const envSchema = z.object({
 
 const TABLE_REQUIRED = ["TABLE_IDS", "HAND_LEDGER_ADDRESS", "PLAYER_VAULT_ADDRESS", "COMPLIANCE_REGISTRY_ADDRESS", "RELAYER_PRIVATE_KEY"] as const;
 const DEFAULT_FEE_CEILING_WEI = 1_000_000_000n;
+/**
+ * 0.001 TEL. A long hand (open, start, 2 blinds, 3 streets, 12 acts, settle) has gas limits of 10.9M together. 300 hands at
+ * Adiri's measured base fee (7 wei) and the relayer's highest bid for it (2 x 7 + 1000 wei) need 3.3e12 wei; this default
+ * covers them up to a bid of about 300,000 wei per gas.
+ */
+const DEFAULT_RELAYER_MIN_BALANCE_WEI = 1_000_000_000_000_000n;
+const DEFAULT_WS_MAX_CONNECTIONS = 2_000;
+const DEFAULT_WS_MAX_CONNECTIONS_PER_IP = 20;
 const DEFAULT_RECEIPT_TIMEOUT_SECONDS = 600;
 const MS_PER_SECOND = 1000;
 /** Faster than this only loads the RPC: a block takes about 2 s. */
@@ -144,6 +159,8 @@ function loadTableEnv(env: Record<string, string | undefined>, networkRpc: strin
   if (!isHex(key) || key.length !== 66) throw tableError("must be 0x followed by 64 hex digits", "RELAYER_PRIVATE_KEY");
   const ceiling = env.RELAYER_FEE_CEILING_WEI?.trim();
   if (ceiling && !/^[1-9][0-9]{0,30}$/.test(ceiling)) throw tableError("must be a positive integer in wei", "RELAYER_FEE_CEILING_WEI");
+  const minBalance = env.RELAYER_MIN_BALANCE_WEI?.trim();
+  if (minBalance && !/^[0-9]{1,31}$/.test(minBalance)) throw tableError("must be a whole number of wei", "RELAYER_MIN_BALANCE_WEI");
   const wsUrl = env.PUBLIC_WS_URL?.trim();
   if (wsUrl && !/^wss?:\/\//.test(wsUrl)) throw tableError("must start with ws:// or wss://", "PUBLIC_WS_URL");
   return {
@@ -154,6 +171,7 @@ function loadTableEnv(env: Record<string, string | undefined>, networkRpc: strin
     relayerKey: key as Hex,
     rpcUrl: env.TABLE_RPC_URL?.trim() || networkRpc,
     feeCeilingWei: ceiling ? BigInt(ceiling) : DEFAULT_FEE_CEILING_WEI,
+    relayerMinBalanceWei: minBalance ? BigInt(minBalance) : DEFAULT_RELAYER_MIN_BALANCE_WEI,
     receiptTimeoutMs: seconds(env, "RELAYER_RECEIPT_TIMEOUT_SECONDS", DEFAULT_RECEIPT_TIMEOUT_SECONDS * MS_PER_SECOND),
     pollMs: pollMs(env, "TABLE_POLL_SECONDS", DEFAULT_RECEIPT_POLL_MS),
     loop: {
@@ -177,6 +195,42 @@ function loadChain(env: Record<string, string | undefined>): TelcoinConfig {
   return loadTelcoinConfig(env);
 }
 
+/** The web host or a parent of it. A bare top-level name and an IP address are refused: browsers drop such a cookie. */
+function loadCookieDomain(env: Record<string, string | undefined>, webOrigin: string): string | null {
+  const domain = env.COOKIE_DOMAIN?.trim().toLowerCase();
+  if (!domain) return null;
+  const host = new URL(webOrigin).hostname;
+  const covers = host === domain || host.endsWith(`.${domain}`);
+  if (!covers || !/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain) || isIP(domain) !== 0) {
+    throw tableError("must be WEB_ORIGIN's host or a parent domain of it, for example telcoinpoker.com", "COOKIE_DOMAIN");
+  }
+  return domain;
+}
+
+/** The value itself never enters the message. */
+function loadSsrSecret(env: Record<string, string | undefined>): string | null {
+  const secret = env.SSR_SHARED_SECRET?.trim();
+  if (!secret) return null;
+  if (!/^[\x21-\x7e]{32,}$/.test(secret)) throw tableError("must be at least 32 printable characters without spaces", "SSR_SHARED_SECRET");
+  return secret;
+}
+
+function count(env: Record<string, string | undefined>, key: string, fallback: number): number {
+  const raw = env[key]?.trim();
+  if (!raw) return fallback;
+  if (!/^[1-9][0-9]{0,8}$/.test(raw)) throw tableError("must be a whole number from 1", key);
+  return Number(raw);
+}
+
+/** Behind a proxy the server cannot derive its public address, and an https page may not open a ws:// channel. */
+function checkPublicWsUrl(env: Record<string, string | undefined>, webOrigin: string, tablesOn: boolean): void {
+  const url = env.PUBLIC_WS_URL?.trim();
+  if (!url && tablesOn) throw tableError("required in production when the table service is on, for example wss://api.example.com/ws", "PUBLIC_WS_URL");
+  if (url && webOrigin.startsWith("https:") && !url.startsWith("wss://")) {
+    throw tableError("must start with wss:// in production when WEB_ORIGIN is https", "PUBLIC_WS_URL");
+  }
+}
+
 /** Fails fast, naming the offending key. Chain values come only from shared loadTelcoinConfig. */
 export function loadConfig(env: Record<string, string | undefined>): ServerConfig {
   const parsed = envSchema.safeParse(env);
@@ -197,14 +251,23 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
     );
   }
   const telcoin = loadChain(env);
+  const webOrigin = new URL(v.WEB_ORIGIN).origin;
+  const table = loadTableEnv(env, telcoin.network.rpcUrls[0] as string);
+  if (v.NODE_ENV === "production") checkPublicWsUrl(env, webOrigin, table !== null);
   return {
     nodeEnv: v.NODE_ENV,
     trustedProxies: proxyList ?? [...LOOPBACK_PROXIES],
     databaseUrl: v.DATABASE_URL,
-    webOrigin: new URL(v.WEB_ORIGIN).origin,
+    webOrigin,
+    cookieDomain: loadCookieDomain(env, webOrigin),
+    ssrSharedSecret: loadSsrSecret(env),
+    ws: {
+      maxConnections: count(env, "WS_MAX_CONNECTIONS", DEFAULT_WS_MAX_CONNECTIONS),
+      maxConnectionsPerIp: count(env, "WS_MAX_CONNECTIONS_PER_IP", DEFAULT_WS_MAX_CONNECTIONS_PER_IP),
+    },
     host: v.HOST,
     port: v.PORT,
     telcoin,
-    table: loadTableEnv(env, telcoin.network.rpcUrls[0] as string),
+    table,
   };
 }

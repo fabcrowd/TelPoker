@@ -13,7 +13,7 @@ import {
   type PublicPlayer,
   type UsernameAvailability,
 } from "@telcoinpoker/shared";
-import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from "fastify";
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from "fastify";
 import { getAddress, isAddress } from "viem";
 import { ZodError, z } from "zod";
 import { AuthError, createSiweService, type ContractWalletVerifier } from "../auth/siwe";
@@ -24,15 +24,20 @@ import { CountryInvalidError, ProfileExistsError, UsernameInvalidError, Username
 import { playersRepo, type PlayerRow } from "../repos/players";
 import { statsRepo } from "../repos/stats";
 import { registerTableRoutes, type TableRoutesDeps } from "../table/ws";
+import { clientIp, limitKey } from "./clientAddress";
+import { registerEdgeHeaders } from "./edge";
+import { registerHealthRoutes, type TableHealth } from "./health";
 
 export interface AppDeps {
   config: ServerConfig;
   db: Db;
   contractWalletVerifier?: ContractWalletVerifier;
-  /** Fastify logger on or off. Tests leave it off. */
-  logger?: boolean;
+  /** Fastify logger. Tests leave it off. */
+  logger?: FastifyServerOptions["logger"];
   /** The table service routes (game channel and config); omitted when the service is off. */
   tables?: TableRoutesDeps;
+  /** What /readyz reports about the table service; omitted when the service is off. */
+  health?: TableHealth;
 }
 
 const SESSION_COOKIE = "tp_session";
@@ -43,6 +48,8 @@ const DEFAULT_LEADERBOARD_LIMIT = 50;
 const MAX_LEADERBOARD_LIMIT = 100;
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_FIELD_LENGTH = 64;
+/** The largest real body is the sign-in: a message of up to MAX_MESSAGE_LENGTH and its signature. */
+const BODY_LIMIT_BYTES = 16 * 1024;
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 class HttpError extends Error {
@@ -93,7 +100,7 @@ const toAccount = (address: string, p: PlayerRow | null): MyAccount => ({
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const { config, db } = deps;
-  const app = Fastify({ logger: deps.logger ?? false, trustProxy: config.trustedProxies });
+  const app = Fastify({ logger: deps.logger ?? false, trustProxy: config.trustedProxies, bodyLimit: BODY_LIMIT_BYTES });
   const players = playersRepo(db);
   const auth = authRepo(db);
   const stats = statsRepo(db);
@@ -105,9 +112,20 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
   const secureCookie = config.webOrigin.startsWith("https:");
 
+  const cookieScope = {
+    path: "/",
+    httpOnly: true,
+    sameSite: "lax",
+    secure: secureCookie,
+    ...(config.cookieDomain === null ? {} : { domain: config.cookieDomain }),
+  } as const;
+  const clientKey = (req: FastifyRequest): string => limitKey(clientIp(req, config.ssrSharedSecret));
+
+  registerEdgeHeaders(app, config.webOrigin);
   await app.register(cookie);
   await app.register(rateLimit, {
     global: true,
+    keyGenerator: clientKey,
     ...GLOBAL_LIMIT,
     errorResponseBuilder: (_req, ctx) =>
       Object.assign(new Error(`Too many requests. Try again in ${ctx.after}.`), { statusCode: 429 }),
@@ -117,9 +135,6 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.addHook("onRequest", async (req) => {
     if (SAFE_METHODS.has(req.method)) return;
     if (req.headers.origin !== config.webOrigin) throw new HttpError(403, "FORBIDDEN", "Origin not allowed.");
-  });
-  app.addHook("onSend", async (_req, reply) => {
-    reply.header("cache-control", "no-store");
   });
 
   app.setNotFoundHandler((_req, reply) => reply.code(404).send(fail("NOT_FOUND", "Not found.")));
@@ -152,16 +167,10 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return address;
   };
   const setSessionCookie = (reply: FastifyReply, token: string): void => {
-    reply.setCookie(SESSION_COOKIE, token, {
-      httpOnly: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: SESSION_TTL_SECONDS,
-      secure: secureCookie,
-    });
+    reply.setCookie(SESSION_COOKIE, token, { ...cookieScope, maxAge: SESSION_TTL_SECONDS });
   };
   const clearSessionCookie = (reply: FastifyReply): void => {
-    reply.clearCookie(SESSION_COOKIE, { path: "/", httpOnly: true, sameSite: "lax", secure: secureCookie });
+    reply.clearCookie(SESSION_COOKIE, cookieScope);
   };
 
   app.post("/api/auth/challenge", { config: { rateLimit: AUTH_LIMIT } }, async (req) => {
@@ -242,7 +251,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     });
   });
 
-  if (deps.tables) await registerTableRoutes(app, deps.tables);
+  registerHealthRoutes(app, db, deps.health);
+  if (deps.tables) await registerTableRoutes(app, deps.tables, { ...config.ws, clientKey });
 
   return app;
 }

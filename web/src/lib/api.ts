@@ -1,4 +1,5 @@
 import type { ApiErrorCode, ApiMeta, ApiResponse } from "@telcoinpoker/shared";
+import { browserApiOrigin } from "./origins";
 
 export class ApiError extends Error {
   readonly code: ApiErrorCode | "NETWORK";
@@ -20,7 +21,7 @@ export interface ApiResult<T> {
 export interface RequestOptions {
   method?: "GET" | "POST" | "PATCH";
   body?: unknown;
-  /** "" in the browser (same origin); the API origin for server components. */
+  /** The API origin for server components. Absent in the browser: NEXT_PUBLIC_API_ORIGIN, or this page's own origin when that is unset. */
   baseUrl?: string;
   headers?: Record<string, string>;
   /** Gives up after this long; the failure is an ApiError like any other. Absent: the runtime's own limit. */
@@ -29,14 +30,15 @@ export interface RequestOptions {
 
 /** Calls the API and unwraps the ApiResponse envelope. Throws ApiError on any failure. */
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<ApiResult<T>> {
-  const { method = "GET", body, baseUrl = "", headers = {}, timeoutMs } = options;
+  const crossOrigin = options.baseUrl === undefined ? browserApiOrigin() : null;
+  const { method = "GET", body, baseUrl = crossOrigin ?? "", headers = {}, timeoutMs } = options;
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${path}`, {
       method,
       headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
-      credentials: "same-origin",
+      credentials: crossOrigin === null ? "same-origin" : "include",
       cache: "no-store",
       ...(timeoutMs === undefined ? {} : { signal: AbortSignal.timeout(timeoutMs) }),
     });

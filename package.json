@@ -26,6 +26,18 @@
     "adiri:table:play": "npm run table:play -w @telcoinpoker/adiri -- real",
     "adiri:table:play:fork": "npm run table:play -w @telcoinpoker/adiri --",
     "adiri:table:rescue": "npm run table:rescue -w @telcoinpoker/adiri --",
-    "adiri:table:rescue:proof": "npm run table:rescue-proof -w @telcoinpoker/adiri"
+    "adiri:table:rescue:proof": "npm run table:rescue-proof -w @telcoinpoker/adiri",
+    "launch:keygen": "npm run launch:keygen -w @telcoinpoker/adiri --",
+    "launch:fund-operator": "npm run launch:ops -w @telcoinpoker/adiri -- fund-operator",
+    "launch:deploy": "npm run launch:deploy -w @telcoinpoker/adiri -- real",
+    "launch:deploy:fork": "npm run launch:deploy -w @telcoinpoker/adiri -- fork",
+    "launch:env": "npm run launch:ops -w @telcoinpoker/adiri -- env",
+    "launch:status": "npm run launch:ops -w @telcoinpoker/adiri -- status",
+    "launch:fund-relayer": "npm run launch:ops -w @telcoinpoker/adiri -- fund-relayer",
+    "launch:pause": "npm run launch:ops -w @telcoinpoker/adiri -- pause",
+    "launch:unpause": "npm run launch:ops -w @telcoinpoker/adiri -- unpause",
+    "launch:flag": "npm run launch:ops -w @telcoinpoker/adiri -- flag",
+    "launch:sweep": "npm run launch:ops -w @telcoinpoker/adiri -- sweep",
+    "launch:rehearse:fork": "npm run launch:rehearse -w @telcoinpoker/adiri --"
   }
 }

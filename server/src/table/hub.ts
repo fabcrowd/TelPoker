@@ -44,11 +44,15 @@ interface ConnState {
 const RATE_WINDOW_MS = 5_000;
 const RATE_MAX_MESSAGES = 40;
 const NONCE_BYTES = 16;
+/** Far longer than the offline grace of a table: a seat whose note was dropped counts from when it was first seen, so it is long due. */
+const CLOSED_MEMORY_MS = 60 * 60_000;
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
 export class TableHub implements TableSink {
   readonly #conns = new Set<ConnState>();
+  /** Owner (lower case) to the time its last connection closed. */
+  readonly #closedAt = new Map<string, number>();
   readonly #now: () => number;
 
   constructor(private readonly deps: HubDeps) {
@@ -68,6 +72,18 @@ export class TableHub implements TableSink {
   isOnline(owner: Address): boolean {
     for (const c of this.#conns) if (c.owner !== null && same(c.owner, owner)) return true;
     return false;
+  }
+
+  offlineSince(owner: Address): number | null {
+    return this.isOnline(owner) ? null : (this.#closedAt.get(owner.toLowerCase()) ?? null);
+  }
+
+  /** Notes the moment when that was the owner's last connection, and drops the notes too old to matter. */
+  #noteClosed(owner: Address | null): void {
+    if (owner === null || this.isOnline(owner)) return;
+    const now = this.#now();
+    for (const [who, at] of this.#closedAt) if (now - at > CLOSED_MEMORY_MS) this.#closedAt.delete(who);
+    this.#closedAt.set(owner.toLowerCase(), now);
   }
 
   // ------------------------------------------------------------------ connections
@@ -94,6 +110,7 @@ export class TableHub implements TableSink {
       receive: (raw) => this.#receive(state, raw),
       closed: () => {
         this.#conns.delete(state);
+        this.#noteClosed(state.owner);
       },
     };
   }
@@ -162,7 +179,9 @@ export class TableHub implements TableSink {
     if (signer === null || key === null || !same(signer, key)) {
       return this.#error(state, "AUTH_FAILED", "That is not the active session key of that owner.");
     }
+    const before = state.owner;
     state.owner = owner;
+    this.#noteClosed(before); // the connection now speaks for another owner
     state.conn.send({ type: "authed", owner, username: (await identity(owner))?.username ?? null });
     for (const table of state.watching) {
       const loop = loops.get(table);

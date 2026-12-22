@@ -6,7 +6,8 @@ export const NOTICE_MS = 6000;
 /** A notice with a button in it stays longer, so there is time to press it. */
 const ACTION_NOTICE_MS = 20_000;
 
-const STICKY_CODES = new Set(["NO_PROFILE", "NOT_AUTHENTICATED", "AUTH_FAILED"]);
+// REMOVED arrives between hands, so a notice that fades at the next hand would be gone before the player reads it.
+const STICKY_CODES = new Set(["NO_PROFILE", "NOT_AUTHENTICATED", "AUTH_FAILED", "REMOVED"]);
 const STICKY_TEXT = /username|session key|switch back|network|connect your wallet|sign in|halted/i;
 
 /** A notice that needs the player to do something stays until it is resolved; a refusal or a transient read failure fades. */
@@ -39,17 +40,29 @@ export function useExpiringNotice(text: string | null, sticky: boolean, handId: 
 
 const AUTH_CODES = new Set(["NOT_AUTHENTICATED", "AUTH_FAILED"]);
 
-/** True when the notice numbered `raise` asked for the session key to be proven and the socket has reported it proven since. */
-export function useAuthResolved(code: string | null, raise: number, authed: boolean): boolean {
-  const [provenAt, setProvenAt] = useState<number | null>(null);
-  const wasAuthed = useRef(authed);
+/** True when `done` has turned true since the notice numbered `raise` appeared. */
+function useDoneSince(raise: number, done: boolean): boolean {
+  const [doneAt, setDoneAt] = useState<number | null>(null);
+  const wasDone = useRef(done);
   const latestRaise = useRef(raise);
   latestRaise.current = raise;
   useEffect(() => {
-    if (authed && !wasAuthed.current) setProvenAt(latestRaise.current);
-    wasAuthed.current = authed;
-  }, [authed]);
-  return code !== null && AUTH_CODES.has(code) && provenAt !== null && raise <= provenAt;
+    if (done && !wasDone.current) setDoneAt(latestRaise.current);
+    wasDone.current = done;
+  }, [done]);
+  return doneAt !== null && raise <= doneAt;
+}
+
+/** True when the notice numbered `raise` asked for the session key to be proven and the socket has reported it proven since. */
+export function useAuthResolved(code: string | null, raise: number, authed: boolean): boolean {
+  const since = useDoneSince(raise, authed);
+  return code !== null && AUTH_CODES.has(code) && since;
+}
+
+/** True when the notice numbered `raise` said the player was removed from a seat and the player has taken a seat again since. */
+export function useRemovalResolved(code: string | null, raise: number, seated: boolean): boolean {
+  const since = useDoneSince(raise, seated);
+  return code === "REMOVED" && since;
 }
 
 /** What a local notice can offer beside its text: the player's own wallet exit. */

@@ -18,7 +18,7 @@ describe("a chain clock that runs behind the server's", () => {
     ));
     s.ledger.core.clockLagSeconds = 8;
     await s.loop.start();
-    await until(() => s.ledger.core.openHandId !== 0n && (s.ledger.core.acted.get(s.ledger.core.openHandId)?.length ?? 0) >= 1, "the first timeout", 15_000);
+    await until(() => [...s.ledger.core.acted.values()].flat().length >= 1, "the first timeout", 15_000);
     expect(s.ledger.core.halted).toBeNull();
     expect(s.loop.status).not.toBe("halted");
     // Every timeout sent was accepted: none was refused as too early and retried.

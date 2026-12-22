@@ -1,0 +1,26 @@
+# The build context of infra/Dockerfile.server is the repo root. Everything is left out except what that file copies,
+# so a secret, a result file or a new folder can never enter the image by accident.
+*
+
+!package.json
+!package-lock.json
+!packages/shared/package.json
+!packages/shared/tsconfig.json
+!packages/shared/tsconfig.build.json
+!packages/shared/src/**
+!server/package.json
+!server/tsconfig.json
+!server/src/**
+!server/migrations/**
+# Manifests only: `npm ci` checks them against the lock file. Neither workspace is installed or copied.
+!web/package.json
+!adiri/package.json
+
+**/node_modules
+**/dist
+**/.next
+**/.data
+**/.git
+**/.env
+**/.env.*
+**/*.log

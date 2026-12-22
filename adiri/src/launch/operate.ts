@@ -1,0 +1,162 @@
+import { formatEther, getAddress, isAddress, type Abi, type Address } from "viem";
+import { KEY_ENV_NAME, loadTestKey } from "../key.js";
+import { ADIRI } from "../network.js";
+import { loadAllArtifacts, type ContractName } from "../table/artifacts.js";
+import { makeActor, RunLog, send, type Actor } from "../table/chain.js";
+import { GAS } from "../table/config.js";
+import { STAFF_FLAG } from "../table/deploy.js";
+import { claimHandFees, sweepRake, type MoneyEnv } from "../table/driverMoney.js";
+import type { LaunchConfig } from "./config.js";
+import { operatorNeedWei } from "./config.js";
+import { balanceOf, launchAddresses, transfer, type Print } from "./deploy.js";
+import { readerAt } from "./identity.js";
+import { LAUNCH_ROLES, loadRecordedKey, type LaunchRole } from "./keys.js";
+import type { LaunchTarget } from "./paths.js";
+import { deploymentOf, loadRecord, type LaunchRecord } from "./record.js";
+
+const PAUSE_GAS = 100_000n;
+
+interface Launch {
+  record: LaunchRecord;
+  actor: Actor;
+  log: RunLog;
+}
+
+/** The recorded launch with the one key a command signs with. */
+async function open(target: LaunchTarget, role: LaunchRole): Promise<Launch> {
+  const record = loadRecord(target);
+  return { record, actor: await makeActor(role, loadRecordedKey(target.keyDir, role, record.roles[role]), target.mode), log: new RunLog() };
+}
+
+const readAt = (l: Launch, block: bigint, name: ContractName, fn: string, args: readonly unknown[] = []): Promise<unknown> =>
+  l.actor.signer.guard(() => readerAt(l.actor.signer.publicClient, l.record.contracts, block)(name, fn, args));
+const readNow = async (l: Launch, name: ContractName, fn: string, args: readonly unknown[] = []): Promise<unknown> =>
+  readAt(l, await l.actor.signer.publicClient.getBlockNumber({ cacheTime: 0 }), name, fn, args);
+
+/** Sends plain TEL and checks that exactly that much arrived in the transaction's block. */
+async function sendTel(from: Actor, to: Address, wei: bigint, print: Print): Promise<void> {
+  const balance = await balanceOf(from);
+  if (balance <= wei) throw new Error(`${from.name} ${from.signer.address} holds ${formatEther(balance)} test TEL, not enough to send ${formatEther(wei)}. Nothing was sent.`);
+  print(`Sending ${formatEther(wei)} test TEL from ${from.name} ${from.signer.address} to ${to}`);
+  const { hash, receipt } = await send(from, new RunLog(), transfer(to, wei));
+  const after = await from.signer.publicClient.getBalance({ address: to, blockNumber: receipt.blockNumber });
+  if (after < wei) throw new Error(`${to} holds ${after} wei after ${hash}, less than was sent`);
+  print(`Done in block ${receipt.blockNumber} (${hash}): ${to} holds ${formatEther(after)} test TEL`);
+}
+
+/** Tops the operator up from the project's test wallet: to what a deployment needs, or by a given amount. */
+export async function fundOperator(target: LaunchTarget, config: LaunchConfig, amountWei: bigint | undefined, print: Print): Promise<void> {
+  // A fork never reads the real test key's file.
+  if (target.mode === "fork" && !process.env[KEY_ENV_NAME]?.trim()) throw new Error(`on a fork the funding key comes from ${KEY_ENV_NAME} only`);
+  const { operator } = launchAddresses(target.keyDir);
+  const funder = await makeActor("the test wallet", loadTestKey(), target.mode);
+  const held = await balanceOf(funder, operator);
+  const wei = amountWei ?? operatorNeedWei(config) - held;
+  if (wei <= 0n) return print(`The operator ${operator} already holds ${formatEther(held)} test TEL, enough for a deployment. Nothing was sent.`);
+  await sendTel(funder, operator, wei, print);
+}
+
+/** Safe while the server runs: the operator sends, so the relayer's nonce line is not touched. */
+export async function fundRelayer(target: LaunchTarget, amountWei: bigint, print: Print): Promise<void> {
+  const l = await open(target, "operator");
+  await sendTel(l.actor, l.record.roles.relayer, amountWei, print);
+}
+
+export const STILL_OPEN_LINE = "Still open while paused, by the contracts' own rules: leaving a seat, forceExit, voidHand and withdraw. An open hand plays to its end; no new hand opens.";
+
+/** Stops or restarts money coming in (deposits and buy-ins). */
+export async function setPaused(target: LaunchTarget, paused: boolean, print: Print): Promise<void> {
+  const l = await open(target, "operator");
+  const word = paused ? "paused" : "open";
+  if ((await readNow(l, "PlayerVault", "paused")) === paused) return print(`Money-in is already ${word}. Nothing was sent.`);
+  const fn = paused ? "pause" : "unpause";
+  print(`Sending PlayerVault.${fn}() from the operator ${l.actor.signer.address}`);
+  const { hash, receipt } = await send(l.actor, l.log, { kind: fn, to: l.record.contracts.vault, abi: loadAllArtifacts().PlayerVault.abi as Abi, functionName: fn, args: [], gas: PAUSE_GAS });
+  if ((await readAt(l, receipt.blockNumber, "PlayerVault", "paused")) !== paused) throw new Error(`the vault does not read back as ${word} after ${hash}`);
+  print(`Done in block ${receipt.blockNumber} (${hash}): money-in is ${word}`);
+  if (paused) print(STILL_OPEN_LINE);
+}
+
+/** The flag bits of ComplianceRegistry. */
+export const FLAG_BITS = { sanctioned: 1, "blocked-region": 2, staff: STAFF_FLAG } as const;
+
+/** Pure: "sanctioned,staff" to its bits; "none" clears every flag. */
+export function parseFlagNames(text: string): number {
+  if (text === "none") return 0;
+  return text.split(",").reduce((bits, name) => {
+    const bit = Object.hasOwn(FLAG_BITS, name) ? FLAG_BITS[name as keyof typeof FLAG_BITS] : undefined;
+    if (bit === undefined) throw new Error(`unknown flag "${name}"; use none, or a comma-separated list of ${Object.keys(FLAG_BITS).join(", ")}`);
+    return bits | bit;
+  }, 0);
+}
+
+export const flagNames = (bits: number): string => Object.entries(FLAG_BITS).filter(([, bit]) => (bits & bit) !== 0).map(([name]) => name).join(",") || "none";
+
+/** Pure: a launch role stays staff, so that it can never deposit or sit. */
+export function flagRefusal(roles: Readonly<Record<LaunchRole, Address>>, who: Address, bits: number): string | null {
+  const role = LAUNCH_ROLES.find((r) => roles[r].toLowerCase() === who.toLowerCase());
+  return role !== undefined && (bits & STAFF_FLAG) === 0 ? `${who} is the launch's ${role} and must stay flagged as staff` : null;
+}
+
+/** Replaces the compliance flags of an address. Any flag stops its deposits and buy-ins, never its way out. */
+export async function setFlags(target: LaunchTarget, address: string, bits: number, print: Print): Promise<void> {
+  if (!isAddress(address)) throw new Error(`${address} is not an address`);
+  const who = getAddress(address);
+  const refusal = flagRefusal(loadRecord(target).roles, who, bits);
+  if (refusal !== null) throw new Error(refusal);
+  const l = await open(target, "compliance");
+  const before = Number(await readNow(l, "ComplianceRegistry", "flagsOf", [who]));
+  if (before === bits) return print(`${who} already has the flags ${flagNames(bits)}. Nothing was sent.`);
+  print(`Sending ComplianceRegistry.setFlags(${who}, ${flagNames(bits)}) from the compliance signer ${l.actor.signer.address}; the flags now are ${flagNames(before)}`);
+  const { hash, receipt } = await send(l.actor, l.log, { kind: "setFlags", to: l.record.contracts.registry, abi: loadAllArtifacts().ComplianceRegistry.abi as Abi, functionName: "setFlags", args: [who, bits], gas: GAS.setFlags });
+  const after = Number(await readAt(l, receipt.blockNumber, "ComplianceRegistry", "flagsOf", [who]));
+  if (after !== bits) throw new Error(`the flags read back as ${flagNames(after)} after ${hash}`);
+  print(`Done in block ${receipt.blockNumber} (${hash}): ${who} has the flags ${flagNames(after)}. Leaving a seat and withdrawing stay open to it.`);
+}
+
+export const SWEEP_HELP = [
+  "The running server does this itself: it sweeps the rake and claims the hand fees after every 10 hands that earned any, and once more when it stops cleanly.",
+  "Use launch:sweep only when the server is stopped and will stay stopped, because both calls need the relayer key and two senders on one key break the server's nonce line, which halts its tables.",
+];
+
+/** Pure: why the sweep must not send now, or null. */
+export function sweepRefusal(state: { serverStopped: boolean; mined: number; pending: number; openHands: readonly { table: number; hand: bigint }[] }): string | null {
+  if (!state.serverStopped) return "say that the server is stopped with --server-stopped. Nothing was sent.";
+  if (state.pending > state.mined) return `the relayer has ${state.pending - state.mined} transaction(s) waiting for a block, so a server may still be running. Nothing was sent.`;
+  const [open] = state.openHands;
+  if (open !== undefined) return `table ${open.table} has hand ${open.hand} open: start the server, which ends or voids it and sweeps by itself. Nothing was sent.`;
+  return null;
+}
+
+/** With the server stopped: rake to the treasury, hand fees to the relayer, for every table. */
+export async function sweep(target: LaunchTarget, serverStopped: boolean, print: Print): Promise<void> {
+  for (const line of SWEEP_HELP) print(line);
+  const l = await open(target, "relayer");
+  const { publicClient, address, guard } = l.actor.signer;
+  const pending = await guard(() => publicClient.getTransactionCount({ address, blockTag: "pending" }));
+  const mined = await guard(() => publicClient.getTransactionCount({ address, blockTag: "latest" }));
+  const openHands: { table: number; hand: bigint }[] = [];
+  for (const { id } of l.record.tables) {
+    const hand = (await readNow(l, "HandLedger", "openHandOf", [id])) as bigint;
+    if (hand !== 0n) openHands.push({ table: id, hand });
+  }
+  const refusal = sweepRefusal({ serverStopped, mined, pending, openHands });
+  if (refusal !== null) throw new Error(refusal);
+  for (const { id } of l.record.tables) {
+    const rake = (await readNow(l, "HandLedger", "unsweptRake", [id])) as bigint;
+    const fees = (await readNow(l, "HandLedger", "unclaimedHandFees", [id])) as bigint;
+    if (rake === 0n && fees === 0n) {
+      print(`Table ${id}: no rake to sweep and no hand fees to claim`);
+      continue;
+    }
+    print(`Table ${id}: sending ${formatEther(rake)} TEL of rake to the treasury ${l.record.roles.treasury} and ${formatEther(fees)} TEL of hand fees to the relayer ${address}`);
+    const env: MoneyEnv = { deployment: deploymentOf(l.record, id), relayer: l.actor, players: [], log: l.log, client: publicClient, chainId: ADIRI.chainId, print };
+    const sentBefore = l.log.txs.length;
+    await sweepRake(env);
+    await claimHandFees(env);
+    const block = BigInt(l.log.txs.at(-1)?.record.blockNumber ?? 0);
+    const left = ((await readAt(l, block, "HandLedger", "unsweptRake", [id])) as bigint) + ((await readAt(l, block, "HandLedger", "unclaimedHandFees", [id])) as bigint);
+    if (left !== 0n) throw new Error(`table ${id} still holds ${left} wei of rake and hand fees after the sweep`);
+    print(`Table ${id}: done in block ${block} (${l.log.txs.slice(sentBefore).map((t) => t.record.hash).join(", ")}); nothing is left to sweep or claim`);
+  }
+}

@@ -16,6 +16,11 @@ describe("Footer", () => {
     expect(screen.getByRole("contentinfo").textContent).not.toMatch(/testnet|no value/i);
   });
 
+  it("links to the about and terms pages", () => {
+    render(<Footer chainId={null} />);
+    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/about", "/terms"]);
+  });
+
   it("states the trust facts and claims nothing the product cannot back", () => {
     render(<Footer chainId={2017} />);
     const text = screen.getByRole("contentinfo").textContent ?? "";

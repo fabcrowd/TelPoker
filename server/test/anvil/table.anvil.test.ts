@@ -57,11 +57,16 @@ describe.skipIf(!RUN)("table service on a local anvil", () => {
       });
       const service = await startTableService(config, db, quiet);
       if (service === null) throw new Error("the table service is off");
-      const app = (cleanup.app = await buildApp({ config, db, tables: service.routes }));
+      const app = (cleanup.app = await buildApp({ config, db, tables: service.routes, health: service.health }));
       await app.listen({ host: "127.0.0.1", port: 0 });
       const address = app.server.address();
       if (address === null || typeof address === "string") throw new Error("no port");
       const wsUrl = `ws://127.0.0.1:${address.port}/ws`;
+
+      const relayer = privateKeyToAccount(roles.relayerKey).address;
+      const ready = async () => (await app.inject({ method: "GET", url: "/readyz" })).json() as Record<string, unknown>;
+      await expect.poll(async () => (await ready()).relayerBalanceWei).toMatch(/^[1-9][0-9]*$/);
+      expect(await ready()).toMatchObject({ ok: true, database: true, tables: [{ table: TABLE, state: "running" }], relayerAddress: relayer, relayerLow: false });
 
       // Three players: fresh funded keys, a lobby deposit with a session key, a claimed username.
       const names = ["alice", "bob", "carol"];

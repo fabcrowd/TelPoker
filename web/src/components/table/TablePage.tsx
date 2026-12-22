@@ -10,7 +10,7 @@ import { publicChain } from "../../lib/table/readClient";
 import { emptyTracker, trackState } from "../../lib/table/actionLog";
 import { resultLines } from "../../lib/table/resultLines";
 import { handTitle } from "../../lib/table/handName";
-import { isStickyNotice, NOTICE_MS, useAuthResolved, useExpiringNotice, useLocalNotice } from "../../lib/table/notices";
+import { isStickyNotice, NOTICE_MS, useAuthResolved, useExpiringNotice, useLocalNotice, useRemovalResolved } from "../../lib/table/notices";
 import { useCommitmentCheck } from "../../lib/table/useCommitmentCheck";
 import { useHeldTable } from "../../lib/table/useHeldTable";
 import { renewSessionKey } from "../../lib/table/renewKey";
@@ -186,7 +186,10 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   }, [socket.notice, socket.noticeSeq, clearLocal]);
   const localShown = local.shown?.text ?? null;
   // "Prove your session key" is over once the socket reports the key proven again.
-  const socketNotice = useAuthResolved(socket.noticeCode, socket.noticeSeq, socket.authed) ? null : socket.notice;
+  const authResolved = useAuthResolved(socket.noticeCode, socket.noticeSeq, socket.authed);
+  // "You were removed from the table" is over once the player sits again.
+  const removalResolved = useRemovalResolved(socket.noticeCode, socket.noticeSeq, mySeat !== null);
+  const socketNotice = authResolved || removalResolved ? null : socket.notice;
   const socketShown = useExpiringNotice(socketNotice, socketNotice !== null && isStickyNotice(socketNotice, socket.noticeCode), noticeHand, NOTICE_MS, socket.noticeSeq);
   const sessionShown = useExpiringNotice(session.error, session.error !== null && isStickyNotice(session.error, null), noticeHand);
   const notice = localShown ?? socketShown ?? sessionShown;
