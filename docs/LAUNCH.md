@@ -110,7 +110,7 @@ On 2026-12-22 the package could be pulled without a login, so the VPS needs no t
 
 ## 7. Set up the VPS
 
-1. Create the machine with your SSH public key and log in. In the provider's own firewall, allow TCP 22, 80 and 443 and nothing else. Use the provider's firewall rather than `ufw`: Docker's published ports go around `ufw`.
+1. Create the machine with your SSH public key and log in. In the provider's own firewall, allow TCP 22, 80 and 443 and nothing else. Use the provider's firewall rather than `ufw`: Docker's published ports go around `ufw`. On Spaceship (the host in use since 2026-12-22) SSH is on port 22022, and a machine created without the key can still get it: VPS Manager, the machine, "Virtual Machine access", "Launch command line" opens a root shell in the browser without a password. Add the `api` DNS record before the first start, and expect Netlify's server-side calls to fail for up to an hour after a new name is added (a cached "no such name" answer; the browser is not affected).
 2. Install Docker from its apt repository, following https://docs.docker.com/engine/install/ubuntu/. The last command there installs `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin` and `docker-compose-plugin`.
 3. Get the repository. A private repository needs a read-only deploy key.
 

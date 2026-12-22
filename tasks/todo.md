@@ -32,9 +32,11 @@ Owner's words: "prepare for launching on telcoinpoker.com via adiri. be fully re
 - [x] Second cold review, of the fixes: accepted, and it found an older defect that one seated player could use to halt the table (a seed signature in high-s or `v` 0/1 form passed the server and reverted `startHand`). Reproduced on the old code against the real contracts on a local chain, then fixed: `hasContractSignatureForm` in the shared engine, applied to seeds and actions before they are stored or relayed. Proofs: `ANVIL=1 npm run test:anvil -w @telcoinpoker/server` 1 passed, `ADIRI table fork: PASS`, CI green.
 - [x] Netlify site (project `telcoinpoker`, live at https://telcoinpoker.com with HTTPS; www and http redirect), DNS at Spaceship (`@` A 75.2.60.5, `www` CNAME telcoinpoker.netlify.app), real launch deployment (`infra/launch/deployment.adiri.json`, `launch:status` clean at block 558451)
 - [x] Owner: Spaceship VPS ordered (Standard 1, pay-as-you-go, 2026-12-22)
-- [ ] Owner: type the root password in Spaceship's VPS setup form, so that the machine is created (the site shows "table service is not reachable" until the API host exists)
-- [ ] `api` A record, server bring-up (`docs/LAUNCH.md` section 7) and go-live checks (section 8)
-- [ ] Owner: `SSR_SHARED_SECRET` in Netlify (the site works without it; the API then rate-limits all server-rendered traffic as one client)
+- [x] Owner: root password typed in Spaceship's VPS setup form; machine created (Phoenix, Ubuntu 24.04, `153.79.232.241`)
+- [x] `api` A record, server bring-up (`docs/LAUNCH.md` section 7) and go-live checks: `https://api.telcoinpoker.com/healthz` and `/readyz` 200 with table 1 running, lobby lists Table 1, `/table/1` connected, `/leaderboard` 200, sign-in and sign-out with a throwaway wallet, `npm run launch:status` clean (2026-12-22)
+- [ ] Owner: `SSR_SHARED_SECRET` in Netlify, copied from `infra/.env` on the host (the site works without it; the API then rate-limits all server-rendered traffic as one client)
+- [ ] Owner: play one full hand on the hosted table with real wallets (sit, buy in, play, leave, withdraw)
+- [ ] Owner decision: switch off SSH password login on the host (the key works), and set up the copy of database dumps off the host
 
 ## Goal done: UI/UX design from the poker-room research (2026-12-20)
 
