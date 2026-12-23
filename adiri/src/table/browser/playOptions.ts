@@ -71,7 +71,7 @@ export function parsePlayArgs(args: readonly string[], vaultOf: (runId: string) 
   if ((stays || leaves) && mode === "real") throw new Error("--guest and --guest-stays use a wallet funded by anvil_setBalance: fork only");
   if (stays && leaves) throw new Error("use --guest or --guest-stays, not both");
   const earlierSeat = args.includes("--earlier-seat");
-  if (earlierSeat && mode === "real") throw new Error("--earlier-seat uses wallets funded by anvil_setBalance: fork only");
+  if (earlierSeat && mode === "real") throw new Error("--earlier-seat proves the page's way out of a seat at an earlier deployment with wallets funded by anvil_setBalance: fork only");
   if (earlierSeat && args.includes("--earlier")) throw new Error("use --earlier or --earlier-seat, not both");
   const guest: GuestMode = stays ? "stays" : leaves ? "leaves" : "none";
   const minutes = numberAfter(args, "--minutes", DEFAULT_MINUTES);
