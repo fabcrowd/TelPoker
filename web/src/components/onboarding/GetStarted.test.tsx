@@ -243,6 +243,16 @@ describe("GetStarted test TEL", () => {
     fireEvent.click(claimButton()!);
     await settle();
     expect(step("tel").getByText(words)).toBeTruthy();
+    // The server's words point to the public faucet, so the page must not say the opposite, and it gives the link.
+    expect(step("tel").queryByText("This site sends them to your wallet. You do not need a faucet.")).toBeNull();
+    secondSource();
+  });
+
+  it("promises no claim to a visitor when the server offers none", async () => {
+    faucet = { enabled: false, amountWei: "0", available: false, claim: null };
+    await show(null);
+    expect(step("tel").getByText("Sign in first to see your balance.")).toBeTruthy();
+    expect(step("tel").queryByText("Sign in first, then claim your free TEL here.")).toBeNull();
   });
 
   it.each([

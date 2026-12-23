@@ -5,9 +5,10 @@ import { unitName } from "../../lib/unit";
 import { ClaimTel } from "./ClaimTel";
 import { Step } from "./Step";
 
-function balanceLine({ seatedAt, balances, balancesPending }: Onboarding, signedIn: boolean): string {
+function balanceLine({ seatedAt, balances, balancesPending, faucet }: Onboarding, signedIn: boolean): string {
   if (seatedAt !== null) return "You are seated.";
-  if (!signedIn) return `Sign in first, then claim your free ${unitName()} here.`;
+  // A server that offers no claim has nothing to promise here.
+  if (!signedIn) return faucet?.enabled === false ? "Sign in first to see your balance." : `Sign in first, then claim your free ${unitName()} here.`;
   if (balancesPending) return "Checking your balance…";
   if (balances === null) return "Your wallet balance cannot be read right now.";
   if (balances.lobby > 0n) return `You have ${amountLabel(balances.lobby)} in your lobby balance.`;
@@ -22,7 +23,7 @@ export function TelStep({ onboarding, signedIn, network }: { onboarding: Onboard
       {onboarding.states.tel === "attention" ? <p>That is less than the smallest buy-in here needs.</p> : null}
       <p>Test TEL has no value and is only for play.</p>
       {rate ? <p>{rate}</p> : null}
-      {onboarding.faucet?.enabled === true && onboarding.faucet.available && onboarding.faucet.claim === null ? <p>This site sends them to your wallet. You do not need a faucet.</p> : null}
+      {onboarding.faucet?.enabled === true && onboarding.faucet.available && onboarding.faucet.claim === null && onboarding.claiming.refusal === null ? <p>This site sends them to your wallet. You do not need a faucet.</p> : null}
       <ClaimTel {...onboarding.claiming} stuck={onboarding.states.tel === "attention"} signedIn={signedIn} network={network} />
     </Step>
   );

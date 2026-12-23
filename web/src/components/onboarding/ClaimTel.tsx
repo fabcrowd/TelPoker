@@ -49,7 +49,7 @@ export function ClaimTel({ faucet, busy, watch, sent, refusal, claim, signedIn, 
           </a>
         ) : null}
       </div>
-      {faucet !== null && faucet.enabled && (out || (!pending && stuck)) ? (
+      {faucet !== null && faucet.enabled && (out || refusal !== null || (!pending && stuck)) ? (
         <p>
           <a href={ADIRI_FAUCET_URL} target="_blank" rel="noopener noreferrer">
             Telcoin&apos;s public Adiri faucet
