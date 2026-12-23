@@ -11,7 +11,8 @@ Owner's words: "the dealer should flip each card, ensure the graphics do that", 
 - [x] All-in hands with no more betting are tabled before the run-out cards turn
 - [x] Showdown order, muck, and Show both / one card / Muck after a hand; setting "My cards after a hand"
 - [x] Browser proof on the fork with the layout check
-- [ ] Deploy: the web deploys on merge; muck, show and tabled hands need a new server image on the host (`docs/LAUNCH.md`)
+- [x] Deploy: web live on merge; the host runs server image `be63c4a`
+- [ ] Watch one real all-in and one real Show on telcoinpoker.com
 
 ## Goal (owner, 2026-12-23): votes at the table
 
