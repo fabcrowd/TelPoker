@@ -20,6 +20,9 @@ import { deploymentOf, loadRecord } from "./record.js";
 const MAX_REFUSALS = 6;
 /** A real-chain wait sleeps at most this long at a time, so the state is read again. */
 const MAX_SLEEP_SECONDS = 30;
+/** A node may count a transaction only some time after its receipt: the count is read this many more times, this far apart. */
+const COUNT_REREADS = 5;
+const COUNT_PAUSE_MS = 1_000;
 
 /** Sends one call and waits for its receipt; `accepted` is called when the node took the transaction, so that its nonce is used. */
 export type Submit = (call: Call, accepted: () => void) => Promise<void>;
@@ -29,6 +32,8 @@ export interface ClearSeatsDeps {
   /** Builds the relayer's signer and returns how it sends one call; a dry run never asks for it. */
   connect?: (key: Hex) => Promise<Submit>;
   wait?: (seconds: number) => Promise<void>;
+  /** Wall-clock pause before the nonce count is read again; unlike `wait` it never moves a fork's clock. */
+  pause?: (ms: number) => Promise<void>;
 }
 
 interface Survey {
@@ -90,8 +95,8 @@ export function callOf(reader: ChainReader, step: RescueStep, handId: bigint): C
   }
 }
 
-/** Somebody else is sending with the relayer key: the run ends at once. */
-class OtherSender extends Error {}
+/** The relayer's nonce counts are not what this run's own sends explain: the run ends at once. */
+class NonceMismatch extends Error {}
 
 /** After a failed send or receipt the rig refuses every later send, so trying again in this run is useless. */
 class RelayerUnusable extends Error {}
@@ -157,10 +162,18 @@ export async function clearSeats(options: ClearSeatsOptions, targetArgs: string,
   if (pending !== mined) throw new Error(`${pending - mined} transaction(s) of the relayer wait for a block, so a server may still be running. Nothing was sent.`);
   const submit = await (deps.connect ?? ((k: Hex) => connectRelayer(options, k)))(key);
   let own = 0;
+  const pause = deps.pause ?? ((ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms)));
+  // Another sender can only raise the counts above this run's own; a count below them is a node that has not caught up.
   const assertOwnKey = async (): Promise<void> => {
-    const [now, waiting] = await counts();
-    if (now === waiting && now === mined + own) return;
-    throw new OtherSender(`another sender uses the relayer key (${now} of its transactions are mined and ${waiting - now} wait; this run accounts for ${mined + own} and 0), so a server is probably running. Nothing more is sent.`);
+    const expected = mined + own;
+    for (let rereads = 0; ; rereads++) {
+      const [now, waiting] = await counts();
+      if (now === expected && waiting === expected) return;
+      const queued = Math.max(0, waiting - now);
+      if (now > expected || waiting > expected) throw new NonceMismatch(`another sender uses the relayer key (${now} of its transactions are mined and ${queued} wait; this run accounts for ${expected} and 0), so a server is probably running. Nothing more is sent.`);
+      if (rereads === COUNT_REREADS) throw new NonceMismatch(`the node has not yet counted this run's own transactions (${now} are mined and ${queued} wait by its count; this run accounts for ${expected}), after ${COUNT_REREADS} more readings. Nothing more is sent. Run the command again to continue.`);
+      await pause(COUNT_PAUSE_MS);
+    }
   };
   // No block is mined to pass the time. Real: sleep wall-clock seconds. Fork: move the chain's clock and mine one block.
   const wait = deps.wait ?? (async (seconds: number): Promise<void> => {
@@ -201,7 +214,7 @@ export async function clearSeats(options: ClearSeatsOptions, targetArgs: string,
           await submit(call, () => void (own += 1));
           refusals = 0;
         } catch (error) {
-          if (error instanceof OtherSender || error instanceof RelayerUnusable) throw error;
+          if (error instanceof NonceMismatch || error instanceof RelayerUnusable) throw error;
           refusals += 1;
           print(`refused (${call.functionName}): ${firstLine(error)}`);
           if (refusals >= MAX_REFUSALS) stopped = `${MAX_REFUSALS} refusals in a row`;

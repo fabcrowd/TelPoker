@@ -62,6 +62,10 @@ interface World {
   /** The relayer's nonce counts; pending follows mined unless it is set. */
   mined?: number;
   pending?: number;
+  /** How many of the next nonce counts a slow node answers one short. */
+  stale?: number;
+  /** Pauses taken before a nonce count was read again, in milliseconds. */
+  pauses?: number[];
   /** Runs after each call the chain took: what somebody else does meanwhile. */
   after?: (w: World) => void;
   /** Tables whose calls revert after the node took them, and tables whose calls fail their simulation. */
@@ -94,7 +98,12 @@ function chain(w: World): PublicClient {
   };
   const fake = {
     getChainId: async () => w.chainId ?? ADIRI.chainId,
-    getTransactionCount: async ({ blockTag }: { blockTag?: string }) => (blockTag === "pending" ? (w.pending ?? w.mined ?? 0) : (w.mined ?? 0)),
+    getTransactionCount: async ({ blockTag }: { blockTag?: string }) => {
+      const count = blockTag === "pending" ? (w.pending ?? w.mined ?? 0) : (w.mined ?? 0);
+      if (!w.stale) return count;
+      w.stale -= 1;
+      return count - 1;
+    },
     getBalance: async () => w.balance,
     getBlock: async () => ({ baseFeePerGas: 7n, timestamp: BigInt(w.now) }),
     estimateMaxPriorityFeePerGas: async () => 1n,
@@ -143,6 +152,7 @@ const deps = (w: World): ClearSeatsDeps => ({
     w.now += seconds;
     w.waited += seconds;
   },
+  pause: async (ms) => void (w.pauses ??= []).push(ms),
 });
 
 async function run(w: World, over: Partial<ClearSeatsOptions> = {}): Promise<{ done: boolean; out: string }> {
@@ -322,7 +332,7 @@ describe("launch:clear-seats, a call that is refused", () => {
 });
 
 /** The command's own sender over a real Rig; only the node behind it is fake. */
-async function actorWith(node: { send: () => Promise<`0x${string}`>; status?: "success" | "reverted" }): Promise<Actor> {
+async function actorWith(node: { send: () => Promise<`0x${string}`>; status?: "success" | "reverted"; receipt?: () => Promise<never> }): Promise<Actor> {
   const hash = `0x${"11".repeat(32)}` as const;
   const publicClient = {
     getTransactionCount: async () => 0,
@@ -335,7 +345,7 @@ async function actorWith(node: { send: () => Promise<`0x${string}`>; status?: "s
     publicClient,
     guard: <T>(fn: () => Promise<T>) => fn(),
     send: node.send,
-    waitForReceipt: async () => ({ status: node.status ?? "success", gasUsed: 1n, effectiveGasPrice: 1n, blockNumber: 1n, transactionIndex: 0 }),
+    waitForReceipt: node.receipt ?? (async () => ({ status: node.status ?? "success", gasUsed: 1n, effectiveGasPrice: 1n, blockNumber: 1n, transactionIndex: 0 })),
   } as unknown as Signer;
   const actor: Actor = { name: "relayer", signer, rig: new Rig(signer) };
   await actor.rig.refreshFees();
@@ -369,5 +379,74 @@ describe("launch:clear-seats, the relayer's sender", () => {
     await expect(running).rejects.toThrow(/sends nothing more.*socket hang up.*Run the command again/);
     expect(attempts).toBe(1);
     expect(lines.join("\n")).not.toContain("refused");
+  });
+
+  it("counts a transaction whose receipt wait times out, and stops the run", async () => {
+    let attempts = 0;
+    const actor = await actorWith({
+      send: async () => {
+        attempts += 1;
+        return HASH;
+      },
+      receipt: async () => {
+        throw new Error("Timed out while waiting for transaction");
+      },
+    });
+    let taken = 0;
+    const sender = senderOf(actor);
+    const w = world(twoSeats());
+    const running = clearSeats(options, "--fork here", () => undefined, { ...deps(w), connect: async () => (sent, accepted) => sender(sent, () => void ((taken += 1), accepted())) });
+    await expect(running).rejects.toThrow(/sends nothing more.*waiting for the receipt of 0x11.*Timed out.*Run the command again/);
+    expect(attempts).toBe(1);
+    expect(taken).toBe(1);
+  });
+});
+
+describe("launch:clear-seats, a node that is slow to count", () => {
+  /** After the first send only, the node answers `answers` counts one short. */
+  const slow = (answers: number): World => {
+    const w = world(twoSeats(), { mined: 4 });
+    w.after = (x) => {
+      x.stale = answers;
+      x.after = () => undefined;
+    };
+    return w;
+  };
+
+  it("reads the count again until it catches up, and sends the next transaction", async () => {
+    // Two readings of two counts each.
+    const w = slow(4);
+    const { done } = await run(w);
+    expect(calls(w)).toEqual(["removeSeat 1 0", "removeSeat 3 1"]);
+    expect(w.pauses).toEqual([1000, 1000]);
+    expect(done).toBe(true);
+  });
+
+  it("stops, and says that running again continues, when the count never catches up", async () => {
+    const w = slow(Number.POSITIVE_INFINITY);
+    await expect(run(w)).rejects.toThrow(
+      "the node has not yet counted this run's own transactions (4 are mined and 0 wait by its count; this run accounts for 5), after 5 more readings. Nothing more is sent. Run the command again to continue.",
+    );
+    expect(calls(w)).toEqual(["removeSeat 1 0"]);
+    expect(w.pauses).toHaveLength(5);
+  });
+
+  it("does not read again when the count is above what the run accounts for", async () => {
+    const w = world(twoSeats(), { mined: 4 });
+    w.after = (x) => void (x.mined = (x.mined ?? 0) + 1);
+    await expect(run(w)).rejects.toThrow(
+      "another sender uses the relayer key (6 of its transactions are mined and 0 wait; this run accounts for 5 and 0), so a server is probably running. Nothing more is sent.",
+    );
+    expect(calls(w)).toEqual(["removeSeat 1 0"]);
+    expect(w.pauses).toBeUndefined();
+  });
+});
+
+describe("launch:clear-seats, two hands open at the first reading", () => {
+  it("ends both and takes neither for another sender's", async () => {
+    const w = world({ 1: { seats: [{ seat: 0, owner: ALICE, stack: 1n }], hand: { phase: 1 } }, 3: { seats: [{ seat: 1, owner: BOB, stack: 1n }], hand: { phase: 1 } } });
+    const { done } = await run(w);
+    expect(calls(w)).toEqual(["voidHand 101", "removeSeat 1 0", "voidHand 103", "removeSeat 3 1"]);
+    expect(done).toBe(true);
   });
 });
