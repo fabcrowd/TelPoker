@@ -65,6 +65,107 @@ export function walletErrorText(cause: unknown, fallback: string): string {
   return `Your wallet refused: ${message.trim().slice(0, MAX_WALLET_REASON)}${suffix}`;
 }
 
+const INVALID_PARAMS = -32602;
+const UNPERMITTED_TEXT = /must provide an Ethereum address/i;
+const NO_ACCOUNT_MESSAGE = "Your wallet did not share an account.";
+export const UNPERMITTED_MESSAGE =
+  "Your wallet has not allowed your account on this network for this site. In your wallet, open this site's connection settings, disconnect the site, then come back and try again.";
+
+/**
+ * MetaMask mobile, 8.18 and later: a network the site added is permitted for the site with no account on it, and every signature and
+ * transaction on that network is then refused with this error before the player sees a prompt, however often they retry
+ * (MetaMask/metamask-mobile issue 40127). `eth_accounts` still lists the account, so the refusal is the only sign of it.
+ */
+export function isUnpermittedAccount(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  return code === INVALID_PARAMS && typeof message === "string" && UNPERMITTED_TEXT.test(message);
+}
+
+/** Carries the wallet's own code, which says that nothing was signed or sent. */
+export function unpermittedError(): Error {
+  return Object.assign(new Error(UNPERMITTED_MESSAGE), { code: INVALID_PARAMS });
+}
+
+async function chainOf(provider: Eip1193Provider): Promise<string | null> {
+  try {
+    const chain = await provider.request({ method: "eth_chainId" });
+    return typeof chain === "string" ? chain : null;
+  } catch {
+    return null;
+  }
+}
+
+const reconnecting = new WeakSet<Eip1193Provider>();
+
+/** True while `reconnectWallet` has the site disconnected. The wallet shares no account then, which is not the player changing account. */
+export function isWalletReconnecting(provider: Eip1193Provider): boolean {
+  return reconnecting.has(provider);
+}
+
+/**
+ * Connects the site to the wallet afresh, which is what repairs `isUnpermittedAccount`: the network exists in the wallet by now, so the new
+ * connection permits the account on it. The player approves one connection prompt. A new connection starts on the wallet's own network, so
+ * `restoreNetwork` puts the wallet back on the one it was on. Returns the accounts shared after it; a refusal by the player is thrown as it is.
+ */
+export async function reconnectWallet(provider: Eip1193Provider): Promise<{ accounts: string[]; restoreNetwork: () => Promise<void> }> {
+  const chainBefore = await chainOf(provider);
+  const permission = [{ eth_accounts: {} }];
+  let accounts: string[];
+  reconnecting.add(provider);
+  try {
+    try {
+      await provider.request({ method: "wallet_revokePermissions", params: permission });
+    } catch (cause) {
+      if (isUserRejection(cause)) throw cause;
+      // A wallet that cannot revoke is asked for the permission again, which shows the same connection prompt.
+      await provider.request({ method: "wallet_requestPermissions", params: permission });
+    }
+    accounts = (await provider.request({ method: "eth_requestAccounts" })) as string[];
+  } finally {
+    reconnecting.delete(provider);
+  }
+  const restoreNetwork = async (): Promise<void> => {
+    if (chainBefore === null || (await chainOf(provider)) === chainBefore) return;
+    try {
+      await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: chainBefore }] });
+    } catch {
+      // A page that needs the network asks for it again.
+    }
+  };
+  return { accounts, restoreNetwork };
+}
+
+/**
+ * Runs one wallet call that names the player's account. When the wallet refuses it because the account is not permitted on this network,
+ * the site is reconnected once and the call is made again with the account shared after it. Any other error is thrown as it is.
+ * `anyNetwork` is for a call that works on every network (a signature): it is retried on the network the new connection starts on, where
+ * the account is certainly permitted, and the wallet is put back afterwards. Every other call is retried on the network it was made on.
+ */
+export async function withPermittedAccount<T>(
+  provider: Eip1193Provider,
+  account: string,
+  call: (account: string) => Promise<T>,
+  { anyNetwork = false }: { anyNetwork?: boolean } = {},
+): Promise<T> {
+  try {
+    return await call(account);
+  } catch (cause) {
+    if (!isUnpermittedAccount(cause)) throw cause;
+  }
+  const { accounts, restoreNetwork } = await reconnectWallet(provider);
+  const again = accounts[0];
+  if (!again) throw new Error(NO_ACCOUNT_MESSAGE);
+  if (!anyNetwork) await restoreNetwork();
+  try {
+    return await call(again);
+  } catch (cause) {
+    throw isUnpermittedAccount(cause) ? unpermittedError() : cause;
+  } finally {
+    if (anyNetwork) await restoreNetwork();
+  }
+}
+
 /**
  * One signature, no gas. The server builds the EIP-4361 message; we only sign it. With the tables' chain, the wallet is first asked to add or
  * switch to it. Signing in needs no network, so a wallet or a player that refuses the switch still gets the signature request.
@@ -72,22 +173,23 @@ export function walletErrorText(cause: unknown, fallback: string): string {
 export async function signInWithWallet(provider: Eip1193Provider, chainId: number | null = null): Promise<MyAccount> {
   const accounts = (await provider.request({ method: "eth_requestAccounts" })) as string[];
   const address = accounts[0];
-  if (!address) throw new Error("Your wallet did not share an account.");
+  if (!address) throw new Error(NO_ACCOUNT_MESSAGE);
   if (chainId !== null) await switchWalletToTable(provider, chainId);
 
-  const { data: challenge } = await apiRequest<ChallengeResponse>("/api/auth/challenge", {
-    method: "POST",
-    body: { address },
-  });
-  // `personal_sign` takes the message as hex-encoded UTF-8 bytes. Some wallets also take plain text, but not all, and the wallet libraries
-  // send hex. The wallet still shows the text, and the server checks the signature against the text.
-  const signature = (await provider.request({
-    method: "personal_sign",
-    params: [stringToHex(challenge.message), address],
-  })) as string;
-  const { data: account } = await apiRequest<MyAccount>("/api/auth/verify", {
-    method: "POST",
-    body: { message: challenge.message, signature },
-  });
+  // The message names the account, so a second attempt, which may be for another account, starts from a new message.
+  const signed = await withPermittedAccount(provider, address, async (signer) => {
+    const { data: challenge } = await apiRequest<ChallengeResponse>("/api/auth/challenge", {
+      method: "POST",
+      body: { address: signer },
+    });
+    // `personal_sign` takes the message as hex-encoded UTF-8 bytes. Some wallets also take plain text, but not all, and the wallet libraries
+    // send hex. The wallet still shows the text, and the server checks the signature against the text.
+    const signature = (await provider.request({
+      method: "personal_sign",
+      params: [stringToHex(challenge.message), signer],
+    })) as string;
+    return { message: challenge.message, signature };
+  }, { anyNetwork: true });
+  const { data: account } = await apiRequest<MyAccount>("/api/auth/verify", { method: "POST", body: signed });
   return account;
 }

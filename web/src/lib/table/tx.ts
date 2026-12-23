@@ -1,5 +1,5 @@
 import { numberToHex, type Hex } from "viem";
-import { isUserRejection, REJECTED_MESSAGE, type Eip1193Provider } from "../wallet";
+import { isUserRejection, REJECTED_MESSAGE, unpermittedError, withPermittedAccount, type Eip1193Provider } from "../wallet";
 import type { CallData } from "./chain";
 import { isBadPhaseRevert, isTooEarlyRevert, TOO_EARLY_MESSAGE, TURN_OVER_MESSAGE } from "./exits";
 
@@ -42,10 +42,14 @@ export async function sendAndTrack(
 ): Promise<TxOutcome> {
   let hash: Hex;
   try {
-    hash = (await provider.request({
-      method: "eth_sendTransaction",
-      params: [{ from, to: call.to, data: call.data, ...(call.value !== undefined ? { value: numberToHex(call.value) } : {}), ...(call.gas !== undefined ? { gas: numberToHex(call.gas) } : {}) }],
-    })) as Hex;
+    // A reconnection may share another account; this transaction is the signed-in player's, so it is sent from no other.
+    hash = await withPermittedAccount(provider, from, async (account) => {
+      if (account.toLowerCase() !== from.toLowerCase()) throw unpermittedError();
+      return (await provider.request({
+        method: "eth_sendTransaction",
+        params: [{ from, to: call.to, data: call.data, ...(call.value !== undefined ? { value: numberToHex(call.value) } : {}), ...(call.gas !== undefined ? { gas: numberToHex(call.gas) } : {}) }],
+      })) as Hex;
+    });
   } catch (cause) {
     const outcome = sendFailureOutcome(cause);
     if (outcome === "unknown") report({ hash: null, status: "sent", message: UNCONFIRMED_MESSAGE });
