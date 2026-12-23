@@ -21,7 +21,8 @@ import { lobbyOf } from "../src/table/browser/chainView.js";
 import { buildResults, writeResults } from "../src/table/tableResults.js";
 import { together } from "../src/table/together.js";
 import { verifyRecordedTransactions } from "../src/table/verifyReal.js";
-import { buildShared, buildWeb, startServer, startWeb, stopAtClose, stopChild, waitForHttp, type Child } from "../src/table/browser/children.js";
+import { buildShared, buildWeb, childWatch, startServer, startWeb, stopAtClose, stopChild, waitForHttp, type Child } from "../src/table/browser/children.js";
+import { forkNodeWarning } from "../src/table/browser/childWatch.js";
 import { API_ORIGIN, HAND_GAP_SECONDS, PLAYER_COUNTRIES, TABLE_ID, WEB_ORIGIN } from "../src/table/browser/env.js";
 import { allRecords, auditFromChain, claimedFeesFromChain, claimLeftoverFees, extraEntries, perHandCounts, sessionSpeed, settleWallets, summarizeLatency, sweepLeftoverRake, waitForRelayerIdle } from "../src/table/browser/finish.js";
 import { Film, FILM_VIEWPORT } from "../src/table/browser/film.js";
@@ -83,6 +84,8 @@ async function main(): Promise<number> {
   const staleStop = stopFileNotice(existsSync(stopFile), stopFile);
   rmSync(stopFile, { force: true });
   if (staleStop !== null) print(staleStop);
+  const nodeWarning = mode === "fork" ? forkNodeWarning(process.platform, process.version) : null;
+  if (nodeWarning !== null) print(nodeWarning);
   const sessionId = startedAt.replace(/[:.]/g, "-");
   const stem = resultStem(opts, sessionId);
   let relayerNonceAtStart: number | undefined;
@@ -103,198 +106,203 @@ async function main(): Promise<number> {
   let outsiderAddresses: Address[] = [];
   let reason: StopReason | "guest-done" | null = null;
   try {
-    const earlierVaults = opts.earlier === undefined ? [] : [opts.earlier.vault];
-    if (opts.earlier !== undefined) print(`Earlier vault: ${opts.earlier.vault} (run ${opts.earlier.runId}) is listed on the page so its owners can still withdraw.`);
-    // The chain side and the web build need nothing of each other, so they run at the same time.
-    const readyChain = async (): Promise<PreparedChain> => {
-      await forgeBuild();
-      if (mode === "fork") anvil = await startFork();
-      if (opts.resume === undefined) return (prepared = await prepareChain(mode, PLAY_BOTS, print, partial, { waitForFundsMs: WAIT_FOR_FUNDS_MS }));
-      const resumed = await prepareResume({ mode, runId: opts.resume, playerCount: PLAY_BOTS, waitForFundsMs: WAIT_FOR_FUNDS_MS, print }, partial);
-      relayerNonceAtStart = resumed.relayerNonceAtStart;
-      print(`Resumed run ${opts.resume} as session ${sessionId}: no deployment, no new keys.`);
-      return (prepared = resumed);
-    };
-    print("building");
-    // With --earlier-seat the earlier contracts must exist before the web build, which inlines their vault's address.
-    let stage: EarlierStage | undefined;
-    const staged = readyChain().then(async (chain) => {
-      if (opts.earlierSeat === true) {
-        stage = await stageEarlierSeat(chain.deployment.config, print);
-        earlierVaults.push(stage.deployment.vault);
-      }
-      return chain;
-    });
-    const [chain] = await together([staged, buildShared().then(async () => {
-      if (opts.earlierSeat === true) await staged;
-      return buildWeb(earlierVaults);
-    })]);
-    const { deployment, keys } = chain;
-    const client = chain.operator.signer.publicClient;
-    const reader = { client, deployment };
-    server = startServer({
-      mode, rpcUrl: mode === "fork" ? rpcUrlFor(mode) : undefined, ledger: deployment.ledger, vault: deployment.vault, registry: deployment.registry,
-      relayerKey: keys.relayer, tableId: TABLE_ID, handGapSeconds: HAND_GAP_SECONDS.play, databaseUrl: playDatabaseUrl(keys.runId),
-    });
-    web = startWeb(earlierVaults);
-    await waitForHttp(`${API_ORIGIN}/api/leaderboard`, server);
-    await waitForHttp(`${WEB_ORIGIN}/leaderboard`, web);
-    // Without --film the fork run still measures the layout (no frames); a real run measures it only when filming.
-    const measured = opts.film || mode === "fork";
-    browsers = await launchBrowsers(keys, chain.wallets, chain.log, mode, opts.headed, opts.film ? FILM_VIEWPORT : undefined, measured ? { botIndex: PHONE_BOT_INDEX } : undefined);
-    shots = new Shots(mode);
-    await browsers.spectator.page.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
-    await browsers.phoneSpectator?.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
-    if (measured) {
-      const phoneBot = browsers.players[PHONE_BOT_INDEX] as Player;
-      const phones = [...(browsers.phoneSpectator !== undefined ? [{ name: PHONE_SPECTATOR, page: browsers.phoneSpectator }] : []), { name: `phone-${phoneBot.label}`, page: phoneBot.page }];
-      film = new Film(mode, sessionId, (browsers.players[0] as Player).page, browsers.spectator.page, print, RESULTS_ROOT, opts.film, phones);
-      film.start();
-    }
-    // Before any bot sits, so that no act clock runs while this takes its time. A fork run always has a film.
-    if (stage !== undefined && film !== undefined) await proveEarlierSeat({ stage, client, headed: opts.headed, layoutProblems: film.layoutProblems, violations: stats.violations, print });
-    await Promise.all(browsers.players.map((p, i) => signInAndClaim(p, PLAYER_COUNTRIES[i] as string)));
-    // Each bot sends from its own wallet, so the bots deposit at the same time.
-    await together(browsers.players.map(async (p) => {
-      // A resumed table may already hold a lobby balance for the bot (an earlier session that failed before it sat): it counts.
-      const need = depositShortfall(await lobbyOf(reader, p.address), PLAYER_DEPOSIT_WEI);
-      if (need > 0n) await addTel(p, need, reader);
-      else print(`${p.label} already holds its deposit as a lobby balance; no new deposit`);
-      if (await renewSessionKeyIfAsked(p)) print(`${p.label} renewed its session key (resumed table)`);
-    }));
-    const bots = browsers.players.map((p) => p.address);
-    // A resumed table may already hold outside owners' lobby balances; the vault's balance must be explained by all of them.
-    // This reads the table's whole history (about a minute on the real chain), so it runs before any bot sits: the server opens a hand once two players are seated, and its act clock runs.
-    const own = [...bots, deployment.relayer, deployment.operator, deployment.treasury];
-    // A fresh table has no early read, so the later one starts at its deployment.
-    const sinceBlock = opts.resume === undefined ? deployment.deploymentBlock : await client.getBlockNumber({ cacheTime: 0 });
-    const earlier = opts.resume === undefined ? [] : await discoverOutsiders(reader, own);
-    // On a fresh table every bot's own seat is free. On a resumed one a seat may be taken, and two bots could then pick the same free one: they sit one by one.
-    if (opts.resume === undefined) await together(browsers.players.map((p) => sitDown(p, BOT_BUY_IN_WEI, p.index, reader)));
-    else for (const p of browsers.players) await sitDown(p, BOT_BUY_IN_WEI, p.index, reader);
-    // An outside wallet may have made its first deposit by now, on a fresh table too: the web app and the contracts are already up, although the address is printed only below.
-    // The snapshot is taken at the block this read ends at, so no deposit falls between the two.
-    const snapshotBlock = await client.getBlockNumber({ cacheTime: 0 });
-    const since = await outsidersSince(reader, [...own, ...earlier], sinceBlock, snapshotBlock);
-    const snapshots = [await takeSnapshot(client, deployment, [...bots, ...earlier, ...since], "after buy-ins", snapshotBlock)];
-    const env: RunEnv = {
-      players: browsers.players, spectator: browsers.spectator.page, reader, shots, bigBlind: BIG_BLIND_WEI,
-      rng, print,
-      topUp: async (p, wei) => {
-        await send(chain.operator, chain.log, { kind: "fund", to: p.address, abi: [], functionName: "", args: [], gas: GAS.transfer, value: wei });
-        print(`${p.label} was topped up with ${formatEther(wei)} test TEL`);
-      },
-      auditJudgesVoids: mode === "real",
-      ...(film !== undefined ? { film } : {}),
-    };
-    const orch = new Orchestrator(env, stats, "calm");
-    const chatter = mode === "fork" ? new Chatter(browsers.players.map((p) => p.page)) : null;
-    orch.resitter.capIsFatal = false;
-    print(`Play: ${WEB_ORIGIN}/table/${TABLE_ID}`);
-    print(`The table stays open for ${opts.minutes} min. Stop it with Ctrl+C, or create the file ${stopFile}.`);
-    if (mode === "fork") {
-      // Two people: the desktop page asks, the phone page sees the question and taps No, so nothing changes on chain.
-      const [asks, answers] = [(browsers.players[0] as Player).page, (browsers.players[PHONE_BOT_INDEX] as Player).page];
-      await startBlindsVote(asks);
-      await answers.getByTestId("vote-no").waitFor({ state: "visible", timeout: VOTE_WAIT_MS });
-      await shots.take("vote", [{ name: "asks", page: asks }, { name: "answers", page: answers }, { name: "spectator", page: browsers.spectator.page }]);
-      await press(answers, answers.getByTestId("vote-no"));
-      await waitForBar(asks, /did not pass/);
-      if ((await bigBlindOf(reader)) !== BIG_BLIND_WEI) stats.violations.push("a vote that failed changed the blinds");
-      print("Votes: one page asked for higher blinds, the phone page tapped No, and the vote did not pass.");
-    }
-    if (opts.guest !== "none") {
-      guest = new FakeOutsider(opts.guest, reader, env.bigBlind, rng, stats.latenciesMs, print, absence);
-      const g = guest;
-      orch.afterTick = () => g.step();
-      void g.start(opts.headed).catch((e: unknown) => {
-        g.failure = `guest: ${text(e)}`;
+    await childWatch.guard(async () => {
+      const earlierVaults = opts.earlier === undefined ? [] : [opts.earlier.vault];
+      if (opts.earlier !== undefined) print(`Earlier vault: ${opts.earlier.vault} (run ${opts.earlier.runId}) is listed on the page so its owners can still withdraw.`);
+      // The chain side and the web build need nothing of each other, so they run at the same time.
+      const readyChain = async (): Promise<PreparedChain> => {
+        await forgeBuild();
+        if (mode === "fork") {
+          anvil = await startFork();
+          childWatch.add({ name: "anvil fork", proc: anvil, tail: [] });
+        }
+        if (opts.resume === undefined) return (prepared = await prepareChain(mode, PLAY_BOTS, print, partial, { waitForFundsMs: WAIT_FOR_FUNDS_MS }));
+        const resumed = await prepareResume({ mode, runId: opts.resume, playerCount: PLAY_BOTS, waitForFundsMs: WAIT_FOR_FUNDS_MS, print }, partial);
+        relayerNonceAtStart = resumed.relayerNonceAtStart;
+        print(`Resumed run ${opts.resume} as session ${sessionId}: no deployment, no new keys.`);
+        return (prepared = resumed);
+      };
+      print("building");
+      // With --earlier-seat the earlier contracts must exist before the web build, which inlines their vault's address.
+      let stage: EarlierStage | undefined;
+      const staged = readyChain().then(async (chain) => {
+        if (opts.earlierSeat === true) {
+          stage = await stageEarlierSeat(chain.deployment.config, print);
+          earlierVaults.push(stage.deployment.vault);
+        }
+        return chain;
       });
-    }
-    await orch.run(async () => {
-      if (server?.proc.exitCode !== null && server !== undefined) throw new Error(`the server exited with code ${server.proc.exitCode}`);
-      await chatter?.step();
+      const [chain] = await together([staged, buildShared().then(async () => {
+        if (opts.earlierSeat === true) await staged;
+        return buildWeb(earlierVaults);
+      })]);
+      const { deployment, keys } = chain;
+      const client = chain.operator.signer.publicClient;
+      const reader = { client, deployment };
+      server = startServer({
+        mode, rpcUrl: mode === "fork" ? rpcUrlFor(mode) : undefined, ledger: deployment.ledger, vault: deployment.vault, registry: deployment.registry,
+        relayerKey: keys.relayer, tableId: TABLE_ID, handGapSeconds: HAND_GAP_SECONDS.play, databaseUrl: playDatabaseUrl(keys.runId),
+      });
+      web = startWeb(earlierVaults);
+      await waitForHttp(`${API_ORIGIN}/api/leaderboard`, server);
+      await waitForHttp(`${WEB_ORIGIN}/leaderboard`, web);
+      // Without --film the fork run still measures the layout (no frames); a real run measures it only when filming.
+      const measured = opts.film || mode === "fork";
+      browsers = await launchBrowsers(keys, chain.wallets, chain.log, mode, opts.headed, opts.film ? FILM_VIEWPORT : undefined, measured ? { botIndex: PHONE_BOT_INDEX } : undefined);
+      shots = new Shots(mode);
+      await browsers.spectator.page.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
+      await browsers.phoneSpectator?.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
+      if (measured) {
+        const phoneBot = browsers.players[PHONE_BOT_INDEX] as Player;
+        const phones = [...(browsers.phoneSpectator !== undefined ? [{ name: PHONE_SPECTATOR, page: browsers.phoneSpectator }] : []), { name: `phone-${phoneBot.label}`, page: phoneBot.page }];
+        film = new Film(mode, sessionId, (browsers.players[0] as Player).page, browsers.spectator.page, print, RESULTS_ROOT, opts.film, phones);
+        film.start();
+      }
+      // Before any bot sits, so that no act clock runs while this takes its time. A fork run always has a film.
+      if (stage !== undefined && film !== undefined) await proveEarlierSeat({ stage, client, headed: opts.headed, layoutProblems: film.layoutProblems, violations: stats.violations, print });
+      await Promise.all(browsers.players.map((p, i) => signInAndClaim(p, PLAYER_COUNTRIES[i] as string)));
+      // Each bot sends from its own wallet, so the bots deposit at the same time.
+      await together(browsers.players.map(async (p) => {
+        // A resumed table may already hold a lobby balance for the bot (an earlier session that failed before it sat): it counts.
+        const need = depositShortfall(await lobbyOf(reader, p.address), PLAYER_DEPOSIT_WEI);
+        if (need > 0n) await addTel(p, need, reader);
+        else print(`${p.label} already holds its deposit as a lobby balance; no new deposit`);
+        if (await renewSessionKeyIfAsked(p)) print(`${p.label} renewed its session key (resumed table)`);
+      }));
+      const bots = browsers.players.map((p) => p.address);
+      // A resumed table may already hold outside owners' lobby balances; the vault's balance must be explained by all of them.
+      // This reads the table's whole history (about a minute on the real chain), so it runs before any bot sits: the server opens a hand once two players are seated, and its act clock runs.
+      const own = [...bots, deployment.relayer, deployment.operator, deployment.treasury];
+      // A fresh table has no early read, so the later one starts at its deployment.
+      const sinceBlock = opts.resume === undefined ? deployment.deploymentBlock : await client.getBlockNumber({ cacheTime: 0 });
+      const earlier = opts.resume === undefined ? [] : await discoverOutsiders(reader, own);
+      // On a fresh table every bot's own seat is free. On a resumed one a seat may be taken, and two bots could then pick the same free one: they sit one by one.
+      if (opts.resume === undefined) await together(browsers.players.map((p) => sitDown(p, BOT_BUY_IN_WEI, p.index, reader)));
+      else for (const p of browsers.players) await sitDown(p, BOT_BUY_IN_WEI, p.index, reader);
+      // An outside wallet may have made its first deposit by now, on a fresh table too: the web app and the contracts are already up, although the address is printed only below.
+      // The snapshot is taken at the block this read ends at, so no deposit falls between the two.
+      const snapshotBlock = await client.getBlockNumber({ cacheTime: 0 });
+      const since = await outsidersSince(reader, [...own, ...earlier], sinceBlock, snapshotBlock);
+      const snapshots = [await takeSnapshot(client, deployment, [...bots, ...earlier, ...since], "after buy-ins", snapshotBlock)];
+      const env: RunEnv = {
+        players: browsers.players, spectator: browsers.spectator.page, reader, shots, bigBlind: BIG_BLIND_WEI,
+        rng, print,
+        topUp: async (p, wei) => {
+          await send(chain.operator, chain.log, { kind: "fund", to: p.address, abi: [], functionName: "", args: [], gas: GAS.transfer, value: wei });
+          print(`${p.label} was topped up with ${formatEther(wei)} test TEL`);
+        },
+        auditJudgesVoids: mode === "real",
+        ...(film !== undefined ? { film } : {}),
+      };
+      const orch = new Orchestrator(env, stats, "calm");
+      const chatter = mode === "fork" ? new Chatter(browsers.players.map((p) => p.page)) : null;
+      orch.resitter.capIsFatal = false;
+      print(`Play: ${WEB_ORIGIN}/table/${TABLE_ID}`);
+      print(`The table stays open for ${opts.minutes} min. Stop it with Ctrl+C, or create the file ${stopFile}.`);
+      if (mode === "fork") {
+        // Two people: the desktop page asks, the phone page sees the question and taps No, so nothing changes on chain.
+        const [asks, answers] = [(browsers.players[0] as Player).page, (browsers.players[PHONE_BOT_INDEX] as Player).page];
+        await startBlindsVote(asks);
+        await answers.getByTestId("vote-no").waitFor({ state: "visible", timeout: VOTE_WAIT_MS });
+        await shots.take("vote", [{ name: "asks", page: asks }, { name: "answers", page: answers }, { name: "spectator", page: browsers.spectator.page }]);
+        await press(answers, answers.getByTestId("vote-no"));
+        await waitForBar(asks, /did not pass/);
+        if ((await bigBlindOf(reader)) !== BIG_BLIND_WEI) stats.violations.push("a vote that failed changed the blinds");
+        print("Votes: one page asked for higher blinds, the phone page tapped No, and the vote did not pass.");
+      }
+      if (opts.guest !== "none") {
+        guest = new FakeOutsider(opts.guest, reader, env.bigBlind, rng, stats.latenciesMs, print, absence);
+        const g = guest;
+        orch.afterTick = () => g.step();
+        void g.start(opts.headed).catch((e: unknown) => {
+          g.failure = `guest: ${text(e)}`;
+        });
+      }
+      await orch.run(async () => {
+        if (server?.proc.exitCode !== null && server !== undefined) throw new Error(`the server exited with code ${server.proc.exitCode}`);
+        await chatter?.step();
+        if (guest?.failure !== undefined) throw new Error(guest.failure);
+        if (guest?.finished === true) {
+          reason = "guest-done";
+          return true;
+        }
+        reason = stopReason({ stopFileExists: existsSync(stopFile), elapsedMs: Date.now() - started, minutes: opts.minutes, signalled });
+        if (reason === null) await new Promise((r) => setTimeout(r, POLL_STOP_MS));
+        return reason !== null;
+      });
+      print(`Closing the table (${String(reason)}).`);
+      if (chatter !== null) {
+        print(chatter.report());
+        if (chatter.seen === 0) stats.violations.push("the seated players wrote in the chat, but no speech bubble was seen at a seat");
+      }
+      await botsLeave(env, stats, orch);
       if (guest?.failure !== undefined) throw new Error(guest.failure);
-      if (guest?.finished === true) {
-        reason = "guest-done";
-        return true;
+      const held = await graceForOutsiders(reader, bots, opts.graceMinutes, print);
+      if (held.length > 0 && !(await waitForNoHand(reader, chainWaitMs(mode, HAND_END_WAIT_MS)))) stats.violations.push("a hand was still open after the grace period and the wait for it to end");
+      await stopAtClose(server, "open", mode, print);
+      await waitForRelayerIdle(chain.relayer);
+      stopChild(web);
+      const toRemove = (await outsideSeats(reader, bots)).filter((s) => !s.leaving);
+      await removeOutsideSeats(chain.relayer, chain.log, reader, toRemove, print);
+      const walletFailures = await settleWallets([...browsers.players.map((p) => p.wallet), ...(guest?.player !== undefined ? [guest.player.wallet] : [])]);
+      if (walletFailures.length > 0) stats.violations.push(...walletFailures);
+      const plan = {
+        client, deployment, relayer: chain.relayer, wallets: browsers.players.map((p) => p.wallet), log: chain.log, stats, snapshots, before: chain.before,
+        treasury: chain.treasuryAddress, startBlock: chain.startBlock, voidedHands: [], openTable: true, print,
+        ...(mode === "real" ? { outsiderVoids: { ownAddresses: [...allSecrets(keys).map(addressOf), chain.operator.signer.address] } } : {}),
+        ...(relayerNonceAtStart !== undefined ? { resume: { relayerNonceAtStart, judgedVoids: judgedVoids(keys.runId, mode) } } : {}),
+      };
+      if (!(await sweepLeftoverRake(plan))) print("no rake was left to sweep");
+      // The relayer claims what the server left; a clean close leaves nothing unclaimed, and the claim is swept back with the relayer's balance.
+      const claimedNow = await claimLeftoverFees(plan);
+      if (claimedNow > 0n) print(`the relayer claimed ${claimedNow} wei of hand fees the server had left`);
+      else print("no hand fees were left to claim");
+      const audited = await auditFromChain(plan);
+      report = audited.report;
+      auditLogs = audited.input.logs;
+      records = allRecords(audited.input, chain.log);
+      outsiderAddresses = audited.input.addresses.outsiders ?? [];
+      const lobbies = await remainingLobbies(reader, outsiderAddresses, print);
+      if (opts.guest === "stays") {
+        const g = lobbies.find((l) => l.owner.toLowerCase() === guest?.address.toLowerCase());
+        if (g === undefined || g.lobby === 0n) stats.violations.push("the guest stayed seated, but its stack was not found in its lobby balance after removeSeat");
+        if (absence !== undefined) {
+          const removal = guestRemoval(audited.input, guest?.address ?? "", guest?.closedAt ?? null);
+          if (removal.line !== "") print(removal.line);
+          stats.violations.push(...removal.problems);
+          const wanted = PLAYER_DEPOSIT_WEI - REBUY_WEI + removal.paid;
+          if (g?.lobby !== wanted) stats.violations.push(`the removed guest's lobby balance is ${String(g?.lobby)} wei, expected ${wanted}`);
+          else print(`the removed guest's lobby balance is ${wanted} wei: its deposit less its buy-in, plus the stack removeSeat paid`);
+        }
+        if (absence === "idles") {
+          print(`idle guest's page: removal notice ${guest?.sawNotice === true ? "shown" : "NOT shown"}, seat ${guest?.sawSeatFree === true ? "shown as free" : "NOT shown as free"}`);
+          if (guest?.sawNotice !== true || guest.sawSeatFree !== true) stats.violations.push("the idle guest's page did not show the removal");
+        } else if (absence === undefined && toRemove.length === 0) stats.violations.push("the guest stayed seated, but removeSeat had no seat to remove");
       }
-      reason = stopReason({ stopFileExists: existsSync(stopFile), elapsedMs: Date.now() - started, minutes: opts.minutes, signalled });
-      if (reason === null) await new Promise((r) => setTimeout(r, POLL_STOP_MS));
-      return reason !== null;
+      extra = [
+        ...extraEntries({
+          conditions: mode === "fork" ? "ANVIL FORK of the Adiri RPC (not the real chain), block time 1 s; real Chrome pages; open table" : `public RPC ${rpcUrlFor(mode)}; real Chrome pages; open table`,
+          stats, latency: summarizeLatency(stats.latenciesMs), perHand: perHandCounts(report), shots: shots.files().length, hands: report.summary.hands,
+          feesClaimedWei: await claimedFeesFromChain(client, deployment),
+        }),
+        {
+          id: "table.play.session", label: "Open-table session", value: sessionId, unit: "id", sampleSize: 1,
+          method: opts.resume === undefined ? "a fresh deployment" : `resumed run ${opts.resume} on its existing deployment; the audit read the whole history from the deployment block`,
+          conditions: `session ${sessionId}`, date: new Date().toISOString(),
+        },
+        {
+          id: "table.play.outsiders", label: "Outside owners found in the vault's logs", value: JSON.stringify(lobbies.map((l) => ({ owner: l.owner, lobbyWei: String(l.lobby) }))), unit: "json",
+          sampleSize: Math.max(lobbies.length, 1), method: "Deposited events not from the run's own wallets; lobby balance left at the end", conditions: `stopped by ${String(reason)}`, date: new Date().toISOString(),
+        },
+      ];
+      for (const note of report.notes ?? []) print(note);
+      print(`Audit summary: ${report.summary.hands} hands (${report.summary.settled} settled, ${report.summary.voided} voided), ${report.summary.transactions} transactions, ${outsiderAddresses.length} outside owner(s).`);
+      print(`Pages: ${stats.handsSeen.size} hands seen, ${stats.resultsSeen.size} results on every page, deck checks ok ${stats.deckChecksOk} bad ${stats.deckChecksBad}.`);
+      const problems = [...report.problems, ...stats.violations];
+      if (opts.guest !== "none" && outsiderAddresses.length === 0) problems.push("the guest deposited, but the audit found no outside owner");
+      if (stats.resultsSeen.size > 0 && stats.deckChecksOk === 0) problems.push("no Verify deck check was ok");
+      if (problems.length > 0) failure = `${problems.length} problem(s):\n${problems.join("\n")}`;
     });
-    print(`Closing the table (${String(reason)}).`);
-    if (chatter !== null) {
-      print(chatter.report());
-      if (chatter.seen === 0) stats.violations.push("the seated players wrote in the chat, but no speech bubble was seen at a seat");
-    }
-    await botsLeave(env, stats, orch);
-    if (guest?.failure !== undefined) throw new Error(guest.failure);
-    const held = await graceForOutsiders(reader, bots, opts.graceMinutes, print);
-    if (held.length > 0 && !(await waitForNoHand(reader, chainWaitMs(mode, HAND_END_WAIT_MS)))) stats.violations.push("a hand was still open after the grace period and the wait for it to end");
-    await stopAtClose(server, "open", mode, print);
-    await waitForRelayerIdle(chain.relayer);
-    stopChild(web);
-    const toRemove = (await outsideSeats(reader, bots)).filter((s) => !s.leaving);
-    await removeOutsideSeats(chain.relayer, chain.log, reader, toRemove, print);
-    const walletFailures = await settleWallets([...browsers.players.map((p) => p.wallet), ...(guest?.player !== undefined ? [guest.player.wallet] : [])]);
-    if (walletFailures.length > 0) stats.violations.push(...walletFailures);
-    const plan = {
-      client, deployment, relayer: chain.relayer, wallets: browsers.players.map((p) => p.wallet), log: chain.log, stats, snapshots, before: chain.before,
-      treasury: chain.treasuryAddress, startBlock: chain.startBlock, voidedHands: [], openTable: true, print,
-      ...(mode === "real" ? { outsiderVoids: { ownAddresses: [...allSecrets(keys).map(addressOf), chain.operator.signer.address] } } : {}),
-      ...(relayerNonceAtStart !== undefined ? { resume: { relayerNonceAtStart, judgedVoids: judgedVoids(keys.runId, mode) } } : {}),
-    };
-    if (!(await sweepLeftoverRake(plan))) print("no rake was left to sweep");
-    // The relayer claims what the server left; a clean close leaves nothing unclaimed, and the claim is swept back with the relayer's balance.
-    const claimedNow = await claimLeftoverFees(plan);
-    if (claimedNow > 0n) print(`the relayer claimed ${claimedNow} wei of hand fees the server had left`);
-    else print("no hand fees were left to claim");
-    const audited = await auditFromChain(plan);
-    report = audited.report;
-    auditLogs = audited.input.logs;
-    records = allRecords(audited.input, chain.log);
-    outsiderAddresses = audited.input.addresses.outsiders ?? [];
-    const lobbies = await remainingLobbies(reader, outsiderAddresses, print);
-    if (opts.guest === "stays") {
-      const g = lobbies.find((l) => l.owner.toLowerCase() === guest?.address.toLowerCase());
-      if (g === undefined || g.lobby === 0n) stats.violations.push("the guest stayed seated, but its stack was not found in its lobby balance after removeSeat");
-      if (absence !== undefined) {
-        const removal = guestRemoval(audited.input, guest?.address ?? "", guest?.closedAt ?? null);
-        if (removal.line !== "") print(removal.line);
-        stats.violations.push(...removal.problems);
-        const wanted = PLAYER_DEPOSIT_WEI - REBUY_WEI + removal.paid;
-        if (g?.lobby !== wanted) stats.violations.push(`the removed guest's lobby balance is ${String(g?.lobby)} wei, expected ${wanted}`);
-        else print(`the removed guest's lobby balance is ${wanted} wei: its deposit less its buy-in, plus the stack removeSeat paid`);
-      }
-      if (absence === "idles") {
-        print(`idle guest's page: removal notice ${guest?.sawNotice === true ? "shown" : "NOT shown"}, seat ${guest?.sawSeatFree === true ? "shown as free" : "NOT shown as free"}`);
-        if (guest?.sawNotice !== true || guest.sawSeatFree !== true) stats.violations.push("the idle guest's page did not show the removal");
-      } else if (absence === undefined && toRemove.length === 0) stats.violations.push("the guest stayed seated, but removeSeat had no seat to remove");
-    }
-    extra = [
-      ...extraEntries({
-        conditions: mode === "fork" ? "ANVIL FORK of the Adiri RPC (not the real chain), block time 1 s; real Chrome pages; open table" : `public RPC ${rpcUrlFor(mode)}; real Chrome pages; open table`,
-        stats, latency: summarizeLatency(stats.latenciesMs), perHand: perHandCounts(report), shots: shots.files().length, hands: report.summary.hands,
-        feesClaimedWei: await claimedFeesFromChain(client, deployment),
-      }),
-      {
-        id: "table.play.session", label: "Open-table session", value: sessionId, unit: "id", sampleSize: 1,
-        method: opts.resume === undefined ? "a fresh deployment" : `resumed run ${opts.resume} on its existing deployment; the audit read the whole history from the deployment block`,
-        conditions: `session ${sessionId}`, date: new Date().toISOString(),
-      },
-      {
-        id: "table.play.outsiders", label: "Outside owners found in the vault's logs", value: JSON.stringify(lobbies.map((l) => ({ owner: l.owner, lobbyWei: String(l.lobby) }))), unit: "json",
-        sampleSize: Math.max(lobbies.length, 1), method: "Deposited events not from the run's own wallets; lobby balance left at the end", conditions: `stopped by ${String(reason)}`, date: new Date().toISOString(),
-      },
-    ];
-    for (const note of report.notes ?? []) print(note);
-    print(`Audit summary: ${report.summary.hands} hands (${report.summary.settled} settled, ${report.summary.voided} voided), ${report.summary.transactions} transactions, ${outsiderAddresses.length} outside owner(s).`);
-    print(`Pages: ${stats.handsSeen.size} hands seen, ${stats.resultsSeen.size} results on every page, deck checks ok ${stats.deckChecksOk} bad ${stats.deckChecksBad}.`);
-    const problems = [...report.problems, ...stats.violations];
-    if (opts.guest !== "none" && outsiderAddresses.length === 0) problems.push("the guest deposited, but the audit found no outside owner");
-    if (stats.resultsSeen.size > 0 && stats.deckChecksOk === 0) problems.push("no Verify deck check was ok");
-    if (problems.length > 0) failure = `${problems.length} problem(s):\n${problems.join("\n")}`;
   } catch (error) {
     failure = text(error);
     for (const p of [...(browsers?.players ?? []), ...(guest?.player !== undefined ? [guest.player] : [])]) failure += `\n--- ${p.label} page log ---\n${p.logs.join("\n")}`;
@@ -360,6 +368,7 @@ async function main(): Promise<number> {
   if (film !== undefined && mode === "fork" && layoutFails(film.layoutProblems.length)) {
     failure = `${failure === undefined ? "" : `${failure}\n`}layout problems: ${film.layoutProblems.length} (see ${film.layoutFile})`;
   }
+  failure = childWatch.withDeath(failure);
   const speed = await sessionSpeed({
     mode, logs: auditLogs, server: server?.timings ?? [],
     reader: prepared === undefined ? undefined : { client: prepared.operator.signer.publicClient, deployment: prepared.deployment },
@@ -386,6 +395,7 @@ async function main(): Promise<number> {
     }
     print(`Results written to ${writeResults(failure === undefined ? full : { ...full, failure }, secrets, keys.runId, RESULTS_ROOT, stem)}`);
   }
+  if (anvil !== undefined) childWatch.stopping(anvil);
   anvil?.kill();
   print(`Run time ${Math.round((Date.now() - started) / 1000)} s`);
   if (failure !== undefined) {

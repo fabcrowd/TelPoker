@@ -14,7 +14,7 @@ import { writeDeploymentFile } from "../../deployFile.js";
 import { FORK_TEST_BALANCE_WEI } from "../../fund.js";
 import { addressOf, generateRunKeys, type RunKeys } from "../../keys.js";
 import { together } from "../../together.js";
-import { buildShared, buildWeb, startHouseBots, startServer, startWeb, waitForHttp, type Child } from "../children.js";
+import { buildShared, buildWeb, childWatch, startHouseBots, startServer, startWeb, waitForHttp, type Child } from "../children.js";
 import { API_ORIGIN, HAND_GAP_SECONDS, WEB_ORIGIN } from "../env.js";
 import { waitUntil } from "../player.js";
 import type { TableInfo } from "./context.js";
@@ -162,6 +162,7 @@ export async function startForkStack(stack: Stack, print: (line: string) => void
   const readyChain = async (): Promise<ForkChain> => {
     await forgeBuild();
     stack.anvil = await startFork();
+    childWatch.add({ name: "anvil fork", proc: stack.anvil, tail: [] });
     return prepare(print);
   };
   const [chain] = await together([readyChain(), buildShared().then(() => buildWeb())]);

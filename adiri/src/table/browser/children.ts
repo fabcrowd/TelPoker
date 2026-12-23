@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import type { Hex } from "viem";
 import { KEY_ENV_NAME } from "../../key.js";
 import { redactAll } from "../keys.js";
+import { ChildWatch } from "./childWatch.js";
 import { lineSplitter, parseTimingLine, type ServerHandTiming } from "./speed.js";
 import { API_ORIGIN, SERVER_PORT, WEB_ORIGIN, WEB_PORT, WS_URL } from "./env.js";
 
@@ -27,6 +28,17 @@ export interface Child {
   tail: string[];
   /** The server's "hand timing" lines, in order. */
   timings?: ServerHandTiming[];
+}
+
+/** Every long-lived child a run starts through this file is watched; a run guards its steps with it. */
+export const childWatch: ChildWatch = new ChildWatch(
+  (line) => void process.stdout.write(`${line}\n`),
+  (child) => stopChild(child),
+);
+
+function watched(child: Child): Child {
+  childWatch.add(child);
+  return child;
 }
 
 /** The test key never reaches a child, whatever the parent's environment holds. */
@@ -88,7 +100,7 @@ export function buildWeb(earlierVaults: readonly string[] = [], extra: Record<st
 }
 
 export function startWeb(earlierVaults: readonly string[] = [], extra: Record<string, string> = {}): Child {
-  return spawnNode("web", WEB_DIR, [nextBin(), "start", "--port", String(WEB_PORT)], { API_ORIGIN, ...earlierVaultsEnv(earlierVaults), ...extra }, []);
+  return watched(spawnNode("web", WEB_DIR, [nextBin(), "start", "--port", String(WEB_PORT)], { API_ORIGIN, ...earlierVaultsEnv(earlierVaults), ...extra }, []));
 }
 
 export interface ServerEnv {
@@ -135,12 +147,12 @@ export function startServer(env: ServerEnv): Child {
 
 /** Starts the server with exactly these settings on top of the parent's environment; `secrets` are removed from the output it keeps. */
 export function startServerWith(settings: Record<string, string>, secrets: readonly Hex[]): Child {
-  return spawnNode("server", SERVER_DIR, ["--import", "tsx", "src/main.ts"], settings, secrets, "pipe");
+  return watched(spawnNode("server", SERVER_DIR, ["--import", "tsx", "src/main.ts"], settings, secrets, "pipe"));
 }
 
 /** Starts the house-bot process with exactly these settings; `secrets` (the bots' keys) are removed from the output it keeps. */
 export function startHouseBots(settings: Record<string, string>, secrets: readonly Hex[]): Child {
-  return spawnNode("house bots", SERVER_DIR, ["--import", "tsx", "src/bot/main.ts"], settings, secrets);
+  return watched(spawnNode("house bots", SERVER_DIR, ["--import", "tsx", "src/bot/main.ts"], settings, secrets));
 }
 
 /** Polls a URL until it answers, the child exits, or the time runs out. */
@@ -191,6 +203,7 @@ export async function stopServer(server: Child, print: (line: string) => void, w
   });
   // A server that has just died has closed its end of the pipe; its exit code tells what happened.
   proc.stdin?.on("error", () => undefined);
+  childWatch.stopping(proc);
   proc.stdin?.write("stop\n");
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([closed, new Promise<void>((resolve) => (timer = setTimeout(resolve, waitMs)))]);
@@ -215,6 +228,7 @@ export async function stopAtClose(server: Child, run: "open" | "scripted", mode:
 export function stopChild(child: Child | undefined): void {
   const pid = child?.proc.pid;
   if (child === undefined || pid === undefined || child.proc.exitCode !== null) return;
+  childWatch.stopping(child.proc);
   if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { stdio: "ignore" });
   else child.proc.kill("SIGKILL");
 }
