@@ -1,5 +1,5 @@
 import { renderHook, act } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Eip1193Provider } from "../wallet";
 import { LEDGER } from "./fixtures";
 import { CONFIG } from "./fixtures";
@@ -48,6 +48,24 @@ describe("targetProblem", () => {
   it.each([["an empty answer", "0x"], ["no answer", null]])("asks the public endpoint when the wallet's node gives %s about the contract", async (_name, code) => {
     const publicNode = wallet("0x7e1", "0x6080").provider;
     expect(await targetProblem(wallet("0x7e1", code).provider, 2017, LEDGER, {}, publicNode)).toBeNull();
+  });
+
+  it("refuses when the wallet changes network while the public endpoint is asked", async () => {
+    let reads = 0;
+    const moving: Eip1193Provider = { request: async ({ method }) => (method === "eth_chainId" ? (++reads === 1 ? "0x7e1" : "0x1") : "0x") };
+    expect(await targetProblem(moving, 2017, LEDGER, {}, wallet("0x7e1", "0x6080").provider)).toBe(wrongChainMessage(1, 2017));
+  });
+
+  it("asks the public endpoint when the wallet never answers about the contract", async () => {
+    vi.useFakeTimers();
+    try {
+      const silent: Eip1193Provider = { request: ({ method }) => (method === "eth_chainId" ? Promise.resolve("0x7e1") : new Promise(() => undefined)) };
+      const problem = targetProblem(silent, 2017, LEDGER, viewProbes(CONFIG), wallet("0x7e1", "0x6080").provider);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await problem).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("refuses when neither the wallet nor the public endpoint shows the contract", async () => {
