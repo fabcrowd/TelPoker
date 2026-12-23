@@ -16,7 +16,8 @@ const STEP_MS = 90_000;
 const BOTS_SIT_MS = 30_000;
 const NO_BOT_WATCH_MS = 20_000;
 const BOTS_LEAVE_MS = 120_000;
-const HAND_END_MS = 120_000;
+// A turn nobody plays is checked where a check is legal, so a hand the newcomer lets pass can take four 45 s turns.
+const HAND_END_MS = 240_000;
 const HANDS_MS = 6 * 60_000;
 /** Layout readings of a turn of the newcomer, at most this many at one table. */
 const TURN_READINGS = 4;
