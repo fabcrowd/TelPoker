@@ -265,6 +265,50 @@ describe("the portrait setting", () => {
     expect(save().disabled).toBe(true);
   });
 
+  /** Saves another hair style and lets the page catch up with what was saved. */
+  async function saveAndCatchUp() {
+    const view = render(<AccountSettings profile={profile} />);
+    fireEvent.click(radio("hair", otherHair));
+    const code = drawn()!;
+    fireEvent.click(save());
+    await screen.findByText("Portrait saved.");
+    view.rerender(<AccountSettings profile={{ ...profile, portrait: code }} />);
+    return view;
+  }
+
+  it("does not bring a saved choice back after the portrait is reset elsewhere", async () => {
+    const { rerender } = await saveAndCatchUp();
+    rerender(<AccountSettings profile={profile} />);
+    expect(drawn()).toBe(automatic);
+    expect(screen.queryByTestId("portrait-reset")).toBeNull();
+  });
+
+  it("follows a portrait saved elsewhere after this page saved one", async () => {
+    const { rerender } = await saveAndCatchUp();
+    rerender(<AccountSettings profile={stored} />);
+    expect(drawn()).toBe(stored.portrait);
+    expect(save().disabled).toBe(true);
+  });
+
+  it("leaves focus where the player moved it while the save was on its way", async () => {
+    const respond = pending();
+    render(
+      <>
+        <AccountSettings profile={profile} />
+        <button type="button">Elsewhere</button>
+      </>,
+    );
+    fireEvent.click(radio("hair", otherHair));
+    const code = drawn()!;
+    save().focus();
+    fireEvent.click(save());
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+    elsewhere.focus();
+    respond({ ...profile, portrait: code });
+    await screen.findByText("Portrait saved.");
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
   it("has no row when the server is older than the feature", () => {
     render(<AccountSettings profile={{ ...profile, portrait: undefined }} />);
     expect(screen.queryByTestId("portrait-editor")).toBeNull();

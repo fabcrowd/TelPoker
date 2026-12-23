@@ -26,7 +26,10 @@ export function PortraitEditor({ profile, busy, onPatch, notice, onEdit }: Portr
   const [sent, setSent] = useState<{ over: MyProfile["portrait"]; choice: PortraitChoice } | null>(null);
   const [saving, setSaving] = useState(false);
   const [finished, setFinished] = useState(0);
+  const root = useRef<HTMLDivElement>(null);
   const result = useRef<HTMLDivElement>(null);
+  // Dropped for good once the page's profile moves on: the old value can come back (a reset in another tab) and must not revive it.
+  if (sent && sent.over !== profile.portrait) setSent(null);
   const stored = profile.portrait ? parsePortrait(profile.portrait) : null;
   const current = sent && sent.over === profile.portrait ? sent.choice : (stored ?? automaticPortrait(profile.username));
   const choice = draft ?? current;
@@ -34,21 +37,24 @@ export function PortraitEditor({ profile, busy, onPatch, notice, onEdit }: Portr
 
   // The pressed button is then disabled or gone, which would drop a keyboard user's focus to the page body. An effect, so the result is already there to be read.
   useEffect(() => {
-    if (finished) result.current?.focus();
+    const active = document.activeElement;
+    // A player who has moved on to another control keeps it.
+    if (finished && (!active || active === document.body || root.current?.contains(active))) result.current?.focus();
   }, [finished]);
 
   async function store(portrait: string | null, next: PortraitChoice, done: string) {
     setSaving(true);
     if (await onPatch({ portrait }, done)) {
       setSent({ over: profile.portrait, choice: next });
-      setDraft(next);
+      // Not pinned to the stored choice, so a later change from elsewhere shows here.
+      setDraft(null);
     }
     setSaving(false);
     setFinished((count) => count + 1);
   }
 
   return (
-    <div className={`${settings.row} ${styles.row}`} data-testid="portrait-editor">
+    <div ref={root} className={`${settings.row} ${styles.row}`} data-testid="portrait-editor">
       <div>
         <p className={settings.name}>Portrait</p>
         <p className={settings.help}>Shown at the table, in the lobby, on leaderboards and on your profile.</p>
