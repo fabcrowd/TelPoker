@@ -29,6 +29,8 @@ export interface TopBarProps extends BarStatusProps {
   onToggleDrawer: (open: boolean) => void;
   onLeave: () => void;
   onOpenSettings?: () => void;
+  /** The chat button on a full bar, and the mark of unread messages. Null without a chat. */
+  chat?: { open: boolean; unread: number; onToggle: () => void } | null;
   muted?: boolean;
   onToggleMuted?: () => void;
   /** Beside the table name: the testnet tag, the help link and the connection. */
@@ -38,10 +40,12 @@ export interface TopBarProps extends BarStatusProps {
 }
 
 /** The one bar of the table page: back, table name and stakes on the left; account, key, balance, cashier, settings and Leave table on the right (UI-DESIGN 5.6). */
-export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onLeave, onOpenSettings, muted = false, onToggleMuted, notes = null, resultShowing = false, ...status }: TopBarProps) {
+export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onLeave, onOpenSettings, chat = null, muted = false, onToggleMuted, notes = null, resultShowing = false, ...status }: TopBarProps) {
   const hand = state?.hand ?? null;
   const fee = feeText(state?.rules);
   const full = useWindowAtLeast(FULL_BAR_PX);
+  const unread = chat?.unread ?? 0;
+  const unreadText = unread === 0 ? "" : `, ${unread} unread`;
   // The target of a toggle press is decided when the press starts, so an effect that flips the drawer before the click lands cannot undo it.
   const gesture = useRef<boolean | null>(null);
   return (
@@ -93,7 +97,7 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
       </div>
       <div className={styles.topRight}>
         {full ? <BarStatus {...status} /> : null}
-        <button type="button" className={full ? "tp-btn small" : `tp-iconbtn ${styles.menuBtn}`} aria-label={full ? undefined : "Table menu"} onPointerDown={() => { gesture.current = !drawerOpen; }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") gesture.current = !drawerOpen; }} onClick={() => { onToggleDrawer(gesture.current ?? !drawerOpen); gesture.current = null; }} aria-expanded={drawerOpen} aria-controls="table-drawer" data-testid="toggle-drawer">
+        <button type="button" className={full ? "tp-btn small" : `tp-iconbtn ${styles.menuBtn}`} aria-label={full ? undefined : `Table menu${unread > 0 ? `, chat${unreadText}` : ""}`} onPointerDown={() => { gesture.current = !drawerOpen; }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") gesture.current = !drawerOpen; }} onClick={() => { onToggleDrawer(gesture.current ?? !drawerOpen); gesture.current = null; }} aria-expanded={drawerOpen} aria-controls="table-drawer" data-testid="toggle-drawer">
           {full ? (
             "Cashier"
           ) : (
@@ -101,7 +105,16 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
               <path d="M4 7h16M4 12h16M4 17h16" />
             </svg>
           )}
+          {!full && unread > 0 ? <span className={styles.unread} data-testid="chat-unread" /> : null}
         </button>
+        {full && chat ? (
+          <button type="button" className={`tp-btn small quiet ${styles.chatBtn}`} onClick={chat.onToggle} aria-label={`Chat${unreadText}`} aria-expanded={chat.open} aria-controls="table-drawer" data-hotkeys="off" data-testid="open-chat">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 5h16v11H11l-5 4v-4H4z" />
+            </svg>
+            {unread > 0 ? <span className={styles.unread} data-testid="chat-unread" /> : null}
+          </button>
+        ) : null}
         {full && onToggleMuted ? <MuteButton muted={muted} onToggle={onToggleMuted} /> : null}
         {full && onOpenSettings ? (
           <button type="button" className="tp-btn small quiet" onClick={onOpenSettings} aria-label="Table settings" data-testid="open-settings">

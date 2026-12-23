@@ -68,6 +68,7 @@ services:
       RELAYER_MIN_BALANCE_WEI: ${RELAYER_MIN_BALANCE_WEI:-}
       WS_MAX_CONNECTIONS: ${WS_MAX_CONNECTIONS:-}
       WS_MAX_CONNECTIONS_PER_IP: ${WS_MAX_CONNECTIONS_PER_IP:-}
+      CHAT_MODERATORS: ${CHAT_MODERATORS:-}
       HOUSE_BOTS: ${HOUSE_BOTS:-}
       # The test-TEL claim is off while the key is empty.
       FAUCET_PRIVATE_KEY: ${FAUCET_PRIVATE_KEY:-}
@@ -107,6 +108,42 @@ services:
       - no-new-privileges:true
     networks:
       - edge
+    logging: *logging
+
+  # The operator's dashboard. Private: its port is published on the host's loopback address only, so it is reached through
+  # SSH (`npm run admin` on the operator's computer) and never from the internet. Caddy must never get a route to it. It
+  # reads the database and the server's public routes, and holds no key.
+  admin:
+    image: ${SERVER_IMAGE:?set it in infra/.env}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["npm", "run", "admin", "-w", "@telcoinpoker/server"]
+    ports:
+      - "127.0.0.1:4300:4300"
+    environment:
+      NODE_ENV: production
+      # Inside the container only; the line above decides who can reach it.
+      ADMIN_HOST: 0.0.0.0
+      ADMIN_PORT: "4300"
+      ADMIN_SERVER_URL: http://server:4000
+      DATABASE_URL: postgres://telcoinpoker:${POSTGRES_PASSWORD:?set it in infra/.env}@postgres:5432/telcoinpoker
+      HOUSE_BOTS: ${HOUSE_BOTS:-}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.ADMIN_PORT + '/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      # Not on `edge`: Caddy and the bots cannot reach it.
+      - admin
+      - data
     logging: *logging
 
   postgres:
@@ -170,6 +207,8 @@ networks:
         - subnet: 172.30.57.0/24
           # Addresses given out automatically come from the upper half, so no other container can take Caddy's.
           ip_range: 172.30.57.128/25
+  # Only so that the dashboard's port can be published: Docker publishes nothing for a container on internal networks alone.
+  admin:
   data:
     # No way out to the internet for the database and the backup.
     internal: true

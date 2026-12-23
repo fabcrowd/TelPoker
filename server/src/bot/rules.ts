@@ -1,5 +1,5 @@
-// The pure decisions of a house bot, made from the public table state alone.
-import { decide, type LegalView, type PublicSeatView, type PublicTableState } from "@telcoinpoker/shared";
+// The pure decisions of a house bot around the hands, made from the public table state alone. Its play is in strategy.ts.
+import { type PublicSeatView, type PublicTableState } from "@telcoinpoker/shared";
 
 /** How long a bot stays at a table without a visitor. */
 export const IDLE_LEAVE_MS = 30_000;
@@ -103,28 +103,4 @@ export function nameCandidates(index: number): string[] {
 
 export function retryDelayMs(attempt: number): number {
   return Math.min(RETRY_MIN_MS * 2 ** Math.min(attempt, 30), RETRY_MAX_MS);
-}
-
-export interface Move {
-  action: 0 | 1 | 2 | 3;
-  amount: bigint;
-}
-
-/** The calm policy's choice as the protocol's action numbers. */
-export function chooseMove(legal: LegalView, boardCount: number, anyAllIn: boolean, roll: number): Move {
-  const decision = decide({
-    plan: "calm",
-    boardCount,
-    legal: { fold: legal.fold, check: legal.check, call: legal.call !== null, raise: legal.raiseMin !== null },
-    isShort: false,
-    anyAllIn,
-    raisedOver: false,
-    timeoutDone: false,
-    isLeaver: false,
-    roll,
-  });
-  if (decision.kind === "raise" && legal.raiseMin !== null) return { action: 3, amount: BigInt(legal.raiseMin) };
-  if (decision.kind === "check") return { action: 1, amount: 0n };
-  if (decision.kind === "call") return { action: 2, amount: 0n };
-  return { action: 0, amount: 0n };
 }

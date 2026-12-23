@@ -4,6 +4,7 @@ import { type HandResultView, type PublicTableState, type ServerMessage, type Ta
 import type { Address, Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { reconnectDelayMs } from "../backoff";
 import type { ChainContext } from "./chain";
 import { answerSeedRequest, createSeedGate } from "./seedFlow";
 
@@ -41,14 +42,6 @@ export interface ExpectedContracts {
 /** True when the server's hello names another chain or hand ledger than the loaded config: the server behind this URL was replaced. */
 export function helloMatches(hello: { chainId: number; handLedger: string }, expected: ExpectedContracts): boolean {
   return hello.chainId === expected.chainId && hello.handLedger.toLowerCase() === expected.handLedger.toLowerCase();
-}
-
-const RECONNECT_BASE_MS = 1000;
-const RECONNECT_CAP_MS = 15_000;
-
-/** The wait before the next try after `failures` failed attempts in a row (1 or more): it doubles up to a cap. */
-export function reconnectDelayMs(failures: number): number {
-  return Math.min(RECONNECT_CAP_MS, RECONNECT_BASE_MS * 2 ** (failures - 1));
 }
 
 /** Opens the game channel: watches the table, and proves the session key when one is given. */

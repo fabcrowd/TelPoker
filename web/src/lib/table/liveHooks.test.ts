@@ -8,7 +8,8 @@ import { forceReducedMotion, setMotionMode } from "./motion";
 import { NOTICE_MS, useExpiringNotice, useLocalNotice } from "./notices";
 import { useCommitmentCheck } from "./useCommitmentCheck";
 import { holdMs } from "./useHeldTable";
-import { reconnectDelayMs, useTableSocket } from "./useTableSocket";
+import { reconnectDelayMs } from "../backoff";
+import { useTableSocket } from "./useTableSocket";
 import { useTxList } from "./useTxList";
 
 const mocks = vi.hoisted(() => ({ check: vi.fn() }));

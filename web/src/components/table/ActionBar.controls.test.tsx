@@ -99,12 +99,16 @@ describe("hotkeys", () => {
     render(
       <>
         <input data-testid="chat" />
+        <div data-hotkeys="off">
+          <button type="button">Send</button>
+        </div>
         <ActionBar legal={legal()} onAct={onAct} {...facing} />
       </>,
     );
     key("f", { repeat: true });
     for (const k of ["f", "c", "Enter"]) key(k, {}, screen.getByTestId("chat"));
     key("3", {}, screen.getByTestId("chat"));
+    for (const k of ["f", "c", "3"]) key(k, {}, screen.getByRole("button", { name: "Send" }));
     expect(onAct).not.toHaveBeenCalled();
     expect(field().value).toBe("800");
     key("c", {}, screen.getByLabelText("Raise size"));

@@ -64,8 +64,8 @@ describe("the drawer's tabs", () => {
 
 describe("the bar and the drawer in the layout check", () => {
   it("measures the ids the page has now", () => {
-    expect(TOP_CONTROL_IDS).toEqual(["back-link", "table-meta-head", "header-account", "header-sign-in", "mute-toggle", "how-it-works", "testnet-banner", "connection-state", "toggle-drawer", "open-settings", "leave-table"]);
-    expect(DRAWER_CONTROL_IDS).toEqual(["drawer-tab-cashier", "drawer-tab-receipt", "drawer-tab-votes", "drawer-tab-settings", "drawer-tab-help", "drawer-close"]);
+    expect(TOP_CONTROL_IDS).toEqual(["back-link", "table-meta-head", "header-account", "header-sign-in", "mute-toggle", "how-it-works", "testnet-banner", "connection-state", "toggle-drawer", "open-chat", "open-settings", "leave-table"]);
+    expect(DRAWER_CONTROL_IDS).toEqual(["drawer-tab-cashier", "drawer-tab-chat", "drawer-tab-receipt", "drawer-tab-votes", "drawer-tab-settings", "drawer-tab-help", "drawer-close"]);
   });
 
   it("catches two drawer controls that overlap", () => {

@@ -35,6 +35,9 @@
 .barUser { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 .topRight { display: flex; align-items: center; gap: 10px; flex: none; position: static; }
 .topRight > * { flex: none; position: static; margin: 0; }
+/* A dot for unread chat messages; the button's label says how many. */
+.topRight > .chatBtn, .topRight > .menuBtn { position: relative; }
+.unread { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--brass-400); }
 .sep { width: 1px; height: 28px; background: var(--line); margin: 0 6px; }
 .roomWrap { position: relative; min-height: 0; display: grid; }
 .room { position: relative; overflow: hidden; min-height: 0; }
@@ -182,6 +185,10 @@
 }
 @media (min-width: 1101px) and (max-width: 1699px) {
   .drawer { width: 340px; }
+  /* Six tabs and the close button in 312 px. */
+  .drawerTabs { gap: 4px; }
+  .drawerTabs > :global(.tp-tabs) { gap: 9px; }
+  .drawerTabs > :global(.tp-tabs) > * { font-size: 13px; }
 }
 /* 1100 px is FULL_BAR_PX of BarStatus.tsx less one: below it the bar has a menu button and the drawer is a sheet. */
 @media (max-width: 1100px) {

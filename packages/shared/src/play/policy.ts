@@ -1,5 +1,5 @@
 // Which button a player presses, as a pure function of what it can see. The caller turns a raise kind into an amount.
-// Used by the browser test players (adiri) and by the house bots (server/src/bot).
+// Used by the browser test players (adiri) only: it does not look at the cards. The house bots play by server/src/bot/strategy.ts.
 
 export type Plan = "foldPreflop" | "showdown" | "sidepot" | "timeoutFold" | "leave" | "random" | "calm";
 

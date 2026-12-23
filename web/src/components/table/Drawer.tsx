@@ -3,10 +3,11 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import styles from "./Table.module.css";
 
-export type DrawerTab = "cashier" | "receipt" | "votes" | "settings" | "help";
+export type DrawerTab = "cashier" | "chat" | "receipt" | "votes" | "settings" | "help";
 
-const ALL_TABS: readonly { id: DrawerTab; label: string }[] = [
+const TABS: readonly { id: DrawerTab; label: string }[] = [
   { id: "cashier", label: "Cashier" },
+  { id: "chat", label: "Chat" },
   { id: "receipt", label: "Receipt" },
   { id: "votes", label: "Votes" },
   { id: "settings", label: "Settings" },
@@ -31,15 +32,15 @@ export interface DrawerProps {
   onClose: () => void;
   /** Shown above the tabs: what a narrow top bar has no room for. */
   status?: ReactNode;
-  /** A tab without a panel is not offered. */
-  panels: Record<Exclude<DrawerTab, "votes">, ReactNode> & { votes?: ReactNode };
+  /** A tab without a panel is not offered: a server without a chat or without votes gives none. */
+  panels: Record<Exclude<DrawerTab, "chat" | "votes">, ReactNode> & { chat?: ReactNode; votes?: ReactNode };
 }
 
 /** The side drawer: docked beside the room on a wide window, a sheet from the bottom on a narrow one. Every panel stays mounted, so a typed amount or a deck verdict survives a tab change. */
 export function Drawer({ open, tab, onTab, onClose, status = null, panels }: DrawerProps) {
-  const TABS = ALL_TABS.filter((t) => panels[t.id] !== undefined);
+  const tabs = TABS.filter((t) => panels[t.id] !== undefined);
   function onTabKey(event: KeyboardEvent<HTMLDivElement>): void {
-    const next = TABS[nextIndex(event.key, TABS.findIndex((t) => t.id === tab), TABS.length) ?? -1];
+    const next = tabs[nextIndex(event.key, tabs.findIndex((t) => t.id === tab), tabs.length) ?? -1];
     if (next === undefined) return;
     event.preventDefault();
     onTab(next.id);
@@ -49,7 +50,7 @@ export function Drawer({ open, tab, onTab, onClose, status = null, panels }: Dra
     <aside
       id="table-drawer"
       className={`${styles.drawer} ${open ? "" : styles.drawerClosed}`}
-      aria-label="Cashier, receipt, votes, settings and help"
+      aria-label="Cashier, chat, receipt, votes, settings and help"
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
@@ -61,8 +62,8 @@ export function Drawer({ open, tab, onTab, onClose, status = null, panels }: Dra
         {status ? <div className={styles.drawerStatus}>{status}</div> : null}
         <div className={styles.drawerTabs}>
           <div className="tp-tabs" role="tablist" aria-label="Table drawer" onKeyDown={onTabKey}>
-            {TABS.map((t) => (
-              <button key={t.id} id={tabId(t.id)} type="button" role="tab" className={t.id === tab ? "on" : ""} aria-selected={t.id === tab} aria-controls={panelId(t.id)} tabIndex={t.id === tab ? 0 : -1} onClick={() => onTab(t.id)} data-testid={tabId(t.id)}>
+            {tabs.map((t) => (
+              <button key={t.id} id={tabId(t.id)} type="button" role="tab" className={t.id === tab ? "on" : ""} aria-selected={t.id === tab} aria-controls={panelId(t.id)} tabIndex={t.id === tab ? 0 : -1} data-hotkeys={t.id === "chat" ? "off" : undefined} onClick={() => onTab(t.id)} data-testid={tabId(t.id)}>
                 {t.label}
               </button>
             ))}
@@ -75,7 +76,7 @@ export function Drawer({ open, tab, onTab, onClose, status = null, panels }: Dra
         </div>
       </div>
       <div className={styles.drawerBody}>
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <div key={t.id} id={panelId(t.id)} role="tabpanel" aria-labelledby={tabId(t.id)} className={styles.drawerPanel} hidden={t.id !== tab} data-testid={panelId(t.id)}>
             {panels[t.id]}
           </div>

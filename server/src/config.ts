@@ -35,6 +35,8 @@ export interface ServerConfig {
   table: TableEnvConfig | null;
   /** Null unless FAUCET_PRIVATE_KEY is set (testnet only). */
   faucet: FaucetEnvConfig | null;
+  /** Lower-case addresses that may take chat messages down. Empty: nobody can. */
+  chatModerators: ReadonlySet<string>;
 }
 
 export interface FaucetEnvConfig {
@@ -186,6 +188,13 @@ function houseBots(env: Record<string, string | undefined>, tableIds: readonly n
     bots.set(table, new Set(addresses));
   }
   return bots;
+}
+
+/** Comma-separated addresses. A mistyped one fails startup, so it never silently leaves the chat without a moderator. */
+function chatModerators(env: Record<string, string | undefined>): Set<string> {
+  const entries = (env.CHAT_MODERATORS ?? "").split(",").map((v) => v.trim()).filter(Boolean);
+  if (entries.some((v) => !isAddress(v))) throw tableError("has an entry that is not an EVM address with a valid checksum", "CHAT_MODERATORS");
+  return new Set(entries.map((v) => v.toLowerCase()));
 }
 
 function address(env: Record<string, string | undefined>, key: string): Address {
@@ -360,5 +369,6 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
     telcoin,
     table,
     faucet: loadFaucetEnv(env, telcoin.network, table),
+    chatModerators: chatModerators(env),
   };
 }

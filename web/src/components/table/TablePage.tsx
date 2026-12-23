@@ -24,6 +24,10 @@ import { useTableSocket } from "../../lib/table/useTableSocket";
 import { useTxList } from "../../lib/table/useTxList";
 import { useWalletSession } from "../../lib/table/useWalletSession";
 import { verifyDeckOnChain } from "../../lib/table/verifyDeck";
+import chatStyles from "../chat/Chat.module.css";
+import { ChatPanel } from "../chat/ChatPanel";
+import { connectedText } from "../chat/connectedText";
+import { useTableChat } from "../chat/useTableChat";
 import { ActionArea, type ActionAreaProps } from "./ActionArea";
 import { TestnetBanner, TrustFacts } from "./Banners";
 import { BarStatus, FULL_BAR_PX, useWindowAtLeast } from "./BarStatus";
@@ -144,6 +148,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const commitment = useCommitmentCheck(chain, hole);
 
   const username = session.me?.profile?.username ?? null;
+  const { chat, unread, hidden, hide, showAll } = useTableChat(username, drawerOpen && drawerTab === "chat");
   const mySeatView = state && username ? state.seats.find((s) => s.username === username) : undefined;
   const mySeat = mySeatView?.seat ?? null;
   const myPendingBuyIn = state && username ? state.pending.some((p) => p.kind === "buyIn" && p.username === username) : false;
@@ -274,6 +279,8 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   }, [cashierOpen, openDrawerAt]);
   const dismissKeyPrompt = useCallback(() => setKeyPromptDismissed(true), []);
   const openSettings = useCallback(() => openDrawerAt("settings"), [openDrawerAt]);
+  const chatOpen = drawerOpen && drawerTab === "chat";
+  const onToggleChat = useCallback((): void => (chatOpen ? closeDrawer() : openDrawerAt("chat", chat.you === "ok" ? "chat-input" : undefined)), [chatOpen, closeDrawer, openDrawerAt, chat.you]);
   const openReceipt = useCallback(() => openDrawerAt("receipt"), [openDrawerAt]);
   const openTrustFacts = useCallback(() => openDrawerAt("help", undefined, "trust-note"), [openDrawerAt]);
   // The bar's button is the cashier's; on a narrow screen it is the menu, which comes back on the tab the player left.
@@ -348,6 +355,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
             onToggleDrawer={onToggleDrawer}
             nowSeconds={Math.floor(nowMs / 1000)}
             onOpenSettings={openSettings}
+            chat={chat.phase === "on" ? { open: chatOpen, unread, onToggle: onToggleChat } : null}
             muted={muted}
             onToggleMuted={toggleMuted}
             onLeave={onLeave}
@@ -501,6 +509,16 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
             ) : (
               <p className="t-small c-2">{session.me?.profile ? "The cashier opens once your wallet is connected and the table service answers." : "Sign in with your wallet and pick a username to use the cashier."}</p>
             ),
+          ...(chat.phase === "on"
+            ? {
+                chat: (
+                  <div className={chatStyles.drawer}>
+                    <p className="t-small c-3" data-testid="chat-connected">{["Every table and the lobby share this chat.", connectedText(chat)].filter(Boolean).join(" ")}</p>
+                    <ChatPanel chat={chat} me={username} hidden={hidden} onHide={hide} onShowAll={showAll} returnTo={`/table/${tableId}`} />
+                  </div>
+                ),
+              }
+            : {}),
           receipt: (
             <>
               {result ? (

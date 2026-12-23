@@ -6,6 +6,8 @@ export interface SeatSnap {
   mine: boolean;
   turn: boolean;
   occupied: boolean;
+  /** The seat carries the BOT tag. */
+  bot: boolean;
   stackText: string | null;
   /** The exact confirmed stack in wei (the page's data-wei); the text may be mid-count. Null when the page has no such attribute. */
   stackWei: string | null;
@@ -86,7 +88,7 @@ const SNAPSHOT_JS = `(() => {
     const t = e.textContent || '';
     seats.push({
       n, mine: e.getAttribute('data-mine') === 'true', turn: e.getAttribute('data-turn') === 'true',
-      occupied: !!q('seat-' + n + '-stack'), stackText: text('seat-' + n + '-stack'), stackWei: attr('seat-' + n + '-stack', 'data-wei'), betText: text('seat-' + n + '-bet'),
+      occupied: !!q('seat-' + n + '-stack'), bot: !!q('seat-' + n + '-bot'), stackText: text('seat-' + n + '-stack'), stackWei: attr('seat-' + n + '-stack', 'data-wei'), betText: text('seat-' + n + '-bet'),
       allIn: t.includes('All in'), folded: t.includes('Folded'), leaving: t.includes('Leaving'),
       canSit: !!q('sit-here-' + n), pending: !!q('seat-' + n + '-pending'), text: t,
     });

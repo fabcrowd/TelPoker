@@ -21,8 +21,9 @@ export async function waitForBar(page: Page, wanted: RegExp): Promise<void> {
   });
 }
 
-export async function startBlindsVote(page: Page): Promise<void> {
+export async function startBlindsVote(page: Page, whileOpen: () => Promise<void> = async () => undefined): Promise<void> {
   await openDrawerTab(page, "votes");
+  await whileOpen();
   await press(page, page.getByTestId("start-blinds-vote"), { timeout: WAIT_MS });
   await ensureDrawerClosed(page);
 }

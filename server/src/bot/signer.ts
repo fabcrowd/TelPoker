@@ -11,7 +11,7 @@ import {
 import { bytesToHex, getAbiItem, toFunctionSelector, type Address, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { randomBytes } from "node:crypto";
-import type { Move } from "./rules";
+import type { Move } from "./strategy";
 
 /** The server refuses a buy-in or leave whose deadline is less than ten minutes ahead. */
 const DEADLINE_SECONDS = 3600;
