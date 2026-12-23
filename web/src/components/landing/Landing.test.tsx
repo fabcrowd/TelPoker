@@ -94,11 +94,11 @@ describe("what the landing says", () => {
     expect(screen.getByRole("link", { name: "Read the contracts on GitHub" }).getAttribute("href")).toBe(PROJECT_URL);
   });
 
-  it("says what trying costs in words that hold whether or not the site offers a claim", () => {
+  it("says what trying costs, and that this site sends the chips itself", () => {
     render(<Landing />);
     const cost = screen.getByRole("region", { name: "What it costs to try" }).textContent;
     expect(cost).toContain("Nothing. You need a wallet, and test chips are free.");
-    expect(cost).toContain("Claim them on this site when it offers a claim, or get test TEL from the public Adiri faucet.");
+    expect(cost).toContain("This site sends them to your wallet: sign in and press Claim. You need no TEL of your own and no faucet.");
     expect(cost).toContain("Test chips cannot be bought here or cashed out for money.");
   });
 

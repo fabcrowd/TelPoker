@@ -87,7 +87,8 @@ describe("the free claim at a table", () => {
   it("a player who has used the claim still finds the public faucet in the cashier", async () => {
     faucet = { enabled: true, amountWei: CLAIM.amountWei, available: true, claim: CLAIM };
     await show(1280, { lobby: 100n * TEL });
-    expect(screen.getByRole("link", { name: "Open the faucet" })).toBeTruthy();
+    const cashier = within(screen.getByTestId("table-drawer")).getAllByRole("link", { name: "Telcoin's public Adiri faucet" });
+    expect(cashier.some((link) => link.parentElement?.textContent?.includes("Out of test TEL? Telcoin's public Adiri faucet, a separate site, sends more."))).toBe(true);
   });
 
   it("on a phone, the bar that stays after the prompt is dismissed leads to the claim first, and to the deposit once there are chips", async () => {
@@ -157,7 +158,8 @@ describe("the free claim at a table", () => {
     faucet = { enabled: true, amountWei: CLAIM.amountWei, available: true, claim: CLAIM };
     await show(390, { decision: "missing", lobby: 100n * TEL });
     expect(claimIn("prompt-claim")).toBeNull();
-    expect(within(screen.getByTestId("prompt-claim")).getByRole("link", { name: "Get test TEL at the Adiri faucet" })).toBeTruthy();
+    const link = within(screen.getByTestId("prompt-claim")).getByRole("link", { name: "Telcoin's public Adiri faucet" });
+    expect(link.classList.contains("btn")).toBe(false);
     expect(screen.getByTestId("prompt-renew-key")).toBeTruthy();
   });
 

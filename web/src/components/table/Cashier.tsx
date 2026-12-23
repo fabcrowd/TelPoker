@@ -294,11 +294,11 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
           {testnet && (claim === null || (!canClaim && missing === 0n)) ? (
             <>
               {" "}
-              Need test TEL?{" "}
+              Out of test TEL?{" "}
               <a href={ADIRI_FAUCET_URL} target="_blank" rel="noreferrer">
-                Open the faucet
+                Telcoin&apos;s public Adiri faucet
               </a>
-              .
+              , a separate site, sends more.
             </>
           ) : null}
         </span>

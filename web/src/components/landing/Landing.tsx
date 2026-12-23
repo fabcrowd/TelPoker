@@ -85,7 +85,7 @@ export function Landing() {
         </h2>
         <div className={styles.cost}>
           <p className={styles.answer}>Nothing. You need a wallet, and test chips are free.</p>
-          <p>Claim them on this site when it offers a claim, or get test TEL from the public Adiri faucet.</p>
+          <p>This site sends them to your wallet: sign in and press Claim. You need no TEL of your own and no faucet.</p>
           <p>Signing in is one signature: no gas and no transaction. Test chips cannot be bought here or cashed out for money.</p>
           <a href={START_HREF} className="btn">
             Take a seat
