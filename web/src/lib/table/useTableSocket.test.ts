@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { helloMatches } from "./useTableSocket";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { helloMatches, useTableSocket } from "./useTableSocket";
 
 describe("helloMatches", () => {
   const expected = { chainId: 2017, handLedger: "0x00000000000000000000000000000000000000A1" };
@@ -11,5 +12,136 @@ describe("helloMatches", () => {
   it("rejects another ledger (a replaced server) or another chain", () => {
     expect(helloMatches({ chainId: 2017, handLedger: "0x00000000000000000000000000000000000000b2" }, expected)).toBe(false);
     expect(helloMatches({ chainId: 731, handLedger: expected.handLedger }, expected)).toBe(false);
+  });
+});
+
+describe("a connection that has gone silent", () => {
+  class FakeSocket {
+    static readonly OPEN = 1;
+    static all: FakeSocket[] = [];
+    /** Whether a ping gets its pong, as from a server that is still there. */
+    static answers = false;
+    readyState = 0;
+    pings = 0;
+    closed = false;
+    onopen: () => void = () => undefined;
+    onclose: () => void = () => undefined;
+    onmessage: (e: { data: string }) => void = () => undefined;
+    constructor(readonly url: string) {
+      FakeSocket.all.push(this);
+    }
+    send(data: string): void {
+      if ((JSON.parse(data) as { type: string }).type !== "ping") return;
+      this.pings += 1;
+      if (FakeSocket.answers) setTimeout(() => this.onmessage({ data: JSON.stringify({ type: "pong" }) }), 50);
+    }
+    // Like a browser, the close event comes later than the call.
+    close(): void {
+      this.closed = true;
+    }
+    open(): void {
+      this.readyState = 1;
+      this.onopen();
+    }
+    drop(): void {
+      this.readyState = 3;
+      this.onclose();
+    }
+  }
+  const last = (): FakeSocket => FakeSocket.all.at(-1)!;
+  const start = () => renderHook(() => useTableSocket({ wsUrl: "ws://localhost/ws", table: 1, owner: null, sessionKey: null, chain: null }));
+  const pass = (ms: number): void => act(() => void vi.advanceTimersByTime(ms));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeSocket.all = [];
+    FakeSocket.answers = false;
+    vi.stubGlobal("WebSocket", FakeSocket);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("is pinged and replaced by a new connection within 25 seconds", () => {
+    const { result } = start();
+    const old = last();
+    act(() => old.open());
+    pass(10_000);
+    expect(old.pings).toBe(1);
+    pass(10_000);
+    expect(old.closed).toBe(true);
+    expect(result.current).toMatchObject({ connected: false, attempts: 1 });
+    expect(result.current.send({ type: "watch", table: 1 })).toBe(false);
+    pass(5_000);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("is not suspected while every ping is answered", () => {
+    FakeSocket.answers = true;
+    const { result } = start();
+    act(() => last().open());
+    pass(120_000);
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(last().pings).toBeGreaterThanOrEqual(11);
+    expect(result.current.connected).toBe(true);
+  });
+
+  it("does not take the new connection down when its close event arrives late", () => {
+    const { result } = start();
+    const old = last();
+    act(() => old.open());
+    pass(21_000);
+    expect(FakeSocket.all).toHaveLength(2);
+    act(() => last().open());
+    act(() => old.drop());
+    expect(result.current).toMatchObject({ connected: true, attempts: 0 });
+    pass(5_000);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  for (const [name, wake] of [
+    ["the browser is back online", () => window.dispatchEvent(new Event("online"))],
+    ["the page becomes visible", () => document.dispatchEvent(new Event("visibilitychange"))],
+  ] as const) {
+    it(`is checked at once when ${name}, and replaced within 5 seconds`, () => {
+      const { result } = start();
+      const old = last();
+      act(() => old.open());
+      // Just before the regular ping, which must not cut the 5 seconds short.
+      pass(9_999);
+      act(() => void wake());
+      expect(old.pings).toBe(1);
+      pass(4_999);
+      expect(old.closed).toBe(false);
+      pass(1);
+      expect(old.closed).toBe(true);
+      expect(result.current.connected).toBe(false);
+    });
+  }
+
+  it("is kept when it answers the check after waking", () => {
+    FakeSocket.answers = true;
+    start();
+    act(() => last().open());
+    act(() => void window.dispatchEvent(new Event("online")));
+    expect(last().pings).toBe(1);
+    pass(30_000);
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it("leaves no timer or listener behind when the page goes", () => {
+    const { unmount } = start();
+    const socket = last();
+    act(() => socket.open());
+    act(() => void window.dispatchEvent(new Event("online")));
+    expect(socket.pings).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    window.dispatchEvent(new Event("online"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(socket.pings).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
