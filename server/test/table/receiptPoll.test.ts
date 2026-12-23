@@ -2,9 +2,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { keccak256, parseTransaction, recoverTransactionAddress, type Hex } from "viem";
 import { loadConfig } from "../../src/config";
+import { createChainAdapter } from "../../src/table/chain";
 import { pollReceipt } from "../../src/table/receiptPoll";
 import { Relayer, type TxFields } from "../../src/table/relayer";
-import { HaltedError } from "../../src/table/types";
+import { HaltedError, type ActCall } from "../../src/table/types";
 import { chainFor, createViemTransport } from "../../src/table/viemTransport";
 import { BLOCK_TIMESTAMP, FakeRpc, type RpcAnswer } from "./fakeRpc";
 
@@ -132,6 +133,25 @@ describe("the real transport", () => {
     node.override = () => ({ error: { code: 3, message: "execution reverted" } });
     await expect(publicClient.call({ to: TO, data: "0x01" })).rejects.toThrow();
     expect(node.count("eth_call")).toBe(1);
+  });
+
+  it("simulates a player's call with viem's default retries, while the table loop's reads keep the long ones", async () => {
+    const { node, publicClient } = await quick();
+    const chain = createChainAdapter({ publicClient, relayer: {} as never, relayerAddress: TO, handLedger: TO, playerVault: TO, chainId: 2017 });
+    node.override = () => ({ http: 503 });
+    const call: ActCall = { kind: "act", handId: 5n, seq: 0, action: 2, amount: 0n, deadline: 2_000_000_000n, signature: `0x${"11".repeat(65)}` };
+    await expect(chain.simulate(call)).rejects.toThrow();
+    expect(node.count("eth_call")).toBe(4);
+    await expect(chain.blockNumber()).rejects.toThrow();
+    expect(node.count("eth_blockNumber")).toBe(7);
+  });
+
+  it("hands viem the production retry values: six from 1 s for the table loop, its defaults for players", () => {
+    const url = "http://127.0.0.1:1";
+    const chain = chainFor({ chainId: 2017, chainName: "fake" } as never, url);
+    const { publicClient } = createViemTransport({ chain, rpcUrl: url, privateKey: generatePrivateKey() });
+    expect(publicClient.transport).toMatchObject({ retryCount: 6, retryDelay: 1_000 });
+    expect(publicClient.forPlayers?.transport).toMatchObject({ retryCount: 3, retryDelay: 150 });
   });
 
   it("reads the latest and the pending nonce of its own key", async () => {

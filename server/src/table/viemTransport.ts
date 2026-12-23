@@ -52,8 +52,14 @@ export function chainFor(network: TelcoinNetwork, rpcUrl: string): Chain {
   });
 }
 
+/**
+ * The table loop's read client. `forPlayers` reads with viem's default retries, about a second of waiting, for what a player
+ * waits on: an action has to be answered before its turn is timed out.
+ */
+export type ReadClient = PublicClient & { forPlayers?: PublicClient };
+
 export interface ViemTransportBundle {
-  publicClient: PublicClient;
+  publicClient: ReadClient;
   address: Address;
   transport: RelayerTransport;
 }
@@ -70,7 +76,9 @@ export function createViemTransport(input: { chain: Chain; rpcUrl: string; priva
       throw sanitizeError(error, privateKey);
     }
   };
-  const publicClient = createPublicClient({ chain, transport: http(rpcUrl, { retryCount: READ_RETRY_COUNT, retryDelay, timeout: HTTP_TIMEOUT_MS }) });
+  const forPlayers = createPublicClient({ chain, transport: http(rpcUrl, { timeout: HTTP_TIMEOUT_MS }) });
+  const publicClient = createPublicClient({ chain, transport: http(rpcUrl, { retryCount: READ_RETRY_COUNT, retryDelay, timeout: HTTP_TIMEOUT_MS }) })
+    .extend(() => ({ forPlayers }));
   // A retry of eth_sendRawTransaction after a lost response would read as "already known", so sends never retry.
   // Receipt polls do not retry either: pollReceipt has its own pace.
   const once = createPublicClient({ chain, transport: http(rpcUrl, { retryCount: 0, timeout: HTTP_TIMEOUT_MS }) });

@@ -10,7 +10,6 @@ import {
   RawContractError,
   type Address,
   type Hex,
-  type PublicClient,
 } from "viem";
 import { TimeGatedRevertError, type CallKind, type Relayer, type TxReceipt } from "./relayer";
 import {
@@ -38,6 +37,7 @@ import {
 } from "./types";
 import type { PhaseValue } from "@telcoinpoker/shared";
 import { ClockSkew, SupersededError } from "./timeGate";
+import type { ReadClient } from "./viemTransport";
 
 const NO_ACTOR = 255;
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
@@ -45,7 +45,7 @@ const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 type LedgerLog = ReturnType<typeof decodeEventLog<typeof handLedgerAbi>>;
 
 export interface ChainAdapterDeps {
-  publicClient: PublicClient;
+  publicClient: ReadClient;
   relayer: Relayer;
   relayerAddress: Address;
   handLedger: Address;
@@ -201,9 +201,9 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
       args: [call.handId, call.seq, call.action, call.amount, call.deadline, call.signature],
     });
 
-  const simulateData = async (data: Hex, blockNumber?: bigint): Promise<string | null> => {
+  const simulateData = async (data: Hex, blockNumber?: bigint, client = publicClient): Promise<string | null> => {
     try {
-      await publicClient.call({ account: relayerAddress, to: handLedger, data, ...(blockNumber === undefined ? {} : { blockNumber }) });
+      await client.call({ account: relayerAddress, to: handLedger, data, ...(blockNumber === undefined ? {} : { blockNumber }) });
       return null;
     } catch (error) {
       const reason = revertReason(error);
@@ -324,7 +324,8 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
         .sort((a, b) => a.seq - b.seq);
     },
 
-    simulate: (call: PlayerCall) => simulateData(callData(call)),
+    // A player's request waits for this one, so it does not get the table loop's long retries.
+    simulate: (call: PlayerCall) => simulateData(callData(call), undefined, publicClient.forPlayers),
 
     async openHand(table: number, handId: bigint, seedHash: Hex): Promise<HandSnapshot | null> {
       const data = encodeFunctionData({ abi: handLedgerAbi, functionName: "openHand", args: [table, handId, seedHash] });
