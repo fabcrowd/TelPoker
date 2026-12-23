@@ -249,8 +249,8 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
       else choseToLeave.current = null;
     });
   }, []);
-  const onConfirmSit = useCallback((seat: number, wei: bigint): void => {
-    void actRef.current.sit(seat, wei).then((sent) => {
+  const onConfirmSit = useCallback((seat: number, wei: bigint): Promise<void> => {
+    return actRef.current.sit(seat, wei).then((sent) => {
       if (!sent) return;
       rememberAmount(wei);
       setSitting(seat);
@@ -263,7 +263,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   // On a bot's seat the sit panel asks for the seat; the buy-in follows once a seat is held.
   const onConfirmPanel = useCallback((seat: number, wei: bigint): void => {
     const now = rawRef.current;
-    if (now?.claims === undefined || !now.seats.some((s) => s.seat === seat && s.bot)) return onConfirmSit(seat, wei);
+    if (now?.claims === undefined || !now.seats.some((s) => s.seat === seat && s.bot)) return void onConfirmSit(seat, wei);
     const claimId = newClaimId();
     if (actRef.current.claimSeat(seat, claimId)) rememberClaim(wei, claimId);
   }, [onConfirmSit, rememberClaim]);

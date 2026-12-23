@@ -1,11 +1,13 @@
 "use client";
 
 import type { PublicTableState } from "@telcoinpoker/shared";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { forgetClaim, myClaim, myClaimHold, readClaim, rememberClaim } from "../../lib/table/seatClaim";
 
 /** How long a stored amount waits for a claim the table does not list: it may still be on its way, also over a reload. */
 const UNLISTED_MS = 30_000;
+/** As long as the page shows "Sitting…" for a buy-in it has sent. */
+const SENDING_MS = 30_000;
 
 export interface SeatClaimInput {
   tableId: number;
@@ -19,8 +21,8 @@ export interface SeatClaimInput {
   noticeSeq: number;
   /** The last notice is an error of the table service, not one of the page's own. */
   serverError: boolean;
-  /** The ordinary buy-in from the sit panel. */
-  buyIn: (seat: number, wei: bigint) => void;
+  /** The ordinary buy-in from the sit panel. It settles once the buy-in is sent or given up. */
+  buyIn: (seat: number, wei: bigint) => Promise<unknown>;
   /** Opens the sit panel, for a held seat whose amount is not known or no longer covered. */
   askAmount: (seat: number) => void;
 }
@@ -45,6 +47,8 @@ export function useSeatClaim({ tableId, state, username, account, ready, lobby, 
   const listedHere = useRef(false);
   // Counts the claims sent, so that one the table never lists starts its wait too.
   const [sends, setSends] = useState(0);
+  // The buy-in of this hold is on its way: the held line would only flash before "Sitting…".
+  const [sending, setSending] = useState<string | null>(null);
 
   // A table without my claim or hold forgets the amount. One that never listed them gets a moment first: after a reload the
   // table may not have taken the claim yet.
@@ -76,16 +80,26 @@ export function useSeatClaim({ tableId, state, username, account, ready, lobby, 
     unlisted.current = null;
   }, [tableId, account, under, noticeSeq, serverError]);
 
-  useEffect(() => {
+  // Before the paint, so that the held line is never seen for a buy-in that is about to go.
+  useLayoutEffect(() => {
     if (hold === null || !ready || seated || pending || account === null || lobby === null || answered.current === holdKey) return;
     answered.current = holdKey;
     const kept = readClaim(tableId, account);
     // Spent before it is sent: after a refusal and a reload the player chooses again.
     forgetClaim(tableId, account);
     // Only the claim the amount was chosen for may spend it.
-    if (kept !== null && kept.claimId === hold.claimId && kept.wei <= lobby) return buyIn(hold.seat, kept.wei);
-    askAmount(hold.seat);
+    if (kept === null || kept.claimId !== hold.claimId || kept.wei > lobby) return askAmount(hold.seat);
+    setSending(holdKey);
+    const done = (): void => setSending(null);
+    void buyIn(hold.seat, kept.wei).then(done, done);
   }, [hold, holdKey, ready, seated, pending, account, lobby, tableId, buyIn, askAmount]);
+
+  // A send that never settles must not keep the line hidden with nothing sent.
+  useEffect(() => {
+    if (sending === null) return;
+    const timer = setTimeout(() => setSending(null), SENDING_MS);
+    return () => clearTimeout(timer);
+  }, [sending]);
 
   const remember = useCallback(
     (wei: bigint, claimId: string): void => {
@@ -105,7 +119,7 @@ export function useSeatClaim({ tableId, state, username, account, ready, lobby, 
     busy: under,
     waiting: claimed,
     /** The seat held for me that no buy-in of mine is on the way into. */
-    heldSeat: hold !== null && !pending && !seated ? hold.seat : null,
+    heldSeat: hold !== null && !pending && !seated && sending !== holdKey ? hold.seat : null,
     remember,
     forget,
   };

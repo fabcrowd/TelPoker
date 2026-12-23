@@ -1,20 +1,27 @@
 // Taking a house bot's seat at a full table (PLAN 3.12 "Taking a bot's seat").
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import type { PublicTableState } from "@telcoinpoker/shared";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { CONFIG, tableState } from "../../lib/table/fixtures";
 import type { TableSocket } from "../../lib/table/useTableSocket";
 import type { WalletSession } from "../../lib/table/useWalletSession";
 
-const mocks = vi.hoisted(() => ({ session: null as unknown, socket: null as unknown }));
+const mocks = vi.hoisted(() => ({ session: null as unknown, socket: null as unknown, signBuyIn: null as null | (() => Promise<object>) }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: unknown }) => <a href={href} {...rest}>{children as never}</a> }));
 vi.mock("../../lib/api", () => ({ apiRequest: async () => ({ data: CONFIG, meta: undefined }), ApiError: class extends Error {} }));
 vi.mock("../../lib/table/useWalletSession", () => ({ useWalletSession: () => mocks.session }));
 vi.mock("../../lib/table/useTableSocket", () => ({ useTableSocket: () => mocks.socket }));
+// Real signing, unless a test holds the buy-in's signature back to see the page while it is on its way.
+vi.mock("../../lib/table/signing", async (load) => {
+  const real = await load<typeof import("../../lib/table/signing")>();
+  return { ...real, signBuyIn: (...args: Parameters<typeof real.signBuyIn>) => (mocks.signBuyIn === null ? real.signBuyIn(...args) : mocks.signBuyIn()) };
+});
+
 import { newClaimId } from "../../lib/table/seatClaim";
 import { TablePage } from "./TablePage";
+import { useSeatClaim } from "./useSeatClaim";
 
 const TEL = 10n ** 18n;
 const ADDRESS = "0x00000000000000000000000000000000000000d4";
@@ -75,6 +82,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   localStorage.clear();
   sessionStorage.clear();
+  mocks.signBuyIn = null;
   send = vi.fn((_: object) => true);
   mocks.session = carol;
   serve(full());
@@ -503,5 +511,58 @@ describe("a remembered amount belongs to one claim", () => {
     const made = [newClaimId(), newClaimId()];
     for (const id of made) expect(id).toMatch(/^[A-Za-z0-9-]{1,64}$/);
     expect(made[0]).not.toBe(made[1]);
+  });
+});
+
+describe("while the automatic buy-in is on its way", () => {
+  beforeEach(() => sessionStorage.setItem(STORE, kept(50n * TEL)));
+
+  it("does not say the seat is held, and then shows Sitting", async () => {
+    let sign = (): void => undefined;
+    mocks.signBuyIn = () => new Promise((resolve) => (sign = () => resolve({ type: "buyIn", table: 1, seat: 2 })));
+    serve(freed());
+    await show();
+    expect(status()).toBeNull();
+    expect(screen.queryByTestId("sit-panel")).toBeNull();
+    sign();
+    await settle();
+    expect(sent("buyIn")).toHaveLength(1);
+    expect(status()).toBeNull();
+    expect(screen.getByTestId("seat-2-sitting").textContent).toContain("Sitting");
+  });
+
+  it("says it again when the buy-in could not be signed", async () => {
+    let fail = (): void => undefined;
+    mocks.signBuyIn = () => new Promise((_, reject) => (fail = () => reject(new Error("no key"))));
+    serve(freed());
+    await show();
+    expect(status()).toBeNull();
+    fail();
+    await settle();
+    expect(sent("buyIn")).toEqual([]);
+    expect(status()).toBe("Seat 3 is held for you.");
+  });
+
+  it("says it again when the buy-in is still not sent after the sit expiry", async () => {
+    mocks.signBuyIn = () => new Promise(() => undefined);
+    serve(freed());
+    await show();
+    await pass(28_000);
+    expect(status()).toBeNull();
+    await pass(3_000);
+    expect(status()).toBe("Seat 3 is held for you.");
+    expect(screen.getByTestId("seat-claim-cancel")).toBeTruthy();
+  });
+
+  it("says it again when the buy-in's promise rejects", async () => {
+    let fail = (): void => undefined;
+    const buyIn = vi.fn(() => new Promise<void>((_, reject) => (fail = () => reject(new Error("lost")))));
+    const state = freed();
+    const { result } = renderHook(() => useSeatClaim({ tableId: 1, state, username: "carol", account: ADDRESS, ready: true, lobby: 500n * TEL, noticeSeq: 0, serverError: false, buyIn, askAmount: vi.fn() }));
+    expect(buyIn).toHaveBeenCalledTimes(1);
+    expect(result.current.heldSeat).toBeNull();
+    fail();
+    await settle();
+    expect(result.current.heldSeat).toBe(2);
   });
 });
