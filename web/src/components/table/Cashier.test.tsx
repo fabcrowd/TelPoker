@@ -3,7 +3,7 @@ import { playerVaultAbi } from "@telcoinpoker/shared";
 import { encodeFunctionResult } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CallData } from "../../lib/table/chain";
-import { CONFIG } from "../../lib/table/fixtures";
+import { CONFIG, tableState } from "../../lib/table/fixtures";
 import type { TxOutcome, TxRecord } from "../../lib/table/tx";
 import type { TxList } from "../../lib/table/useTxList";
 import type { WalletSession } from "../../lib/table/useWalletSession";
@@ -70,6 +70,49 @@ function setup() {
     },
   };
 }
+
+describe("the way from the wallet to a seat", () => {
+  const show = (over: Partial<WalletSession>, records: TxRecord[] = [], onPickSeat = vi.fn(), atTable: bigint | null = null) => {
+    const txs = { txs: records, run: vi.fn(), runOutcome: vi.fn(() => new Promise<TxOutcome>(() => undefined)) } as unknown as TxList;
+    render(<Cashier session={{ ...sessionWith(50n * TEL), ...over }} txs={txs} config={CONFIG} atTable={atTable} rules={tableState().rules} onPickSeat={onPickSeat} />);
+    return { onPickSeat };
+  };
+
+  it("says why a deposit did not go through, beside the Add button", () => {
+    show({ decision: "first-time", lobby: 0n }, [{ id: 1, label: "Add TEL and authorize session key", hash: null, status: "failed", message: "You declined." }]);
+    expect(screen.getByTestId("add-tx-message").textContent).toContain("You declined.");
+    expect(screen.queryByTestId("pick-seat-button")).toBeNull();
+  });
+
+  it("shows a refused network switch, which on a phone would be hidden behind the sheet", () => {
+    show({ decision: "first-time", error: "You declined switching your wallet." });
+    expect(screen.getByTestId("cashier-wallet-error").textContent).toContain("You declined");
+  });
+
+  it("does not show a withdrawal's message there", () => {
+    show({}, [{ id: 1, label: "Withdraw", hash: null, status: "failed", message: "You declined." }]);
+    expect(screen.queryByTestId("add-tx-message")).toBeNull();
+  });
+
+  it("points to the wallet app while it waits for the player to confirm", () => {
+    show({ decision: "ready" });
+    expect(screen.queryByTestId("add-wallet-wait")).toBeNull();
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    expect(screen.getByTestId("add-wallet-wait").textContent).toContain("Open your wallet app");
+  });
+
+  it("leads back to the seats once the balance covers a buy-in, and not for a seated player or a short balance", () => {
+    const { onPickSeat } = show({});
+    fireEvent.click(screen.getByTestId("pick-seat-button"));
+    expect(onPickSeat).toHaveBeenCalledTimes(1);
+    cleanup();
+    show({}, [], vi.fn(), 5n);
+    expect(screen.queryByTestId("pick-seat-button")).toBeNull();
+    cleanup();
+    show({ lobby: 0n });
+    expect(screen.queryByTestId("pick-seat-button")).toBeNull();
+  });
+});
 
 describe("Withdraw in the cashier", () => {
   it("stays enabled and works while a deposit is pending", () => {

@@ -30,6 +30,8 @@ export interface CashierProps {
   atTableUnknown?: boolean;
   /** The table's rules, once the table state has arrived; the Add TEL field starts from them. */
   rules?: TableRulesView | null;
+  /** Leads back to the empty seats, once the lobby balance covers a buy-in. */
+  onPickSeat?: () => void;
 }
 
 interface WithdrawalInFlight {
@@ -47,7 +49,7 @@ const hasLeft = (w: WithdrawalInFlight, lobby: bigint): boolean => w.leftAt !== 
 
 const EARLIER_VAULTS =parseEarlierVaults(process.env.NEXT_PUBLIC_EARLIER_VAULTS);
 
-export function Cashier({ session, txs, config, atTable, atTableUnknown = false, rules = null }: CashierProps) {
+export function Cashier({ session, txs, config, atTable, atTableUnknown = false, rules = null, onPickSeat }: CashierProps) {
   const [addText, setAddText] = useState("");
   const [touched, setTouched] = useState(false);
   const maxBuyIn = rules ? parseWeiString(rules.maxBuyIn) : null;
@@ -153,6 +155,10 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
     ) : null;
   };
   const rate = rateText();
+  const firstTime = decision === "first-time";
+  // The newest deposit or key request, so its refusal or failure shows beside the buttons and not only under the Receipt tab.
+  const lastMoneyIn = txs.txs.find((t) => t.label !== "Withdraw");
+  const canPickSeat = onPickSeat !== undefined && busy === null && decision === "ready" && atTable === null && !atTableUnknown && minBuyIn !== null && lobbyNow !== null && lobbyNow >= minBuyIn;
   return (
     <section className={`tp-panel ${styles.section}`} data-testid="cashier" aria-label="Cashier">
       <h2 className="t-h3">Cashier</h2>
@@ -186,14 +192,42 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
       </dl>
       {chain && account && EARLIER_VAULTS.length > 0 ? <EarlierVaults owner={account} reader={chain.reader} vaults={EARLIER_VAULTS} txs={txs} /> : null}
       {rate ? <p className="t-small c-2">{rate}</p> : null}
-      <div className="tp-field">
+      {canPickSeat ? (
+        <div className={styles.inline} data-testid="cashier-pick-seat">
+          <span className="t-small">Your lobby balance covers a buy-in.</span>
+          <button type="button" className="tp-btn primary" onClick={onPickSeat} data-testid="pick-seat-button">
+            Pick a seat
+          </button>
+        </div>
+      ) : null}
+      <div className="tp-field" data-testid="add-tel-field">
+        {firstTime ? (
+          <p className="t-small" data-testid="first-deposit-steps">
+            To take a seat: press Add {unitName()}, confirm in your wallet, then pick an empty seat.
+          </p>
+        ) : null}
         <label htmlFor="add-amount">Add {unitName()} (wallet to lobby balance)</label>
         <div className={styles.inline}>
           <input id="add-amount" className="tp-input t-num" inputMode="decimal" value={addText} onChange={(e) => { setTouched(true); setAddText(e.target.value); }} data-testid="add-tel-amount" />
-          <button type="button" className="tp-btn chain" onClick={() => void tracked("add", add)} disabled={othersOff} aria-busy={busy === "add"} data-testid="add-tel-button">
+          <button type="button" className={`tp-btn ${firstTime ? "primary" : "chain"}`} onClick={() => void tracked("add", add)} disabled={othersOff} aria-busy={busy === "add"} data-testid="add-tel-button">
             {label("add", `Add ${unitName()}`)}
           </button>
         </div>
+        {busy === "add" && lastMoneyIn?.hash == null ? (
+          <span className="t-small c-2" role="status" data-testid="add-wallet-wait">
+            No request on your screen? Open your wallet app and look for it there.
+          </span>
+        ) : null}
+        {lastMoneyIn?.message ? (
+          <p className={`t-small ${lastMoneyIn.status === "failed" ? "c-coral" : "c-amber"}`} role="alert" data-testid="add-tx-message">
+            {lastMoneyIn.label}: {lastMoneyIn.message}
+          </p>
+        ) : null}
+        {session.error ? (
+          <p className="t-small c-amber" data-testid="cashier-wallet-error">
+            {session.error}
+          </p>
+        ) : null}
         {walletLine(addText, "add-wallet-note")}
         {minBuyIn !== null && maxBuyIn !== null ? (
           <span className="t-small c-2" data-testid="buy-in-range">
@@ -201,7 +235,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
           </span>
         ) : null}
         <span className="t-small c-3">
-          {decision === "first-time" ? "The first deposit also registers your session key in the same transaction. " : ""}
+          {firstTime ? "The first deposit also registers your session key in the same transaction. " : ""}
           This room uses TEL on {session.networkName} only.
           {testnet ? (
             <>
