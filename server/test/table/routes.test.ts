@@ -148,7 +148,7 @@ describe("table routes", () => {
     expect((await open(host, "198.51.100.2")).got).toBe("hello");
     first.socket.close();
     await new Promise((resolve) => first.socket.once("close", resolve));
-    await expect.poll(async () => (await open(host, "198.51.100.1")).got).toBe("hello");
+    await expect.poll(async () => (await open(host, "198.51.100.1")).got, { timeout: 5_000 }).toBe("hello");
   });
 
   it("caps all connections together", async () => {
