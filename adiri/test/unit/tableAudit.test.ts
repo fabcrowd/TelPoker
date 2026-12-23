@@ -171,3 +171,26 @@ describe("describePots", () => {
     expect(new Set([FIXTURE.ledger, FIXTURE.vault, FIXTURE.relayer, ...FIXTURE.players]).size).toBe(6);
   });
 });
+
+describe("blinds that a vote changed", () => {
+  const change = (after: ChainLog, level: number): ChainLog => {
+    const scale = 1n << BigInt(level);
+    return { ...after, name: "BlindsChanged", logIndex: after.logIndex + 1000, args: { table: clean.input.table, level, smallBlind: FIXTURE.config.smallBlind * scale, bigBlind: FIXTURE.config.bigBlind * scale } };
+  };
+  const ended = clean.input.logs.filter((l) => l.name === "HandSettled" || l.name === "HandVoided");
+  const doubled = { ...clean.input.config, smallBlind: FIXTURE.config.smallBlind * 2n, bigBlind: FIXTURE.config.bigBlind * 2n };
+
+  it("replays the hands before the change with the blinds of creation, though the config read at the end has the new ones", () => {
+    const problems: string[] = [];
+    replayHands({ ...clean.input, config: doubled, logs: [...clean.input.logs, change(ended.at(-1) as ChainLog, 1)] }, problems);
+    expect(problems).toEqual([]);
+  });
+
+  it("expects the new blinds in the hands after the change", () => {
+    const problems: string[] = [];
+    const logs = clean.input.logs.flatMap((l) => (l === ended[0] ? [l, change(l, 1)] : [l]));
+    replayHands({ ...clean.input, config: doubled, logs }, problems);
+    expect(problems.some((p) => p.startsWith("hand 1,"))).toBe(false);
+    expect(problems.some((p) => /^hand 2, BlindPosted/.test(p))).toBe(true);
+  });
+});

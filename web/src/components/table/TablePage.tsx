@@ -1,6 +1,6 @@
 "use client";
 
-import type { HandResultView, MyAccount } from "@telcoinpoker/shared";
+import type { HandResultView, Motion, MyAccount } from "@telcoinpoker/shared";
 import { parseWeiString } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -44,6 +44,7 @@ import { Ticker } from "./Ticker";
 import { TopBar } from "./TopBar";
 import { TxList } from "./TxList";
 import { tableActions } from "./useTableActions";
+import { BotMenu, VoteBar, VotesPanel, type BotMenuAt } from "./Votes";
 
 const CLOCK_TICK_MS = 200;
 /** The session key chip counts days, hours and minutes, so it needs no faster clock. */
@@ -178,6 +179,18 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     void actRef.current.leaveDirect();
   }, [clearLocal]);
   const onVoid = useCallback((openHand: bigint | null) => void actRef.current.voidStalled(openHand), []);
+  const onStartVote = useCallback((motion: Motion): void => actRef.current.startVote(motion), []);
+  const onCastVote = useCallback((voteId: string, yes: boolean): void => actRef.current.castVote(voteId, yes), []);
+  const [botMenu, setBotMenu] = useState<BotMenuAt | null>(null);
+  const closeBotMenu = useCallback(() => setBotMenu(null), []);
+  const seatsRef = useRef(rawState?.seats);
+  seatsRef.current = rawState?.seats;
+  const onBotMenu = useCallback((seat: number, x: number, y: number): void => {
+    const bot = seatsRef.current?.find((s) => s.seat === seat && s.bot);
+    if (bot !== undefined) setBotMenu({ seat, username: bot.username, x, y });
+  }, []);
+  // Votes are never held back with the finished hand: they run on the newest state.
+  const votes = rawState?.votes ?? null;
   const onForceExit = useCallback(() => void actRef.current.forceExit(), []);
 
   const result = rawResult;
@@ -353,6 +366,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         )}
       </Ticker>
       <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`}>
+        <div>{votes !== null && !noTable ? <VoteBar votes={votes} me={username} onCast={onCastVote} /> : null}</div>
         <div className={styles.roomWrap} data-testid={state ? "table-view" : undefined} data-status={state?.status}>
           {noTable ? (
             <NoSuchTable tableId={tableId} />
@@ -370,6 +384,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
                   layoutName={portrait ? "port" : "land"}
                   nowMs={nowMs}
                   onSit={setSitSeat}
+                  onBotMenu={votes !== null ? onBotMenu : undefined}
                   actions={tracker.tags}
                   tracker={tracker}
                   showReceiptChip={!drawerOpen || drawerTab !== "receipt"}
@@ -496,6 +511,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
               <TxList txs={txs.txs} explorerUrl={config?.explorerUrl ?? null} />
             </>
           ),
+          votes: rawState !== null && votes !== null ? <VotesPanel state={rawState} votes={votes} seated={mySeat !== null} onStart={onStartVote} /> : undefined,
           settings: <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} />,
           help: (
             <>
@@ -507,6 +523,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
           ),
         }}
       />
+      {botMenu !== null && votes !== null ? <BotMenu key={`${botMenu.seat}:${botMenu.x}:${botMenu.y}`} at={botMenu} votes={votes} seated={mySeat !== null} onStart={onStartVote} onClose={closeBotMenu} /> : null}
       {state && sitSeat !== null && mySeat === null ? (
         <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} keyPending={keyPending} onConfirm={onConfirmSit} onCancel={closeSit} />
       ) : null}

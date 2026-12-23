@@ -9,7 +9,7 @@ const POLL_MS = 100;
 /** An open drawer must still be open after this long before the runner trusts it. */
 const SETTLE_MS = 400;
 
-export type DrawerTab = "cashier" | "receipt" | "settings" | "help";
+export type DrawerTab = "cashier" | "receipt" | "votes" | "settings" | "help";
 
 /** Pure: whether the top bar's toggle (its aria-expanded, true only while the Cashier tab shows) says the cashier must still be opened. */
 export function drawerNeedsOpening(expanded: string | null): boolean {

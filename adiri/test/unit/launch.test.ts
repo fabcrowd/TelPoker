@@ -224,6 +224,13 @@ describe("the read-back of a deployment", () => {
     expect(identityProblems(record, good)).toEqual([]);
   });
 
+  it("accepts blinds that the players' votes doubled, and no other blinds", () => {
+    const at = (small: bigint, big: bigint): string[] => identityProblems(record, { ...good, tables: { 1: { ...onTable, smallBlind: onTable.smallBlind * small, bigBlind: onTable.bigBlind * big } } });
+    expect(at(4n, 4n)).toEqual([]);
+    expect(at(3n, 3n)).toHaveLength(2);
+    expect(at(1n, 2n)).toEqual([expect.stringMatching(/table 1 smallBlind/)]);
+  });
+
   it.each<[string, Partial<OnChainIdentity>, RegExp]>([
     ["another compliance signer", { complianceSigner: addr(99) }, /ComplianceRegistry\.signer/],
     ["another treasury", { ledgerTreasury: addr(99) }, /HandLedger\.treasury/],

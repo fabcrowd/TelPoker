@@ -40,7 +40,13 @@ export async function readIdentity(client: PublicClient, record: Pick<LaunchReco
   return { complianceSigner, vaultOperator, vaultRegistry, tableVault, ledgerOperator, ledgerVault, ledgerTreasury, tableCount: Number(await read("HandLedger", "tableCount")), flags, tables };
 }
 
-/** Pure: every way the chain differs from the record. An empty list means the deployment is what the record says. */
+/** How often the players' votes have doubled the blinds of the record; 0 when the blinds on the chain are not a doubling of them. */
+function timesDoubled(found: bigint, recorded: bigint): bigint {
+  for (let level = 0n; recorded << level <= found; level++) if (recorded << level === found) return level;
+  return 0n;
+}
+
+/** Pure: every way the chain differs from the record. Blinds that a vote doubled are no difference. An empty list means the deployment is what the record says. */
 export function identityProblems(record: Pick<LaunchRecord, "contracts" | "roles" | "tables">, chain: OnChainIdentity): string[] {
   const { contracts, roles } = record;
   const problems: string[] = [];
@@ -59,7 +65,9 @@ export function identityProblems(record: Pick<LaunchRecord, "contracts" | "roles
   for (const t of record.tables) {
     const found = chain.tables[t.id];
     const want = tableInput(t.config, roles.relayer);
-    for (const key of Object.keys(want) as (keyof TableConfigInput)[]) same(`table ${t.id} ${key}`, found?.[key], want[key]);
+    const doubled = found === undefined ? 0n : timesDoubled(found.bigBlind, want.bigBlind);
+    const now: TableConfigInput = { ...want, smallBlind: want.smallBlind << doubled, bigBlind: want.bigBlind << doubled };
+    for (const key of Object.keys(want) as (keyof TableConfigInput)[]) same(`table ${t.id} ${key}`, found?.[key], now[key]);
   }
   return problems;
 }

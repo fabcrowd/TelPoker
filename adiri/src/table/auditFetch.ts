@@ -30,6 +30,7 @@ const EVENT_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>> = {
   DebitedToTable: z.object({ owner: address, amount: z.bigint() }),
   HandFeeCharged: z.object({ handId, feePerSeat: z.bigint(), seats: z.number() }),
   HandFeeRefunded: z.object({ handId, feePerSeat: z.bigint(), seats: z.number() }),
+  BlindsChanged: z.object({ table: z.number(), level: z.number(), smallBlind: z.bigint(), bigBlind: z.bigint() }),
   HandFeesClaimed: z.object({ table: z.number(), relayer: address, amount: z.bigint() }),
 };
 

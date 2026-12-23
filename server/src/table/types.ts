@@ -34,6 +34,8 @@ export interface TableChainState {
   unsweptRake: bigint;
   /** Hand fees the relayer has not claimed yet. */
   unclaimedFees: bigint;
+  /** How many times the blinds of creation are doubled now; null when the table's contract cannot change its blinds. */
+  blindLevel: number | null;
 }
 
 /** The block a transaction was included in: where the contract stores block.timestamp as lastProgress, this is that value. */
@@ -73,6 +75,13 @@ export interface ActedEvent {
   amount: bigint;
   moved: bigint;
   timedOut: boolean;
+}
+
+/** The table's blinds after a change. */
+export interface Blinds {
+  level: number;
+  smallBlind: bigint;
+  bigBlind: bigint;
 }
 
 export interface BlindEvent {
@@ -201,6 +210,8 @@ export interface ChainAdapter {
   activeSessionKey(owner: Address): Promise<Address | null>;
   /** Relayer-only leave of a seat: paid at once between hands, at hand end otherwise. Rejects with CallRevertedError, without halting, when the chain refuses it. */
   removeSeat(table: number, seat: number): Promise<Included>;
+  /** Relayer-only, between hands: the blinds of creation times 2^level. Null, with nothing sent, when the chain would refuse it. */
+  setBlindLevel(table: number, level: number): Promise<Blinds | null>;
 }
 
 /** Outbound side of the connections. */

@@ -27,7 +27,7 @@ import { allRecords, auditFromChain, claimedFeesFromChain, claimLeftoverFees, ex
 import { Film, FILM_VIEWPORT } from "../src/table/browser/film.js";
 import { layoutFails } from "../src/table/browser/layoutGeometry.js";
 import { FakeOutsider, guestRemoval, type GuestAbsence } from "../src/table/browser/guest.js";
-import { PHONE_BOT_INDEX, PHONE_SPECTATOR } from "../src/table/browser/phone.js";
+import { PHONE_BOT_INDEX, PHONE_SPECTATOR, press } from "../src/table/browser/phone.js";
 import type { Player } from "../src/table/browser/player.js";
 import { launchBrowsers, type Browsers } from "../src/table/browser/launch.js";
 import { addTel, renewSessionKeyIfAsked, signInAndClaim, sitDown } from "../src/table/browser/onboard.js";
@@ -39,10 +39,12 @@ import { mulberry } from "../src/table/browser/policy.js";
 import { newStats, type RunEnv } from "../src/table/browser/runTypes.js";
 import { Shots } from "../src/table/browser/shots.js";
 import { speedEntries, speedLines } from "../src/table/browser/speed.js";
+import { bigBlindOf, startBlindsVote, waitForBar } from "../src/table/browser/voteSteps.js";
 import { chainWaitMs } from "../src/table/browser/waits.js";
 
 const BOT_BUY_IN_WEI = REBUY_WEI;
 const POLL_STOP_MS = 250;
+const VOTE_WAIT_MS = 15_000;
 
 const print = (line: string): void => {
   process.stdout.write(`${line}\n`);
@@ -173,6 +175,17 @@ async function main(): Promise<number> {
     orch.resitter.capIsFatal = false;
     print(`Play: ${WEB_ORIGIN}/table/${TABLE_ID}`);
     print(`The table stays open for ${opts.minutes} min. Stop it with Ctrl+C, or create the file ${stopFile}.`);
+    if (mode === "fork") {
+      // Two people: the desktop page asks, the phone page sees the question and taps No, so nothing changes on chain.
+      const [asks, answers] = [(browsers.players[0] as Player).page, (browsers.players[PHONE_BOT_INDEX] as Player).page];
+      await startBlindsVote(asks);
+      await answers.getByTestId("vote-no").waitFor({ state: "visible", timeout: VOTE_WAIT_MS });
+      await shots.take("vote", [{ name: "asks", page: asks }, { name: "answers", page: answers }, { name: "spectator", page: browsers.spectator.page }]);
+      await press(answers, answers.getByTestId("vote-no"));
+      await waitForBar(asks, /did not pass/);
+      if ((await bigBlindOf(reader)) !== BIG_BLIND_WEI) stats.violations.push("a vote that failed changed the blinds");
+      print("Votes: one page asked for higher blinds, the phone page tapped No, and the vote did not pass.");
+    }
     if (opts.guest !== "none") {
       guest = new FakeOutsider(opts.guest, reader, env.bigBlind, rng, stats.latenciesMs, print, absence);
       const g = guest;

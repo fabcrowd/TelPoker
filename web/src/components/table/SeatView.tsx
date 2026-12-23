@@ -48,6 +48,8 @@ export interface SeatViewProps {
   /** The units the player chose for amounts on the table. */
   amounts?: AmountContext;
   onSit: (seatNo: number) => void;
+  /** A right-click on a bot's seat, at these window coordinates. Absent when the table has no votes. */
+  onBotMenu?: (seatNo: number, x: number, y: number) => void;
   /** Shift (stage px) that keeps the revealed cards inside the stage; see `revealShift`. */
   revealShift?: readonly [number, number];
   /** The seat's last action on this street (derived from consecutive states); stays until the next street. */
@@ -137,6 +139,14 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
       data-testid={`seat-${p.seatNo}`}
       data-mine={p.isHero ? "true" : "false"}
       data-turn={p.isTurn ? "true" : "false"}
+      onContextMenu={
+        seat?.bot && p.onBotMenu
+          ? (e) => {
+              e.preventDefault();
+              p.onBotMenu?.(p.seatNo, e.clientX, e.clientY);
+            }
+          : undefined
+      }
     >
       {p.reveal && !p.isHero ? (
         <div className={`${styles.cardsBox} ${styles.revealBox}`} data-testid={`seat-${p.seatNo}-cards`} style={p.revealShift ? { translate: `${p.revealShift[0]}px ${p.revealShift[1]}px` } : undefined}>

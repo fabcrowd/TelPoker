@@ -7,6 +7,7 @@ import { addTel, leaveTable, renewSessionKeyIfAsked, settleKeyDecision, sitDown,
 import { sleep, waitUntil } from "../player.js";
 import { decide } from "../policy.js";
 import { snapshotOf } from "../snapshot.js";
+import { bigBlindOf, startBlindsVote, startBotVoteByRightClick, waitForBar } from "../voteSteps.js";
 import type { Ctx, TableInfo } from "./context.js";
 import { cashOutProblems, netOfSeats, shown } from "./expect.js";
 import { must } from "./lobbySteps.js";
@@ -154,13 +155,38 @@ async function botsGone(ctx: Ctx, table: TableInfo): Promise<number> {
   return (Date.now() - started) / 1000;
 }
 
+/**
+ * The votes of a player who is the only person at the table, so each passes at once: the blinds double, and the bot it
+ * right-clicked leaves and stays away. It plays on meanwhile, because both take effect between two hands.
+ */
+async function vote(ctx: Ctx, table: TableInfo): Promise<void> {
+  const { page } = ctx.newcomer;
+  const quiet: TableShots = { turn: async () => undefined };
+  const before = await bigBlindOf(table.reader);
+  await startBlindsVote(page);
+  await waitForBar(page, /Vote passed\. The blinds go up/);
+  await ctx.layout.table(`table ${table.id}, the result of a vote`);
+  await ctx.shot("10a-table2-blinds-vote", page);
+  await playHands(ctx, table, 1, false, quiet);
+  await waitUntil(`table ${table.id}: the blinds to double`, HAND_END_MS, async () => ((await bigBlindOf(table.reader)) === before * 2n ? true : undefined), 200);
+  const seat = await startBotVoteByRightClick(page, () => ctx.shot("10b-table2-bot-menu", page));
+  await playHands(ctx, table, 1, false, quiet);
+  await waitUntil(`table ${table.id}: the voted-out bot to be gone`, HAND_END_MS, async () => ((await page.locator(BOT_TAGS).count()) === table.houseBots - 1 ? true : undefined), 200);
+  await playHands(ctx, table, 1, false, quiet);
+  if ((await page.locator(BOT_TAGS).count()) !== table.houseBots - 1) throw new Error(`table ${table.id}: the voted-out bot came back`);
+  ctx.ok(`   votes at table ${table.id}: the blinds doubled on chain, and the bot at seat ${seat} left after a right-click and stayed away`);
+}
+
 /** Steps 7 and 8: the bots join, hands settle with the newcomer acting, and the bots leave after it. */
-export async function botTable(ctx: Ctx, table: TableInfo, hands: number, options: { number: number; measure: boolean; shots: TableShots }): Promise<void> {
+export async function botTable(ctx: Ctx, table: TableInfo, hands: number, options: { number: number; measure: boolean; shots: TableShots; votes?: boolean }): Promise<void> {
   await openTableAt(ctx, table);
   await sitWithBots(ctx, table);
   const settled = await playHands(ctx, table, hands, options.measure, options.shots);
+  const created = await bigBlindOf(table.reader);
+  if (options.votes === true) await vote(ctx, table);
   await leave(ctx, table);
   const seconds = await botsGone(ctx, table);
+  if (options.votes === true) await waitUntil(`table ${table.id}: the blinds to go back`, HAND_END_MS, async () => ((await bigBlindOf(table.reader)) === created ? true : undefined), 200);
   ctx.ok(`${options.number}. table ${table.id}: ${table.houseBots} bot(s) sat with the BOT tag, the newcomer's seat had none, hands ${settled.join(", ")} settled with the newcomer acting, it left, and the bots left ${seconds.toFixed(0)} s later`);
 }
 

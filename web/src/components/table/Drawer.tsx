@@ -3,11 +3,12 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import styles from "./Table.module.css";
 
-export type DrawerTab = "cashier" | "receipt" | "settings" | "help";
+export type DrawerTab = "cashier" | "receipt" | "votes" | "settings" | "help";
 
-const TABS: readonly { id: DrawerTab; label: string }[] = [
+const ALL_TABS: readonly { id: DrawerTab; label: string }[] = [
   { id: "cashier", label: "Cashier" },
   { id: "receipt", label: "Receipt" },
+  { id: "votes", label: "Votes" },
   { id: "settings", label: "Settings" },
   { id: "help", label: "Help" },
 ];
@@ -15,11 +16,11 @@ const TABS: readonly { id: DrawerTab; label: string }[] = [
 const tabId = (id: DrawerTab): string => `drawer-tab-${id}`;
 const panelId = (id: DrawerTab): string => `drawer-panel-${id}`;
 
-function nextIndex(key: string, at: number): number | null {
-  if (key === "ArrowRight") return (at + 1) % TABS.length;
-  if (key === "ArrowLeft") return (at - 1 + TABS.length) % TABS.length;
+function nextIndex(key: string, at: number, count: number): number | null {
+  if (key === "ArrowRight") return (at + 1) % count;
+  if (key === "ArrowLeft") return (at - 1 + count) % count;
   if (key === "Home") return 0;
-  if (key === "End") return TABS.length - 1;
+  if (key === "End") return count - 1;
   return null;
 }
 
@@ -30,13 +31,15 @@ export interface DrawerProps {
   onClose: () => void;
   /** Shown above the tabs: what a narrow top bar has no room for. */
   status?: ReactNode;
-  panels: Record<DrawerTab, ReactNode>;
+  /** A tab without a panel is not offered. */
+  panels: Record<Exclude<DrawerTab, "votes">, ReactNode> & { votes?: ReactNode };
 }
 
 /** The side drawer: docked beside the room on a wide window, a sheet from the bottom on a narrow one. Every panel stays mounted, so a typed amount or a deck verdict survives a tab change. */
 export function Drawer({ open, tab, onTab, onClose, status = null, panels }: DrawerProps) {
+  const TABS = ALL_TABS.filter((t) => panels[t.id] !== undefined);
   function onTabKey(event: KeyboardEvent<HTMLDivElement>): void {
-    const next = TABS[nextIndex(event.key, TABS.findIndex((t) => t.id === tab)) ?? -1];
+    const next = TABS[nextIndex(event.key, TABS.findIndex((t) => t.id === tab), TABS.length) ?? -1];
     if (next === undefined) return;
     event.preventDefault();
     onTab(next.id);
@@ -46,7 +49,7 @@ export function Drawer({ open, tab, onTab, onClose, status = null, panels }: Dra
     <aside
       id="table-drawer"
       className={`${styles.drawer} ${open ? "" : styles.drawerClosed}`}
-      aria-label="Cashier, receipt, settings and help"
+      aria-label="Cashier, receipt, votes, settings and help"
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
