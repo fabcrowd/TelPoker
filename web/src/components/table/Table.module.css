@@ -162,6 +162,8 @@
 .claim { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--brass-500); border-radius: var(--r-m); font-size: 14px; line-height: 20px; }
 .claim p { margin: 0; }
 .claim p:empty { display: none; }
+/* The table gives every button its own text color, which would be white on brass here. */
+.claim :global(button.btn) { color: var(--text-on-brass); }
 .inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .inline > input { flex: 1; min-width: 120px; }
 .exit { display: flex; flex-direction: column; gap: 4px; }

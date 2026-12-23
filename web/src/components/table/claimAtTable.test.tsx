@@ -94,6 +94,22 @@ describe("the free claim at a table", () => {
     expect(screen.getByTestId("table-notice").textContent).toContain("Pick an empty seat to sit.");
   });
 
+  it("the advice to pick a seat goes away once the player sits", async () => {
+    const again = await show(390, { wallet: 500n * TEL, decision: "ready" });
+    fireEvent.click(screen.getByTestId("toggle-drawer"));
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    await settle();
+    expect(screen.getByTestId("table-notice").textContent).toContain("Pick an empty seat to sit.");
+    const empty = socket.state!;
+    socket.state = { ...empty, seats: [{ ...empty.seats[0]!, seat: 5, username: "carol" }] };
+    try {
+      await again();
+      expect(screen.queryByText(/Your TEL are in/)).toBeNull();
+    } finally {
+      socket.state = empty;
+    }
+  });
+
   it("a pending claim outlives the prompt it was pressed in, and the cashier shows it too", async () => {
     let answer = (): unknown => Promise.reject(new (ApiError as unknown as new (code: string) => Error)("FAUCET_PENDING"));
     mocks.api.mockImplementation(async (path: string) => (path === "/api/faucet/claim" ? answer() : { data: path === "/api/faucet" ? faucet : { ...CONFIG, chainId: 2017 } }));

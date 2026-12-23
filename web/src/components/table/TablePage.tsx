@@ -198,6 +198,11 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   useEffect(() => {
     if (socket.notice !== null) clearLocal();
   }, [socket.notice, socket.noticeSeq, clearLocal]);
+  // Whatever the page asked of a player without a seat ("Pick an empty seat to sit.") is done once they have one.
+  const isSeated = mySeat !== null;
+  useEffect(() => {
+    if (isSeated) clearLocal();
+  }, [isSeated, clearLocal]);
   const localShown = local.shown?.text ?? null;
   // "Prove your session key" is over once the socket reports the key proven again.
   const authResolved = useAuthResolved(socket.noticeCode, socket.noticeSeq, socket.authed);
