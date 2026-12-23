@@ -118,12 +118,12 @@ describe("the gas limit of a sent call", () => {
     ["timeout", turnTimeoutCall(ctx, 7n), 500_000n],
     ["voidHand", voidHandCall(ctx, 7n), 800_000n],
     ["forceExit", forceExitCall(ctx, 1), 800_000n],
+    ["requestLeaveDirect", requestLeaveDirectCall(ctx, 1), 150_000n],
   ])("%s carries its own limit as a hex quantity, so the wallet needs no estimate", async (_name, exitCall, gas) => {
     expect((await sentRequest(exitCall)).gas).toBe(numberToHex(gas));
   });
-  it("leaves the limit to the wallet for a call without one, the leave request included", async () => {
+  it("leaves the limit to the wallet for a call without one", async () => {
     expect(await sentRequest(call)).not.toHaveProperty("gas");
-    expect(await sentRequest(requestLeaveDirectCall(ctx, 1))).not.toHaveProperty("gas");
   });
 });
 

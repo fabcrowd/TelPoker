@@ -195,9 +195,13 @@ export async function revealedSeeds(ctx: ChainContext, handId: bigint): Promise<
 export type CallData = { to: Address; data: Hex; value?: bigint; gas?: bigint };
 
 /**
- * Fixed gas limits of the three exits that wait for a contract timeout. A wallet's estimate runs at the latest block's time, and Adiri
+ * Fixed gas limits of the four exits. Three wait for a contract timeout. A wallet's estimate runs at the latest block's time, and Adiri
  * makes a block only when a transaction waits: with the table service down that time can stay before the deadline for good, the
- * estimate then answers TooEarly or NotVoidable, and the wallet never sends. The leave request has no deadline, so it needs no limit.
+ * estimate then answers TooEarly or NotVoidable, and the wallet never sends.
+ *
+ * The leave request has no deadline but two costs: during a hand it only marks the seat, between hands it frees the seat and credits the
+ * lobby balance. An estimate made during a hand would run out of gas if the hand settled before inclusion, so its limit is fixed too.
+ * Measured with Foundry and pinned in contracts/test: 34,032 during a hand, 80,132 between hands (first credit of an empty lobby balance).
  *
  * `timeout` and `voidHand` are the server's own limits (DEFAULT_GAS_LIMITS in server/src/table/relayer.ts). Recorded use: `timeout`
  * about 59,000 and `forceExit` 83,000 to 116,000 (adiri/results/fork, 3 seats), `voidHand` 106,950 (one, adiri/results/real).
@@ -209,6 +213,7 @@ export type CallData = { to: Address; data: Hex; value?: bigint; gas?: bigint };
 const TIMEOUT_GAS = 500_000n;
 const VOID_HAND_GAS = 800_000n;
 const FORCE_EXIT_GAS = VOID_HAND_GAS;
+const LEAVE_GAS = 150_000n;
 
 export function depositAndAuthorizeCall(ctx: ChainContext, key: Address, expiry: bigint, value: bigint): CallData {
   const data = encodeFunctionData({ abi: playerVaultAbi, functionName: "depositAndAuthorize", args: [key, expiry] });
@@ -244,7 +249,7 @@ export async function lobbyBalanceAt(reader: Eip1193Provider, vault: Address, ow
 
 export function requestLeaveDirectCall(ctx: ChainContext, table: number): CallData {
   const data = encodeFunctionData({ abi: handLedgerAbi, functionName: "requestLeaveDirect", args: [table] });
-  return { to: ctx.config.contracts.handLedger, data };
+  return { to: ctx.config.contracts.handLedger, data, gas: LEAVE_GAS };
 }
 
 export function forceExitCall(ctx: ChainContext, table: number): CallData {
