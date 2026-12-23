@@ -83,7 +83,10 @@ Two visitors could not sign in on the live site. The wallet refused `personal_si
 - [x] Show the wallet's own reason instead of "Sign-in failed" and send the message as hex (pull request 13)
 - [x] Cause found: MetaMask mobile 8.18 and later permits a network the site added with no account on it (MetaMask/metamask-mobile issue 40127, open)
 - [x] Reconnect the wallet once on that refusal and retry, for sign-in and for transactions (pull request 14)
-- [ ] A sign-in from the MetaMask phone app on the live site, seen by the owner or a player (no phone here to test on)
+- [x] A browser test with a wallet that imitates the MetaMask phone bug, at phone size (`web/e2e/mobile-wallet.spec.ts`)
+- [x] The page shows the server's own words when a claim is refused for the day's per-network cap
+- [x] Claim caps: the owner decided on 2026-12-23 that they stay as they are (`tasks/handoff.md`)
+- [x] A sign-in from the MetaMask phone app on the live site: the owner reported "someone joined from their mobile" on 2026-12-23, and the server log shows the reconnection pattern at 04:36:56 to 04:37:02 UTC (`tasks/handoff.md`)
 
 ## Goal done: UI/UX design from the poker-room research (2026-12-20)
 

@@ -149,11 +149,21 @@ describe("GetStarted test TEL", () => {
   });
 
   const refusals: [ApiErrorCode, string][] = [
-    ["RATE_LIMITED", "Too many tries. Wait a little and try again."],
     ["FAUCET_UNAVAILABLE", "The claim is out of test TEL for today."],
     ["UNAUTHENTICATED", "Your sign-in ended. Sign in again, then claim."],
     ["INTERNAL", "Something broke."],
   ];
+  it("keeps the server's words for a rate limit, which say whether the wait is a moment or a day", async () => {
+    const words = "Too many claims from your network today. Please try again tomorrow.";
+    post = async () => {
+      throw new ApiError("RATE_LIMITED", words, 429);
+    };
+    await show();
+    fireEvent.click(claimButton()!);
+    await settle();
+    expect(step("tel").getByRole("status").textContent).toContain(words);
+  });
+
   it.each(refusals)("says in plain words what %s means", async (code, words) => {
     post = async () => {
       throw new ApiError(code, "Something broke.", 400);
