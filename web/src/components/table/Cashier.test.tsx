@@ -156,6 +156,44 @@ describe("the way from the wallet to a seat", () => {
   });
 });
 
+describe("the lock on adding TEL", () => {
+  const addButton = (): HTMLButtonElement => screen.getByTestId("add-tel-button") as HTMLButtonElement;
+  const press = (t: ReturnType<typeof setup>): void => {
+    type("add-tel-amount", "3");
+    fireEvent.click(addButton());
+    t.refresh();
+  };
+
+  it("lasts as long as a deposit with a hash is pending", async () => {
+    const t = setup();
+    press(t);
+    t.mine(0);
+    t.later(HOUR);
+    expect(addButton().disabled).toBe(true);
+    expect(addButton().textContent).toBe("Waiting for the chain");
+    fireEvent.click(addButton());
+    expect(t.run).toHaveBeenCalledTimes(1);
+  });
+
+  it("opens after the prompt timeout while the deposit has no hash", () => {
+    const t = setup();
+    press(t);
+    t.later(PROMPT_TIMEOUT);
+    expect(addButton().disabled).toBe(false);
+  });
+
+  it("holds for a pending deposit this page did not send, restored after a reload, and opens once it settles", () => {
+    const record: TxRecord = { id: 1, label: "Add TEL", hash: HASH, status: "sent", message: null };
+    const view = (r: TxRecord) => <Cashier session={sessionWith(10n * TEL)} txs={{ txs: [r], run: vi.fn(), runOutcome: vi.fn() }} config={CONFIG} atTable={null} />;
+    const { rerender } = render(view(record));
+    expect(addButton().disabled).toBe(true);
+    expect(addButton().textContent).toBe("Waiting for the chain");
+    expect(withdrawButton().disabled).toBe(false);
+    rerender(view({ ...record, status: "included" }));
+    expect(addButton().disabled).toBe(false);
+  });
+});
+
 describe("Withdraw in the cashier", () => {
   it("stays enabled and works while a deposit is pending", () => {
     const { run, runOutcome } = setup();

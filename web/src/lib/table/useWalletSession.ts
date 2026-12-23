@@ -10,6 +10,7 @@ import { lobbyBalance, sessionKeyOf, walletBalance, walletChainId, type ChainCon
 import { watchWalletEvents } from "./pickProvider";
 import { chooseReader, networkForChain, watchPublicContracts } from "./readClient";
 import { decideSessionKey, refreshStoredKey, hasFreshPendingKey, KEY_PENDING_NOTICE, type SessionKeyDecision } from "./sessionKey";
+import { isRequestPending, WALLET_PENDING_TEXT } from "../walletWait";
 
 export interface WalletSession {
   provider: Eip1193Provider | null;
@@ -31,10 +32,11 @@ export interface WalletSession {
   networkName: string;
   wallets: DiscoveredWallet[];
   chooseWallet: (rdns: string) => void;
-  signIn: () => Promise<void>;
+  /** `onWallet` says when the wallet is being waited for, as opposed to the server or the chain (as in signInWithWallet). */
+  signIn: (onWallet?: (waiting: boolean) => void) => Promise<void>;
   /** Adds or switches the wallet to the table chain. False, with `error` set, when the wallet refused. */
   ensureChain: () => Promise<boolean>;
-  switchChain: () => Promise<void>;
+  switchChain: (onWallet?: (waiting: boolean) => void) => Promise<void>;
   refresh: () => Promise<void>;
 }
 
@@ -190,20 +192,24 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
       return true;
     } catch (cause) {
       setError(
-        isUserRejection(cause) || (cause as { name?: string } | null)?.name === "UserRejectedError"
-          ? `You declined switching your wallet to ${networkName}. Nothing was sent. Switch the network in your wallet to continue.`
-          : `Could not switch your wallet to ${networkName}. Add the network in your wallet and try again.`,
+        isRequestPending(cause)
+          ? WALLET_PENDING_TEXT
+          : isUserRejection(cause) || (cause as { name?: string } | null)?.name === "UserRejectedError"
+            ? `You declined switching your wallet to ${networkName}. Nothing was sent. Switch the network in your wallet to continue.`
+            : `Could not switch your wallet to ${networkName}. Add the network in your wallet and try again.`,
       );
       return false;
     }
   }, [config, network, networkName]);
   const ensureChain = useCallback((): Promise<boolean> => moveToTableChain(provider), [moveToTableChain, provider]);
 
-  const switchChain = useCallback(async (): Promise<void> => {
-    if (await ensureChain()) await refresh();
+  const switchChain = useCallback(async (onWallet?: (waiting: boolean) => void): Promise<void> => {
+    const switched = await ensureChain();
+    onWallet?.(false);
+    if (switched) await refresh();
   }, [ensureChain, refresh]);
 
-  const signIn = useCallback(async (): Promise<void> => {
+  const signIn = useCallback(async (onWallet?: (waiting: boolean) => void): Promise<void> => {
     // A press right after the page loaded comes before the search for wallets has ended: wait for its result instead of saying there is none.
     const found = provider ?? (await resolveWallet()).provider;
     if (!found) return setError("Install a wallet such as MetaMask or the Telcoin wallet");
@@ -211,17 +217,20 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
       // MetaMask refuses a network switch from a site that is not connected yet, so connect first.
       await found.request({ method: "eth_requestAccounts" });
     } catch (cause) {
-      return setError(isUserRejection(cause) ? REJECTED_MESSAGE : "Your wallet did not share an account.");
+      return setError(isRequestPending(cause) ? WALLET_PENDING_TEXT : isUserRejection(cause) ? REJECTED_MESSAGE : "Your wallet did not share an account.");
     }
     // The service cannot sign anyone in now: the connected account is enough for the exits and the withdrawals, on whichever network the wallet is.
-    if (walletOnly) return refresh();
+    if (walletOnly) {
+      onWallet?.(false);
+      return refresh();
+    }
     // Signing in needs no network of its own, so it does not wait for the table's settings.
     if (config && !(await moveToTableChain(found))) return;
     try {
-      setMe(await signInWithWallet(found));
+      setMe(await signInWithWallet(found, null, onWallet));
       setError(null);
     } catch (cause) {
-      setError(walletErrorText(cause, "Sign-in failed. Please try again."));
+      setError(isRequestPending(cause) ? WALLET_PENDING_TEXT : walletErrorText(cause, "Sign-in failed. Please try again."));
     }
   }, [provider, config, moveToTableChain, walletOnly, refresh]);
 

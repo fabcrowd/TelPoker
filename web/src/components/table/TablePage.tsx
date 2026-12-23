@@ -27,6 +27,7 @@ import { useTableConfig } from "../../lib/table/useTableConfig";
 import { useTableSocket } from "../../lib/table/useTableSocket";
 import { useTxList } from "../../lib/table/useTxList";
 import { useWalletSession } from "../../lib/table/useWalletSession";
+import { useSilentWallet, WAITING_LABEL, WALLET_SILENT_TEXT } from "../../lib/walletWait";
 import { verifyDeckOnChain } from "../../lib/table/verifyDeck";
 import chatStyles from "../chat/Chat.module.css";
 import { ChatPanel } from "../chat/ChatPanel";
@@ -80,6 +81,39 @@ function useMounted(): boolean {
   return mounted;
 }
 
+/** One button's wallet request: numbered while it is open, so that a second press sends nothing and each request is timed afresh. */
+function useButtonRequest() {
+  const [request, setRequest] = useState(0);
+  // The wait on the wallet itself, 0 while the request is with the server: only the wallet's silence points to the wallet app.
+  const [asked, setAsked] = useState(0);
+  const open = useRef(0);
+  const count = useRef(0);
+  /** The wallet has answered, although what follows the answer may still be running. */
+  const done = useCallback((): void => {
+    open.current = 0;
+    setRequest(0);
+    setAsked(0);
+  }, []);
+  const run = useCallback(
+    async (ask: (onWallet: (waiting: boolean) => void) => unknown): Promise<void> => {
+      if (open.current !== 0) return;
+      const mine = ++count.current;
+      open.current = mine;
+      setRequest(mine);
+      setAsked(mine);
+      try {
+        await ask((waiting) => {
+          if (open.current === mine) setAsked(waiting ? ++count.current : 0);
+        });
+      } finally {
+        if (open.current === mine) done();
+      }
+    },
+    [done],
+  );
+  return { waiting: request !== 0, slow: useSilentWallet(asked), run, done };
+}
+
 export function TablePage({ tableId, initialMe = null }: { tableId: number; initialMe?: MyAccount | null }) {
   const mounted = useMounted();
   return (
@@ -117,7 +151,19 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const { chain, account, sessionKey, refresh } = session;
   const probes = useMemo(() => (config ? viewProbes(config) : {}), [config]);
   const onSettled = useCallback(() => void refresh(), [refresh]);
-  const txs = useTxList(session.provider, account, onSettled, session.ensureChain, config?.chainId ?? null, probes, chain?.reader ?? null);
+  const txs = useTxList(session.provider, account, onSettled, session.ensureChain, config?.chainId ?? null, probes, chain?.reader ?? null, true);
+  const signingIn = useButtonRequest();
+  const switching = useButtonRequest();
+  const renewing = useButtonRequest();
+  // The renewal's own record has its hash once the wallet has answered; the wait for a block is not a wait for the wallet.
+  const renewAfter = useRef(0);
+  const renewSent = renewing.waiting && txs.txs.some((t) => t.id > renewAfter.current && t.label === "Renew session key" && t.hash !== null);
+  // A renewal the chain has not answered yet, also one restored after a reload: a press would send it again.
+  const renewalOnItsWay = txs.txs.some((t) => t.label === "Renew session key" && t.status === "sent" && t.hash !== null && !t.unwatched);
+  const { done: renewAnswered } = renewing;
+  useEffect(() => {
+    if (renewSent) renewAnswered();
+  }, [renewSent, renewAnswered]);
   const staleSeen = useRef<string | null>(null);
   // The server behind this URL was replaced (its hello names other contracts than the loaded config): load the new config once, then reconnect.
   const onStale = useCallback((hello: { chainId: number; handLedger: string }) => {
@@ -404,20 +450,31 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
 
   // On the wide stage the corner belongs to the chat, so what the player must do first is asked where the action buttons are.
   const promptInBand = !portrait && state !== null && !remembered;
+  // A button that opens a wallet request shows that it is waiting, and takes no second press meanwhile.
+  const walletButton = (wait: ReturnType<typeof useButtonRequest>, request: Parameters<typeof wait.run>[0], testId: string, className: string, idle: string) => (
+    <>
+      <button type="button" className={className} onClick={() => void wait.run(request)} disabled={wait.waiting} aria-busy={wait.waiting} data-testid={testId}>
+        {wait.waiting ? WAITING_LABEL : idle}
+      </button>
+      {wait.slow ? (
+        <span className="t-small c-2" role="status">
+          {WALLET_SILENT_TEXT}
+        </span>
+      ) : null}
+    </>
+  );
+  const signInButton = (idle: string) => walletButton(signingIn, session.signIn, "connect-button", "tp-btn primary", idle);
+  const switchButton = () => walletButton(switching, () => session.switchChain(switching.done), "switch-network", "tp-btn chain", "Switch network");
   const stepPrompt = !session.me ? (
     <span className={styles.pickBar}>
-      <button type="button" className="tp-btn primary" onClick={() => void session.signIn()} data-testid="connect-button">
-        Sign in with your wallet
-      </button>
+      {signInButton("Sign in with your wallet")}
       <span>{botsWait ? "to take a seat. Bots join when you sit." : "to take a seat."}</span>
       <Link href="/login">Sign-in page</Link>
     </span>
   ) : session.me.profile && !session.chainOk ? (
     <span className={styles.pickBar}>
       Your wallet is not on {session.networkName}.
-      <button type="button" className="tp-btn chain" onClick={() => void session.switchChain()} data-testid="switch-network">
-        Switch network
-      </button>
+      {switchButton()}
     </span>
   ) : null;
   // Until the first deposit no seat can be taken. This stays in view after the prompt is dismissed, on every screen size.
@@ -547,7 +604,14 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
           {!noTable && keyDecision !== null && keyDecision !== "ready" ? (
             <SessionKeyPrompt
               decision={keyDecision}
-              onRenew={() => (chain && account ? void renewSessionKey(txs, chain, account, notify) : notify("Connect your wallet first."))}
+              onRenew={() => {
+                if (!chain || !account) return notify("Connect your wallet first.");
+                renewAfter.current = Math.max(0, ...txs.txs.map((t) => t.id));
+                void renewing.run(() => renewSessionKey(txs, chain, account, notify));
+              }}
+              waiting={renewing.waiting}
+              onItsWay={renewalOnItsWay}
+              slow={renewing.slow}
               onOpenCashier={openCashier}
               onDismiss={dismissKeyPrompt}
               claim={claim}
@@ -561,16 +625,12 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
               {!session.me && remembered ? (
                 <>
                   <p>Connect your wallet to leave the table or withdraw.</p>
-                  <button type="button" className="tp-btn primary" onClick={() => void session.signIn()} data-testid="connect-button">
-                    Connect your wallet
-                  </button>
+                  {signInButton("Connect your wallet")}
                 </>
               ) : !session.me ? (
                 <>
                   <p>Sign in with your wallet to take a seat.</p>
-                  <button type="button" className="tp-btn primary" onClick={() => void session.signIn()} data-testid="connect-button">
-                    Sign in with your wallet
-                  </button>
+                  {signInButton("Sign in with your wallet")}
                   <Link href="/login">Sign-in page</Link>
                 </>
               ) : !session.me.profile ? (
@@ -580,9 +640,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
               ) : (
                 <>
                   <p>Your wallet is not on {session.networkName}.</p>
-                  <button type="button" className="tp-btn chain" onClick={() => void session.switchChain()} data-testid="switch-network">
-                    Switch network
-                  </button>
+                  {switchButton()}
                 </>
               )}
             </div>

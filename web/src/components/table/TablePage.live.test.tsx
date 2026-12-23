@@ -63,6 +63,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe("a transaction sent before a reload", () => {
+  it("is listed again once the page has mounted", async () => {
+    const stored = { hash: `0x${"ab".repeat(32)}`, label: "Add TEL", chainId: CONFIG.chainId, account: ADDRESS, sentAt: Date.now() };
+    localStorage.setItem(`tp-pending-tx:${CONFIG.chainId}:${ADDRESS}`, JSON.stringify([stored]));
+    mocks.session = { ...seated, provider: { request: async () => null } };
+    render(<TablePage tableId={1} />);
+    await settle();
+    fireEvent.click(screen.getByTestId("drawer-tab-receipt"));
+    expect(screen.getByTestId("tx-row").textContent).toContain("Add TEL");
+  });
+});
+
 describe("the receipt", () => {
   it("does not carry a deck verdict over to the next hand", async () => {
     mocks.socket = socketOf(tableState(), { result: resultOf("1") });
