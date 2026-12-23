@@ -240,7 +240,7 @@ If the certificate does not arrive, read `dc logs caddy`. The usual causes are a
 
 **The relayer runs low on gas.** Below `RELAYER_MIN_BALANCE_WEI` the server logs a warning and `/readyz` says `"relayerLow":true`, still with status 200. Send test TEL with `npm run launch:fund-relayer -- --amount <TEL>`; the server may keep running. If the relayer ran dry and the table halted, restart the server afterwards.
 
-**Pause money coming in.** `npm run launch:pause`. Deposits and buy-ins are refused, and the contract also refuses to open a new hand. A hand that is already open can finish. Leaving and withdrawing always work. The table waits while money-in is paused and goes on by itself after `npm run launch:unpause`. In the rare case that the pause lands at the very moment a hand is being opened, the table halts; then run `dc restart server` after you unpause.
+**Pause money coming in.** `npm run launch:pause`. Deposits and buy-ins are refused, and the contract also refuses to open a new hand. A hand that is already open can finish. Leaving and withdrawing always work. The table waits while money-in is paused and goes on by itself after `npm run launch:unpause`. In the rare case that the pause lands at the very moment a hand is being opened, that hand is not opened and the table waits in the same way.
 
 **Backups.** The database holds usernames, the country each player gave, sign-in sessions and hand statistics. It holds no money, no keys and no cards of a running hand. Losing it means that everybody signs in again and picks a username again, and that the statistics are gone.
 

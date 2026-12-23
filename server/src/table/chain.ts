@@ -325,7 +325,14 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
     async openHand(table: number, handId: bigint, seedHash: Hex): Promise<HandSnapshot | null> {
       const data = encodeFunctionData({ abi: handLedgerAbi, functionName: "openHand", args: [table, handId, seedHash] });
       if ((await simulateData(data)) !== null) return null;
-      const receipt = await send("openHand", data, handId);
+      // A player's own leave or key change can land between the simulation and the block: a revert opens no hand either.
+      let receipt: TxReceipt;
+      try {
+        receipt = await send("openHand", data, handId);
+      } catch (error) {
+        if (error instanceof CallRevertedError) return null;
+        throw error;
+      }
       for (const log of logsOf(receipt)) {
         if (log.eventName === "HandOpened" && log.args.handId === handId) {
           openedAt.set(handId, receipt.blockNumber);

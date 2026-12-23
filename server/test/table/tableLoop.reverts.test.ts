@@ -67,9 +67,9 @@ describe("a relayed player call that reverts after its simulation passed", () =>
       { seat: 0, stack: 500n },
       { seat: 1, stack: 500n },
     ]));
-    s.ledger.core.failNext.add("openHand");
+    s.ledger.core.failNext.add("startHand");
     await s.loop.start();
     await until(() => s.loop.status === "halted", "the table to halt");
-    expect(s.sink.lastState().haltReason).toContain("openHand reverted");
+    expect(s.sink.lastState().haltReason).toContain("startHand reverted");
   });
 });

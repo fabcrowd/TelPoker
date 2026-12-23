@@ -64,6 +64,32 @@ describe("TableLoop leave races", () => {
     expect(s.ledger.core.sent).not.toContain("openHand");
   });
 
+  it("does not halt when a direct leave lands before the openHand, and opens a hand once two sit again", async () => {
+    const s = (current = setup([
+      { seat: 0, stack: 500n },
+      { seat: 1, stack: 500n },
+    ]));
+    const bob = s.players[1];
+    if (bob === undefined) throw new Error("players");
+    // openHand passed its simulation and waits for a block; bob leaves from his own wallet, and that lands first.
+    const release = s.ledger.holdWrites();
+    await s.loop.start();
+    await until(() => s.sink.publicLog.some((m) => m.type === "state" && m.state.hand !== null), "a hand being opened");
+    await pause(30);
+    s.ledger.externalLeave(1);
+    release();
+    await pause(100);
+
+    expect(s.ledger.core.sent).toContain("openHand"); // it was sent, and reverted
+    expect(s.ledger.core.halted).toBeNull();
+    expect(s.loop.status).not.toBe("halted");
+    expect(s.ledger.core.openHandId).toBe(0n);
+
+    s.ledger.seatPlayer(1, bob.address, 500n, bob.session.address);
+    await until(() => s.sink.results().length >= 1, "a hand after bob sat down again");
+    expect(s.ledger.core.halted).toBeNull();
+  });
+
   it("does not remove a seat that left while its hand was voided for a missing seed", async () => {
     const s = (current = setup(
       [
