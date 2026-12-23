@@ -7,6 +7,7 @@ import { buildApp } from "../../src/http/app";
 import { TableHub } from "../../src/table/hub";
 import { SettledHands, settledPot } from "../../src/table/lobbyRoute";
 import type { TableLoop } from "../../src/table/tableLoop";
+import type { IdentityResolver } from "../../src/table/types";
 import { LEDGER } from "./fakeLedger";
 import { setup, until, type PlayerSpec, type Scenario } from "./harness";
 
@@ -64,8 +65,8 @@ describe("GET /api/tables", () => {
     scenario = null;
   });
 
-  async function start(specs: PlayerSpec[], handGapMs = 0): Promise<{ s: Scenario; read: () => Promise<{ raw: string; tables: LobbyTableView[] }> }> {
-    const s = setup(specs, { handGapMs, config: { handFee: 1n } });
+  async function start(specs: PlayerSpec[], handGapMs = 0, identity?: IdentityResolver): Promise<{ s: Scenario; read: () => Promise<{ raw: string; tables: LobbyTableView[] }> }> {
+    const s = setup(specs, { handGapMs, config: { handFee: 1n }, identity });
     scenario = s;
     const loops = new Map<number, TableLoop>([[1, s.loop]]);
     const hub = new TableHub({ chain: s.ledger, loops, identity: async () => null });
@@ -115,7 +116,7 @@ describe("GET /api/tables", () => {
         handFee: "1",
         maxSeats: config.maxSeats,
         houseBots: 0,
-        seats: [{ seat: 2, username: "alice", country: "US", stack: "1000", bot: false }],
+        seats: [{ seat: 2, username: "alice", country: "US", stack: "1000", bot: false, portrait: null }],
         status: "idle",
         handInPlay: false,
         pot: null,
@@ -123,6 +124,11 @@ describe("GET /api/tables", () => {
       },
     ]);
     expect(raw).not.toMatch(/0x/);
+  });
+
+  it("passes a seat's portrait through", async () => {
+    const { read } = await start([{ seat: 2, stack: 1_000n }], 0, async () => ({ username: "alice", country: "US", portrait: "3.0.5.2.9.1" }));
+    expect((await read()).tables[0]?.seats[0]?.portrait).toBe("3.0.5.2.9.1");
   });
 
   it("shows the pot of a hand in play, without cards, seeds or addresses", async () => {

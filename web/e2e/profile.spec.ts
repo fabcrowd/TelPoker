@@ -1,30 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
-import { installWallet } from "./wallet";
+import { createProfile, freshName, signIn } from "./account";
 
 const STAFF_NAME = "tilt_proof";
 const HIDDEN_NAME = "cbet_king";
 const SEEDED_NAME = "river_rat";
 const ADDRESS_PATTERN = /0x[0-9a-fA-F]{40}/;
-
-function freshName(): string {
-  return `e2e_${Math.random().toString(36).slice(2, 10)}`;
-}
-
-async function signIn(page: Page): Promise<{ address: string }> {
-  const wallet = await installWallet(page);
-  await page.goto("/login");
-  await page.getByTestId("login-button").click();
-  return wallet;
-}
-
-async function createProfile(page: Page, name: string, country = "NL"): Promise<void> {
-  await page.waitForURL("**/welcome");
-  await page.getByTestId("username-input").fill(name);
-  await expect(page.getByTestId("username-availability")).toContainText("Available");
-  await page.getByTestId("country-select").selectOption(country);
-  await page.getByTestId("welcome-submit").click();
-  await page.waitForURL((url) => url.pathname === "/");
-}
+// One option of every part, in the order of the code: background, jacket, skin, hair, hair color, extra.
+const CHOSEN_PORTRAIT = { disc: 5, coat: 2, skin: 4, hair: 6, hairColour: 7, detail: 1 };
+const CHOSEN_CODE = "5.2.4.6.7.1";
 
 async function expectVisibleFlag(flag: ReturnType<Page["locator"]>): Promise<void> {
   await expect(flag).toBeVisible();
@@ -133,6 +116,47 @@ test("hiding from leaderboards persists after reload", async ({ page }) => {
   await expect(page.getByTestId("show-on-leaderboards")).not.toBeChecked();
   const me = await page.evaluate(async () => (await fetch("/api/me")).json());
   expect(JSON.stringify(me)).toMatch(/"showOnLeaderboards":false/);
+});
+
+test("a portrait chosen in settings is saved, shows on the public profile, and can go back to the automatic one", async ({ page }) => {
+  await signIn(page);
+  const name = freshName();
+  await createProfile(page, name);
+  await page.goto("/account");
+  const profilePatched = () => page.waitForResponse((r) => r.url().includes("/api/me/profile") && r.request().method() === "PATCH");
+
+  await expect(page.getByTestId("portrait-editor")).toBeVisible();
+  await expect(page.getByTestId("portrait-reset")).toHaveCount(0);
+
+  for (const [part, option] of Object.entries(CHOSEN_PORTRAIT)) {
+    // The label is what a player presses; the radio itself may be drawn as a swatch.
+    await page.locator(`label:has([data-testid="portrait-${part}-${option}"])`).click();
+    await expect(page.getByTestId(`portrait-${part}-${option}`)).toBeChecked();
+  }
+  await expect(page.getByTestId("portrait-preview").locator("svg")).toHaveAttribute("data-portrait-code", CHOSEN_CODE);
+  const saved = profilePatched();
+  await page.getByTestId("portrait-save").click();
+  expect((await saved).status()).toBe(200);
+  await expect(page.getByTestId("account-message")).toHaveText("Portrait saved.");
+  await expect(page.getByTestId("portrait-save")).toBeDisabled();
+
+  await page.reload();
+  for (const [part, option] of Object.entries(CHOSEN_PORTRAIT)) await expect(page.getByTestId(`portrait-${part}-${option}`)).toBeChecked();
+  await page.goto(`/players/${name}`);
+  await expect(page.locator(`svg[data-portrait-code="${CHOSEN_CODE}"]`)).toBeVisible();
+
+  await page.goto("/account");
+  const restored = profilePatched();
+  await page.getByTestId("portrait-reset").click();
+  expect((await restored).status()).toBe(200);
+  await expect(page.getByTestId("account-message")).toHaveText("Automatic portrait restored.");
+  await expect(page.getByTestId("portrait-reset")).toHaveCount(0);
+  const me = await page.evaluate(async () => (await fetch("/api/me")).json());
+  expect(JSON.stringify(me)).toMatch(/"portrait":null/);
+  await page.goto(`/players/${name}`);
+  await expect(page.getByTestId("player-heading")).toContainText(name);
+  await expect(page.locator("svg[data-portrait]")).not.toHaveCount(0);
+  await expect(page.locator("svg[data-portrait-code]")).toHaveCount(0);
 });
 
 test("signing out returns to Sign in and protects /account", async ({ page }) => {

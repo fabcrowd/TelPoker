@@ -1,0 +1,111 @@
+/* The choices need the full width, so this row puts them under its title. The element name lets this outrank .row of the settings. */
+div.row { grid-template-columns: minmax(0, 1fr); }
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+/* The drawing fills its box (.portrait in Table.module.css). */
+.preview {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  align-self: center;
+}
+.part { min-width: 0; margin: 0; padding: 0; border: 0; }
+.legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+.swatches,
+.words {
+  display: grid;
+  gap: var(--space-2);
+}
+.swatches { grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); }
+.words { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.option {
+  position: relative;
+  display: flex;
+  min-height: 48px;
+  cursor: pointer;
+}
+/* The radio covers its whole label and is not drawn: the face beside it shows its state. */
+.option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.face {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-m);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  color: var(--text);
+  pointer-events: none;
+}
+.words .face { background: var(--ink-700); }
+/* Selected: a heavier brass edge and a check mark, so it does not rest on color alone. */
+.option input:checked + .face { border: 3px solid var(--brass-300); }
+.option input:checked + .face::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--brass-300);
+}
+.option input:checked + .face::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: 0;
+  width: 4px;
+  height: 8px;
+  border: solid var(--text-on-brass);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.option input:focus-visible + .face { outline: 3px solid var(--brass-300); outline-offset: 2px; }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+.notice p { margin: 0; font-weight: 600; }
+/* The preview stands at the left, and the groups flow in two columns in their DOM order. */
+@media (min-width: 900px) {
+  .editor {
+    display: grid;
+    grid-template-columns: 96px repeat(2, minmax(0, 1fr));
+    gap: var(--space-5) var(--space-6);
+  }
+  .preview {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    align-self: start;
+  }
+  .actions { grid-column: 2 / -1; }
+}
+@media (max-width: 700px) {
+  .actions > button,
+  .notice:not(:empty) { flex: 1 0 100%; }
+}

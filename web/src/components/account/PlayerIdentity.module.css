@@ -1,3 +1,12 @@
+.identity { display: flex; align-items: center; gap: var(--space-5); }
+/* The drawing fills its box (.portrait in Table.module.css). */
+.portrait {
+  position: relative;
+  flex: none;
+  width: 72px;
+  height: 72px;
+}
+.text { min-width: 0; }
 .heading {
   margin: 0;
   font-size: 44px;
@@ -11,6 +20,9 @@
 .heading [data-country] svg { width: 42px; height: 28px; }
 .facts { margin: var(--space-3) 0 0; text-wrap: balance; }
 @media (max-width: 700px) {
+  /* The portrait stands above the name, so a 16-letter name keeps the whole line and does not break. */
+  .identity { flex-direction: column; align-items: flex-start; gap: var(--space-3); }
+  .portrait { width: 56px; height: 56px; }
   .heading { font-size: 28px; }
   /* Clear of the rail on the right. */
   .heading, .facts { padding-right: var(--space-5); }

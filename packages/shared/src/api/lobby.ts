@@ -10,6 +10,8 @@ export interface LobbySeatView {
   stack: string;
   /** A house bot: a program the operator runs. It is labeled wherever the seat is shown. */
   bot: boolean;
+  /** As on `PublicSeatView`. */
+  portrait?: string | null;
 }
 
 export interface LobbyTableStats {

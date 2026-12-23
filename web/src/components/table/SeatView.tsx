@@ -178,7 +178,7 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
       {seat ? (
         <>
           <div className="tp-avatar">
-            <Portrait name={seat.username} />
+            <Portrait name={seat.username} code={seat.portrait} />
             {p.deadlineMs != null && p.totalMs ? <DrainRing key={`${p.deadlineMs}:${p.totalMs}`} deadlineMs={p.deadlineMs} totalMs={p.totalMs} low={p.clockLow} /> : <Ring clock={p.clock ?? null} low={p.clockLow} />}
             {!p.isHero && p.isTurn && p.seconds != null ? (
               <span className={`${styles.count} ${p.clockLow ? styles.countLow : ""}`} data-testid={`seat-${p.seatNo}-seconds`} aria-hidden="true">

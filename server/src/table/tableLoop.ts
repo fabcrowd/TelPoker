@@ -190,6 +190,8 @@ export class TableLoop {
   #stopping = false;
   #run: Promise<void> = Promise.resolve();
   #queue: Promise<unknown> = Promise.resolve();
+  /** Identity re-reads, one at a time, so an older read cannot overwrite a newer one. */
+  #refreshes: Promise<unknown> = Promise.resolve();
   /** Ends when every buy-in and leave relayed so far has its receipt (or failed) and the seats were read again. */
   #relayed: Promise<void> = Promise.resolve();
   #wake: (() => void) | null = null;
@@ -295,6 +297,7 @@ export class TableLoop {
           seat: s.seat,
           username: identity?.username ?? `Seat ${s.seat}`,
           country: identity?.country ?? "",
+          portrait: identity?.portrait ?? null,
           stack: (o?.stack ?? s.stack).toString(),
           leaving: s.leaving,
           inHand: o !== undefined,
@@ -321,6 +324,25 @@ export class TableLoop {
       handsPlayed: this.#handsPlayed,
       votes: this.#votesView(),
     };
+  }
+
+  /**
+   * Re-reads a player's identity after a profile change and publishes it when the player sits here. It stays outside the
+   * request queue, which an openHand or a removal can hold for seconds, and it moves no money and no seat.
+   */
+  refreshIdentity(owner: Address): Promise<void> {
+    const run = this.#refreshes.then(async () => {
+      // One more try, because a failed read leaves the old value on the seat until another patch or a restart.
+      const found = await this.#resolveIdentity(owner).catch(() => this.#resolveIdentity(owner));
+      if (found === null) return;
+      const before = this.#names.get(lower(owner));
+      this.#names.set(lower(owner), found);
+      const changed =
+        before?.username !== found.username || before?.country !== found.country || (before?.portrait ?? null) !== (found.portrait ?? null);
+      if (changed && [...this.#seats.values()].some((s) => lower(s.owner) === lower(owner))) this.#publish();
+    });
+    this.#refreshes = run.catch(() => undefined);
+    return run;
   }
 
   /** Whether this address is one of this table's house bots. */
@@ -970,6 +992,9 @@ export class TableLoop {
     const cached = this.#names.get(lower(owner));
     if (cached !== undefined) return cached;
     const found = await this.#resolveIdentity(owner);
+    // A refresh may have filled the entry during this read, and what it read is the newer of the two.
+    const refreshed = this.#names.get(lower(owner));
+    if (refreshed !== undefined) return refreshed;
     if (found !== null) this.#names.set(lower(owner), found);
     return found;
   }

@@ -51,7 +51,7 @@ function tableView(state: PublicTableState, settled: SettledHands): LobbyTableVi
     handFee: rules.handFee ?? "0",
     maxSeats: rules.maxSeats,
     houseBots: state.houseBots,
-    seats: state.seats.map(({ seat, username, country, stack, bot }) => ({ seat, username, country, stack, bot })),
+    seats: state.seats.map(({ seat, username, country, portrait, stack, bot }) => ({ seat, username, country, portrait, stack, bot })),
     status: state.status,
     handInPlay: hand !== null,
     pot: hand?.pot ?? null,

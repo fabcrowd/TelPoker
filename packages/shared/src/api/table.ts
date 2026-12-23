@@ -166,6 +166,8 @@ export interface PublicSeatView {
   committed: string;
   /** A house bot: a program the operator runs. It is labeled wherever the seat is shown. */
   bot: boolean;
+  /** The portrait the player chose, as a code (identity/portrait.ts); null for the automatic one. Absent from a server that predates portraits. */
+  portrait?: string | null;
   /**
    * The seat's cards, tabled before the hand has settled. Present only in an all-in hand that nobody can bet in any more, and only once
    * the whole board is on the chain. Absent from a server that does not table hands.

@@ -2,8 +2,10 @@ import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import websocket from "@fastify/websocket";
 import {
+  isPortraitCode,
   LEADERBOARD_METRICS,
   MAX_CLIENT_FRAME_BYTES,
+  MAX_PORTRAIT_CODE_LENGTH,
   STATS_PERIODS,
   validateUsername,
   type ApiErrorCode,
@@ -58,6 +60,8 @@ const SESSION_COOKIE = "tp_session";
 const GLOBAL_LIMIT = { max: 300, timeWindow: "1 minute" } as const;
 const AUTH_LIMIT = { max: 10, timeWindow: "1 minute" } as const;
 const USERNAME_LIMIT = { max: 30, timeWindow: "1 minute" } as const;
+// A patch can read the database once per table and broadcast table state, so it gets less than the global limit.
+const PROFILE_PATCH_LIMIT = { max: 30, timeWindow: "1 minute" } as const;
 const DEFAULT_LEADERBOARD_LIMIT = 50;
 const MAX_LEADERBOARD_LIMIT = 100;
 const MAX_MESSAGE_LENGTH = 2000;
@@ -92,7 +96,11 @@ const verifyBody = z.object({
   signature: z.string().regex(/^0x[0-9a-fA-F]{2,400}$/),
 });
 const createProfileBody = z.object({ username: z.string().max(MAX_FIELD_LENGTH), country: z.string().max(MAX_FIELD_LENGTH) });
-const patchProfileBody = z.object({ country: z.string().max(MAX_FIELD_LENGTH).optional(), showOnLeaderboards: z.boolean().optional() });
+const patchProfileBody = z.object({
+  country: z.string().max(MAX_FIELD_LENGTH).optional(),
+  showOnLeaderboards: z.boolean().optional(),
+  portrait: z.string().max(MAX_PORTRAIT_CODE_LENGTH).refine(isPortraitCode).nullable().optional(),
+});
 const periodSchema = z.enum(STATS_PERIODS as [string, ...string[]]).default("all");
 const periodQuery = z.object({ period: periodSchema });
 const leaderboardQuery = z.object({
@@ -107,6 +115,7 @@ const allHouseBots = (config: ServerConfig): ReadonlySet<string> => new Set([...
 const toPublic = (p: PlayerRow, houseBots: ReadonlySet<string>): PublicPlayer => ({
   username: p.username,
   country: p.country,
+  portrait: p.portrait,
   memberSince: p.createdAt.toISOString(),
   bot: houseBots.has(p.address.toLowerCase()),
 });
@@ -244,11 +253,22 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return ok(toAccount(address, await players.createProfile(address, username, country), houseBots));
   });
 
-  app.patch("/api/me/profile", async (req) => {
+  app.patch("/api/me/profile", { config: { rateLimit: PROFILE_PATCH_LIMIT } }, async (req) => {
     const address = await requireAddress(req);
     const patch = parse(patchProfileBody, req.body);
     const updated = await players.updateProfile(address, patch);
     if (!updated) throw new HttpError(404, "NOT_FOUND", "Create a profile first.");
+    // A seat shows only the country and the portrait of what a patch can change, so other patches leave the tables alone.
+    if (patch.country !== undefined || patch.portrait !== undefined) {
+      // The profile is saved by now, so a table that cannot re-read it must not fail the request.
+      await Promise.all(
+        [...(deps.tables?.loops.values() ?? [])].map((loop) =>
+          loop.refreshIdentity(address).catch((err: unknown) => {
+            req.log.error({ err, table: loop.table }, "refreshing a player's identity at a table failed");
+          }),
+        ),
+      );
+    }
     return ok(toAccount(address, updated, houseBots));
   });
 
