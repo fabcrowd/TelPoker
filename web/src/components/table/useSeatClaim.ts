@@ -1,8 +1,11 @@
 "use client";
 
 import type { PublicTableState } from "@telcoinpoker/shared";
-import { useCallback, useEffect, useRef } from "react";
-import { forgetClaimAmount, myClaim, myClaimHold, readClaimAmount, rememberClaimAmount } from "../../lib/table/seatClaim";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { forgetClaim, myClaim, myClaimHold, readClaim, rememberClaim } from "../../lib/table/seatClaim";
+
+/** How long a stored amount waits for a claim the table does not list: it may still be on its way, also over a reload. */
+const UNLISTED_MS = 30_000;
 
 export interface SeatClaimInput {
   tableId: number;
@@ -24,7 +27,9 @@ export interface SeatClaimInput {
 
 /** My claim of a bot's seat: the wait for the hand to end, and the buy-in once a seat is held for me. */
 export function useSeatClaim({ tableId, state, username, account, ready, lobby, noticeSeq, serverError, buyIn, askAmount }: SeatClaimInput) {
-  const claimed = myClaim(state, username);
+  const listed = myClaim(state, username);
+  const claimed = listed?.seat ?? null;
+  const listedId = listed?.claimId;
   const hold = myClaimHold(state, username, Date.now());
   const seated = username !== null && state?.seats.some((s) => s.username === username) === true;
   const pending = username !== null && state?.pending.some((p) => p.kind === "buyIn" && p.username === username) === true;
@@ -36,18 +41,37 @@ export function useSeatClaim({ tableId, state, username, account, ready, lobby, 
   // A claim that was sent and not yet listed: the notice count at that moment. An error that comes first refused it.
   const unlisted = useRef<number | null>(null);
 
-  // A table without my claim or hold forgets the amount, also when this page never saw them end: it must not pay for a later claim.
-  // A claim just sent is the exception: the server has not heard of it yet.
+  // This page saw my claim or hold, so their absence now means they are over.
+  const listedHere = useRef(false);
+  // Counts the claims sent, so that one the table never lists starts its wait too.
+  const [sends, setSends] = useState(0);
+
+  // A table without my claim or hold forgets the amount. One that never listed them gets a moment first: after a reload the
+  // table may not have taken the claim yet.
   useEffect(() => {
     if (account === null || !loaded) return;
-    if (seated || (!under && unlisted.current === null)) forgetClaimAmount(tableId, account);
-  }, [tableId, account, loaded, seated, under]);
+    if (seated) return forgetClaim(tableId, account);
+    if (under) {
+      listedHere.current = true;
+      return;
+    }
+    if (listedHere.current) return forgetClaim(tableId, account);
+    const timer = setTimeout(() => forgetClaim(tableId, account), UNLISTED_MS);
+    return () => clearTimeout(timer);
+  }, [tableId, account, loaded, seated, under, sends]);
+
+  // Another claim of mine than the amount was chosen for, made in another tab: the amount is not its.
+  useEffect(() => {
+    if (account === null || claimed === null) return;
+    const kept = readClaim(tableId, account);
+    if (kept !== null && kept.claimId !== listedId) forgetClaim(tableId, account);
+  }, [tableId, account, claimed, listedId]);
 
   useEffect(() => {
     if (unlisted.current === null) return;
     if (!under) {
       if (noticeSeq === unlisted.current || !serverError) return;
-      if (account !== null) forgetClaimAmount(tableId, account);
+      if (account !== null) forgetClaim(tableId, account);
     }
     unlisted.current = null;
   }, [tableId, account, under, noticeSeq, serverError]);
@@ -55,22 +79,25 @@ export function useSeatClaim({ tableId, state, username, account, ready, lobby, 
   useEffect(() => {
     if (hold === null || !ready || seated || pending || account === null || lobby === null || answered.current === holdKey) return;
     answered.current = holdKey;
-    const wei = readClaimAmount(tableId, account);
+    const kept = readClaim(tableId, account);
     // Spent before it is sent: after a refusal and a reload the player chooses again.
-    forgetClaimAmount(tableId, account);
-    if (wei !== null && wei <= lobby) return buyIn(hold.seat, wei);
+    forgetClaim(tableId, account);
+    // Only the claim the amount was chosen for may spend it.
+    if (kept !== null && kept.claimId === hold.claimId && kept.wei <= lobby) return buyIn(hold.seat, kept.wei);
     askAmount(hold.seat);
   }, [hold, holdKey, ready, seated, pending, account, lobby, tableId, buyIn, askAmount]);
 
   const remember = useCallback(
-    (wei: bigint): void => {
+    (wei: bigint, claimId: string): void => {
       unlisted.current = noticeSeq;
-      if (account !== null) rememberClaimAmount(tableId, account, wei);
+      listedHere.current = false;
+      setSends((n) => n + 1);
+      if (account !== null) rememberClaim(tableId, account, wei, claimId);
     },
     [tableId, account, noticeSeq],
   );
   const forget = (): void => {
-    if (account !== null) forgetClaimAmount(tableId, account);
+    if (account !== null) forgetClaim(tableId, account);
   };
 
   return {

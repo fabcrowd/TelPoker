@@ -21,7 +21,7 @@ import { needsRenewal } from "../../lib/table/sessionKey";
 import { unitName } from "../../lib/unit";
 import { useTableSettings } from "../../lib/table/settings";
 import { heldForOthers } from "../../lib/table/topUp";
-import { takeableSeats } from "../../lib/table/seatClaim";
+import { newClaimId, takeableSeats } from "../../lib/table/seatClaim";
 import type { Signer } from "../../lib/table/signing";
 import { viewProbes } from "../../lib/table/txGuard";
 import { useTableConfig } from "../../lib/table/useTableConfig";
@@ -264,7 +264,8 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const onConfirmPanel = useCallback((seat: number, wei: bigint): void => {
     const now = rawRef.current;
     if (now?.claims === undefined || !now.seats.some((s) => s.seat === seat && s.bot)) return onConfirmSit(seat, wei);
-    if (actRef.current.claimSeat(seat)) rememberClaim(wei);
+    const claimId = newClaimId();
+    if (actRef.current.claimSeat(seat, claimId)) rememberClaim(wei, claimId);
   }, [onConfirmSit, rememberClaim]);
   const onLeaveDirect = useCallback((): void => {
     choseToLeave.current = handRef.current;

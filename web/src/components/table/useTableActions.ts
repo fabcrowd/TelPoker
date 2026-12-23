@@ -118,8 +118,8 @@ export function tableActions(i: TableActionsInput) {
   const releaseSeat = (): void => sendVote({ type: "releaseSeat", table: tableId });
 
   /** Asks for a house bot's seat. Nothing is signed: the buy-in comes once the seat is held. False means nothing was sent. */
-  const claimSeat = (seat: number): boolean => {
-    if (send({ type: "claimSeat", table: tableId, seat } satisfies ClientClaimSeatMessage) === false) {
+  const claimSeat = (seat: number, claimId: string): boolean => {
+    if (send({ type: "claimSeat", table: tableId, seat, claimId } satisfies ClientClaimSeatMessage) === false) {
       notify(NOT_CONNECTED);
       return false;
     }
