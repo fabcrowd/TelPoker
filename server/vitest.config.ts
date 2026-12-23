@@ -8,5 +8,7 @@ export default defineConfig({
     include: ["test/**/*.test.ts"],
     environment: "node",
     testTimeout: TEST_TIMEOUT_MS,
+    // Several files do that cold start in beforeEach.
+    hookTimeout: TEST_TIMEOUT_MS,
   },
 });
