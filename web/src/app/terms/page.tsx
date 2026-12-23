@@ -53,6 +53,16 @@ const CLAUSES: readonly InfoSection[] = [
     body: <p>Your wallet address and every hand you play are written to a public chain, where they cannot be deleted.</p>,
   },
   {
+    id: "chat",
+    title: "Chat",
+    body: (
+      <p>
+        Anyone can read the player chat, and your username shows beside what you write. We delete messages after about 30 days; backups may hold them a little longer. We may remove a message
+        or stop an account from writing. Do not discuss a hand that is still being played.
+      </p>
+    ),
+  },
+  {
     id: "contact",
     title: "Contact",
     body: (

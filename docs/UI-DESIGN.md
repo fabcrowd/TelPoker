@@ -212,6 +212,7 @@ Top bar, left to right: back to lobby, table name, game and stakes, hand number.
 
 - **Table drawer** (right on a wide window, a sheet from the bottom on a narrow one), with four tabs. **Cashier**: balances, Add TEL, Withdraw and the session key. **Receipt**: the last hand's receipt with Verify deck, and the player's own wallet transactions. **Settings**: the table's display and sound settings. **Help**: the exits (leave from the wallet, void a stalled hand, force exit) for a seated player, and the trust facts.
 
+- **Player chat** (built 2026-12-22): one room for the whole site, as the Chat tab of the table drawer (now five tabs) and under the lobby's tables. A bar button opens it and carries a dot for unread messages; on a narrow window the menu button carries the dot. PLAN §3.11 has the rules. The next line is the later design for talk at one table.
 - **Chat and reactions** (left, collapsed to one line): table talk in speech bubbles from the seat, six quick phrases ("nh", "gg", "ty", "wp", "gl", "ul"), and five small drawn reactions. One reaction per player every ten seconds. Mute one player or everyone. Focus mode hides all of it.
 - **Hand ledger** (right, collapsed to the last three lines): every transaction of this hand with its seal and a Telscan link. Collapsed by default on tables after the first.
 - **Players** (inside the chat drawer): the seats, the rail (spectators) and the waitlist.

@@ -1,0 +1,49 @@
+/* The chat room, in the lobby and in the table's drawer. Colors, radii and type are the tokens of globals.css. */
+.lobby { display: flex; flex-direction: column; gap: 12px; padding: 16px; background: var(--ink-800); border: 1px solid var(--line); border-radius: var(--r-l); }
+.top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.title { margin: 0; font-size: 21px; line-height: 1.25; font-weight: 700; font-stretch: 108%; }
+.connected { font-size: 13px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+.chat { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.chat p { margin: 0; }
+.chat :focus-visible { outline: 2px solid var(--tel-300); outline-offset: 2px; }
+.list { height: 300px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--ink-850); }
+.empty { padding: 12px 0; font-size: 14px; color: var(--text-3); }
+.message { padding: 4px 0 8px; }
+.message + .message { border-top: 1px solid var(--line); }
+.head { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; font-weight: 650; color: var(--text-2); }
+.message[data-mine="true"] .head { color: var(--brass-300); }
+.head time { font-size: 12px; font-weight: 500; color: var(--text-3); white-space: nowrap; }
+.text { font-size: 14px; line-height: 20px; color: var(--text); overflow-wrap: anywhere; }
+.more { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-left: auto; padding: 0; border: 0; border-radius: var(--r-s); background: none; color: var(--text-3); cursor: pointer; }
+.more:hover { color: var(--text); background: var(--ink-700); }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.small { min-height: 36px; max-width: 100%; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--ink-700); color: var(--text); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.small:hover { background: var(--ink-600); }
+
+.composer { display: flex; flex-direction: column; gap: 6px; }
+.line { display: flex; gap: 8px; }
+/* 16 px: iPhones zoom the page into a field with smaller text. */
+.input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--ink-850); color: var(--text); font: inherit; font-size: 16px; }
+.input::placeholder { color: var(--text-3); }
+.send { flex: none; min-height: 44px; padding: 0 18px; border: 1px solid var(--brass-300); border-radius: var(--r-m); background: var(--brass-500); color: var(--text-on-brass); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; }
+.send:hover { background: var(--brass-400); }
+.send[aria-disabled="true"] { opacity: 0.45; cursor: default; }
+.count { font-size: 12px; color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }
+.count[data-over="true"] { color: var(--coral-400); }
+.problem { font-size: 13px; font-weight: 600; color: var(--coral-400); }
+.problem:empty { display: none; }
+.note { font-size: 13px; line-height: 19px; color: var(--text-2); }
+.join { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 650; color: var(--tel-400); }
+.textButton { min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--tel-400); font: inherit; font-weight: 650; cursor: pointer; }
+.rule { font-size: 12px; line-height: 17px; color: var(--text-3); }
+
+/* In the drawer the list takes the height the window leaves, between a few messages and a long column. */
+.drawer .list { height: clamp(170px, calc(100dvh - 330px), 620px); }
+@media (max-width: 1100px) { .drawer .list { height: clamp(150px, calc(85dvh - 380px), 420px); } }
+
+@media (max-width: 900px), (pointer: coarse) {
+  .head { min-height: 44px; }
+  .more { width: 44px; height: 44px; margin-right: -8px; }
+  .small, .textButton { min-height: 44px; }
+}
