@@ -51,7 +51,7 @@ export interface ChainAdapterDeps {
   handLedger: Address;
   playerVault: Address;
   chainId: number;
-  /** Told once when the server's clock is more than the cap ahead of the chain's. */
+  /** Told once when the server's clock is more than the cap ahead of the chain's, and about every openHand that reverted. */
   warn?: (message: string) => void;
   /** Wait before the replay of a reverted time-gated call is tried again after an RPC error. */
   replayRetryMs?: number;
@@ -59,6 +59,8 @@ export interface ChainAdapterDeps {
 
 /** Tries after the first one when the replay of a reverted time-gated call fails on an RPC error. */
 const REPLAY_MAX_RETRIES = 5;
+/** A lost race reverts an openHand once. This many in a row at one table is a lasting cause, and each one costs gas: halt. */
+const OPEN_HAND_MAX_REVERTS = 3;
 
 /** The reason of a reverted call: the decoded ledger error, or its selector when the ABI does not know it. Null when the error is not a revert. */
 export function revertReason(error: unknown): string | null {
@@ -87,6 +89,8 @@ export function revertReason(error: unknown): string | null {
 export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
   const { publicClient, relayer, relayerAddress, handLedger, playerVault, chainId } = deps;
   const openedAt = new Map<bigint, bigint>();
+  /** Per table: openHands that reverted since its last one that did not. */
+  const openReverts = new Map<number, number>();
 
   const read = <F extends "tableConfig" | "seatOf" | "openHandOf" | "unsweptRake" | "unclaimedHandFees" | "blindLevelOf" | "handView" | "handMeta">(
     functionName: F,
@@ -330,9 +334,15 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
       try {
         receipt = await send("openHand", data, handId);
       } catch (error) {
-        if (error instanceof CallRevertedError) return null;
-        throw error;
+        if (!(error instanceof CallRevertedError)) throw error;
+        const count = (openReverts.get(table) ?? 0) + 1;
+        openReverts.set(table, count);
+        // Thrown out of the hand, this halts the table and the relayer.
+        if (count >= OPEN_HAND_MAX_REVERTS) throw new Error(`openHand reverted ${count} times in a row at table ${table}`);
+        deps.warn?.(`openHand reverted at table ${table}, ${count} in a row: no hand was opened`);
+        return null;
       }
+      openReverts.delete(table);
       for (const log of logsOf(receipt)) {
         if (log.eventName === "HandOpened" && log.args.handId === handId) {
           openedAt.set(handId, receipt.blockNumber);
