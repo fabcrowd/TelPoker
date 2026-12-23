@@ -1,3 +1,6 @@
+/** The proxy sets this on every request it handles and removes any value the visitor sent. */
+export const VISITOR_ADDRESS_HEADER = "x-tp-visitor-address";
+
 /**
  * Headers a server component sends to the API on the visitor's behalf. The API trusts x-forwarded-for
  * only from its configured proxies, so the chain is passed on as received: the edge in front of the
@@ -16,7 +19,8 @@ export function buildApiHeaders(cookie: string, forwardedFor: string | null): Re
  * that the call comes from this web tier. Empty without the secret, or when the visitor's address is unknown.
  */
 export function buildSsrIdentity(secret: string | undefined, visitor: string | null): Record<string, string> {
-  // The address comes from Netlify's request context. No request header will do: a visitor can set x-forwarded-for, and inside
-  // Netlify's Next.js function x-nf-client-connection-ip holds one of Netlify's own addresses, not the visitor's.
+  // The address comes from the proxy, which reads Netlify's request context at the edge. Inside the page function both
+  // x-nf-client-connection-ip and the function's own context hold an internal Netlify address (measured 2026-12-22), and
+  // x-forwarded-for is no substitute because a visitor can set it.
   return secret && visitor ? { "x-tp-ssr-secret": secret, "x-tp-client-ip": visitor } : {};
 }

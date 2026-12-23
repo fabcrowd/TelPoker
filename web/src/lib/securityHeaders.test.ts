@@ -2,11 +2,14 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { proxy } from "../proxy";
+import { config, proxy } from "../proxy";
 import { contentSecurityPolicy } from "./csp";
 import { FIXED_HEADERS } from "./securityHeaders";
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 const directives = (csp: string): Record<string, string> =>
   Object.fromEntries(csp.split("; ").map((d) => [d.slice(0, d.indexOf(" ")), d.slice(d.indexOf(" ") + 1)]));
@@ -50,6 +53,53 @@ describe("proxy", () => {
   it("adds nothing in same-origin mode", () => {
     vi.stubEnv("NEXT_PUBLIC_API_ORIGIN", "");
     expect(policyOf()).toBeNull();
+  });
+
+  // The cookie keeps the list of forwarded headers non-empty, as the host header does for a real request.
+  const visit = (headers: Record<string, string>) =>
+    proxy(new NextRequest("https://site.example/about", { headers: { cookie: "tp_session=abc", ...headers } }));
+  const forwarded = (response: ReturnType<typeof proxy>, name: string) => response.headers.get(`x-middleware-request-${name}`);
+  const forged = { "x-tp-visitor-address": "198.51.100.50" };
+
+  function expectNoVisitorAddress(response: ReturnType<typeof proxy>): void {
+    expect(response.headers.get("x-middleware-override-headers")?.split(",")).toContain("cookie");
+    expect(response.headers.get("x-middleware-override-headers")?.split(",")).not.toContain("x-tp-visitor-address");
+    expect(forwarded(response, "x-tp-visitor-address")).toBeNull();
+  }
+
+  it("hands the render the address Netlify saw, over one the visitor sent", () => {
+    vi.stubEnv("NEXT_PUBLIC_API_ORIGIN", "https://api.example");
+    vi.stubGlobal("Netlify", { context: { ip: "203.0.113.9" } });
+    expect(forwarded(visit(forged), "x-tp-visitor-address")).toBe("203.0.113.9");
+  });
+
+  it("drops the visitor's own address header when Netlify gives none", () => {
+    vi.stubEnv("NEXT_PUBLIC_API_ORIGIN", "https://api.example");
+    expectNoVisitorAddress(visit(forged));
+  });
+
+  it("drops it on a prefetch too, which gets no policy", () => {
+    vi.stubEnv("NEXT_PUBLIC_API_ORIGIN", "https://api.example");
+    for (const prefetch of [{ "next-router-prefetch": "1" }, { purpose: "prefetch" }] as Record<string, string>[]) {
+      const response = visit({ ...forged, ...prefetch });
+      expectNoVisitorAddress(response);
+      expect(response.headers.get("content-security-policy")).toBeNull();
+      expect(forwarded(response, "content-security-policy")).toBeNull();
+    }
+  });
+
+  it("drops it in same-origin mode", () => {
+    vi.stubEnv("NEXT_PUBLIC_API_ORIGIN", "");
+    expectNoVisitorAddress(visit(forged));
+  });
+
+  it("forwards no other request header as the visitor address", () => {
+    vi.stubEnv("NEXT_PUBLIC_API_ORIGIN", "https://api.example");
+    expectNoVisitorAddress(visit({ "x-nf-client-connection-ip": "198.51.100.50" }));
+  });
+
+  it("runs on prefetch requests too, so no request header can skip it", () => {
+    expect(config.matcher[0]).not.toHaveProperty("missing");
   });
 });
 

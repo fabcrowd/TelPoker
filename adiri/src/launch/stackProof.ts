@@ -113,16 +113,11 @@ export async function cleanStopSeen(r: Pick<StackProof, "stack" | "print" | "exp
   r.expect(code === 0 && cleanStops(await r.stack.serverLog()) === cleanBefore + 1, `${what}: clean stop with exit code 0`);
 }
 
-/** The address the account page visits come from, as Netlify would name it. A documentation address (RFC 5737), so nothing else uses its bucket. */
-const NAMED_VISITOR = "203.0.113.76";
-
 /** Loads the account page in a new tab and reads the HTML that the web server sent, before any script runs. */
 export async function accountPageProblems(p: Player): Promise<string[]> {
   const context = p.page.context();
   const cookie = (await context.cookies(STACK_API_ORIGIN)).find((c) => c.httpOnly);
   const page = await context.newPage();
-  // Netlify adds this header on the real site; no edge does here.
-  await page.setExtraHTTPHeaders({ "x-nf-client-connection-ip": NAMED_VISITOR });
   try {
     const res = await page.goto(`${WEB_ORIGIN}/account`);
     const html = (await res?.text()) ?? "";
@@ -146,17 +141,17 @@ async function bucketLeft(client: string, secret: string): Promise<{ left: numbe
 const UNUSED_CLIENT = "203.0.113.77";
 
 /**
- * Call it right after a page was rendered. The API must count the web server's calls for the visitor it names: that address
- * has then used some of its requests, and a wrong secret must not open another bucket.
+ * The API's half of the SSR headers: with the secret, calls are counted for the visitor they name, and a wrong secret must not open
+ * another bucket. The web server's half, the address it names, comes from Netlify's request context and can be checked only on Netlify.
  */
 export async function ssrHeaderProblems(secret: string, print: Print): Promise<string[]> {
-  const visitor = await bucketLeft(NAMED_VISITOR, secret);
   const fresh = await bucketLeft(UNUSED_CLIENT, secret);
+  const again = await bucketLeft(UNUSED_CLIENT, secret);
   const wrong = await bucketLeft("203.0.113.78", "x".repeat(64));
-  print(`SSR headers: requests left ${visitor.left} for ${NAMED_VISITOR}; ${fresh.left} for an unused address; ${wrong.left} with a wrong secret (limit ${fresh.limit})`);
+  print(`SSR headers: requests left ${fresh.left}, then ${again.left} for an unused address; ${wrong.left} with a wrong secret (limit ${fresh.limit})`);
   return [
     ...(fresh.left === fresh.limit - 1 ? [] : ["the API did not accept the SSR headers for an unused address"]),
-    ...(visitor.left < visitor.limit - 1 ? [] : ["the web server's own calls were not counted for the visitor it named"]),
+    ...(again.left === fresh.left - 1 ? [] : ["the API did not count a second call for the visitor it was given"]),
     ...(wrong.left < wrong.limit - 1 ? [] : ["the API accepted the visitor's address with a wrong secret"]),
   ];
 }
