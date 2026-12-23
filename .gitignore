@@ -10,6 +10,8 @@ research_notes/
 reports/
 .netlify/
 web/test-results/
+# Written by `next dev` on every start.
+web/AGENTS.md
 web/playwright-report/
 web/.next/
 server/.data/

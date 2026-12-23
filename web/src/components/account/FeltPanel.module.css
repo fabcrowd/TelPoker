@@ -1,0 +1,31 @@
+.panel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+  background: var(--ink-850);
+}
+/* One end of an oval table, far larger than the panel: only its right-hand rail shows. */
+.table {
+  position: absolute;
+  z-index: -1;
+  top: 50%;
+  right: 5%;
+  width: 1900px;
+  height: 760px;
+  transform: translateY(-58%);
+  border: 20px solid var(--rail-mid);
+  border-radius: 380px;
+  background: var(--felt-lo);
+  /* The brass inlay, between the rail and the felt. */
+  box-shadow: inset 0 0 0 2px var(--brass-600), 0 0 0 1px var(--rail-hi);
+}
+.content {
+  padding: var(--space-6);
+  color: var(--text);
+}
+@media (max-width: 700px) {
+  .table { right: 8px; border-width: 12px; }
+  .content { padding: var(--space-5); }
+}

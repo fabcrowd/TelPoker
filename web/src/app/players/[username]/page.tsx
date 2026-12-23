@@ -1,12 +1,9 @@
 import type { PlayerProfileView } from "@telcoinpoker/shared";
-import { countryName } from "@telcoinpoker/shared";
 import { notFound } from "next/navigation";
-import { PlayerName } from "../../../components/PlayerName";
+import { PlayerIdentity } from "../../../components/account/PlayerIdentity";
+import { StatsSection } from "../../../components/account/StatsSection";
 import { SampleDataBanner } from "../../../components/SampleDataBanner";
-import { StatsGrid } from "../../../components/StatsGrid";
-import { PeriodTabs } from "../../../components/Tabs";
 import { ApiError } from "../../../lib/api";
-import { formatDate } from "../../../lib/format";
 import { loadDisplayUnit } from "../../../lib/network";
 import { parsePeriod } from "../../../lib/params";
 import { serverApi } from "../../../lib/server-api";
@@ -33,18 +30,11 @@ export default async function PlayerPage({ params, searchParams }: Props) {
   const base = `/players/${encodeURIComponent(player.username)}`;
   return (
     <div className="stack">
-      <SampleDataBanner show={result.meta?.sampleData} />
-      <div className="card">
-        <h1 data-testid="player-heading">
-          <PlayerName username={player.username} country={player.country} bot={player.bot} />
-        </h1>
+      <PlayerIdentity player={player} headingTestId="player-heading">
         {player.bot ? <p>A house bot: a program the operator runs.</p> : null}
-        <p className="muted">
-          {countryName(player.country)} · Member since {formatDate(player.memberSince)}
-        </p>
-      </div>
-      <PeriodTabs current={period} hrefFor={(p) => `${base}?period=${p}`} />
-      <StatsGrid stats={stats} />
+      </PlayerIdentity>
+      <SampleDataBanner show={result.meta?.sampleData} />
+      <StatsSection title="Statistics" period={period} hrefFor={(p) => `${base}?period=${p}`} stats={stats} />
     </div>
   );
 }

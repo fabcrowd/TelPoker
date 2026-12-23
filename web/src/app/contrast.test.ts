@@ -55,7 +55,6 @@ describe("contrast on the dark site", () => {
     ["globals", ".input, .select"],
     ["globals", ".banner"],
     ["globals", ".warn"],
-    ["header", ".link:hover, .link[aria-current]"],
     ["tabs", ".active,\n.active:hover"],
   ] as const)("%s %s is readable on its own background", (sheet, selector) => {
     expect(contrast(declared(sheets[sheet], selector, "color"), declared(sheets[sheet], selector, "background"))).toBeGreaterThanOrEqual(TEXT_MIN);
@@ -63,7 +62,10 @@ describe("contrast on the dark site", () => {
 
   it.each([
     ["header", ".link", "header", ".header"],
-    ["footer", ".footer", "globals", "body"],
+    ["header", ".link:hover, .link[aria-current]", "header", ".header"],
+    ["footer", ".footer", "footer", ".footer"],
+    ["footer", ".links a", "footer", ".footer"],
+    ["footer", ".network", "footer", ".footer"],
     ["tabs", ".tab", "tabs", ".tabs"],
     ["stats", ".label", "stats", ".stat"],
     ["stats", ".positive", "stats", ".stat"],

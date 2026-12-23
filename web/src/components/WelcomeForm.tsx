@@ -13,7 +13,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ApiError, apiRequest } from "../lib/api";
 import { safeNextPath } from "../lib/safeNext";
-import { CountryFlag } from "./CountryFlag";
+import { FeltPanel } from "./account/FeltPanel";
+import { PlayerName } from "./PlayerName";
+import styles from "./WelcomeForm.module.css";
 
 const DEBOUNCE_MS = 400;
 
@@ -22,6 +24,18 @@ type Availability = { name: string; status: "checking" | "available" | "taken" |
 /** Where to go once the profile exists: the page that sent the player here (?next=, a same-origin path), else the account page. */
 function afterWelcome(): string {
   return safeNextPath(new URLSearchParams(window.location.search).get("next"), "/account");
+}
+
+/** A verdict on the username. The mark differs in shape, so the answer does not rest on colour. */
+function Verdict({ ok, children }: { ok: boolean; children: string }) {
+  return (
+    <span className={ok ? "status-ok" : "status-bad"}>
+      <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d={ok ? "M5 12.5l4.5 4.5L19 7.5" : "M6 6l12 12M18 6L6 18"} />
+      </svg>
+      {children}
+    </span>
+  );
 }
 
 export function WelcomeForm() {
@@ -56,6 +70,7 @@ export function WelcomeForm() {
   }, [validName]);
 
   const current = validName && availability?.name === validName ? availability.status : null;
+  const nameState = validation?.ok === false || current === "taken" || current === "invalid" ? "bad" : current === "available" ? "ok" : undefined;
   const canSubmit = validName !== null && isCountryCode(country) && current !== "taken" && current !== "invalid" && !submitting;
 
   async function onSubmit(event: FormEvent) {
@@ -82,48 +97,68 @@ export function WelcomeForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} noValidate>
-      <div className="field">
-        <label htmlFor="username">Username</label>
-        <input
-          id="username"
-          className="input"
-          value={username}
-          onChange={(event) => setUsername(event.target.value)}
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          maxLength={32}
-          aria-describedby="username-help username-status"
-          data-testid="username-input"
-        />
-        <span id="username-help" className="muted">
-          {USERNAME_RULES_TEXT} You can&apos;t change your username later.
-        </span>
-        <span id="username-status" aria-live="polite" data-testid="username-availability">
-          {validation && !validation.ok ? (
-            <span className="status-bad">{usernameReasonText(validation.reason)}</span>
-          ) : current === "checking" ? (
-            <span className="muted">Checking…</span>
-          ) : current === "available" ? (
-            <span className="status-ok">Available</span>
-          ) : current === "taken" ? (
-            <span className="status-bad">Taken</span>
-          ) : current === "invalid" ? (
-            <span className="status-bad">That username can&apos;t be used.</span>
-          ) : current === "error" ? (
-            <span className="muted">Could not check availability. You can still try to save.</span>
-          ) : null}
-        </span>
+    <>
+      <div className={styles.preview} aria-hidden="true">
+        <FeltPanel>
+          <p className={styles.previewLabel}>How other players see you</p>
+          <div className={styles.previewName}>
+            {username.trim() === "" && country === "" ? (
+              <span className={styles.previewEmpty}>Your username</span>
+            ) : (
+              <PlayerName username={username.trim() || "Your username"} country={country} />
+            )}
+          </div>
+        </FeltPanel>
       </div>
 
-      <div className="field">
-        <label htmlFor="country">Country</label>
-        <div className="row">
-          <CountryFlag code={country} />
+      <form onSubmit={onSubmit} noValidate className={`card ${styles.form}`}>
+        <div className={`field ${styles.field}`}>
+          <label htmlFor="username">Username</label>
+          <p id="username-help" className={styles.help}>
+            {USERNAME_RULES_TEXT}
+          </p>
+          <p id="username-permanent" className={styles.permanent}>
+            You can&apos;t change your username later.
+          </p>
+          <input
+            id="username"
+            className={`input ${styles.control}`}
+            value={username}
+            onChange={(event) => setUsername(event.target.value)}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            maxLength={32}
+            aria-describedby="username-help username-permanent username-status"
+            aria-invalid={nameState === "bad"}
+            data-state={nameState}
+            data-testid="username-input"
+          />
+          <span id="username-status" className={styles.status} aria-live="polite" data-testid="username-availability">
+            {validation && !validation.ok ? (
+              <Verdict ok={false}>{usernameReasonText(validation.reason)}</Verdict>
+            ) : current === "checking" ? (
+              <span className="muted">Checking…</span>
+            ) : current === "available" ? (
+              <Verdict ok>Available</Verdict>
+            ) : current === "taken" ? (
+              <Verdict ok={false}>Taken</Verdict>
+            ) : current === "invalid" ? (
+              <Verdict ok={false}>That username can&apos;t be used.</Verdict>
+            ) : current === "error" ? (
+              <span className="muted">Could not check availability. You can still try to save.</span>
+            ) : null}
+          </span>
+        </div>
+
+        <div className={`field ${styles.field}`}>
+          <label htmlFor="country">Country</label>
+          <p id="country-help" className={styles.help}>
+            Shown next to your name. It is not used for any eligibility check.
+          </p>
           <select
             id="country"
-            className="select"
+            className={`select ${styles.control}`}
             value={country}
             onChange={(event) => setCountry(event.target.value)}
             aria-describedby="country-help"
@@ -137,19 +172,16 @@ export function WelcomeForm() {
             ))}
           </select>
         </div>
-        <span id="country-help" className="muted">
-          Shown next to your name. It is not used for any eligibility check.
-        </span>
-      </div>
 
-      <button type="submit" className="btn" disabled={!canSubmit} data-testid="welcome-submit">
-        {submitting ? "Saving…" : "Save and continue"}
-      </button>
-      {formError ? (
-        <p className="error" role="alert" data-testid="welcome-error">
-          {formError}
-        </p>
-      ) : null}
-    </form>
+        <button type="submit" className={`btn ${styles.submit}`} disabled={!canSubmit} data-testid="welcome-submit">
+          {submitting ? "Saving…" : "Save and continue"}
+        </button>
+        {formError ? (
+          <p className="error" role="alert" data-testid="welcome-error">
+            {formError}
+          </p>
+        ) : null}
+      </form>
+    </>
   );
 }

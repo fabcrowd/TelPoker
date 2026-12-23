@@ -1,16 +1,14 @@
 import type { PlayerProfileView } from "@telcoinpoker/shared";
-import { countryName } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { PlayerIdentity } from "../../components/account/PlayerIdentity";
+import { StatsSection } from "../../components/account/StatsSection";
 import { AccountSettings } from "../../components/AccountSettings";
-import { PlayerName } from "../../components/PlayerName";
 import { SampleDataBanner } from "../../components/SampleDataBanner";
-import { StatsGrid } from "../../components/StatsGrid";
-import { PeriodTabs } from "../../components/Tabs";
-import { formatDate } from "../../lib/format";
 import { loadDisplayUnit } from "../../lib/network";
 import { parsePeriod } from "../../lib/params";
 import { getMe, serverApi } from "../../lib/server-api";
+import styles from "./Account.module.css";
 
 export const dynamic = "force-dynamic";
 
@@ -25,28 +23,25 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const publicPath = `/players/${encodeURIComponent(profile.username)}`;
   return (
     <div className="stack">
-      <SampleDataBanner show={stats.meta?.sampleData} />
-      <div className="card">
-        <h1 data-testid="account-heading">
-          <PlayerName username={profile.username} country={profile.country} bot={profile.bot} />
-        </h1>
-        <p className="muted">
-          {countryName(profile.country)} · Member since {formatDate(profile.memberSince)}
-        </p>
-        <p>
-          Wallet: <span className="address" data-testid="account-address">{me.address}</span>
-        </p>
-        <p>
-          <Link href={publicPath}>View your public profile</Link>
-        </p>
-      </div>
-      <div className="card">
-        <h2>Settings</h2>
+      <PlayerIdentity player={profile} headingTestId="account-heading">
+        <div className={styles.wallet}>
+          <p className={styles.address}>
+            <span className={styles.addressLabel}>Wallet</span>
+            <span className="address" data-testid="account-address">{me.address}</span>
+          </p>
+          <Link href={publicPath} className="btn btn-secondary">
+            View your public profile
+          </Link>
+        </div>
+      </PlayerIdentity>
+      <section className="card" aria-labelledby="settings-title">
+        <h2 id="settings-title" className={styles.settingsTitle}>
+          Settings
+        </h2>
         <AccountSettings profile={profile} />
-      </div>
-      <h2>Your stats</h2>
-      <PeriodTabs current={period} hrefFor={(p) => `/account?period=${p}`} />
-      <StatsGrid stats={stats.data.stats} />
+      </section>
+      <SampleDataBanner show={stats.meta?.sampleData} />
+      <StatsSection title="Your stats" period={period} hrefFor={(p) => `/account?period=${p}`} stats={stats.data.stats} />
     </div>
   );
 }

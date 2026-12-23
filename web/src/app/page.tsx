@@ -1,4 +1,5 @@
-import type { LobbyTableView, TableServiceConfig } from "@telcoinpoker/shared";
+import { ADIRI_PRESET_ENV, type LobbyTableView, type TableServiceConfig } from "@telcoinpoker/shared";
+import { Landing } from "../components/landing/Landing";
 import { Lobby } from "../components/lobby/Lobby";
 import { ApiError } from "../lib/api";
 import { tablesFrom } from "../lib/lobby/load";
@@ -6,6 +7,8 @@ import { getMe, serverApi } from "../lib/server-api";
 import { networkForChain } from "../lib/table/readClient";
 
 export const dynamic = "force-dynamic";
+
+const ADIRI_CHAIN_ID = Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID);
 
 /** Null when the API cannot answer: the page then keeps trying from the browser. */
 async function orNull<T>(work: Promise<T>): Promise<T | null> {
@@ -24,5 +27,18 @@ export default async function LobbyPage() {
     orNull(serverApi<TableServiceConfig>("/table/config")),
   ]);
   const chainId = config?.data.chainId ?? null;
-  return <Lobby initialTables={tables} me={me} chainId={chainId} networkName={chainId === null ? null : (networkForChain(chainId)?.chainName ?? null)} />;
+  // The landing says the chips are free and have no value, so like the get-started steps it is not shown for another chain.
+  const showLanding = me === null && (chainId === null || chainId === ADIRI_CHAIN_ID);
+  return (
+    <>
+      {showLanding ? <Landing /> : null}
+      <Lobby
+        initialTables={tables}
+        me={me}
+        chainId={chainId}
+        networkName={chainId === null ? null : (networkForChain(chainId)?.chainName ?? null)}
+        titleLevel={showLanding ? 2 : 1}
+      />
+    </>
+  );
 }

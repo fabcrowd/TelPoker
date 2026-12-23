@@ -158,6 +158,18 @@ body:has(> .site-footer) > .page { flex: 1 0 auto; width: 100%; }
   /* Type */
   --font: "Archivo Variable", "Archivo", "Segoe UI", system-ui, sans-serif;
 
+  /* Spacing scale of the site shell and the pages (docs/design/brand/README.md) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* Thickness of the brass inlay that marks the current page */
+  --inlay: 2px;
+
   /* Shape and depth */
   --r-s: 6px;
   --r-m: 10px;

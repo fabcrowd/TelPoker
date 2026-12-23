@@ -1,0 +1,21 @@
+.page {
+  max-width: 640px;
+  margin: 0 auto;
+}
+.title {
+  margin: 0;
+  font-size: 44px;
+  line-height: 1.1;
+  font-weight: 800;
+  font-stretch: 118%;
+}
+.lead {
+  margin: var(--space-3) 0 var(--space-6);
+  font-size: 18px;
+  line-height: 1.4;
+  color: var(--text-2);
+}
+@media (max-width: 700px) {
+  .title { font-size: 34px; }
+  .lead { margin-bottom: var(--space-5); font-size: 16px; }
+}

@@ -1,0 +1,58 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import LoginPage from "../../app/login/page";
+import PlayerPage from "../../app/players/[username]/page";
+import { getMe, serverApi } from "../../lib/server-api";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
+  redirect: vi.fn(),
+  notFound: vi.fn(),
+}));
+vi.mock("../../lib/server-api", () => ({ getMe: vi.fn(), serverApi: vi.fn() }));
+vi.mock("../../lib/network", () => ({ getTableChainId: async () => null, loadDisplayUnit: async () => undefined }));
+vi.mock("../onboarding/GetStarted", () => ({ GetStarted: () => <div data-testid="get-started" /> }));
+
+const stats = { hands: 0, netWei: "0", bb100: null, vpip: null, pfr: null, threeBet: null, cbet: null, wtsd: null, wsd: null, wwsf: null, af: null };
+const BOT_LINE = "A house bot: a program the operator runs.";
+
+async function renderPlayer(bot: boolean): Promise<void> {
+  vi.mocked(serverApi).mockResolvedValue({
+    data: { player: { username: "night_owl", country: "NL", memberSince: "2026-12-20T00:00:00.000Z", bot }, stats },
+  } as never);
+  render(await PlayerPage({ params: Promise.resolve({ username: "night_owl" }), searchParams: Promise.resolve({}) }));
+}
+
+beforeEach(() => {
+  vi.mocked(getMe).mockResolvedValue(null as never);
+});
+afterEach(cleanup);
+
+describe("the sign-in page", () => {
+  it("says what signing in costs, then the action, then the steps for a newcomer", async () => {
+    render(await LoginPage());
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sign in");
+    const lead = screen.getByText("One signature. No gas and no transaction.");
+    const button = screen.getByTestId("login-button");
+    const steps = screen.getByTestId("get-started");
+    // The steps tell a visitor to "use the sign-in button above", so the button comes first.
+    expect(lead.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(button.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("a player's profile", () => {
+  it("shows who it is before the numbers", async () => {
+    await renderPlayer(false);
+    expect(screen.getByTestId("player-heading").textContent).toBe("night_owl");
+    expect(screen.getByText("Netherlands · Member since December 20, 2026")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "All time" }).getAttribute("href")).toBe("/players/night_owl?period=all");
+    expect(screen.queryByText(BOT_LINE)).toBeNull();
+  });
+
+  it("keeps a house bot's tag and its line", async () => {
+    await renderPlayer(true);
+    expect(screen.getByTestId("player-heading").textContent).toBe("night_owlBOT");
+    expect(screen.getByText(BOT_LINE)).toBeTruthy();
+  });
+});

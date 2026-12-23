@@ -1,0 +1,44 @@
+/* One row per setting: what it is on the left, its control on the right. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  gap: var(--space-3) var(--space-7);
+  align-items: center;
+  padding: var(--space-5) 0;
+  border-top: 1px solid var(--line);
+}
+.row:last-child { padding-bottom: 0; }
+.name {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 700;
+  color: var(--text);
+}
+.help {
+  max-width: 60ch;
+  margin: var(--space-1) 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+.control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.control :global(.select) { flex: 1; min-width: 0; }
+.control :global(.btn) { flex: none; }
+.control :global(.checkbox) { font-weight: 600; }
+.control :global(.checkbox) input { margin: 0; }
+.message p { margin: 0 0 var(--space-4); font-weight: 600; }
+
+@media (max-width: 900px) {
+  .row { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .countryControl { flex-wrap: wrap; }
+  .countryControl :global(.btn),
+  .signOut { flex: 1 0 100%; }
+}

@@ -1,8 +1,5 @@
 import type { MetadataRoute } from "next";
-import { SITE_DESCRIPTION, SITE_NAME } from "../lib/site";
-
-/** --ink-900 of globals.css, the page's ground. */
-const GROUND = "#0b0f12";
+import { GROUND_COLOR, SITE_DESCRIPTION, SITE_NAME } from "../lib/site";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
@@ -11,8 +8,13 @@ export default function manifest(): MetadataRoute.Manifest {
     description: SITE_DESCRIPTION,
     start_url: "/",
     display: "browser",
-    background_color: GROUND,
-    theme_color: GROUND,
-    icons: [{ src: "/favicon.svg", type: "image/svg+xml", sizes: "any" }],
+    background_color: GROUND_COLOR,
+    theme_color: GROUND_COLOR,
+    icons: [
+      { src: "/favicon.svg", type: "image/svg+xml", sizes: "any" },
+      { src: "/icons/icon-192.png", type: "image/png", sizes: "192x192" },
+      { src: "/icons/icon-512.png", type: "image/png", sizes: "512x512" },
+      { src: "/icons/icon-maskable-512.png", type: "image/png", sizes: "512x512", purpose: "maskable" },
+    ],
   };
 }

@@ -549,5 +549,6 @@ None of these is in PLAN §1 today. Each is listed in section 12 as "needs contr
 | Flags | `country-flag-icons` | MIT |
 | Suits, cards, chips, felt, rail, avatars | Drawn for this project in CSS and SVG | Original |
 | Sounds | Synthesized with Web Audio | Original |
+| Brand: logo, app icons, share image | Drawn for this project; guide in [`docs/design/brand/README.md`](design/brand/README.md) | Original |
 
 Counsel should confirm each licence against real-money gambling use before launch. The research found no exclusion clause, and it did not read every licence in full.

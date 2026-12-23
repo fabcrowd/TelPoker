@@ -1,0 +1,22 @@
+/* The lockup's font size is the height of its mark, so every distance below keeps its proportion at any size. */
+.lockup {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  line-height: 1;
+  color: var(--text);
+}
+.horizontal { gap: 0.4em; }
+.stacked { flex-direction: column; gap: 0.3em; }
+.lockup svg { flex: none; }
+
+/* One word in one colour. Only the weight changes, so the name still reads as one name in a single ink. */
+.wordmark {
+  font-size: 0.72em;
+  font-stretch: 116%;
+  font-weight: 560;
+  letter-spacing: -0.012em;
+  white-space: nowrap;
+}
+.wordmark b { font-weight: 820; }
+.stacked .wordmark { font-size: 0.56em; }

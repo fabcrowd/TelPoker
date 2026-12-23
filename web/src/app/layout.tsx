@@ -1,9 +1,10 @@
 import "@fontsource-variable/archivo/wdth.css";
+import type { Viewport } from "next";
 import type { ReactNode } from "react";
 import { DisplayChain } from "../components/DisplayChain";
 import { getTableChainId } from "../lib/network";
 import { getMe } from "../lib/server-api";
-import { siteMetadata } from "../lib/site";
+import { GROUND_COLOR, siteMetadata } from "../lib/site";
 import { setDisplayChain } from "../lib/unit";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
@@ -13,6 +14,7 @@ import "./globals.css";
 // Archivo (SIL OFL) is self-hosted from the npm package, so builds and runs need no network. wdth.css carries the weight and width axes.
 
 export const metadata = siteMetadata();
+export const viewport: Viewport = { themeColor: GROUND_COLOR };
 export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
