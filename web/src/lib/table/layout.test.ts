@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chipsFor } from "./chips";
-import { LAYOUTS, seatSlots, slotOf } from "./layout";
+import { insideStage, LAYOUTS, MIN_TEXT_FIT, seatPlateBox, seatSlots, slotOf } from "./layout";
 
 describe("seat slots", () => {
   it("uses the tuned canvas positions for six seats", () => {
@@ -18,6 +18,17 @@ describe("seat slots", () => {
     }
     const nine = seatSlots(LAYOUTS.land, 9);
     expect(nine.seats[1]?.[0]).toBeLessThan(720); // clockwise from the bottom goes left first
+  });
+
+  // On a phone the ellipse put both heads-up seats off the stage, and with them a bot's "Take this seat" button.
+  it("seats two players at the bottom and the top, both on the felt", () => {
+    for (const name of ["land", "port"] as const) {
+      const layout = LAYOUTS[name];
+      const slots = seatSlots(layout, 2);
+      expect(slots.seats).toEqual([layout.seats[0], layout.seats[3]]);
+      expect(slots.side).toEqual(["c", "t"]);
+      for (const at of slots.seats) expect(insideStage(seatPlateBox(layout, at, false, MIN_TEXT_FIT[name]), layout)).toBe(true);
+    }
   });
 
   it("rotates so the viewer is always slot zero", () => {

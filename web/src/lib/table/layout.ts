@@ -54,9 +54,14 @@ const SIDE_MARGIN = 40;
 
 const lerp = (from: Point, to: Point, t: number): Point => [Math.round(from[0] + (to[0] - from[0]) * t), Math.round(from[1] + (to[1] - from[1]) * t)];
 
-/** Seat positions for `count` seats, viewer at the bottom, clockwise. Six seats use the tuned canvas values. */
+/** Seat positions for `count` seats, viewer at the bottom, clockwise. Six and two seats use the tuned canvas values. */
 export function seatSlots(layout: Layout, count: number): SeatSlots {
   if (count === 6) return { seats: layout.seats, side: layout.side, bets: layout.bets, dealer: layout.dealer };
+  // Heads-up takes the six-seat bottom and top: the ellipse below is taller than the narrow stage and put both seats off it.
+  if (count === 2) {
+    const ends = <T>(all: T[]): T[] => [all[0] as T, all[3] as T];
+    return { seats: ends(layout.seats), side: ends(layout.side), bets: ends(layout.bets), dealer: ends(layout.dealer) };
+  }
   const cx = layout.w / 2;
   const cy = layout.table.t + layout.table.h / 2;
   const rx = layout.table.w / 2 + 0.06 * layout.table.w;
