@@ -34,9 +34,11 @@ const texts = (): (string | null | undefined)[] => screen.queryAllByTestId("chat
 const socket = (): FakeSocket => FakeSocket.all.at(-1) as FakeSocket;
 const gets = (): number => api.request.mock.calls.filter(([, o]) => o === undefined).length;
 
-async function open(account: MyAccount | null = me): Promise<void> {
+const expand = (): void => void fireEvent.click(screen.getByTestId("lobby-chat-open"));
+async function open(account: MyAccount | null = me, whole = true): Promise<void> {
   render(<LobbyChat me={account} />);
   await settle();
+  if (whole && screen.queryByTestId("lobby-chat-open")) expand();
   if (FakeSocket.all.length === 0) return;
   act(() => socket().onopen?.());
   await settle();
@@ -67,6 +69,46 @@ afterEach(() => {
 });
 
 describe("LobbyChat", () => {
+  it("always shows the newest message, counts the unread ones, and clears the badge when it opens", async () => {
+    await open(me, false);
+    expect(screen.getByTestId("chat-newest").textContent).toBe("bob m1");
+    expect(screen.queryByTestId("chat-unread")).toBeNull();
+    act(() => socket().emit({ type: "message", message: msg(2) }));
+    act(() => socket().emit({ type: "message", message: msg(3, "alice", "mine") }));
+    expect(screen.getByTestId("chat-newest").textContent).toBe("alice mine");
+    expect(screen.getByTestId("chat-unread").textContent).toBe("1");
+    expand();
+    act(() => socket().emit({ type: "message", message: msg(4) }));
+    fireEvent.click(screen.getByTestId("lobby-chat-close"));
+    expect(screen.queryByTestId("chat-unread")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("lobby-chat-open"));
+  });
+
+  it("counts what came since this browser last read the chat, on any page", async () => {
+    localStorage.setItem("tp-chat-seen", "1");
+    current = view({ messages: [msg(1), msg(2), msg(3)] });
+    await open(me, false);
+    expect(screen.getByTestId("chat-unread").textContent).toBe("2");
+  });
+
+  it("counts the first messages ever for a browser that saw the chat empty, and clears them when another tab reads them", async () => {
+    localStorage.setItem("tp-chat-seen", "0");
+    await open(me, false);
+    expect(screen.getByTestId("chat-unread").textContent).toBe("1");
+    act(() => void window.dispatchEvent(new StorageEvent("storage", { key: "tp-chat-seen", newValue: "1" })));
+    expect(screen.queryByTestId("chat-unread")).toBeNull();
+  });
+
+  it("counts a message that comes while the browser tab is in the background, also with the chat open", async () => {
+    await open();
+    const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    act(() => socket().emit({ type: "message", message: msg(2) }));
+    fireEvent.click(screen.getByTestId("lobby-chat-close"));
+    expect(screen.getByTestId("chat-unread").textContent).toBe("1");
+    state.mockRestore();
+  });
+
   it("shows the history, then what arrives, and the number of connections", async () => {
     await open();
     expect(texts()).toEqual(["m1"]);
@@ -102,6 +144,7 @@ describe("LobbyChat", () => {
     current = view({ messages: [msg(1), msg(2)] });
     render(<LobbyChat me={me} />);
     await settle();
+    expand();
     act(() => socket().onopen?.());
     act(() => socket().emit({ type: "removed", ids: [2] }));
     await settle();
@@ -111,6 +154,7 @@ describe("LobbyChat", () => {
   it("keeps a message that arrives while the history loads", async () => {
     render(<LobbyChat me={me} />);
     await settle();
+    expand();
     act(() => socket().onopen?.());
     act(() => socket().emit({ type: "message", message: msg(2) }));
     await settle();

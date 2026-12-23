@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  betBox, boardBox, boxesIntersect, COMPACT_LOG_H, compactLogBox, compactLogRowsHeight, deckBox, fitStage, heroCardsBox, heroNoteBox, insideStage, LAYOUTS, MAX_STAGE_SCALE, MIN_TEXT_FIT, opponentCards,
+  betBox, boardBox, bubbleBox, bubbleOverRevealed, chatDockBox, boxesIntersect, COMPACT_LOG_H, compactLogBox, compactLogRowsHeight, deckBox, fitStage, heroCardsBox, heroNoteBox, insideStage, LAYOUTS, MAX_STAGE_SCALE, MIN_TEXT_FIT, opponentCards,
   portraitBand, potBox, potChipsBox, potSplitBox, remainingPotsBox, resultRowPlan, revealedCards, seatPlateBox, tagBox, tagPlace, textFit, WIN_LIFT, type Box, type Layout, type LayoutName,
 } from "./layout";
 
@@ -45,7 +45,7 @@ describe("while a hand is played", () => {
       const land = name === "land";
       const parts: Part[] = [
         { id: "pot", box: potBox(L), group: "pot" },
-        ...(land ? [{ id: "pot pile", box: potChipsBox(L), group: "pot" }, { id: "log", box: compactLogBox(L) }] : []),
+        ...(land ? [{ id: "pot pile", box: potChipsBox(L), group: "pot" }, { id: "log", box: compactLogBox(L) }, { id: "chat", box: chatDockBox(L) }] : []),
         { id: "pot split", box: potSplitBox(L), group: "pot" },
         { id: "deck", box: deckBox(L, cs) },
         { id: "board", box: boardBox(L, cs) },
@@ -65,13 +65,45 @@ describe("while a hand is played", () => {
   });
 });
 
+describe("speech bubbles", () => {
+  it("leave the tags, bets, pot, board, corner panels, other seats and the hero's cards free", () => {
+    eachCase((L, name, fit, cs, seated) => {
+      const land = name === "land";
+      L.seats.forEach((_, k) => {
+        const isHero = seated && k === 0;
+        const bubble = bubbleBox(L, L.seats[k]!, side(L, k), isHero, fit);
+        const where = `${name} fit ${fit} cards ${cs} ${seated ? "seated" : "watching"} bubble ${k}`;
+        const others: Part[] = [
+          { id: "pot", box: potBox(L) },
+          { id: "board", box: boardBox(L, cs) },
+          ...(land ? [{ id: "log", box: compactLogBox(L) }, { id: "chat", box: chatDockBox(L) }] : []),
+          ...(seated ? [{ id: "hero cards", box: heroCardsBox(L, cs) }] : []),
+          ...L.bets.map((at, j) => ({ id: `bet ${j}`, box: betBox(L, at, fit, "tel") })),
+          ...L.seats.flatMap((at, j) => [
+            { id: `tags ${j}`, box: tagBox(L, at, side(L, j), seated && j === 0, { fit, cs, units: "tel" }) },
+            ...(j === k ? [] : seatParts(L, j, seated && j === 0, fit, seated && j === 0 ? [] : opponentCards(L, at, side(L, j), cs, fit))),
+          ]),
+        ];
+        expect(insideStage(bubble, L), `${where} inside ${JSON.stringify(bubble)}`).toBe(true);
+        for (const o of others) expect(boxesIntersect(bubble, o.box), `${where} ${JSON.stringify(bubble)} over ${o.id} ${JSON.stringify(o.box)}`).toBe(false);
+      });
+    });
+  });
+});
+
+it("a bubble over the cards its seat has just shown is found, on the phone's side seats", () => {
+  const over = LAYOUTS.port.seats.map((at, k) => bubbleOverRevealed(LAYOUTS.port, at, side(LAYOUTS.port, k), "m", 1));
+  expect([1, 2, 4, 5].map((k) => over[k])).toEqual([true, true, true, true]);
+  expect([1, 2, 4, 5].map((k) => bubbleOverRevealed(LAYOUTS.land, LAYOUTS.land.seats[k]!, side(LAYOUTS.land, k), "m", 1))).toEqual([false, false, false, false]);
+});
+
 describe("when the hand's result shows", () => {
   it("tags (Won, Returned, Leaving), revealed cards with the winning lift, the board, the result box, the pots and the log share no space", () => {
     eachCase((L, name, fit, cs, seated) => {
       const land = name === "land";
       const parts: Part[] = [
         { id: "pot", box: potBox(L) },
-        ...(land ? [{ id: "log", box: compactLogBox(L) }, { id: "remaining pots", box: remainingPotsBox(L) }] : []),
+        ...(land ? [{ id: "log", box: compactLogBox(L) }, { id: "chat", box: chatDockBox(L) }, { id: "remaining pots", box: remainingPotsBox(L) }] : []),
         { id: "deck", box: deckBox(L, cs) },
         { id: "board", box: lifted(boardBox(L, cs)) },
         { id: "result", box: resultRowPlan(L, 3, cs).box },
