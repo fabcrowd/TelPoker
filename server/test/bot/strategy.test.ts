@@ -108,10 +108,11 @@ describe("spots", () => {
     for (const h of ["As Ah", "Ks Kh", "As Kh"]) expect(kinds(answers(t, h)), h).toEqual([ActionKind.Call]);
   });
 
-  it("does not put a hundred big blinds in with a light raise over a big one", () => {
-    const t = new Table([10_000n, 10_000n], BOARD);
-    t.play(raise(4_000n));
-    expect(kinds(answers(t, "Jh 9h"))).toEqual([ActionKind.Fold]);
+  it.each([[10_000n, 4_000n], [10_000n, 1_100n], [3_000n, 1_000n]])("with stacks of %s and a raise to %s, does not play for its stack with a light hand", (stack, bet) => {
+    const t = new Table([stack, stack], BOARD);
+    t.play(raise(bet));
+    expect(kinds(answers(t, "Jh 9h"))).not.toContain(ActionKind.RaiseTo);
+    expect(kinds(answers(t, "As Ah"))).toEqual([ActionKind.RaiseTo]);
   });
 
   it("folds a poor hand first to act at a full table, and opens a good one to a normal size", () => {

@@ -28,6 +28,8 @@ const MAX_REDRAWS = 60;
 const OPEN_RANGE = [0.6, 0.42, 0.34, 0.27, 0.2] as const;
 /** Share of starting hands that raise again, by the raises already made (one, two, more). */
 const RERAISE_RANGE = [0.07, 0.03, 0.015] as const;
+/** A raise over a raise before the flop goes to this many times the price. */
+const RERAISE_FACTOR = 3n;
 const RANGE_LIMP = 0.8;
 const RANGE_CALLED_RAISE = 0.5;
 const RANGE_RAISED = 0.4;
@@ -250,11 +252,11 @@ function beforeFlop(s: Spot, hole: readonly [number, number], share: () => numbe
     const opened = place < wanted ? raiseTo(s, (s.bigBlind * 5n) / 2n + limpers * s.bigBlind) : null;
     return opened ?? callOrFold(s, share());
   }
-  const price = BigInt(s.hand.betToMatch);
-  // Raising over a big commitment plays for the whole stack: it takes the hands of one raise more.
-  const level = raises + (price >= BIG_COMMITMENT_BB * s.bigBlind ? 1 : 0);
-  const again = place < (RERAISE_RANGE[Math.min(level, RERAISE_RANGE.length) - 1] as number) ? raiseTo(s, price * 3n) : null;
-  return again ?? callOrFold(s, share());
+  const again = raiseTo(s, BigInt(s.hand.betToMatch) * RERAISE_FACTOR);
+  // A raise that is all-in, or big, plays for the whole stack: it takes the hands of one raise more.
+  const committing = again !== null && (again.amount === BigInt(s.legal.raiseMax as string) || again.amount >= 2n * BIG_COMMITMENT_BB * s.bigBlind);
+  const range = RERAISE_RANGE[Math.min(raises + (committing ? 1 : 0), RERAISE_RANGE.length) - 1] as number;
+  return again !== null && place < range ? again : callOrFold(s, share());
 }
 
 function afterFlop(s: Spot, share: number, rng: () => number): Move {
