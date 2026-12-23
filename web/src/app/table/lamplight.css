@@ -413,10 +413,12 @@
 .tp-stage[data-tight="true"] .tp-seat:not(.is-hero) .tp-plate { padding-inline: 4px; }
 /* On a phone: 11 px or more on screen, in the room of an 80 px seat. */
 .tp-stage.portrait .tp-plate .name { font-size: max(11px, calc(11.2px / var(--fit, 1))); line-height: 1.25; }
+/* The vote bar makes the stage smaller and so its text larger: the name may use the plate's side padding. */
+.tp-stage.portrait .tp-seat:not(.is-hero) .tp-plate .name { margin-inline: -3px; }
 .tp-stage.portrait .tp-plate .stack { font-size: max(13px, calc(12px / var(--fit, 1))); }
 .tp-stage.portrait .tp-seat.is-hero .tp-plate .stack { font-size: max(20px, calc(16px / var(--fit, 1))); }
 .tp-stage.portrait .tp-act { font-size: max(11px, calc(11.1px / var(--fit, 1))); }
-.tp-stage.portrait .tp-bet .amt { font-size: 12px; padding: 1px 3px; }
+.tp-stage.portrait .tp-bet .amt { font-size: max(12px, calc(11.1px / var(--fit, 1))); padding: 1px 3px; }
 .tp-stage.portrait .tp-pot .label { font-size: max(12px, calc(11.1px / var(--fit, 1))); line-height: 1.2; }
 .tp-stage.portrait .tp-plate .t-small { font-size: max(11px, calc(11.2px / var(--fit, 1))); line-height: 1.2; }
 

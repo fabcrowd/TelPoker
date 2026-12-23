@@ -22,6 +22,7 @@ const HANDS_MS = 6 * 60_000;
 const TURN_READINGS = 4;
 const BOT_TAGS = '[data-testid^="seat-"][data-testid$="-bot"]';
 const RESULT_SHOWN_MS = 5_000;
+const STAYS_AWAY_MS = 5_000;
 export const DELIBERATE_FAILURE = "failing on purpose after sitting (--fail-after-sit)";
 
 /** The pictures of a bot table: at the newcomer's first turn, and of its first settled hand. */
@@ -164,12 +165,17 @@ async function botsGone(ctx: Ctx, table: TableInfo): Promise<number | null> {
 
 /**
  * The votes of a player who is the only person at the table, so each passes at once: the blinds double, and the bot it
- * right-clicked leaves and stays away. It plays on meanwhile, because both take effect between two hands.
+ * right-clicked leaves and stays away. It sits down with a new stack first and then lets its turns pass, so that it cannot
+ * lose its seat (and with it both votes) in the middle.
  */
 async function vote(ctx: Ctx, table: TableInfo): Promise<void> {
-  const { page } = ctx.newcomer;
-  const quiet: TableShots = { turn: async () => undefined };
+  const p = ctx.newcomer;
+  const { page } = p;
+  if ((await seatedAt(table.reader, p.address)).seated) await leave(ctx, table);
+  await sitDown(p, table.minBuyIn, 0, table.reader);
   const before = await bigBlindOf(table.reader);
+  const bots = page.locator(BOT_TAGS);
+  await waitUntil(`table ${table.id}: the bots to be there`, BOTS_SIT_MS, async () => ((await bots.count()) === table.houseBots ? true : undefined), 200);
   await startBlindsVote(page, async () => {
     await ctx.layout.table(`table ${table.id}, the Votes tab`);
     await ctx.shot("10-table2-votes-tab", page);
@@ -177,13 +183,11 @@ async function vote(ctx: Ctx, table: TableInfo): Promise<void> {
   await waitForBar(page, /Vote passed\. The blinds go up/);
   await ctx.layout.table(`table ${table.id}, the result of a vote`);
   await ctx.shot("10a-table2-blinds-vote", page);
-  await playHands(ctx, table, 1, false, quiet);
-  await waitUntil(`table ${table.id}: the blinds to double`, HAND_END_MS, async () => ((await bigBlindOf(table.reader)) === before * 2n ? true : undefined), 200);
   const seat = await startBotVoteByRightClick(page, () => ctx.shot("10b-table2-bot-menu", page));
-  await playHands(ctx, table, 1, false, quiet);
-  await waitUntil(`table ${table.id}: the voted-out bot to be gone`, HAND_END_MS, async () => ((await page.locator(BOT_TAGS).count()) === table.houseBots - 1 ? true : undefined), 200);
-  await playHands(ctx, table, 1, false, quiet);
-  if ((await page.locator(BOT_TAGS).count()) !== table.houseBots - 1) throw new Error(`table ${table.id}: the voted-out bot came back`);
+  await waitUntil(`table ${table.id}: the blinds to double`, HAND_END_MS, async () => ((await bigBlindOf(table.reader)) === before * 2n ? true : undefined), 200);
+  await waitUntil(`table ${table.id}: the voted-out bot to be gone`, HAND_END_MS, async () => ((await bots.count()) === table.houseBots - 1 ? true : undefined), 200);
+  await sleep(STAYS_AWAY_MS);
+  if ((await bots.count()) !== table.houseBots - 1) throw new Error(`table ${table.id}: the voted-out bot came back`);
   ctx.ok(`   votes at table ${table.id}: the blinds doubled on chain, and the bot at seat ${seat} left after a right-click and stayed away`);
 }
 
