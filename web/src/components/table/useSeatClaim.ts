@@ -1,7 +1,7 @@
 "use client";
 
 import type { PublicTableState } from "@telcoinpoker/shared";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { forgetClaimAmount, myClaim, myClaimHold, readClaimAmount, rememberClaimAmount } from "../../lib/table/seatClaim";
 
 export interface SeatClaimInput {
@@ -28,22 +28,21 @@ export function useSeatClaim({ tableId, state, username, account, ready, lobby, 
   const hold = myClaimHold(state, username, Date.now());
   const seated = username !== null && state?.seats.some((s) => s.username === username) === true;
   const pending = username !== null && state?.pending.some((p) => p.kind === "buyIn" && p.username === username) === true;
-  const [asked, setAsked] = useState<string | null>(null);
   // Each hold is answered once: a buy-in is never sent again by itself.
   const answered = useRef<string | null>(null);
   const holdKey = hold === null ? null : `${hold.seat}:${hold.untilMs}`;
   const under = claimed !== null || hold !== null;
-  // The state had my claim or hold, so its end may forget the amount. Before that the server has not heard of the claim yet.
-  const seen = useRef(false);
-
-  useEffect(() => {
-    if (account === null) return;
-    if (seated || (seen.current && !under)) forgetClaimAmount(tableId, account);
-    seen.current = under && !seated;
-  }, [tableId, account, seated, under]);
-
+  const loaded = state !== null && username !== null;
   // A claim that was sent and not yet listed: the notice count at that moment. An error that comes first refused it.
   const unlisted = useRef<number | null>(null);
+
+  // A table without my claim or hold forgets the amount, also when this page never saw them end: it must not pay for a later claim.
+  // A claim just sent is the exception: the server has not heard of it yet.
+  useEffect(() => {
+    if (account === null || !loaded) return;
+    if (seated || (!under && unlisted.current === null)) forgetClaimAmount(tableId, account);
+  }, [tableId, account, loaded, seated, under]);
+
   useEffect(() => {
     if (unlisted.current === null) return;
     if (!under) {
@@ -57,8 +56,9 @@ export function useSeatClaim({ tableId, state, username, account, ready, lobby, 
     if (hold === null || !ready || seated || pending || account === null || lobby === null || answered.current === holdKey) return;
     answered.current = holdKey;
     const wei = readClaimAmount(tableId, account);
+    // Spent before it is sent: after a refusal and a reload the player chooses again.
+    forgetClaimAmount(tableId, account);
     if (wei !== null && wei <= lobby) return buyIn(hold.seat, wei);
-    setAsked(holdKey);
     askAmount(hold.seat);
   }, [hold, holdKey, ready, seated, pending, account, lobby, tableId, buyIn, askAmount]);
 
@@ -77,8 +77,8 @@ export function useSeatClaim({ tableId, state, username, account, ready, lobby, 
     /** A claim or a held seat of mine is under way: no bot's seat is offered. */
     busy: under,
     waiting: claimed,
-    /** The held seat that needs an amount from the player. */
-    heldSeat: hold !== null && asked === holdKey && !pending ? hold.seat : null,
+    /** The seat held for me that no buy-in of mine is on the way into. */
+    heldSeat: hold !== null && !pending && !seated ? hold.seat : null,
     remember,
     forget,
   };

@@ -512,8 +512,9 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     actRef.current.releaseSeat();
     seatClaim.forget();
   };
+  // Neither line is for a viewer who has a seat; the held line also waits while a buy-in just sent is unanswered.
   const claimText =
-    seatClaim.waiting !== null ? `Seat ${seatClaim.waiting + 1} is yours after this hand.` : seatClaim.heldSeat !== null ? `Seat ${seatClaim.heldSeat + 1} is held for you.` : null;
+    mySeat !== null ? null : seatClaim.waiting !== null ? `Seat ${seatClaim.waiting + 1} is yours after this hand.` : seatClaim.heldSeat !== null && sitting === null ? `Seat ${seatClaim.heldSeat + 1} is held for you.` : null;
   const claimBar =
     claimText !== null ? (
       <span className={styles.pickBar}>

@@ -59,6 +59,12 @@ const click = async (testId: string): Promise<void> => {
   await settle();
 };
 const take = () => screen.queryByTestId("take-seat-button");
+/** Every socket message brings a new holds array with new objects. */
+const again = (state: PublicTableState): PublicTableState => ({ ...state, holds: state.holds!.map((h) => ({ ...h })) });
+const refusal = { notice: "The buy-in was refused.", noticeCode: "REJECTED" as const, noticeSeq: 1 };
+const status = () => screen.queryByTestId("seat-claim-status")?.textContent ?? null;
+/** carol sits in seat 2 of the page (seat number 1). */
+const carolSeated = () => [tableState().seats[0]!, { ...tableState().seats[1]!, username: "carol" }, bot];
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -164,10 +170,20 @@ describe("the seat is held for me", () => {
     const hold = freed();
     serve(hold);
     const view = await show();
-    await view.next({ ...hold }, { notice: null });
-    await view.next({ ...hold, handsPlayed: 1 });
+    await view.next(again(hold), { notice: null });
+    await view.next({ ...again(hold), handsPlayed: 1 });
     expect(sent("buyIn")).toEqual([expect.objectContaining({ type: "buyIn", table: 1, seat: 2, amount: (50n * TEL).toString() })]);
     expect(screen.getByTestId("seat-2-sitting").textContent).toContain("Sitting");
+    // A second answer to the same hold would find the amount spent and open the panel.
+    expect(screen.queryByTestId("sit-panel")).toBeNull();
+  });
+
+  it("sends nothing for a hold that arrives while my buy-in is already pending", async () => {
+    serve(freed({ pending: [{ kind: "buyIn", seat: 2, username: "carol" } as never] }));
+    await show();
+    expect(sent("buyIn")).toEqual([]);
+    expect(screen.queryByTestId("sit-panel")).toBeNull();
+    expect(screen.queryByTestId("seat-claim-status")).toBeNull();
   });
 
   it("buys into the seat the hold names when another seat came free than the one claimed", async () => {
@@ -190,8 +206,9 @@ describe("the seat is held for me", () => {
     const hold = freed();
     serve(hold);
     const view = await show();
-    await view.next(hold, { notice: "The buy-in was refused.", noticeCode: "REJECTED", noticeSeq: 1 });
+    await view.next(again(hold), { notice: "The buy-in was refused.", noticeCode: "REJECTED", noticeSeq: 1 });
     expect(sent("buyIn")).toHaveLength(1);
+    expect(screen.queryByTestId("sit-panel")).toBeNull();
   });
 
   it("forgets the amount once I am seated", async () => {
@@ -221,6 +238,77 @@ describe("the seat is held for me", () => {
     expect(screen.queryByTestId("top-up-open")).toBeNull();
     expect(screen.queryByTestId("top-up-status")).toBeNull();
     expect(sent("releaseSeat")).toEqual([]);
+  });
+});
+
+describe("a remembered amount is spent once", () => {
+  beforeEach(() => sessionStorage.setItem(STORE, (50n * TEL).toString()));
+
+  // A claim whose end this page never saw: the amount must not pay for a later claim.
+  it("forgets an amount when the table shows neither my claim nor my hold", async () => {
+    const view = await show();
+    expect(sessionStorage.getItem(STORE)).toBeNull();
+    await view.next(freed());
+    expect(sent("buyIn")).toEqual([]);
+    expect(status()).toBe("Seat 3 is held for you.");
+  });
+
+  it("forgets the amount before the automatic buy-in, so a reload does not send it again", async () => {
+    const atSend: (string | null)[] = [];
+    send.mockImplementation((message) => {
+      if ((message as { type: string }).type === "buyIn") atSend.push(sessionStorage.getItem(STORE));
+      return true;
+    });
+    const hold = freed();
+    serve(hold);
+    const view = await show();
+    await view.next(again(hold), refusal);
+    view.unmount();
+    serve(again(hold));
+    await show();
+    expect(atSend).toEqual([null]);
+    expect(sent("buyIn")).toHaveLength(1);
+    expect(status()).toBe("Seat 3 is held for you.");
+  });
+});
+
+describe("a held seat that was not bought into", () => {
+  beforeEach(() => sessionStorage.setItem(STORE, (50n * TEL).toString()));
+
+  it("keeps its line, Cancel and Sit here after a refused automatic buy-in", async () => {
+    const hold = freed();
+    serve(hold);
+    const view = await show();
+    expect(status()).toBeNull();
+    await view.next(again(hold), refusal);
+    expect(status()).toBe("Seat 3 is held for you.");
+    expect(screen.getByTestId("seat-claim-cancel")).toBeTruthy();
+    await click("sit-here-2");
+    expect(screen.getByTestId("sit-panel").getAttribute("aria-label")).toBe("Sit at seat 3");
+  });
+
+  it.each([
+    ["not yet proven", carol, { authed: false }],
+    ["expired", { ...carol, decision: "expired" as const }, {}],
+  ])("has its line and Cancel while the session key is %s", async (_, session, extra) => {
+    mocks.session = session;
+    serve(freed(), extra);
+    await show();
+    expect(sent("buyIn")).toEqual([]);
+    expect(status()).toBe("Seat 3 is held for you.");
+    expect(screen.getByTestId("seat-claim-cancel")).toBeTruthy();
+  });
+});
+
+describe("a viewer who sits somewhere", () => {
+  it.each([
+    ["a claim", () => full({ seats: carolSeated(), claims: [{ seat: 2, username: "carol" }] })],
+    ["a hold", () => freed({ seats: carolSeated() })],
+  ])("is not told about %s", async (_, state) => {
+    serve(state());
+    await show();
+    expect(screen.getByTestId("seat-1").textContent).toContain("carol");
+    expect(status()).toBeNull();
   });
 });
 

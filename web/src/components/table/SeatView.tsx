@@ -220,7 +220,7 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
               </span>
             ) : null}
             {p.take && seat.bot ? (
-              <button type="button" className={`tp-btn small sit ${styles.takeSeat}`} onClick={() => p.onSit(p.seatNo)} disabled={p.keyPending} data-testid="take-seat-button">
+              <button type="button" className={`tp-btn small sit ${styles.takeSeat}`} onClick={() => p.onSit(p.seatNo)} disabled={p.keyPending} data-testid="take-seat-button" aria-label={`Take seat ${p.seatNo + 1}`}>
                 Take this seat
               </button>
             ) : null}
