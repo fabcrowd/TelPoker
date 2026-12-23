@@ -85,19 +85,23 @@ export function useFaucet(address: string | null, { enabled = true, onClaimed }:
     setRefusal(null);
     try {
       const done = await sendClaim();
-      if (owner.current === claimant) arrived(done);
+      if (owner.current !== claimant) return;
+      stop();
+      arrived(done);
     } catch (error) {
       if (owner.current !== claimant) return;
       // Sent but not confirmed: not a refusal, and the faucet's state is read by the watch.
       if (error instanceof ApiError && error.code === "FAUCET_PENDING") start();
       else {
+        // The server's final word on this claim (failed, or already paid): an earlier watch has nothing left to wait for.
+        if (error instanceof ApiError && error.code === "FAUCET_CLAIMED") stop();
         setRefusal(refusalText(error));
         setAsked((n) => n + 1);
       }
     } finally {
       if (owner.current === claimant) setBusy(false);
     }
-  }, [arrived, start]);
+  }, [arrived, start, stop]);
 
   return useMemo(() => ({ faucet, busy, watch, sent, refusal, claim }), [faucet, busy, watch, sent, refusal, claim]);
 }

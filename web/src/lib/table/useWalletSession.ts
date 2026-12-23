@@ -10,6 +10,7 @@ import { lobbyBalance, sessionKeyOf, walletBalance, walletChainId, type ChainCon
 import { watchWalletEvents } from "./pickProvider";
 import { chooseReader, networkForChain, watchPublicContracts } from "./readClient";
 import { decideSessionKey, refreshStoredKey, hasFreshPendingKey, KEY_PENDING_NOTICE, type SessionKeyDecision } from "./sessionKey";
+import { isRequestPending, WALLET_PENDING_TEXT } from "../walletWait";
 
 export interface WalletSession {
   provider: Eip1193Provider | null;
@@ -190,9 +191,11 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
       return true;
     } catch (cause) {
       setError(
-        isUserRejection(cause) || (cause as { name?: string } | null)?.name === "UserRejectedError"
-          ? `You declined switching your wallet to ${networkName}. Nothing was sent. Switch the network in your wallet to continue.`
-          : `Could not switch your wallet to ${networkName}. Add the network in your wallet and try again.`,
+        isRequestPending(cause)
+          ? WALLET_PENDING_TEXT
+          : isUserRejection(cause) || (cause as { name?: string } | null)?.name === "UserRejectedError"
+            ? `You declined switching your wallet to ${networkName}. Nothing was sent. Switch the network in your wallet to continue.`
+            : `Could not switch your wallet to ${networkName}. Add the network in your wallet and try again.`,
       );
       return false;
     }
@@ -211,7 +214,7 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
       // MetaMask refuses a network switch from a site that is not connected yet, so connect first.
       await found.request({ method: "eth_requestAccounts" });
     } catch (cause) {
-      return setError(isUserRejection(cause) ? REJECTED_MESSAGE : "Your wallet did not share an account.");
+      return setError(isRequestPending(cause) ? WALLET_PENDING_TEXT : isUserRejection(cause) ? REJECTED_MESSAGE : "Your wallet did not share an account.");
     }
     // The service cannot sign anyone in now: the connected account is enough for the exits and the withdrawals, on whichever network the wallet is.
     if (walletOnly) return refresh();
@@ -221,7 +224,7 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
       setMe(await signInWithWallet(found));
       setError(null);
     } catch (cause) {
-      setError(walletErrorText(cause, "Sign-in failed. Please try again."));
+      setError(isRequestPending(cause) ? WALLET_PENDING_TEXT : walletErrorText(cause, "Sign-in failed. Please try again."));
     }
   }, [provider, config, moveToTableChain, walletOnly, refresh]);
 

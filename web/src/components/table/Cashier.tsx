@@ -20,6 +20,7 @@ import type { TxRecord } from "../../lib/table/tx";
 import { useEndedWithdrawals } from "../../lib/table/useEndedWithdrawals";
 import type { TxList } from "../../lib/table/useTxList";
 import type { WalletSession } from "../../lib/table/useWalletSession";
+import { WALLET_SILENT_TEXT } from "../../lib/walletWait";
 import styles from "./Table.module.css";
 
 const expiryFromNow = (): bigint => BigInt(Math.floor(Date.now() / 1000) + SESSION_KEY_TTL_SECONDS);
@@ -79,7 +80,11 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   // Withdraw is money out, so nothing turns it off. Its own list only stops the same withdrawal from being sent twice.
   const [withdrawals, setWithdrawals] = useState<WithdrawalInFlight[]>([]);
   // A request whose wallet prompt never answers stops counting as busy after the key request timeout (same rule as the key guard).
-  const busy = busyState !== null && requestBusy(busyState.since, Date.now()) ? busyState.key : null;
+  // A deposit or key request with a hash has no such limit, also one restored after a reload: a second press would send it twice.
+  // The lock ends with the tracking: a replaced transaction gets no receipt, and would lock the button until a reload.
+  const onItsWay = txs.txs.find((t) => isMoneyIn(t) && t.status === "sent" && t.hash !== null && !t.unwatched);
+  const asked = busyState !== null && requestBusy(busyState.since, Date.now()) ? busyState.key : null;
+  const busy = asked ?? (onItsWay === undefined ? null : onItsWay.label === "Renew session key" ? "renew" : "add");
   // A withdrawal with a transaction hash has no such limit: a block can take minutes, so it stays pending until the chain answers.
   const onChain = (w: WithdrawalInFlight): boolean => txs.txs.some((t) => t.call === w.call && t.hash !== null);
   const pendingWithdrawals = withdrawals.filter((w) => onChain(w) || requestBusy(w.since, Date.now()));
@@ -101,7 +106,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
     const tx = txs.txs.find(isMine);
     return tx?.status === "sent" && tx.hash !== null ? "Waiting for the chain" : "Confirm in your wallet";
   };
-  const label = (key: "add" | "renew", idle: string): string => (busy !== key ? idle : stepText((t) => t.label !== "Withdraw"));
+  const label = (key: "add" | "renew", idle: string): string => (busy !== key ? idle : stepText((t) => (onItsWay === undefined ? t.label !== "Withdraw" : t === onItsWay)));
   async function tracked(key: "add" | "renew", run: () => Promise<unknown>): Promise<void> {
     if (othersOff) return;
     const since = Date.now();
@@ -269,7 +274,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
         ) : null}
         {busy === "add" && lastMoneyIn?.hash == null ? (
           <span className="t-small c-2" role="status" data-testid="add-wallet-wait">
-            No request on your screen? Open your wallet app and look for it there.
+            {WALLET_SILENT_TEXT}
           </span>
         ) : null}
         {lastMoneyIn?.message && !landed ? (

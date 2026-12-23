@@ -1,4 +1,4 @@
-import { ADIRI_FAUCET_URL, metaMaskDeepLink, type ApiErrorCode, type FaucetView, type LobbyTableView, type MyAccount } from "@telcoinpoker/shared";
+import { ADIRI_FAUCET_URL, metaMaskDeepLink, WalletRequestPendingError, type ApiErrorCode, type FaucetView, type LobbyTableView, type MyAccount } from "@telcoinpoker/shared";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiRequest } from "../../lib/api";
@@ -35,6 +35,7 @@ const provider: Eip1193Provider = {
 const found = { provider, wallets: [{ provider: provider as never, info: { uuid: "1", name: "MetaMask", icon: "", rdns: "io.metamask" } }] };
 
 const settle = (): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+const SILENT_LINE = "No request on your screen? Open your wallet app and look for it there.";
 
 async function show(me: MyAccount | null = ME, tables: LobbyTableView[] = [lobbyTable(1, 0)]): Promise<void> {
   render(<GetStarted chainId={2017} me={me} tables={tables} pickHref="#tables" signInHere />);
@@ -103,6 +104,45 @@ describe("GetStarted network and sign-in", () => {
     await settle();
     expect(stateOf("network")).toBe("attention");
     expect(step("network").getByText("You declined in your wallet. Adiri was not added.")).toBeTruthy();
+  });
+
+  it("shows that it waits for the wallet, points to the app after 8 seconds, and asks only once", async () => {
+    chainId = "0x1";
+    let answer: () => void = () => undefined;
+    shared.ensure.mockImplementation(() => new Promise<void>((resolve) => (answer = () => resolve(void (chainId = "0x7e1")))));
+    await show(null);
+    fireEvent.click(screen.getByRole("button", { name: "Add Adiri to my wallet" }));
+    await settle();
+    const waiting = step("network").getByRole<HTMLButtonElement>("button", { name: "Waiting for your wallet…" });
+    expect(waiting.disabled).toBe(true);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(7_000)));
+    expect(screen.queryByText(SILENT_LINE)).toBeNull();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(step("network").getByText(SILENT_LINE)).toBeTruthy();
+    fireEvent.click(waiting);
+    await settle();
+    expect(shared.ensure).toHaveBeenCalledOnce();
+    await act(async () => answer());
+    await settle();
+    expect(screen.queryByText(SILENT_LINE)).toBeNull();
+    expect(stateOf("network")).toBe("done");
+  });
+
+  it.each([
+    ["the network request", () => shared.ensure.mockRejectedValue(new WalletRequestPendingError())],
+    ["the connection request", () => vi.spyOn(provider, "request").mockImplementation(async ({ method }) => {
+      if (method === "eth_requestAccounts") throw { code: -32002, message: "Request of type 'wallet_requestPermissions' already pending." };
+      return method === "eth_chainId" ? chainId : [ADDRESS];
+    })],
+  ])("says that the wallet already has a request open, for %s", async (_name, arrange) => {
+    chainId = "0x1";
+    const spy = arrange();
+    await show(null);
+    fireEvent.click(screen.getByRole("button", { name: "Add Adiri to my wallet" }));
+    await settle();
+    expect(step("network").getByRole("alert").textContent).toBe("Your wallet already has a request open. Open your wallet app and answer it.");
+    expect(step("network").getByRole<HTMLButtonElement>("button", { name: "Add Adiri to my wallet" }).disabled).toBe(false);
+    if (spy !== shared.ensure) spy.mockRestore();
   });
 
   it("offers the sign-in button to a visitor and claims nothing before sign-in", async () => {
@@ -322,7 +362,7 @@ describe("GetStarted when finished", () => {
 
 describe("a claim that is on its way", () => {
   const PENDING_LINE = "Your TEL is on its way. This can take a minute.";
-  const GIVE_UP_LINE = "Still on its way. Reload this page in a few minutes.";
+  const SLOW_LINE = "Still on its way. This page keeps checking.";
   const reads = (): number => vi.mocked(apiRequest).mock.calls.filter(([path]) => path === "/api/faucet").length;
   const posts = () => vi.mocked(apiRequest).mock.calls.filter(([path]) => path === "/api/faucet/claim");
   const later = (ms: number): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -355,14 +395,75 @@ describe("a claim that is on its way", () => {
     expect(reads()).toBe(after);
   });
 
-  it("stops after about two minutes and says what to do", async () => {
+  it("slows down after about two minutes, keeps checking, and stops once the claim appears", async () => {
     await pressClaim();
     const before = reads();
     await later(120_000);
     expect(reads()).toBe(before + 24);
-    expect(screen.getByText(GIVE_UP_LINE)).toBeTruthy();
-    await later(60_000);
+    expect(screen.getByText(SLOW_LINE)).toBeTruthy();
+    await later(29_000);
     expect(reads()).toBe(before + 24);
+    await later(1_000);
+    expect(reads()).toBe(before + 25);
+    await later(300_000);
+    expect(reads()).toBe(before + 35);
+    faucet = { ...OFFER, claim: CLAIM };
+    await later(30_000);
+    expect(screen.getByText(`Sent ${AMOUNT}.`)).toBeTruthy();
+    await later(120_000);
+    expect(reads()).toBe(before + 36);
+  });
+
+  describe("in a hidden tab", () => {
+    let visibility: DocumentVisibilityState = "visible";
+    const turn = (to: DocumentVisibilityState): Promise<void> =>
+      act(async () => {
+        visibility = to;
+        document.dispatchEvent(new Event("visibilitychange"));
+        await vi.advanceTimersByTimeAsync(10);
+      });
+    beforeEach(() => {
+      visibility = "visible";
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => visibility });
+    });
+    afterEach(() => void delete (document as { visibilityState?: unknown }).visibilityState);
+
+    it.each([
+      ["during the first two minutes", 0],
+      ["in the slow phase", 125_000],
+    ])("asks nothing, and asks at once on return, %s", async (_name, ran) => {
+      await pressClaim();
+      await later(ran);
+      await turn("hidden");
+      const before = reads();
+      await later(300_000);
+      expect(reads()).toBe(before);
+      await turn("visible");
+      expect(reads()).toBe(before + 1);
+    });
+  });
+
+  it.each([
+    ["succeeds", async () => CLAIM, () => `Sent ${AMOUNT}.`],
+    [
+      "says that the transfer failed",
+      async () => {
+        throw new ApiError("FAUCET_CLAIMED" satisfies ApiErrorCode, "The transfer failed.", 409);
+      },
+      () => "The transfer failed.",
+    ],
+  ])("stops checking when a second press %s", async (_name, answer, words) => {
+    await pressClaim();
+    // The server released the row, or has room again: the button is offered in the slow phase.
+    faucet = OFFER;
+    await later(150_000);
+    post = answer;
+    fireEvent.click(claimButton()!);
+    await settle();
+    expect(screen.getByText(words())).toBeTruthy();
+    const after = reads();
+    await later(120_000);
+    expect(reads()).toBe(after);
   });
 
   it("sends only the same request on a second press", async () => {

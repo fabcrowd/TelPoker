@@ -182,19 +182,28 @@ export async function withPermittedAccount<T>(
 /**
  * One signature, no gas. The server builds the EIP-4361 message; we only sign it. With the tables' chain, the wallet is first asked to add or
  * switch to it. Signing in needs no network, so a wallet or a player that refuses the switch still gets the signature request.
+ * `onWallet` says when the wallet is being waited for, as opposed to the server, so that the page can tell the player where to look.
  */
-export async function signInWithWallet(provider: Eip1193Provider, chainId: number | null = null): Promise<MyAccount> {
+export async function signInWithWallet(provider: Eip1193Provider, chainId: number | null = null, onWallet: (waiting: boolean) => void = () => undefined): Promise<MyAccount> {
+  onWallet(true);
   const accounts = (await provider.request({ method: "eth_requestAccounts" })) as string[];
   const address = accounts[0];
   if (!address) throw new Error(NO_ACCOUNT_MESSAGE);
-  if (chainId !== null) await switchWalletToTable(provider, chainId);
+  if (chainId !== null) {
+    onWallet(true);
+    await switchWalletToTable(provider, chainId);
+  }
 
+  // Stays true through a refused signature, because the reconnection prompt that may follow is also the wallet's.
+  onWallet(true);
   // The message names the account, so a second attempt, which may be for another account, starts from a new message.
   const signed = await withPermittedAccount(provider, address, async (signer) => {
+    onWallet(false);
     const { data: challenge } = await apiRequest<ChallengeResponse>("/api/auth/challenge", {
       method: "POST",
       body: { address: signer },
     });
+    onWallet(true);
     // `personal_sign` takes the message as hex-encoded UTF-8 bytes. Some wallets also take plain text, but not all, and the wallet libraries
     // send hex. The wallet still shows the text, and the server checks the signature against the text.
     const signature = (await provider.request({
@@ -203,6 +212,7 @@ export async function signInWithWallet(provider: Eip1193Provider, chainId: numbe
     })) as string;
     return { message: challenge.message, signature };
   }, { anyNetwork: true });
+  onWallet(false);
   const { data: account } = await apiRequest<MyAccount>("/api/auth/verify", { method: "POST", body: signed });
   return account;
 }

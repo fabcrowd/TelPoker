@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { exactLabel } from "../../lib/table/amounts";
 import { unitName } from "../../lib/unit";
+import { WALLET_SILENT_TEXT, WAITING_LABEL } from "../../lib/walletWait";
 import { needsRenewal, type SessionKeyDecision } from "../../lib/table/sessionKey";
 import { claimOnItsWay, claimOpen } from "../../lib/onboarding/useFaucet";
 import { TableClaim, type TableClaimState } from "./TableClaim";
@@ -13,6 +14,9 @@ export interface SessionKeyPromptProps {
   decision: SessionKeyDecision;
   /** Sends the renewal transaction; runs only when the player presses the button. */
   onRenew: () => void;
+  /** The renewal's wallet request is open; `slow` once it has been open long enough that the prompt may be out of sight. */
+  waiting?: boolean;
+  slow?: boolean;
   onOpenCashier: () => void;
   onDismiss: () => void;
   claim?: TableClaimState | null;
@@ -25,7 +29,7 @@ export interface SessionKeyPromptProps {
 }
 
 /** Opens by itself when the session key is not usable. It never sends anything on its own. */
-export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, claim = null, missing = 0n, walletEmpty = false, hidden = false }: SessionKeyPromptProps) {
+export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, claim = null, missing = 0n, walletEmpty = false, hidden = false, waiting = false, slow = false }: SessionKeyPromptProps) {
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!hidden) dialog.current?.focus();
@@ -62,9 +66,14 @@ export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, 
             Your session key signs your table actions without a wallet pop-up. It needs renewing before you can sit or act. Renewing is one wallet transaction that you
             confirm.
           </p>
-          <button type="button" className="tp-btn primary" onClick={onRenew} data-testid="prompt-renew-key">
-            Renew session key
+          <button type="button" className="tp-btn primary" onClick={onRenew} disabled={waiting} aria-busy={waiting} data-testid="prompt-renew-key">
+            {waiting ? WAITING_LABEL : "Renew session key"}
           </button>
+          {slow ? (
+            <p className="t-small c-2" role="status">
+              {WALLET_SILENT_TEXT}
+            </p>
+          ) : null}
         </>
       ) : (
         <>
