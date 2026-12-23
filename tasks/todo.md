@@ -34,11 +34,35 @@ Owner's words: "prepare for launching on telcoinpoker.com via adiri. be fully re
 - [x] Owner: Spaceship VPS ordered (Standard 1, pay-as-you-go, 2026-12-22)
 - [x] Owner: root password typed in Spaceship's VPS setup form; machine created (Phoenix, Ubuntu 24.04, `153.79.232.241`)
 - [x] `api` A record, server bring-up (`docs/LAUNCH.md` section 7) and go-live checks: `https://api.telcoinpoker.com/healthz` and `/readyz` 200 with table 1 running, lobby lists Table 1, `/table/1` connected, `/leaderboard` 200, sign-in and sign-out with a throwaway wallet, `npm run launch:status` clean (2026-12-22)
-- [ ] Owner: `SSR_SHARED_SECRET` in Netlify, copied from `infra/.env` on the host (the site works without it; the API then rate-limits all server-rendered traffic as one client)
+- [x] Owner: `SSR_SHARED_SECRET` in Netlify (pasted 2026-12-22). Proven on the live site after pull request 9: the API counts server-rendered calls for the real visitor, and forged address headers are ignored
+- [ ] Owner: rotate `SSR_SHARED_SECRET` (its value was visible in a screenshot): new value in `infra/.env` on the host and in Netlify, restart the server, redeploy the site
 - [ ] Owner: play one full hand on the hosted table with real wallets (sit, buy in, play, leave, withdraw)
 - [x] Restore drill on the host passed, and the database dumps were copied to the owner's PC once (`%USERPROFILE%\TelcoinPokerBackups\copy-dumps.ps1`, 2026-12-22)
 - [ ] Owner: run that copy script at least once a week, or put it on a schedule
 - [x] SSH password login switched off on the host at the owner's request; the key works and a password attempt is refused (2026-12-22)
+
+### Goal in progress (owner, 2026-12-22): the new-player path, tested in a browser from top to bottom
+
+Owner's words: "test in a browser, top to bottom: 1. creating a metamask wallet or confirming the user has one 2. auto adding adiri 3. auto adding testnet tel from my wallet (we will need to maybe put this tel on the server for people to 'claim' it and also we need to use hexadecimal so these carry a greater store value. the UI can keep it like regular tel if needed or a dollar amount. you choose) 4. confirming adiri is added, they have tel 5. confirming they can fully add and join a game 6. confirming multiple game lobbies are open, same with bots and some without".
+
+Readings taken (the owner said "you choose"):
+
+- "Claim": a signed-in visitor presses one button and the server sends test TEL to their wallet from a faucet key of its own. The faucet key is funded from the Adiri test wallet, which holds about 499.9 test TEL; the owner's MetaMask wallet is not needed. It is never the relayer key: a failed send on the relayer's nonce line would halt every table.
+- "Hexadecimal, greater store value", and then the owner: "the supply needs to last a long time, but it needs to feel like a lot to the users". Amounts are already whole numbers of wei (18 decimals) on chain and in every layer, and the encoding adds no value. What makes the supply last is small amounts on chain; what makes them feel large is the unit the site shows. Decision: on Adiri the site shows **chips**, 10,000,000 chips to 1 test TEL (1 chip = 10^11 wei, a value of the network preset; mainnet shows TEL). A claim is 0.005 TEL, shown as 50,000 chips, at most 100 claims a day, so 500 test TEL cover 100,000 claims. The three new tables play 50/100 chips with a 2,000 to 10,000 chip buy-in (one hundredth of table 1, which becomes the high-stakes table at 5,000/10,000). Gas on Adiri is 7 wei per gas (docs/benchmarks.md), so gas does not drain the supply. The cashier states the rate once, because the wallet itself shows TEL.
+- "Lobbies with bots and without": several tables on the one deployment, some with house bots that are labeled as bots wherever a player is shown. A bot is a separate process that plays through the public WebSocket like any visitor and never shares the dealer's memory. Bots are for the testnet only (PLAN §3.5: the operator knows the seed).
+- A real MetaMask approval window cannot be driven by the browser tools. The browser test uses the injected test wallet, extended so that it first refuses the unknown chain and then accepts the add-network request, as MetaMask does.
+
+Slices:
+
+- [ ] A. Shared contracts: the claim route's types, a `bot` mark on seats and tables, the onboarding state
+- [ ] B. Server: the test-TEL claim (own key, off unless set, signed-in only, once per account, per-address and daily caps, Adiri only), with tests
+- [ ] C. Web: the "get started" steps (wallet found or an install link, Adiri added, signed in, test TEL with a Claim button, pick a table), bot labels in the lobby and at the table, with tests and the layout checks
+- [ ] C2. Web and shared: the chips display unit from the network preset, used by every amount the site shows (table, cashier, lobby, leaderboard, profiles), with the rate stated in the cashier and on `/about`
+- [ ] D. Launch tooling: add tables to the live deployment (`createTable` by the operator), several tables in `infra/launch/adiri.json`, `TABLE_IDS`, faucet and bot keys and their funding, status
+- [ ] E. House bots: a long-lived bot process for the Compose stack (own keys, sits when a visitor sits, leaves when the table is empty of visitors), with tests against a local chain
+- [ ] F. Proof on a fork: a browser run where a wallet with no TEL goes through every step (add network, claim, deposit, sit at a bot table, play, leave, withdraw) and the lobby shows tables with and without bots; layout checks pass
+- [ ] G. Go live: deploy the server image, add the tables, fund the faucet and the bots, start the bots; the same browser run against telcoinpoker.com; `launch:status` clean
+- [ ] H. PLAN §3.12, `CLAUDE.md`, `docs/LAUNCH.md`, `/about` text and the handoff updated
 
 ## Goal done: UI/UX design from the poker-room research (2026-12-20)
 

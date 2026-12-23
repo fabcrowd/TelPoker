@@ -1,6 +1,7 @@
-import { formatTel, parseWeiString, type LobbySeatView, type LobbyTableStats, type LobbyTableView } from "@telcoinpoker/shared";
+import { formatTel, formatUnitAmount, parseWeiString, type LobbySeatView, type LobbyTableStats, type LobbyTableView } from "@telcoinpoker/shared";
 import { EMPTY_VALUE } from "../format";
 import { telText } from "../table/amounts";
+import { displayUnit, showsChips } from "../unit";
 
 export interface LobbyFilter {
   hideFull: boolean;
@@ -49,6 +50,17 @@ const FELT_DECIMALS = 5;
 
 /** An amount on the small felt: cut after five decimals, never rounded up. The exact value goes in the title. */
 export const feltTel = (wei: string): string => dropZeros(formatTel(parseWeiString(wei), FELT_DECIMALS));
+
+/** Said of a table that has house bots; a table without them says nothing about bots. */
+export const botsJoinText = (houseBots: number): string => `${houseBots} ${houseBots === 1 ? "bot joins" : "bots join"} when you sit`;
+
+const inChips = (wei: string | bigint): string => formatUnitAmount(typeof wei === "bigint" ? wei : parseWeiString(wei), displayUnit());
+
+/** A stake or buy-in in the list, in the display unit. */
+export const shortAmount = (wei: string | bigint): string => (showsChips() ? inChips(wei) : shortTel(wei));
+
+/** A pot or stack on the small felt, in the display unit. */
+export const feltAmount = (wei: string): string => (showsChips() ? inChips(wei) : feltTel(wei));
 
 export function avgPotText({ avgPotBb }: LobbyTableStats): string {
   return avgPotBb === null ? EMPTY_VALUE : `${avgPotBb.toLocaleString("en-US", { maximumFractionDigits: 1 })} BB`;

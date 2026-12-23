@@ -19,6 +19,11 @@ export default function AboutPage() {
       </p>
       <p className={styles.notice}>You play with test TEL. It has no value, and it cannot be bought here or cashed out for money.</p>
 
+      <p>
+        On the testnet the site counts in chips, a display unit of test TEL: 10,000,000 chips = 1 test TEL. Chips have no value and are not a currency.
+        Your wallet shows the same amounts in TEL.
+      </p>
+
       <h2>How a hand works</h2>
       <ol>
         <li>You add test TEL to your lobby balance, which a contract holds under your address. A buy-in moves part of it to the table.</li>
@@ -29,6 +34,13 @@ export default function AboutPage() {
         <li>If the server stops during a hand, a player can void the hand after any open turns are timed out and a waiting time has passed. Every chip bet in
           it then goes back.</li>
       </ol>
+
+      <h2>House bots and test TEL</h2>
+      <p>
+        Some tables have house bots. They are programs, not people. The operator runs them, and they are labeled wherever their seat is shown. They sit
+        down when a visitor sits and leave when no visitor is seated. The operator&apos;s server can see live cards, at those tables as at any other.
+      </p>
+      <p>Where the server offers it, a signed-in account can claim test TEL once. It is test TEL and has no value.</p>
 
       <h2>What you should know before you trust it</h2>
       <ul>

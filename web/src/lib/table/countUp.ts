@@ -1,11 +1,9 @@
-import { telText } from "./amounts";
+import { displayUnit } from "../unit";
+import { unitText } from "./amounts";
 
-const TEL_DECIMALS = 18;
-
-/** How many decimals telText shows for this wei amount (at least 2). */
+/** How many decimals unitText shows for this wei amount (at least 2 in TEL, none for whole chips). */
 export function decimalsOf(wei: bigint): number {
-  const text = telText(wei);
-  return text.split(".")[1]?.length ?? 2;
+  return unitText(wei).split(".")[1]?.length ?? 0;
 }
 
 /**
@@ -15,7 +13,8 @@ export function decimalsOf(wei: bigint): number {
 export function countFrame(start: bigint, end: bigint, p: number): bigint {
   if (p >= 1) return end;
   const places = Math.max(decimalsOf(start), decimalsOf(end));
-  const quantum = 10n ** BigInt(Math.max(0, TEL_DECIMALS - places));
+  const decimals = displayUnit().weiPerUnit.toString().length - 1;
+  const quantum = 10n ** BigInt(Math.max(0, decimals - places));
   const eased = 1 - (1 - Math.max(0, p)) ** 3;
   const value = start + ((end - start) * BigInt(Math.round(eased * 10000))) / 10000n;
   const cut = value - (value % quantum);

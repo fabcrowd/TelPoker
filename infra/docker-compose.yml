@@ -68,6 +68,13 @@ services:
       RELAYER_MIN_BALANCE_WEI: ${RELAYER_MIN_BALANCE_WEI:-}
       WS_MAX_CONNECTIONS: ${WS_MAX_CONNECTIONS:-}
       WS_MAX_CONNECTIONS_PER_IP: ${WS_MAX_CONNECTIONS_PER_IP:-}
+      HOUSE_BOTS: ${HOUSE_BOTS:-}
+      # The test-TEL claim is off while the key is empty.
+      FAUCET_PRIVATE_KEY: ${FAUCET_PRIVATE_KEY:-}
+      FAUCET_CLAIM_WEI: ${FAUCET_CLAIM_WEI:-}
+      FAUCET_DAILY_CLAIMS: ${FAUCET_DAILY_CLAIMS:-}
+      FAUCET_IP_DAILY_CLAIMS: ${FAUCET_IP_DAILY_CLAIMS:-}
+      FAUCET_RECEIPT_TIMEOUT_SECONDS: ${FAUCET_RECEIPT_TIMEOUT_SECONDS:-}
     cap_drop:
       - ALL
     security_opt:
@@ -75,6 +82,31 @@ services:
     networks:
       - edge
       - data
+    logging: *logging
+
+  # The house bots: ordinary players run by the operator. Off unless the profile is named:
+  # docker compose -f infra/docker-compose.yml --profile bots up -d bots
+  bots:
+    image: ${SERVER_IMAGE:?set it in infra/.env}
+    profiles:
+      - bots
+    restart: unless-stopped
+    command: ["npm", "run", "bots", "-w", "@telcoinpoker/server"]
+    # On a stop each bot first leaves its table, which waits up to 45 s for a running hand.
+    stop_grace_period: 60s
+    # Its own values only: it must never see the relayer key, the faucet key or the database (infra/bots.env.example).
+    env_file:
+      - path: ./.env.bots
+        required: false
+    # The image's health check asks the server's port, which this process does not open.
+    healthcheck:
+      disable: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - edge
     logging: *logging
 
   postgres:

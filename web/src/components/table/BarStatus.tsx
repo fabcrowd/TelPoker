@@ -1,7 +1,8 @@
 import type { MyAccount } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { telText } from "../../lib/table/amounts";
+import { unitText } from "../../lib/table/amounts";
+import { unitName } from "../../lib/unit";
 import type { SessionKeyDecision } from "../../lib/table/sessionKey";
 import { keyChip } from "../../lib/table/topBarInfo";
 import { CountryFlag } from "../CountryFlag";
@@ -67,7 +68,7 @@ export function BarStatus({ me, lobby, decision = null, keyExpiry = null, nowSec
       ) : null}
       {lobby !== null ? (
         <span className={`tp-balance ${styles.lobbyBalance}`} title="Lobby balance" data-testid="topbar-lobby-balance">
-          {telText(lobby)} <span className="unit">TEL lobby</span>
+          {unitText(lobby)} <span className="unit">{unitName()} lobby</span>
         </span>
       ) : null}
     </>

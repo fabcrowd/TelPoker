@@ -8,11 +8,13 @@ import { loadRecord } from "../src/launch/record.js";
 import { forgeBuild } from "../src/table/anvil.js";
 
 // The operator commands of a deployed launch: launch-ops.ts <command> [flags]. Real chain unless --fork <folder> is given.
-const COMMANDS = ["status", "env", "fund-operator", "fund-relayer", "pause", "unpause", "flag", "sweep"] as const;
+const COMMANDS = ["status", "env", "add-tables", "fund-operator", "fund-relayer", "fund-faucet", "fund-bots", "pause", "unpause", "flag", "sweep"] as const;
 type Command = (typeof COMMANDS)[number];
 const VALUE_FLAGS: Record<Command, readonly string[]> = {
-  status: [], env: ["--out"], "fund-operator": ["--amount"], "fund-relayer": ["--amount"], pause: [], unpause: [], flag: ["--address", "--flags"], sweep: [],
+  status: [], env: ["--out", "--bots-out", "--api-origin", "--web-origin"], "add-tables": [], "fund-operator": ["--amount"], "fund-relayer": ["--amount"],
+  "fund-faucet": ["--amount"], "fund-bots": ["--amount"], pause: [], unpause: [], flag: ["--address", "--flags"], sweep: [],
 };
+const BARE_FLAGS: Partial<Record<Command, readonly string[]>> = { "add-tables": ["--dry-run"], sweep: ["--server-stopped"] };
 const ARTIFACT = fileURLToPath(new URL("../../contracts/out/HandLedger.sol/HandLedger.json", import.meta.url));
 
 const print = (line: string): void => void process.stdout.write(`${line}\n`);
@@ -27,7 +29,7 @@ async function main(): Promise<number> {
   const [name, ...rest] = process.argv.slice(2);
   const command = COMMANDS.find((c) => c === name);
   if (command === undefined) throw new Error(`usage: launch-ops.ts ${COMMANDS.join("|")}`);
-  const flags = parseFlags(rest, [...TARGET_FLAGS, ...VALUE_FLAGS[command]], command === "sweep" ? ["--server-stopped"] : []);
+  const flags = parseFlags(rest, [...TARGET_FLAGS, ...VALUE_FLAGS[command]], BARE_FLAGS[command] ?? []);
   const target = targetOf(flags);
   const config = loadLaunchConfig(LAUNCH_CONFIG_FILE);
   // The contract ABIs come from the forge artifacts, so the modules that read them are imported after this.
@@ -35,18 +37,31 @@ async function main(): Promise<number> {
   const ops = await import("../src/launch/operate.js");
   switch (command) {
     case "status": {
-      const { readStatus, statusLines, statusProblems } = await import("../src/launch/status.js");
+      const { helperWallets, readStatus, statusLines, statusProblems } = await import("../src/launch/status.js");
       const { transportFor } = await import("../src/table/chain.js");
       const record = loadRecord(target);
-      const status = await readStatus(createReadClient(target.mode, transportFor(target.mode)), record);
+      const status = await readStatus(createReadClient(target.mode, transportFor(target.mode)), record, undefined, helperWallets(target.keyDir, record));
       for (const line of statusLines(record, status, config.funding.relayerLowWei)) print(line);
       return statusProblems(status).length === 0 ? 0 : 1;
     }
     case "env": {
-      const { writeServerEnv } = await import("../src/launch/envFile.js");
-      for (const line of writeServerEnv(target, fromCaller(required(flags, "--out")), config.funding.relayerLowWei)) print(line);
+      const { writeEnvFiles } = await import("../src/launch/envFile.js");
+      const file = (name: string): string | undefined => (flags.has(name) ? fromCaller(required(flags, name)) : undefined);
+      const outputs = { out: file("--out"), botsOut: file("--bots-out"), apiOrigin: flags.get("--api-origin"), webOrigin: flags.get("--web-origin") };
+      for (const line of writeEnvFiles(target, outputs, config.funding.relayerLowWei, config.funding.faucetClaimWei)) print(line);
       return 0;
     }
+    case "add-tables": {
+      const { addTables } = await import("../src/launch/tables.js");
+      await addTables(target, config, flags.has("--dry-run"), print);
+      return 0;
+    }
+    case "fund-faucet":
+      await ops.fundFaucet(target, telAmount("--amount", flags.get("--amount")), print);
+      return 0;
+    case "fund-bots":
+      await ops.fundBots(target, telAmount("--amount", flags.get("--amount")), print);
+      return 0;
     case "fund-operator":
       await ops.fundOperator(target, config, flags.has("--amount") ? telAmount("--amount", flags.get("--amount")) : undefined, print);
       return 0;

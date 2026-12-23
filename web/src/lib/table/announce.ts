@@ -1,6 +1,6 @@
 import { parseWeiString, type PublicTableState } from "@telcoinpoker/shared";
 import { cardName } from "../../components/table/CardFace";
-import { telText } from "./amounts";
+import { unitText } from "./amounts";
 import { STREET_NAMES, type LogEntry } from "./actionLog";
 
 /** The words for the polite live region (UI-DESIGN 13): whose turn it is, what is owed and what is on the board. */
@@ -10,8 +10,8 @@ export function announcement(state: PublicTableState, mySeat: number | null): st
   const parts: string[] = [];
   const turn = hand.turn;
   if (turn && turn.seat === mySeat) {
-    const owed = turn.legal.call === null ? "Check is free." : `${telText(parseWeiString(turn.legal.call))} to call.`;
-    parts.push(`Your turn. ${owed} Pot ${telText(parseWeiString(hand.pot))}.`);
+    const owed = turn.legal.call === null ? "Check is free." : `${unitText(parseWeiString(turn.legal.call))} to call.`;
+    parts.push(`Your turn. ${owed} Pot ${unitText(parseWeiString(hand.pot))}.`);
   } else if (turn) {
     parts.push(`${state.seats.find((s) => s.seat === turn.seat)?.username ?? `Seat ${turn.seat + 1}`} to act.`);
   }

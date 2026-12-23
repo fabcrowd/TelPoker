@@ -2,6 +2,7 @@ import type { PublicSeatView } from "@telcoinpoker/shared";
 import { memo, type CSSProperties } from "react";
 import { CountryFlag } from "../CountryFlag";
 import { amountText, type AmountContext } from "../../lib/table/amounts";
+import { unitName } from "../../lib/unit";
 import { tagLabel, type ActionTag } from "../../lib/table/actionLog";
 import { TAG_GAP, type Point, type Side, type TagAnchor, type TagPlace } from "../../lib/table/layout";
 import { sameValue } from "../../lib/table/sameValue";
@@ -166,14 +167,15 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
             </span>
           </div>
           <div className="tp-plate" data-testid={`seat-${p.seatNo}-plate`}>
-            <div className="name">
-              {seat.username}
+            <div className={seat.bot ? `name ${styles.botName}` : "name"}>
+              {seat.bot ? <span className={styles.botNameText}>{seat.username}</span> : seat.username}
               {p.isHero ? <span className="c-3"> · you</span> : null}
+              {seat.bot ? <span className={styles.botTag} data-testid={`seat-${p.seatNo}-bot`}>BOT</span> : null}
             </div>
             <div className="stack">
               <span data-testid={`seat-${p.seatNo}-stack`} data-wei={seat.stack} title={exact(p.shownStack ?? seat.stack)}>
                 <CountText wei={p.shownStack ?? seat.stack} format={shownAmount} />
-                {inBb ? null : <span className={styles.unit}> TEL</span>}
+                {inBb ? null : <span className={styles.unit}> {unitName()}</span>}
               </span>
             </div>
             {p.isHero && p.isTurn && p.seconds != null ? (

@@ -4,7 +4,7 @@ import { parseWeiString, type HandResultView, type HandStage, type PublicTableSt
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { potOddsPercent } from "../../lib/table/odds";
 import { bandLayout, PORTRAIT_MAX_PX } from "../../lib/table/layout";
-import { amountText, telText, type AmountContext } from "../../lib/table/amounts";
+import { amountLabel, amountText, unitText, type AmountContext } from "../../lib/table/amounts";
 import { cannotCoverFee, STACK_UNDER_FEE_TEXT, turnDeadlineMs } from "../../lib/table/fee";
 import { keepPre, livePre, resolvePre, type PreAction, type QueuedPre } from "../../lib/table/preAction";
 import { handSummary } from "../../lib/table/resultLines";
@@ -152,11 +152,11 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
     <span className={styles.preRow} data-testid="pre-actions">
       {preButton({ kind: "fold" }, "Fold", owed === 0n)}
       {preButton({ kind: "checkfold" }, "Check / Fold")}
-      {owed === 0n ? preButton({ kind: "check" }, "Check") : preButton({ kind: "call", amount: owed.toString() }, `Call ${telText(owed)}`)}
+      {owed === 0n ? preButton({ kind: "check" }, "Check") : preButton({ kind: "call", amount: owed.toString() }, `Call ${unitText(owed)}`)}
       {preButton({ kind: "callany" }, "Call any")}
       {pre ? (
         <span className={`t-small c-brass ${styles.preQueued}`} title="Sent when your turn starts." data-testid="pre-queued">
-          Queued: {pre.kind === "checkfold" ? "check or fold" : pre.kind === "callany" ? "call any bet" : pre.kind === "call" ? `call ${telText(pre.amount)}` : pre.kind}
+          Queued: {pre.kind === "checkfold" ? "check or fold" : pre.kind === "callany" ? "call any bet" : pre.kind === "call" ? `call ${unitText(pre.amount)}` : pre.kind}
         </span>
       ) : null}
     </span>
@@ -178,7 +178,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
       {callWei !== null ? (
         <dl className={styles.oddsList}>
           <dt>To call</dt>
-          <dd data-testid="to-call" title={units === "bb" ? `${telText(callWei)} TEL to win ${telText(potWei)} TEL` : undefined}>{shownAmount(callWei)} to win {shownAmount(potWei)}</dd>
+          <dd data-testid="to-call" title={units === "bb" ? `${amountLabel(callWei)} to win ${amountLabel(potWei)}` : undefined}>{shownAmount(callWei)} to win {shownAmount(potWei)}</dd>
           <dt>Pot odds</dt>
           <dd data-testid="pot-odds">{potOddsPercent(callWei, potWei) ?? "-"}</dd>
         </dl>

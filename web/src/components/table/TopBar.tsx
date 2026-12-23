@@ -1,7 +1,8 @@
 import type { PublicTableState, TableStatus } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { useRef, type ReactNode } from "react";
-import { telText } from "../../lib/table/amounts";
+import { unitText } from "../../lib/table/amounts";
+import { unitName } from "../../lib/unit";
 import { feeText } from "../../lib/table/fee";
 import { BarStatus, FULL_BAR_PX, useWindowAtLeast, type BarStatusProps } from "./BarStatus";
 import { MuteButton } from "./MuteButton";
@@ -61,7 +62,7 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
             {state ? (
               <>
                 <span className={styles.metaGame}>{`No-limit hold'em · ${state.rules.maxSeats} seats · `}</span>
-                {`${telText(state.rules.smallBlind)} / ${telText(state.rules.bigBlind)} TEL`}
+                {`${unitText(state.rules.smallBlind)} / ${unitText(state.rules.bigBlind)} ${unitName()}`}
               </>
             ) : null}
             {fee ? (

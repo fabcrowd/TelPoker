@@ -18,6 +18,14 @@ describe("/about", () => {
     expect(text()).toContain("The contracts are not audited.");
   });
 
+  it("explains the house bots and the test-TEL claim", () => {
+    render(<AboutPage />);
+    expect(text()).toMatch(/house bots/i);
+    expect(text()).toMatch(/operator runs them/i);
+    expect(text()).toMatch(/labeled/);
+    expect(text()).toMatch(/claim test TEL once/i);
+  });
+
   it("claims no fairness proof and names no contract address", () => {
     render(<AboutPage />);
     expect(text()).not.toMatch(/provably|trustless|licen[cs]ed|0x[0-9a-f]{6}/i);

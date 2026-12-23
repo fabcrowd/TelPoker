@@ -7,6 +7,7 @@ import { StatsGrid } from "../../../components/StatsGrid";
 import { PeriodTabs } from "../../../components/Tabs";
 import { ApiError } from "../../../lib/api";
 import { formatDate } from "../../../lib/format";
+import { loadDisplayUnit } from "../../../lib/network";
 import { parsePeriod } from "../../../lib/params";
 import { serverApi } from "../../../lib/server-api";
 
@@ -27,6 +28,7 @@ export default async function PlayerPage({ params, searchParams }: Props) {
     if (error instanceof ApiError && error.code === "NOT_FOUND") notFound();
     throw error;
   }
+  await loadDisplayUnit();
   const { player, stats } = result.data;
   const base = `/players/${encodeURIComponent(player.username)}`;
   return (

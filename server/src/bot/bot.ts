@@ -1,0 +1,320 @@
+// One house bot: an ordinary player that signs in, funds itself, sits down when a visitor does, plays, and leaves again.
+import type { ClientMessage, PublicTableState, ServerMessage } from "@telcoinpoker/shared";
+import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
+import { BotApi } from "./api";
+import { openChannel, type Channel } from "./channel";
+import type { BotEnv, BotSpec } from "./env";
+import { reason, type Logger } from "./log";
+import {
+  absentSince,
+  buyInAmount,
+  chooseMove,
+  fundingPlan,
+  IDLE_LEAVE_MS,
+  nameCandidates,
+  retryDelayMs,
+  shouldLeave,
+  shouldSit,
+  stopStep,
+  viewTable,
+  type TableView,
+} from "./rules";
+import { createSigner, newPlayerSeed, newSessionKey, type Signer } from "./signer";
+import { createBotWallet, type BotWallet } from "./wallet";
+
+const SESSION_KEY_TTL_SECONDS = 7 * 24 * 60 * 60;
+/** A key with less than this left is replaced before the bot sits. */
+const SESSION_KEY_RENEW_SECONDS = 24 * 60 * 60;
+const THINK_MIN_MS = 1_000;
+const THINK_MAX_MS = 3_000;
+const TICK_MS = 1_000;
+/** Least time between two buy-in or leave requests, and the pause after the server refuses something. */
+const REQUEST_GAP_MS = 5_000;
+const REFUSED_PAUSE_MS = 10_000;
+const UNFUNDED_PAUSE_MS = 60_000;
+const STOP_WAIT_MS = 45_000;
+const STOP_POLL_MS = 100;
+
+export interface BotOptions {
+  /** The pause before an action. */
+  thinkMs?: () => number;
+  idleLeaveMs?: number;
+  tickMs?: number;
+  /** Uniform in [0, 1), for the policy. */
+  roll?: () => number;
+}
+
+export interface HouseBotDeps {
+  env: BotEnv;
+  spec: BotSpec;
+  /** Position among this process's bots: picks the name and the seat it tries first. */
+  index: number;
+  /** The usernames of this process's bots, shared by all of them. */
+  botNames: Set<string>;
+  log: Logger;
+  options?: BotOptions;
+}
+
+export interface HouseBot {
+  start(): void;
+  /** Leaves the table if it can within a bounded wait, then disconnects. */
+  stop(): Promise<void>;
+  /** Signed in, connected and watching its table. */
+  readonly ready: boolean;
+}
+
+interface Rules {
+  minBuyIn: bigint;
+  maxBuyIn: bigint;
+}
+
+const think = (): number => THINK_MIN_MS + Math.random() * (THINK_MAX_MS - THINK_MIN_MS);
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+class Bot implements HouseBot {
+  readonly #deps: HouseBotDeps;
+  readonly #owner: PrivateKeyAccount;
+  /** A new key for each run of the process; authorizing it replaces the last one. */
+  readonly #session = newSessionKey();
+  readonly #signer: Signer;
+  readonly #api: BotApi;
+  readonly #wallet: BotWallet;
+  readonly #log: Logger;
+  #username: string | null = null;
+  #channel: Channel | null = null;
+  #state: PublicTableState | null = null;
+  #absentSince: number | null = null;
+  #sitting = false;
+  /** Set once the server showed this bot's seat without the label: it then never sits again. */
+  #unlabeled = false;
+  #notBeforeMs = 0;
+  #stopping = false;
+  #stopped = false;
+  #wake: () => void = () => undefined;
+  /** Turns already answered, and the seed of each hand, on this connection. */
+  readonly #answered = new Set<string>();
+  readonly #seeds = new Map<string, `0x${string}`>();
+
+  constructor(deps: HouseBotDeps) {
+    const { env, spec } = deps;
+    this.#deps = deps;
+    this.#owner = privateKeyToAccount(spec.key);
+    this.#log = deps.log.child({ table: spec.table, bot: this.#owner.address });
+    const chainId = env.network.chainId;
+    this.#signer = createSigner({ chainId, handLedger: env.handLedger, table: spec.table, owner: this.#owner.address, session: this.#session });
+    this.#api = new BotApi({ apiOrigin: env.apiOrigin, webOrigin: env.webOrigin, chainId, account: this.#owner });
+    this.#wallet = createBotWallet({ network: env.network, rpcUrl: env.rpcUrl, account: this.#owner, playerVault: env.playerVault });
+  }
+
+  get ready(): boolean {
+    return this.#state !== null;
+  }
+
+  start(): void {
+    void this.#run();
+  }
+
+  async stop(): Promise<void> {
+    this.#stopping = true;
+    const until = Date.now() + STOP_WAIT_MS;
+    while (Date.now() < until) {
+      const view = this.#view();
+      if (view === null || stopStep(view) === "done") break;
+      this.#tick();
+      await sleep(STOP_POLL_MS);
+    }
+    this.#stopped = true;
+    this.#channel?.close();
+    this.#wake();
+  }
+
+  /** Connects, plays until the connection ends, and starts over with a growing pause after failures. */
+  async #run(): Promise<void> {
+    let failures = 0;
+    while (!this.#stopped) {
+      try {
+        if (await this.#connection()) failures = 0;
+      } catch (error) {
+        this.#log.error({ reason: reason(error) }, "the bot could not get ready; it will try again");
+      }
+      if (this.#stopped) return;
+      await this.#pause(retryDelayMs(failures));
+      failures += 1;
+    }
+  }
+
+  /** One sign-in and connection, to its end. True when it got as far as watching the table. */
+  async #connection(): Promise<boolean> {
+    const { env, spec, index, botNames } = this.#deps;
+    this.#username = await this.#api.ensureProfile(nameCandidates(index));
+    botNames.add(this.#username);
+    const table = await this.#api.table(spec.table);
+    if (table === null) throw new Error("the server has no such table");
+    await this.#fund({ minBuyIn: BigInt(table.minBuyIn), maxBuyIn: BigInt(table.maxBuyIn) });
+    if (this.#stopping) return false;
+
+    const channel = openChannel({
+      apiOrigin: env.apiOrigin,
+      webOrigin: env.webOrigin,
+      chainId: env.network.chainId,
+      handLedger: env.handLedger,
+      table: spec.table,
+      owner: this.#owner.address,
+      session: this.#session,
+      log: this.#log,
+      onMessage: (message) => this.#receive(message),
+    });
+    this.#channel = channel;
+    const ticker = setInterval(() => this.#tick(), this.#deps.options?.tickMs ?? TICK_MS);
+    this.#log.info({ username: this.#username }, "connecting to the table");
+    await channel.closed;
+    clearInterval(ticker);
+    const watched = this.#state !== null;
+    // Never act on what was true before the connection ended.
+    this.#channel = null;
+    this.#state = null;
+    this.#answered.clear();
+    return watched;
+  }
+
+  #pause(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = setTimeout(resolve, ms);
+      this.#wake = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+  }
+
+  /** Brings the lobby balance and the session key up to date, as far as the wallet allows. */
+  async #fund({ minBuyIn, maxBuyIn }: Rules): Promise<bigint> {
+    const wallet = this.#wallet;
+    const [lobby, balance, gasReserve, current] = await Promise.all([wallet.lobbyBalance(), wallet.balance(), wallet.gasReserve(), wallet.sessionKey()]);
+    const plan = fundingPlan({ lobby, wallet: balance, gasReserve, minBuyIn, maxBuyIn });
+    if (plan.missing > 0n) {
+      this.#log.warn({ address: this.#owner.address, missingWei: plan.missing.toString() }, "the bot's wallet cannot cover a full top-up; send it TEL");
+    }
+    const now = Math.floor(Date.now() / 1000);
+    const keyUsable = current.key === this.#session.address && current.expiry > BigInt(now + SESSION_KEY_RENEW_SECONDS);
+    const expiry = BigInt(now + SESSION_KEY_TTL_SECONDS);
+    if (!keyUsable && plan.deposit > 0n) await wallet.depositAndAuthorize(this.#session.address, expiry, plan.deposit);
+    else if (!keyUsable) await wallet.authorize(this.#session.address, expiry);
+    else if (plan.deposit > 0n) await wallet.deposit(plan.deposit);
+    return lobby + plan.deposit;
+  }
+
+  #view(): TableView | null {
+    if (this.#state === null || this.#username === null) return null;
+    return viewTable(this.#state, this.#username, this.#deps.botNames);
+  }
+
+  /** Sits or leaves when the rules say so. Runs on every state and on a timer. */
+  #tick(): void {
+    const view = this.#view();
+    if (view === null) return;
+    const now = Date.now();
+    this.#absentSince = absentSince(this.#absentSince, view.visitorPresent, now);
+    if (view.mySeat?.bot === false && !this.#unlabeled) {
+      this.#unlabeled = true;
+      this.#log.error({}, "this address is not in the server's HOUSE_BOTS; the bot leaves and will not sit again");
+    }
+    if (now < this.#notBeforeMs || this.#sitting) return;
+    const idleMs = this.#deps.options?.idleLeaveMs ?? IDLE_LEAVE_MS;
+    if (this.#stopping ? stopStep(view) === "leave" : shouldLeave(view, this.#absentSince, now, idleMs)) {
+      this.#notBeforeMs = now + REQUEST_GAP_MS;
+      this.#guard("leave", async () => {
+        this.#send(await this.#signer.leave());
+        this.#log.info({}, "leaving the table");
+      });
+    } else if (!this.#stopping && !this.#unlabeled && shouldSit(view)) {
+      this.#sitting = true;
+      this.#guard("sit", () => this.#sit().finally(() => (this.#sitting = false)));
+    }
+  }
+
+  async #sit(): Promise<void> {
+    const rules = this.#state?.rules;
+    if (rules === undefined) return;
+    this.#notBeforeMs = Date.now() + REQUEST_GAP_MS;
+    const range = { minBuyIn: BigInt(rules.minBuyIn), maxBuyIn: BigInt(rules.maxBuyIn) };
+    const amount = buyInAmount(await this.#fund(range), range.minBuyIn, range.maxBuyIn);
+    if (amount === null) {
+      this.#notBeforeMs = Date.now() + UNFUNDED_PAUSE_MS;
+      return;
+    }
+    // The table may have changed while the wallet's transactions were under way.
+    const view = this.#view();
+    if (view === null || this.#stopping || !shouldSit(view)) return;
+    const seat = view.freeSeats[this.#deps.index % view.freeSeats.length] as number;
+    this.#send(await this.#signer.buyIn(seat, amount));
+    this.#log.info({ seat, amountWei: amount.toString() }, "sitting down");
+  }
+
+  #receive(message: ServerMessage): void {
+    switch (message.type) {
+      case "state":
+        if (message.state.table !== this.#deps.spec.table) return;
+        this.#state = message.state;
+        this.#tick();
+        this.#takeTurn();
+        return;
+      case "seedRequest":
+        this.#guard("seed", async () => {
+          const playerSeed = this.#seeds.get(message.handId) ?? newPlayerSeed();
+          this.#seeds.clear();
+          this.#seeds.set(message.handId, playerSeed);
+          this.#send(await this.#signer.seed(message.handId, message.seat, playerSeed));
+        });
+        return;
+      case "error":
+        this.#refused(message.code, message.message);
+        return;
+      default:
+    }
+  }
+
+  #refused(code: string, detail: string): void {
+    // The table moved on before the answer arrived; nothing to do.
+    if (code === "STALE") return;
+    this.#log.warn({ code, detail }, "the server refused a message");
+    this.#notBeforeMs = Date.now() + REFUSED_PAUSE_MS;
+    if (code === "AUTH_FAILED") this.#channel?.close();
+  }
+
+  #takeTurn(): void {
+    const hand = this.#state?.hand;
+    const seat = this.#view()?.mySeat?.seat;
+    if (!hand?.turn || hand.turn.seat !== seat) return;
+    const id = `${hand.handId}:${hand.turn.seq}`;
+    if (this.#answered.has(id)) return;
+    this.#answered.add(id);
+    this.#guard("action", () => this.#act(id));
+  }
+
+  async #act(id: string): Promise<void> {
+    await sleep((this.#deps.options?.thinkMs ?? think)());
+    const state = this.#state;
+    const hand = state?.hand;
+    if (!state || !hand?.turn || `${hand.handId}:${hand.turn.seq}` !== id) return;
+    const roll = (this.#deps.options?.roll ?? Math.random)();
+    const move = chooseMove(hand.turn.legal, hand.board.length, state.seats.some((s) => s.allIn), roll);
+    this.#send(await this.#signer.action(hand.handId, hand.turn.seq, move));
+  }
+
+  /** The signer's messages are the protocol's own: amounts and nonces as decimal strings. */
+  #send(message: object): void {
+    this.#channel?.send(message as ClientMessage);
+  }
+
+  #guard(what: string, work: () => Promise<unknown>): void {
+    void work().catch((error: unknown) => {
+      this.#notBeforeMs = Date.now() + REFUSED_PAUSE_MS;
+      this.#log.error({ what, reason: reason(error) }, "the bot could not do that; it will try again");
+    });
+  }
+}
+
+export function createHouseBot(deps: HouseBotDeps): HouseBot {
+  return new Bot(deps);
+}

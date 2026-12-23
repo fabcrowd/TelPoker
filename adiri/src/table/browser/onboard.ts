@@ -1,4 +1,3 @@
-import { formatTel } from "@telcoinpoker/shared";
 import { formatEther } from "viem";
 import { lobbyOf, seatedAt, type ChainReader } from "./chainView.js";
 import { ensureDrawerClosed, ensureDrawerOpen } from "./drawer.js";
@@ -6,7 +5,8 @@ import { TABLE_ID, WEB_ORIGIN } from "./env.js";
 import { buyInProblem, feeTextProblems } from "./feeRules.js";
 import { isPhone, press } from "./phone.js";
 import { waitUntil, type Player } from "./player.js";
-import { snapshotOf, telText } from "./snapshot.js";
+import { pageText, typedAmount } from "./display.js";
+import { amountOfText, snapshotOf } from "./snapshot.js";
 import { chainWaitMs } from "./waits.js";
 
 // Fork values. A wait that a transaction has to end goes through chainWaitMs, which stretches it on the real chain.
@@ -139,7 +139,7 @@ export async function addTel(p: Player, wei: bigint, r: ChainReader): Promise<vo
   // The first deposit also registers the session key, but only once the page knows that key's state; until then it sends a plain deposit.
   await settleKeyDecision(p);
   await ensureDrawerOpen(p.page);
-  await tid(p, "add-tel-amount").fill(formatEther(wei));
+  await tid(p, "add-tel-amount").fill(typedAmount(wei));
   await clickWhenEnabled(p, "add-tel-button", "the cashier's Add TEL button", true);
   await waitUntil(`${p.label}: the lobby to grow by ${formatEther(wei)}`, chainWaitMs(p.mode, STEP_MS), async () => ((await lobbyOf(r, p.address)) >= before + wei ? true : undefined));
   await syncedBalances(p, r);
@@ -187,13 +187,13 @@ export async function settleKeyDecision(p: Player): Promise<void> {
   await dismissKeyPrompt(p);
 }
 
-/** The cashier numbers on the page equal the chain's (4 decimals, as the page shows them). */
+/** The cashier numbers on the page equal the chain's (as the page shows them: the display unit, truncated). */
 export async function syncedBalances(p: Player, r: ChainReader): Promise<void> {
   await waitUntil(`${p.label}: page balances to match the chain`, chainWaitMs(p.mode, STEP_MS), async () => {
     await ensureDrawerOpen(p.page);
     const [wallet, lobby] = await Promise.all([r.client.getBalance({ address: p.address }), lobbyOf(r, p.address)]);
     const snap = await snapshotOf(p.page);
-    const ok = telText(snap.walletText) === formatTel(wallet, 4).replace(/,/g, "") && telText(snap.lobbyText) === formatTel(lobby, 4).replace(/,/g, "");
+    const ok = amountOfText(snap.walletText) === pageText(wallet) && amountOfText(snap.lobbyText) === pageText(lobby);
     return ok ? true : undefined;
   });
 }
@@ -210,7 +210,7 @@ export async function sitDown(p: Player, wei: bigint, preferred: number, r: Chai
   if (tooSmall !== null) throw new Error(`${p.label}: ${tooSmall}`);
   await dismissKeyPrompt(p);
   await clickWhenEnabled(p, `sit-here-${seat}`, `the Sit button of seat ${seat}`);
-  await tid(p, "sit-amount").fill(formatEther(wei));
+  await tid(p, "sit-amount").fill(typedAmount(wei));
   // The fee has to be on the page before a player sits: in the buy-in dialog and in the top bar.
   const textOf = async (id: string): Promise<string | null> => (await tid(p, id).count()) > 0 ? await tid(p, id).first().textContent() : null;
   const feeProblems = feeTextProblems(p.label, handFee, await textOf("sit-hand-fee"), await textOf("hand-fee"));
@@ -239,7 +239,7 @@ export async function withdrawAll(p: Player, r: ChainReader): Promise<bigint> {
   if (lobby === 0n) return 0n;
   await ensureDrawerOpen(p.page);
   await waitUntil(`${p.label}: an earlier withdrawal to end`, chainWaitMs(p.mode, STEP_MS), async () => ((await withdrawalsPending(p)) ? undefined : true));
-  await tid(p, "withdraw-amount").fill(formatEther(lobby));
+  await tid(p, "withdraw-amount").fill(typedAmount(lobby));
   await clickWhenEnabled(p, "withdraw-button", "the cashier's Withdraw button", true);
   await waitUntil(`${p.label}: the lobby to be empty`, chainWaitMs(p.mode, STEP_MS), async () => ((await lobbyOf(r, p.address)) === 0n ? true : undefined));
   await syncedBalances(p, r);

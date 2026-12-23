@@ -6,11 +6,12 @@ import { makeActor, RunLog, send, type Actor } from "../table/chain.js";
 import { GAS } from "../table/config.js";
 import { STAFF_FLAG } from "../table/deploy.js";
 import { claimHandFees, sweepRake, type MoneyEnv } from "../table/driverMoney.js";
+import { addressOf } from "../table/keys.js";
 import type { LaunchConfig } from "./config.js";
-import { operatorNeedWei } from "./config.js";
+import { botSlots, operatorNeedWei } from "./config.js";
 import { balanceOf, launchAddresses, transfer, type Print } from "./deploy.js";
 import { readerAt } from "./identity.js";
-import { LAUNCH_ROLES, loadRecordedKey, type LaunchRole } from "./keys.js";
+import { botKeyName, LAUNCH_ROLES, loadLaunchKey, loadRecordedKey, type HelperKeyName, type LaunchRole } from "./keys.js";
 import type { LaunchTarget } from "./paths.js";
 import { deploymentOf, loadRecord, type LaunchRecord } from "./record.js";
 
@@ -60,6 +61,34 @@ export async function fundOperator(target: LaunchTarget, config: LaunchConfig, a
 export async function fundRelayer(target: LaunchTarget, amountWei: bigint, print: Print): Promise<void> {
   const l = await open(target, "operator");
   await sendTel(l.actor, l.record.roles.relayer, amountWei, print);
+}
+
+const helperAddress = (target: LaunchTarget, name: HelperKeyName): Address => addressOf(loadLaunchKey(target.keyDir, name));
+
+async function printHeld(from: Actor, name: string, address: Address, print: Print): Promise<void> {
+  print(`${name} ${address} holds ${formatEther(await balanceOf(from, address))} test TEL`);
+}
+
+/** From the operator, like the relayer's top-up, so it is safe while the server runs. */
+export async function fundFaucet(target: LaunchTarget, amountWei: bigint, print: Print): Promise<void> {
+  const faucet = helperAddress(target, "faucet");
+  const l = await open(target, "operator");
+  await printHeld(l.actor, "faucet", faucet, print);
+  await sendTel(l.actor, faucet, amountWei, print);
+}
+
+/** The same amount to every house bot of the record's tables. Nothing is sent unless the operator can pay them all. */
+export async function fundBots(target: LaunchTarget, amountWei: bigint, print: Print): Promise<void> {
+  const bots = botSlots(loadRecord(target).tables).map((slot) => ({ ...slot, address: helperAddress(target, botKeyName(slot.bot)) }));
+  if (bots.length === 0) throw new Error("no table of this deployment has house bots (npm run launch:add-tables adds the config's tables). Nothing was sent.");
+  const l = await open(target, "operator");
+  const need = amountWei * BigInt(bots.length);
+  const balance = await balanceOf(l.actor);
+  if (balance <= need) throw new Error(`the operator ${l.actor.signer.address} holds ${formatEther(balance)} test TEL, not enough to send ${formatEther(amountWei)} to each of ${bots.length} bots. Nothing was sent.`);
+  for (const bot of bots) {
+    await printHeld(l.actor, `bot-${bot.bot} (table ${bot.tableId})`, bot.address, print);
+    await sendTel(l.actor, bot.address, amountWei, print);
+  }
 }
 
 export const STILL_OPEN_LINE = "Still open while paused, by the contracts' own rules: leaving a seat, forceExit, voidHand and withdraw. An open hand plays to its end; no new hand opens.";

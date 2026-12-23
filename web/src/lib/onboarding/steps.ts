@@ -1,0 +1,57 @@
+// Which step of the way to a seat is in which state. Pure, so every combination can be tested without a wallet or a server.
+import { parseWeiString, TEL_DECIMALS, type LobbyTableView } from "@telcoinpoker/shared";
+
+export type StepState = "done" | "todo" | "attention";
+export type StepId = "wallet" | "network" | "signIn" | "tel" | "play";
+
+export type WalletFact = { kind: "checking" } | { kind: "none" } | { kind: "found"; name: string | null };
+export type NetworkFact = "unknown" | "on" | "off" | "refused";
+
+export interface OnboardingFacts {
+  wallet: WalletFact;
+  network: NetworkFact;
+  signedIn: boolean;
+  /** Null while it cannot be read. */
+  walletWei: bigint | null;
+  lobbyWei: bigint | null;
+  neededWei: bigint;
+  claimed: boolean;
+  /** Whether a claim would be sent now; null while the server has not said. */
+  claimable: boolean | null;
+  seated: boolean;
+}
+
+/** Our own cushion on top of a buy-in, so the deposit transaction can pay its gas. Gas on Adiri costs far less than this. */
+export const GAS_MARGIN_WEI = 10n ** BigInt(TEL_DECIMALS - 3);
+
+export function neededWei(tables: readonly LobbyTableView[]): bigint {
+  const buyIns = tables.map((t) => parseWeiString(t.minBuyIn));
+  const smallest = buyIns.reduce<bigint | null>((min, wei) => (min === null || wei < min ? wei : min), null);
+  return (smallest ?? 0n) + GAS_MARGIN_WEI;
+}
+
+function telState(f: OnboardingFacts): StepState {
+  if (f.seated || (f.lobbyWei !== null && f.lobbyWei > 0n)) return "done";
+  if (f.walletWei !== null && f.walletWei >= f.neededWei) return "done";
+  // Short of TEL and nothing left for this page to send: the player has to get it elsewhere.
+  const stuck = f.signedIn && f.walletWei !== null && (f.claimed || f.claimable === false);
+  return stuck ? "attention" : "todo";
+}
+
+function networkState(f: OnboardingFacts): StepState {
+  if (f.wallet.kind !== "found") return "todo";
+  if (f.network === "on") return "done";
+  return f.network === "refused" ? "attention" : "todo";
+}
+
+export function stepStates(f: OnboardingFacts): Record<StepId, StepState> {
+  return {
+    wallet: f.wallet.kind === "found" ? "done" : f.wallet.kind === "none" ? "attention" : "todo",
+    network: networkState(f),
+    signIn: f.signedIn ? "done" : "todo",
+    tel: telState(f),
+    play: f.seated ? "done" : "todo",
+  };
+}
+
+export const allDone = (states: Record<StepId, StepState>): boolean => Object.values(states).every((s) => s === "done");

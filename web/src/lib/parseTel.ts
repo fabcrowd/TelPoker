@@ -1,4 +1,5 @@
-import { TEL_DECIMALS } from "@telcoinpoker/shared";
+import { parseUnitAmount, TEL_DECIMALS } from "@telcoinpoker/shared";
+import { displayUnit, showsChips } from "./unit";
 
 export type ParseTelResult =
   | { ok: true; wei: bigint }
@@ -35,4 +36,15 @@ const MESSAGES = {
 
 export function parseTelMessage(reason: keyof typeof MESSAGES): string {
   return MESSAGES[reason];
+}
+
+/** A typed amount in the display unit, to wei. TEL input behaves as `parseTel`; chips also take thousands separators. */
+export function parseAmount(text: string): ParseTelResult {
+  return showsChips() ? parseUnitAmount(text, displayUnit()) : parseTel(text);
+}
+
+export function parseAmountMessage(reason: keyof typeof MESSAGES): string {
+  if (!showsChips() || reason !== "too-many-decimals") return MESSAGES[reason];
+  const { name, weiPerUnit } = displayUnit();
+  return `A ${name} has at most ${weiPerUnit.toString().length - 1} decimal places.`;
 }

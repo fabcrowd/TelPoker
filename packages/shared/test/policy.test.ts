@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, mulberry, type Legal, type TurnCtx } from "../../src/table/browser/policy.js";
+import { decide, mulberry, type Legal, type TurnCtx } from "../src/play/policy.js";
 
 const facingBet: Legal = { fold: true, check: false, call: true, raise: true };
 const free: Legal = { fold: true, check: true, call: false, raise: true };

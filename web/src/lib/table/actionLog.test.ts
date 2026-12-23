@@ -7,7 +7,7 @@ const E = 10n ** 18n;
 const w = (n: number): string => (BigInt(Math.round(n * 1000)) * (E / 1000n)).toString();
 
 function seat(n: number, name: string, p: Partial<PublicSeatView> = {}): PublicSeatView {
-  return { seat: n, username: name, country: "NL", stack: w(100), leaving: false, inHand: true, folded: false, allIn: false, streetBet: "0", committed: "0", ...p };
+  return { seat: n, username: name, country: "NL", stack: w(100), leaving: false, inHand: true, folded: false, allIn: false, streetBet: "0", committed: "0", bot: false, ...p };
 }
 
 interface Spec {

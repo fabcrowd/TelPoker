@@ -1,6 +1,6 @@
 import type { CountryCode } from "../identity/countries.js";
 
-export type ApiErrorCode = "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "USERNAME_TAKEN" | "USERNAME_INVALID" | "COUNTRY_INVALID" | "PROFILE_EXISTS" | "NONCE_INVALID" | "SIGNATURE_INVALID" | "RATE_LIMITED" | "INTERNAL";
+export type ApiErrorCode = "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "USERNAME_TAKEN" | "USERNAME_INVALID" | "COUNTRY_INVALID" | "PROFILE_EXISTS" | "NONCE_INVALID" | "SIGNATURE_INVALID" | "RATE_LIMITED" | "INTERNAL" | "FAUCET_OFF" | "FAUCET_CLAIMED" | "FAUCET_UNAVAILABLE";
 export type StatsPeriod = "7d" | "30d" | "all";
 export const STATS_PERIODS: readonly StatsPeriod[] = ["7d", "30d", "all"];
 export type LeaderboardMetric = "net" | "bb100" | "hands";

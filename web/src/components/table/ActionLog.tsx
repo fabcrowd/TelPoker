@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { STREET_NAMES, tagLabel, type ActionTracker, type LogEntry } from "../../lib/table/actionLog";
-import { amountText, telText, type AmountContext } from "../../lib/table/amounts";
+import { amountLabel, amountText, type AmountContext } from "../../lib/table/amounts";
 import { compactRows } from "../../lib/table/compactRows";
 import { cardLabel } from "./CardFace";
 import styles from "./Table.module.css";
@@ -10,7 +10,7 @@ import styles from "./Table.module.css";
 /** An action's words in the units the player chose; in big blinds the exact TEL text is the title. */
 function ActionText({ tag, amounts }: { tag: Extract<LogEntry, { type: "action" }>["tag"]; amounts?: AmountContext }) {
   if (amounts?.units !== "bb") return <>{tag.text}</>;
-  return <span title={tagLabel(tag, (wei) => `${telText(wei)} TEL`)}>{tagLabel(tag, (wei) => amountText(wei, amounts).text)}</span>;
+  return <span title={tagLabel(tag, amountLabel)}>{tagLabel(tag, (wei) => amountText(wei, amounts).text)}</span>;
 }
 
 function Entries({ entries, amounts }: { entries: LogEntry[]; amounts?: AmountContext }) {

@@ -1,7 +1,8 @@
 import type { LobbyTableView } from "@telcoinpoker/shared";
 import Link from "next/link";
-import { feltTel, isOpen, seatSpot, shortTel } from "../../lib/lobby/tables";
-import { telText } from "../../lib/table/amounts";
+import { feltAmount, isOpen, seatSpot, shortAmount } from "../../lib/lobby/tables";
+import { amountLabel } from "../../lib/table/amounts";
+import { unitName } from "../../lib/unit";
 import { feeText } from "../../lib/table/fee";
 import { CountryFlag } from "../CountryFlag";
 import { Portrait } from "../table/Portrait";
@@ -23,7 +24,7 @@ export function TablePreview({ table, username }: { table: LobbyTableView; usern
       <div className={styles.previewHead}>
         <h2 className={styles.h3}>{table.name}</h2>
         <span className={styles.sub}>
-          {table.maxSeats} seats · {shortTel(table.smallBlind)} / {shortTel(table.bigBlind)} TEL
+          {table.maxSeats} seats · {shortAmount(table.smallBlind)} / {shortAmount(table.bigBlind)} {unitName()}
         </span>
       </div>
       <div className={styles.room} data-dense={table.maxSeats > ROOMY_SEATS}>
@@ -32,8 +33,8 @@ export function TablePreview({ table, username }: { table: LobbyTableView; usern
           {table.handInPlay && table.pot !== null ? (
             <>
               <span className={styles.label}>Pot</span>
-              <span className={styles.potValue} title={`${telText(table.pot)} TEL`}>
-                {feltTel(table.pot)}
+              <span className={styles.potValue} title={amountLabel(table.pot)}>
+                {feltAmount(table.pot)}
               </span>
             </>
           ) : (
@@ -57,8 +58,9 @@ export function TablePreview({ table, username }: { table: LobbyTableView; usern
                     <span className={styles.seatName} title={player.username}>
                       {player.username}
                     </span>
-                    <span className={styles.stack} title={`${telText(player.stack)} TEL`}>
-                      {feltTel(player.stack)}
+                    {player.bot ? <span className={styles.botTag}>Bot</span> : null}
+                    <span className={styles.stack} title={amountLabel(player.stack)}>
+                      {feltAmount(player.stack)}
                     </span>
                   </>
                 ) : (

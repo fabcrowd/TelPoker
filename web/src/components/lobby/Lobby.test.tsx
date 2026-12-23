@@ -119,6 +119,13 @@ describe("Lobby without tables or without a connection", () => {
     expect(within(screen.getByTestId("lobby-cashier")).getByRole("link", { name: "Open the cashier" }).getAttribute("href")).toBe("/table/1");
   });
 
+  it("points the cashier at the table it last saw listed, not at table 1", async () => {
+    vi.mocked(loadTables).mockResolvedValue([]);
+    render(<Lobby initialTables={[lobbyTable(3, 0)]} me={ME} networkName={null} chainId={2017} />);
+    await settle();
+    expect(within(screen.getByTestId("lobby-cashier")).getByRole("link", { name: "Open the cashier" }).getAttribute("href")).toBe("/table/3");
+  });
+
   it("offers no cashier to a visitor, who has no balance yet", async () => {
     await show([]);
     expect(screen.queryByTestId("lobby-cashier")).toBeNull();
@@ -145,15 +152,37 @@ describe("Lobby without tables or without a connection", () => {
   });
 });
 
-describe("New here?", () => {
-  const block = () => screen.getByTestId("new-here") as HTMLDetailsElement;
-
-  it("is open for a visitor and closed for a signed-in player", async () => {
+describe("Get started", () => {
+  it("meets a visitor above the table list", async () => {
     await show([lobbyTable(1, 2)]);
-    expect(block().open).toBe(true);
-    cleanup();
-    await show([lobbyTable(1, 2)], ME);
-    expect(block().open).toBe(false);
+    const steps = screen.getByTestId("get-started");
+    const list = screen.getByRole("region", { name: "Cash game tables" });
+    expect(steps.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("House bots", () => {
+  const botTable = lobbyTable(2, 2, { houseBots: 2 });
+  const tables = [lobbyTable(1, 2), { ...botTable, seats: botTable.seats.map((s) => ({ ...s, bot: s.seat === 1 })) }];
+
+  it("says which table has bots that join, and nothing about bots elsewhere", async () => {
+    await show(tables);
+    expect(row(2).getByText("2 bots join when you sit")).toBeTruthy();
+    expect(screen.getByTestId("lobby-row-1").textContent).not.toMatch(/bot/i);
+    expect(screen.getByTestId("lobby-preview").textContent).not.toMatch(/bot/i);
+  });
+
+  it("marks a seated bot next to its name in the preview", async () => {
+    await show(tables);
+    fireEvent.click(row(2).getByRole("button", { name: "Table 2" }));
+    const seats = aside().getAllByRole("listitem");
+    expect(seats[1]?.textContent).toContain("bobBot");
+    expect(seats[0]?.textContent).not.toContain("Bot");
+  });
+
+  it("speaks of one bot in the singular", async () => {
+    await show([lobbyTable(1, 0, { houseBots: 1 })]);
+    expect(row(1).getByText("1 bot joins when you sit")).toBeTruthy();
   });
 });
 

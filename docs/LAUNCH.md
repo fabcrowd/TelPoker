@@ -54,7 +54,7 @@ Do not use Hetzner: its [terms](https://www.hetzner.com/legal/terms-and-conditio
 
 The keys are made in `.telcoinpoker/launch/adiri/` in your home folder, outside the repository. No role can be moved to another key after the deployment. None of these keys can withdraw a player's balance: a withdrawal goes only to the player who owns it.
 
-1. Make the keys: `npm run launch:keygen`
+1. Make the keys: `npm run launch:keygen`. It also makes the faucet and house-bot keys of section 3a. A new deployment creates every table of `infra/launch/adiri.json` at once.
 2. Send the operator test TEL from the test wallet: `npm run launch:fund-operator`
 3. Deploy the contracts and create the table on Adiri: `npm run launch:deploy`. This also gives the relayer its first gas.
 4. Write the host's table values to a file outside the repository: `npm run launch:env -- --out <file>`. It holds the relayer key and the balance under which the server warns. Copy its lines over the same names in `infra/.env` on the VPS (section 7), then delete the file.
@@ -65,6 +65,37 @@ Later on, from your own machine:
 
 - Stop money coming in: `npm run launch:pause`. Allow it again: `npm run launch:unpause`
 - Send the relayer more gas from the operator: `npm run launch:fund-relayer -- --amount <TEL>`
+
+## 3a. More tables, the test-TEL claim and house bots
+
+`infra/launch/adiri.json` names four tables. Tables 2 and 3 have `houseBots` (2 and 1): that many house bots sit there. Tables 2, 3 and 4 use a hundredth of table 1's blinds, buy-in range, rake cap and hand fee, so that the test TEL lasts. Table 3 has two seats. A deployment that already has table 1 gets the others without a new deployment. A table that exists cannot be changed or removed, its bot count included.
+
+Run these on your own machine, in this order:
+
+1. Make the faucet key and the three bot keys: `npm run launch:keygen`. It only adds the files that are missing; the four launch keys are not touched. Copy the new files to offline storage.
+2. See what would be created: `npm run launch:add-tables -- --dry-run`. It sends nothing and reads no key.
+3. Create the tables: `npm run launch:add-tables`. The operator pays the gas. The tool writes `infra/launch/deployment.adiri.json` after each table: commit that file. If it stops half way, run it again; it creates only what is missing.
+4. Give the operator the TEL that the faucet and the bots will get, plus gas: `npm run launch:fund-operator -- --amount <TEL>`
+5. Fill the faucet: `npm run launch:fund-faucet -- --amount <TEL>`
+6. Fill the bots, this much each: `npm run launch:fund-bots -- --amount <TEL>`
+7. Write the two env files, outside the repository:
+   `npm run launch:env -- --out <server file> --bots-out <bots file> --api-origin https://api.telcoinpoker.com --web-origin https://telcoinpoker.com`
+8. Check tables, seats, the faucet and the bots: `npm run launch:status`
+
+The server file now also holds:
+
+| Name | Value |
+|---|---|
+| `TABLE_IDS` | every table of the record, such as `1,2,3,4` |
+| `FAUCET_PRIVATE_KEY` | secret: the key that pays the test-TEL claim, never the relayer key |
+| `FAUCET_CLAIM_WEI` | what one claim sends, from `funding.faucetClaimWei` in `infra/launch/adiri.json`: `5000000000000000` (0.005 TEL) |
+| `HOUSE_BOTS` | the bots' addresses by table: `2:0xAbc...,0xDef...;3:0x123...` |
+
+`infra/docker-compose.yml` passes the server only the names it lists. `FAUCET_PRIVATE_KEY`, `FAUCET_CLAIM_WEI` and `HOUSE_BOTS` must be listed there before the hosted server sees them.
+
+The bots file is for the bot process only. It holds `TELCOIN_NETWORK`, `HAND_LEDGER_ADDRESS`, `PLAYER_VAULT_ADDRESS`, `TABLE_RPC_URL`, `BOT_API_ORIGIN`, `BOT_WEB_ORIGIN` and `HOUSE_BOT_KEYS` (secret; the same shape as `HOUSE_BOTS`, with private keys in place of addresses).
+
+`launch:sweep` does not return TEL from the faucet or the bots. It stays in their wallets and lobby balances.
 
 ## 4. DNS records at Spaceship
 
@@ -235,7 +266,7 @@ Netlify deploys the web app from the same push by itself. When the web app needs
 
 **The relayer key is lost.** A table's relayer is fixed when the table is created and cannot be changed. That table can never play again.
 1. Players leave from their own wallets and withdraw. An open hand can be cancelled by anyone after its timeout.
-2. The launch tool cannot add a table to contracts that are already deployed. Make a second deployment with a new set of keys: `npm run launch:keygen -- --dir <new folder>`, then `launch:fund-operator` and `launch:deploy` with the same `--dir`, and `--again` on the deploy.
+2. A table added by `launch:add-tables` uses the deployment's relayer, so it cannot replace the lost one. Make a second deployment with a new set of keys: `npm run launch:keygen -- --dir <new folder>`, then `launch:fund-operator` and `launch:deploy` with the same `--dir`, and `--again` on the deploy.
 3. Write the new table values with `launch:env`, put them in `infra/.env` and run `dc up -d`.
 
 The new contracts start empty. Balances in the old ones stay there until each player withdraws them from their own wallet. Unswept rake, unclaimed hand fees and the gas in the old relayer are out of reach.

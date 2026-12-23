@@ -2,11 +2,11 @@
 
 import type { LobbyTableView, MyAccount } from "@telcoinpoker/shared";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { loadTables } from "../../lib/lobby/load";
 import { filterTables, quickSeat, summary, type LobbyFilter } from "../../lib/lobby/tables";
 import { usePolled } from "../../lib/lobby/usePolled";
-import { NewHere } from "../NewHere";
+import { GetStarted } from "../onboarding/GetStarted";
 import { HowASeatWorks } from "./HowASeatWorks";
 import { ZapIcon } from "./icons";
 import styles from "./Lobby.module.css";
@@ -16,6 +16,8 @@ import { TablePreview } from "./TablePreview";
 
 const REFRESH_MS = 5_000;
 const NO_FILTER: LobbyFilter = { hideFull: false, search: "" };
+/** Only for a page that never saw a table listed: the cashier needs some table page to open on. */
+const FALLBACK_TABLE = 1;
 
 export interface LobbyProps {
   /** Null when the server could not load the list. */
@@ -33,6 +35,9 @@ export function Lobby({ initialTables, me, networkName, chainId }: LobbyProps) {
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const all = tables ?? [];
+  // A lobby balance outlives the list, so the cashier keeps leading to a table that was really there.
+  const lastListed = useRef(FALLBACK_TABLE);
+  lastListed.current = all[0]?.id ?? lastListed.current;
   const canFilter = all.length > 1;
   const visible = canFilter ? filterTables(all, filter) : all;
   const selected = visible.find((t) => t.id === selectedId) ?? visible[0] ?? null;
@@ -70,7 +75,8 @@ export function Lobby({ initialTables, me, networkName, chainId }: LobbyProps) {
       {canFilter ? <Filters filter={filter} onChange={setFilter} /> : null}
 
       <div className={styles.layout} data-testid="lobby-content" data-stale={lost}>
-        <div className={styles.main}>
+        <div className={styles.main} id="tables">
+          <GetStarted chainId={chainId} me={me} tables={all} pickHref="#tables" signInHere />
           {tables === null ? (
             <section className={`${styles.panel} ${styles.message}`} data-testid="lobby-unknown">
               <h2 className={styles.h2}>The table list has not loaded</h2>
@@ -94,7 +100,6 @@ export function Lobby({ initialTables, me, networkName, chainId }: LobbyProps) {
           ) : (
             <TableList tables={visible} selected={selected} onSelect={setSelectedId} username={username} />
           )}
-          <NewHere chainId={chainId} open={me === null} />
         </div>
 
         <aside className={styles.aside}>
@@ -108,7 +113,7 @@ export function Lobby({ initialTables, me, networkName, chainId }: LobbyProps) {
           ) : selected ? (
             <MoneyPanel key={me.address} owner={me.address} username={username} tables={all} tablesLost={lost} cashierTable={selected.id} />
           ) : all.length === 0 ? (
-            <CashierPanel />
+            <CashierPanel table={lastListed.current} />
           ) : null}
         </aside>
 

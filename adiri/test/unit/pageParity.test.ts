@@ -211,11 +211,11 @@ describe("hand fee: seat stacks on the page against the chain", () => {
     expect(handStackProblems("h1 p0", [{ n: 2, stack: 1n }], chain).join("\n")).toMatch(/seat 2.*no stack/);
   });
   it("the fee text on the sit dialog and the top bar shows the table's fee exactly", () => {
-    expect(feeTextProblems("p0", FEE, "Hand fee 0.00001 TEL per hand. Each hand...", "Hand fee 0.00001 TEL per hand")).toEqual([]);
-    expect(feeTextProblems("p0", FEE, null, "Hand fee 0.00001 TEL per hand").join("\n")).toMatch(/sit-hand-fee.*missing/);
-    expect(feeTextProblems("p0", FEE, "Hand fee 0.00001 TEL per hand", null).join("\n")).toMatch(/hand-fee.*missing/);
-    expect(feeTextProblems("p0", FEE, "Hand fee 0.0001 TEL per hand", "Hand fee 0.00001 TEL per hand").join("\n")).toMatch(/sit-hand-fee.*0.0001/);
-    expect(feeTextProblems("p0", FEE, "Hand fee 0.00001 TEL per hand", "Hand fee 0 TEL per hand").join("\n")).toMatch(/hand-fee.*0 TEL/);
+    expect(feeTextProblems("p0", FEE, "Hand fee 100 chips per hand. Each hand...", "Hand fee 100 chips per hand")).toEqual([]);
+    expect(feeTextProblems("p0", FEE, null, "Hand fee 100 chips per hand").join("\n")).toMatch(/sit-hand-fee.*missing/);
+    expect(feeTextProblems("p0", FEE, "Hand fee 100 chips per hand", null).join("\n")).toMatch(/hand-fee.*missing/);
+    expect(feeTextProblems("p0", FEE, "Hand fee 1,000 chips per hand", "Hand fee 100 chips per hand").join("\n")).toMatch(/sit-hand-fee.*1,000/);
+    expect(feeTextProblems("p0", FEE, "Hand fee 100 chips per hand", "Hand fee 0 chips per hand").join("\n")).toMatch(/hand-fee.*0 chips/);
     expect(feeTextProblems("p0", 0n, null, null)).toEqual([]);
   });
   it("a seat with a stack equal to or below the fee is not dealt in", () => {

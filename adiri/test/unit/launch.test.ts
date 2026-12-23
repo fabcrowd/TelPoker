@@ -8,7 +8,7 @@ import { configHash, loadLaunchConfig, operatorNeedWei, parseLaunchConfig, table
 import { shortfallMessage } from "../../src/launch/deploy.js";
 import { envFileText, parseEnvFile, serverSettings, writeServerEnv } from "../../src/launch/envFile.js";
 import { identityProblems, type OnChainIdentity } from "../../src/launch/identity.js";
-import { createLaunchKeys, keyFile, keygenLines, LAUNCH_ROLES, loadLaunchKey, loadRecordedKey } from "../../src/launch/keys.js";
+import { addMissingKeys, createLaunchKeys, keyFile, keygenLines, LAUNCH_ROLES, loadLaunchKey, loadRecordedKey } from "../../src/launch/keys.js";
 import { flagNames, flagRefusal, parseFlagNames, sweepRefusal } from "../../src/launch/operate.js";
 import { assertKeyDir, defaultLaunchKeyDir, forkTarget, isInside, LAUNCH_CONFIG_FILE, newForkDir, realTarget, REPO_ROOT, type LaunchTarget } from "../../src/launch/paths.js";
 import { assertNotDeployed, deploymentOf, loadRecord, parseRecord, recordText, writeRecord, type LaunchRecord } from "../../src/launch/record.js";
@@ -36,7 +36,7 @@ const table = (raw: Raw): Record<string, unknown> => raw.tables[0] as Record<str
 
 const recordOf = (roles: LaunchRecord["roles"], over: Partial<LaunchRecord> = {}): LaunchRecord => ({
   network: "adiri", mode: "real", chainId: ADIRI.chainId, revision: 2, configHash: configHash(config), deployedAt: "2026-12-22T12:00:00.000Z", deploymentBlock: 1_234n,
-  contracts: { registry: addr(1), vault: addr(2), ledger: addr(3) }, roles, tables: config.tables.map((t, i) => ({ id: i + 1, config: t })),
+  contracts: { registry: addr(1), vault: addr(2), ledger: addr(3) }, roles, tables: config.tables.slice(0, 1).map((t, i) => ({ id: i + 1, config: t })),
   transactions: [{ kind: "createTable", hash: hash(7) }], ...over,
 });
 const roles = { operator: addr(11), compliance: addr(12), relayer: addr(13), treasury: addr(14) };
@@ -44,9 +44,8 @@ const targetIn = (name: string): LaunchTarget => ({ mode: "real", keyDir: join(d
 
 describe("the launch config", () => {
   it("in the repo holds the parameters the real runs proved", () => {
-    const [only, ...more] = loadLaunchConfig(LAUNCH_CONFIG_FILE).tables;
-    expect(more).toEqual([]);
-    expect(tableInput(only as NonNullable<typeof only>, addr(13))).toEqual({
+    const [first] = loadLaunchConfig(LAUNCH_CONFIG_FILE).tables;
+    expect(tableInput(first as NonNullable<typeof first>, addr(13))).toEqual({
       smallBlind: proven.SMALL_BLIND_WEI, bigBlind: proven.BIG_BLIND_WEI, minBuyIn: proven.MIN_BUY_IN_WEI, maxBuyIn: proven.MAX_BUY_IN_WEI, maxSeats: proven.MAX_SEATS,
       rakeBps: proven.RAKE_BPS, rakeCap: proven.RAKE_CAP_WEI, actTimeout: proven.ACT_TIMEOUT_SECONDS.real, seedTimeout: proven.SEED_TIMEOUT_SECONDS.real,
       settleTimeout: proven.SETTLE_TIMEOUT_SECONDS.real, relayer: addr(13), handFee: proven.HAND_FEE_WEI,
@@ -242,23 +241,25 @@ describe("the read-back of a deployment", () => {
 
 describe("the server's env file", () => {
   const target = targetIn("env");
-  const { addresses } = createLaunchKeys(target.keyDir);
+  const { core } = addMissingKeys(target.keyDir, 0);
+  const addresses = core as NonNullable<typeof core>;
   writeRecord(target, recordOf(addresses));
   const key = loadLaunchKey(target.keyDir, "relayer");
 
-  it("holds the five table values, the network and the preset's RPC, and reads back", () => {
+  it("holds the table values, the faucet's, the network and the preset's RPC, and reads back", () => {
     const out = join(dir, "server.env");
-    const lines = writeServerEnv(target, out, config.funding.relayerLowWei);
+    const lines = writeServerEnv(target, out, config.funding.relayerLowWei, config.funding.faucetClaimWei);
     expect(parseEnvFile(readFileSync(out, "utf8"))).toEqual({
       TELCOIN_NETWORK: "adiri", TABLE_IDS: "1", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), COMPLIANCE_REGISTRY_ADDRESS: addr(1),
       RELAYER_PRIVATE_KEY: key, TABLE_RPC_URL: rpcUrlFor("real"), RELAYER_MIN_BALANCE_WEI: String(config.funding.relayerLowWei),
+      FAUCET_PRIVATE_KEY: loadLaunchKey(target.keyDir, "faucet"), FAUCET_CLAIM_WEI: "5000000000000000",
     });
     expect(lines.join("\n")).not.toContain(key.slice(2));
     expect(() => writeServerEnv(target, out, 1n)).toThrow(/refusing to overwrite/);
   });
 
   it("holds no other launch key", () => {
-    const text = envFileText(serverSettings(loadRecord(target), key, 1n));
+    const text = envFileText(serverSettings(loadRecord(target), key, 1n, { faucetKey: loadLaunchKey(target.keyDir, "faucet"), bots: [] }));
     for (const role of ["operator", "compliance", "treasury"] as const) expect(text).not.toContain(loadLaunchKey(target.keyDir, role).slice(2));
   });
 

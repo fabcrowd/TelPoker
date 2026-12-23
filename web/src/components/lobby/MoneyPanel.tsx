@@ -4,7 +4,8 @@ import { EMPTY_VALUE } from "../../lib/format";
 import { loadBalances, type Balances } from "../../lib/lobby/load";
 import { stackAtTables } from "../../lib/lobby/tables";
 import { usePolled } from "../../lib/lobby/usePolled";
-import { balanceText, telText } from "../../lib/table/amounts";
+import { amountLabel, balanceText } from "../../lib/table/amounts";
+import { unitName } from "../../lib/unit";
 import styles from "./Lobby.module.css";
 
 /** Slower than the table list: these reads go to the chain's public endpoint. */
@@ -49,21 +50,18 @@ function Balance({ name, wei, testId }: { name: string; wei: bigint | null; test
   return (
     <div data-testid={testId}>
       <dt>{name}</dt>
-      <dd title={wei === null ? undefined : `${telText(wei)} TEL`}>{wei === null ? EMPTY_VALUE : `${balanceText(wei)} TEL`}</dd>
+      <dd title={wei === null ? undefined : amountLabel(wei)}>{wei === null ? EMPTY_VALUE : `${balanceText(wei)} ${unitName()}`}</dd>
     </div>
   );
 }
 
-/** The room's first table. Its page opens, with the cashier, whether or not the server lists a table. */
-const FIRST_TABLE = 1;
-
 /** The way to the cashier while no table is listed: a lobby balance outlives the table it was meant for. */
-export function CashierPanel() {
+export function CashierPanel({ table }: { table: number }) {
   return (
     <section className={`${styles.panel} ${styles.money}`} aria-label="Your money" data-testid="lobby-cashier">
       <h2 className={styles.h3}>Your money</h2>
       <p className={styles.sub}>Your lobby balance stays yours while no table is open. You can see it and withdraw it in the cashier.</p>
-      <Link href={`/table/${FIRST_TABLE}`} className={styles.btn}>
+      <Link href={`/table/${table}`} className={styles.btn}>
         Open the cashier
       </Link>
     </section>

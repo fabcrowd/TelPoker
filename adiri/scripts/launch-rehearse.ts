@@ -8,11 +8,13 @@ import { BaseError, ContractFunctionRevertedError, parseEther, type Abi, type Ad
 import { generatePrivateKey } from "viem/accounts";
 import { KEY_ENV_NAME } from "../src/key.js";
 import { parseFlags } from "../src/launch/args.js";
+import { botCount, loadLaunchConfig } from "../src/launch/config.js";
+import { deployLaunch } from "../src/launch/deploy.js";
 import { cleanStops, DockerStack, STACK_API_ORIGIN, stackSettings } from "../src/launch/dockerStack.js";
 import { envFileText, parseEnvFile } from "../src/launch/envFile.js";
 import { timedOutLine, timedOutTurns } from "../src/launch/handStory.js";
-import { LAUNCH_ROLES, loadLaunchKey, writeSecretFile } from "../src/launch/keys.js";
-import { forkTarget, newForkDir, REPO_ROOT } from "../src/launch/paths.js";
+import { botKeyName, createLaunchKeys, LAUNCH_ROLES, loadLaunchKey, writeSecretFile, type HelperKeyName } from "../src/launch/keys.js";
+import { forkTarget, LAUNCH_CONFIG_FILE, newForkDir, REPO_ROOT } from "../src/launch/paths.js";
 import { deploymentOf, loadRecord } from "../src/launch/record.js";
 import { accountPageProblems, cleanStopSeen, restartMidHand, ssrHeaderProblems, stopMidHand, type StackProof } from "../src/launch/stackProof.js";
 import { forgeBuild, startFork } from "../src/table/anvil.js";
@@ -135,14 +137,32 @@ async function main(): Promise<number> {
     mkdirSync(workDir, { recursive: true });
     await run("launch-keygen", ["--dir", target.keyDir], { code: 0, says: /relayer key only/ });
     secrets.push(...LAUNCH_ROLES.map((role) => loadLaunchKey(target.keyDir, role)));
-    await run("launch-keygen", ["--dir", target.keyDir], { code: 1, says: /refusing to overwrite/ });
+    const config = loadLaunchConfig(LAUNCH_CONFIG_FILE);
+    const helpers: HelperKeyName[] = ["faucet", ...Array.from({ length: botCount(config) }, (_, i) => botKeyName(i + 1))];
+    secrets.push(...helpers.map((name) => loadLaunchKey(target.keyDir, name)));
+    await run("launch-keygen", ["--dir", target.keyDir], { code: 0, says: /nothing was added/ });
     await run("launch-deploy", ["real", ...fork], { code: 1, says: /Nothing was sent/ });
     await forkTestClient().setBalance({ address: addressOf(funderKey), value: FUNDER_WEI });
     await run("launch-ops", ["fund-operator", ...fork], { code: 0 }, { [KEY_ENV_NAME]: funderKey });
     await run("launch-deploy", ["real", ...fork], { code: 0, says: /Read back at block/ });
     await run("launch-deploy", ["real", ...fork], { code: 1, says: /already deployed/ });
     await run("launch-ops", ["env", ...fork, "--out", join(REPO_ROOT, "launch.env")], { code: 1, says: /inside the repo/ });
-    await run("launch-ops", ["env", ...fork, "--out", envFile]);
+    await run("launch-ops", ["env", ...fork, "--out", envFile, "--bots-out", join(secretDir, "bots.env"), "--api-origin", API_ORIGIN, "--web-origin", WEB_ORIGIN]);
+    await run("launch-ops", ["fund-faucet", ...fork, "--amount", "0.001"], { code: 0, says: /Done in block/ });
+    await run("launch-ops", ["fund-bots", ...fork, "--amount", "0.001"], { code: 0, says: /bot-3 \(table 3\)/ });
+
+    // A launch of one table, grown to the config's by add-tables: the way a deployment that is already live gets its tables.
+    const grown = forkTarget(join(workDir, "grow"));
+    const grow = ["--fork", join(workDir, "grow")];
+    const { addresses } = createLaunchKeys(grown.keyDir);
+    await forkTestClient().setBalance({ address: addresses.operator, value: FUNDER_WEI });
+    await deployLaunch(grown, { ...config, tables: config.tables.slice(0, 1) }, false, print);
+    await run("launch-keygen", ["--dir", grown.keyDir], { code: 0, says: /Faucet and house-bot keys added/ });
+    secrets.push(...LAUNCH_ROLES.map((role) => loadLaunchKey(grown.keyDir, role)), ...helpers.map((name) => loadLaunchKey(grown.keyDir, name)));
+    await run("launch-ops", ["add-tables", ...grow, "--dry-run"], { code: 0, says: /Would add 3 table\(s\)[\s\S]*nothing was sent/ });
+    await run("launch-ops", ["add-tables", ...grow], { code: 0, says: /Record written: .*\(4 tables/ });
+    await run("launch-ops", ["add-tables", ...grow], { code: 0, says: /Nothing was sent/ });
+    await run("launch-ops", ["status", ...grow], { code: 0, says: /Table 4:[\s\S]*hold exactly what they owe/ });
 
     const record = loadRecord(target);
     const deployment = deploymentOf(record, TABLE_ID);

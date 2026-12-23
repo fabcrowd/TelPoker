@@ -8,6 +8,7 @@ import { SampleDataBanner } from "../../components/SampleDataBanner";
 import { StatsGrid } from "../../components/StatsGrid";
 import { PeriodTabs } from "../../components/Tabs";
 import { formatDate } from "../../lib/format";
+import { loadDisplayUnit } from "../../lib/network";
 import { parsePeriod } from "../../lib/params";
 import { getMe, serverApi } from "../../lib/server-api";
 
@@ -20,6 +21,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const { profile } = me;
   const period = parsePeriod((await searchParams).period);
   const stats = await serverApi<PlayerProfileView>(`/players/${encodeURIComponent(profile.username)}?period=${period}`);
+  await loadDisplayUnit();
   const publicPath = `/players/${encodeURIComponent(profile.username)}`;
   return (
     <div className="stack">

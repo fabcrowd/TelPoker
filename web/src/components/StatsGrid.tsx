@@ -10,7 +10,7 @@ interface StatDef {
 
 const STAT_DEFS: readonly StatDef[] = [
   { key: "hands", label: "Hands", definition: "Hands played in this period." },
-  { key: "netWei", label: "Net won", definition: "Total TEL won or lost in this period, after rake." },
+  { key: "netWei", label: "Net won", definition: "Total won or lost in this period, after rake." },
   { key: "bb100", label: "BB/100", definition: "BB/100: big blinds won per 100 hands. Higher is better." },
   { key: "vpip", label: "VPIP", definition: "VPIP: share of hands where the player put money in preflop by choice (blinds don't count)." },
   { key: "pfr", label: "PFR", definition: "PFR: share of hands where the player raised preflop." },

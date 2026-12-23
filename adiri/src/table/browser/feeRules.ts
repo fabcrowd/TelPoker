@@ -1,5 +1,5 @@
-// Pure rules for the per-hand fee, as the page-facing checks need them. TEL amounts are wei (bigint).
-import { parseEther } from "viem";
+// Pure rules for the per-hand fee, as the page-facing checks need them. Amounts are wei (bigint).
+import { UNIT_WORD, weiOfPageText } from "./display.js";
 
 /** A seat's stack on the page equals the chain's seat stack (net of the fee while the hand is open; payouts minus the fee after settle). */
 export function stackParityProblems(label: string, pageStack: bigint | null, chainStack: bigint): string[] {
@@ -26,8 +26,8 @@ export function buyInProblem(amount: bigint, minBuyIn: bigint, handFee: bigint):
 }
 
 function feeOfText(text: string): bigint | null {
-  const match = /([0-9]+(\.[0-9]+)?)\s*TEL/.exec(text);
-  return match === null ? null : parseEther(match[1] as string);
+  const match = new RegExp(`([0-9][0-9,]*(?:\\.[0-9]+)?)\\s*${UNIT_WORD}\\b`).exec(text);
+  return match === null ? null : weiOfPageText(match[1] as string);
 }
 
 /**

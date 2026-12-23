@@ -1,13 +1,28 @@
 import { existsSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, resolve } from "node:path";
 import type { Hex } from "viem";
 import { rpcUrlFor } from "../mode.js";
-import { loadRecordedKey, writeSecretFile } from "./keys.js";
+import { addressOf } from "../table/keys.js";
+import { botSlots } from "./config.js";
+import { botKeyName, loadLaunchKey, loadRecordedKey, writeSecretFile } from "./keys.js";
 import { isInside, REPO_ROOT, type LaunchTarget } from "./paths.js";
 import { loadRecord, type LaunchRecord } from "./record.js";
 
+/** The faucet key and the house bots' addresses, for the server's file. */
+export interface ServerHelpers {
+  faucetKey: Hex;
+  claimWei?: bigint;
+  bots: readonly { tableId: number; value: string }[];
+}
+
+/** Pure: `tableId:a,b;tableId:c`, the shape of HOUSE_BOTS (addresses) and HOUSE_BOT_KEYS (keys). */
+export function byTable(entries: readonly { tableId: number; value: string }[]): string {
+  const tables = [...new Set(entries.map((e) => e.tableId))];
+  return tables.map((id) => `${id}:${entries.filter((e) => e.tableId === id).map((e) => e.value).join(",")}`).join(";");
+}
+
 /** Pure: the hosted table service's settings that come from the deployment, and the launch config's low-balance mark, so that the server warns where `launch:status` does. */
-export function serverSettings(record: LaunchRecord, relayerKey: Hex, relayerLowWei: bigint): Record<string, string> {
+export function serverSettings(record: LaunchRecord, relayerKey: Hex, relayerLowWei: bigint, helpers: ServerHelpers): Record<string, string> {
   return {
     TELCOIN_NETWORK: record.network,
     TABLE_IDS: record.tables.map((t) => t.id).join(","),
@@ -17,14 +32,22 @@ export function serverSettings(record: LaunchRecord, relayerKey: Hex, relayerLow
     RELAYER_PRIVATE_KEY: relayerKey,
     TABLE_RPC_URL: rpcUrlFor(record.mode),
     RELAYER_MIN_BALANCE_WEI: relayerLowWei.toString(),
+    FAUCET_PRIVATE_KEY: helpers.faucetKey,
+    ...(helpers.claimWei === undefined ? {} : { FAUCET_CLAIM_WEI: helpers.claimWei.toString() }),
+    ...(helpers.bots.length === 0 ? {} : { HOUSE_BOTS: byTable(helpers.bots) }),
   };
 }
 
+const SERVER_HEADER = [
+  "# TelcoinPoker table service. Holds the relayer's and the faucet's private keys: never commit, copy or log this file.",
+  "# The host's own settings (database, origins, proxies, PUBLIC_WS_URL) are not here: see infra/.env.example.",
+];
+const BOTS_HEADER = ["# TelcoinPoker house bots. Holds the bots' private keys: never commit, copy or log this file."];
+
 /** Pure: the text of the env file. */
-export function envFileText(settings: Readonly<Record<string, string>>): string {
+export function envFileText(settings: Readonly<Record<string, string>>, header: readonly string[] = SERVER_HEADER): string {
   return [
-    "# TelcoinPoker table service. Holds the relayer's private key: never commit, copy or log this file.",
-    "# The host's own settings (database, origins, proxies, PUBLIC_WS_URL) are not here: see infra/.env.example.",
+    ...header,
     ...Object.entries(settings).map(([name, value]) => `${name}=${value}`),
     "",
   ].join("\n");
@@ -35,18 +58,84 @@ export function parseEnvFile(text: string): Record<string, string> {
   return Object.fromEntries(text.split(/\r?\n/).filter((l) => l !== "" && !l.startsWith("#")).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
 }
 
-/** Writes the server's env file outside the repo. Never overwrites. Returns the lines to print, which never hold the key. */
-export function writeServerEnv(target: LaunchTarget, out: string, relayerLowWei: bigint): string[] {
-  if (isInside(out, REPO_ROOT)) throw new Error(`refusing to write the relayer key inside the repo: ${out}`);
+
+/** Refuses a place for a file of keys that git could pick up, or that would lose a file. */
+function assertSecretOut(out: string): void {
+  if (isInside(out, REPO_ROOT)) throw new Error(`refusing to write private keys inside the repo: ${out}`);
   if (existsSync(out)) throw new Error(`refusing to overwrite ${out}`);
   if (!existsSync(dirname(out))) throw new Error(`the folder of ${out} does not exist`);
+}
+
+/** Pure: an origin as the server compares it: https, or http on this machine, with no path. */
+function originOf(flag: string, text: string | undefined): string {
+  const url = text !== undefined && URL.canParse(text) ? new URL(text) : null;
+  const local = url?.protocol === "http:" && (url.hostname === "localhost" || url.hostname === "127.0.0.1");
+  if (url === null || url.origin !== text || (url.protocol !== "https:" && !local)) throw new Error(`--bots-out needs ${flag}, an origin such as https://example.com with no path`);
+  return url.origin;
+}
+
+const botKeys = (target: LaunchTarget, record: LaunchRecord): { tableId: number; key: Hex }[] =>
+  botSlots(record.tables).map(({ tableId, bot }) => ({ tableId, key: loadLaunchKey(target.keyDir, botKeyName(bot)) }));
+
+const writtenLines = (out: string, what: string, settings: Readonly<Record<string, string>>, ownerOnly: boolean, last: string): string[] => [
+  `${what} env file written: ${out}`,
+  `It sets ${Object.keys(settings).join(", ")}. The private keys are in the file and are not shown here.`,
+  ...(ownerOnly ? [] : ["WARNING: the file could not be limited to the current user; limit it by hand."]),
+  last,
+];
+
+/** Writes the server's env file outside the repo. Never overwrites. Returns the lines to print, which never hold a key. */
+export function writeServerEnv(target: LaunchTarget, out: string, relayerLowWei: bigint, claimWei?: bigint): string[] {
+  assertSecretOut(out);
   const record = loadRecord(target);
-  const settings = serverSettings(record, loadRecordedKey(target.keyDir, "relayer", record.roles.relayer), relayerLowWei);
+  const helpers: ServerHelpers = {
+    faucetKey: loadLaunchKey(target.keyDir, "faucet"),
+    ...(claimWei === undefined ? {} : { claimWei }),
+    bots: botKeys(target, record).map(({ tableId, key }) => ({ tableId, value: addressOf(key) })),
+  };
+  const settings = serverSettings(record, loadRecordedKey(target.keyDir, "relayer", record.roles.relayer), relayerLowWei, helpers);
   const { ownerOnly } = writeSecretFile(out, envFileText(settings));
-  return [
-    `Server env file written: ${out}`,
-    `It sets ${Object.keys(settings).join(", ")}. The relayer's key is in the file and is not shown here.`,
-    ...(ownerOnly ? [] : ["WARNING: the file could not be limited to the current user; limit it by hand."]),
-    "The host's own settings (database, origins, proxies, PUBLIC_WS_URL) are not in it: see infra/.env.example. Delete this file once the server has the values.",
-  ];
+  return writtenLines(out, "Server", settings, ownerOnly, "The host's own settings (database, origins, proxies, PUBLIC_WS_URL) are not in it: see infra/.env.example. Delete this file once the server has the values.");
+}
+
+export interface PublicOrigins {
+  apiOrigin?: string;
+  webOrigin?: string;
+}
+
+/** Pure: everything the bot process needs, and nothing of the server's: no relayer or faucet key, no database value. */
+export function botsSettings(record: LaunchRecord, keys: readonly { tableId: number; key: Hex }[], origins: PublicOrigins): Record<string, string> {
+  if (keys.length === 0) throw new Error("no table of this deployment has house bots (npm run launch:add-tables adds the config's tables)");
+  return {
+    TELCOIN_NETWORK: record.network,
+    HAND_LEDGER_ADDRESS: record.contracts.ledger,
+    PLAYER_VAULT_ADDRESS: record.contracts.vault,
+    TABLE_RPC_URL: rpcUrlFor(record.mode),
+    BOT_API_ORIGIN: originOf("--api-origin", origins.apiOrigin),
+    BOT_WEB_ORIGIN: originOf("--web-origin", origins.webOrigin),
+    HOUSE_BOT_KEYS: byTable(keys.map(({ tableId, key }) => ({ tableId, value: key }))),
+  };
+}
+
+export interface EnvOutputs extends PublicOrigins {
+  out?: string;
+  botsOut?: string;
+}
+
+/** The server's file, the bots' file or both. Everything is checked before the first one is written. */
+export function writeEnvFiles(target: LaunchTarget, outputs: EnvOutputs, relayerLowWei: bigint, claimWei?: bigint): string[] {
+  const { out, botsOut } = outputs;
+  if (out === undefined && botsOut === undefined) throw new Error("--out or --bots-out is needed");
+  if (out !== undefined && botsOut !== undefined && resolve(out) === resolve(botsOut)) throw new Error("--out and --bots-out must be two different files");
+  if (out !== undefined) assertSecretOut(out);
+  let bots: Record<string, string> | undefined;
+  if (botsOut !== undefined) {
+    assertSecretOut(botsOut);
+    const record = loadRecord(target);
+    bots = botsSettings(record, botKeys(target, record), outputs);
+  }
+  const lines = out === undefined ? [] : writeServerEnv(target, out, relayerLowWei, claimWei);
+  if (botsOut === undefined || bots === undefined) return lines;
+  const { ownerOnly } = writeSecretFile(botsOut, envFileText(bots, BOTS_HEADER));
+  return [...lines, ...writtenLines(botsOut, "House-bot", bots, ownerOnly, "Keep it with the bot process only.")];
 }

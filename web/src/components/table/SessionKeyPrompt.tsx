@@ -1,5 +1,6 @@
 "use client";
 
+import { unitName } from "../../lib/unit";
 import { useEffect, useRef } from "react";
 import { needsRenewal, type SessionKeyDecision } from "../../lib/table/sessionKey";
 import styles from "./Table.module.css";
@@ -48,7 +49,7 @@ export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, 
         </>
       ) : (
         <>
-          <p>Add TEL to start; that also authorizes your session key.</p>
+          <p>Add {unitName()} to start; that also authorizes your session key.</p>
           <button type="button" className="tp-btn primary" onClick={onOpenCashier} data-testid="prompt-open-cashier">
             Open the cashier
           </button>

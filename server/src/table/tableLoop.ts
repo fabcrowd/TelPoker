@@ -74,6 +74,8 @@ export interface TableLoopDeps {
   logger?: LoopLogger;
   /** Told about every settled hand, for the statistics. */
   recorder?: SettledHandSink;
+  /** Lower-case addresses of this table's house bots. Read by the public state only. */
+  houseBots?: ReadonlySet<string>;
 }
 
 interface PendingItem extends PendingView {
@@ -138,6 +140,7 @@ export class TableLoop {
   readonly #timings: TxTimings | undefined;
   readonly #log: LoopLogger | undefined;
   readonly #recorder: SettledHandSink | undefined;
+  readonly #houseBots: ReadonlySet<string>;
 
   #config: OnChainTableConfig | null = null;
   #seats = new Map<number, ChainSeat>();
@@ -179,6 +182,7 @@ export class TableLoop {
     this.#timings = deps.timings;
     this.#log = deps.logger;
     this.#recorder = deps.recorder;
+    this.#houseBots = deps.houseBots ?? new Set();
   }
 
   // ------------------------------------------------------------------ lifecycle
@@ -264,6 +268,7 @@ export class TableLoop {
           allIn: o?.allIn ?? false,
           streetBet: (o?.streetBet ?? 0n).toString(),
           committed: (o?.committed ?? 0n).toString(),
+          bot: this.#houseBots.has(lower(s.owner)),
         };
       });
     return {
@@ -271,6 +276,7 @@ export class TableLoop {
       status: this.#status,
       haltReason: this.#haltReason,
       rules: this.rules(),
+      houseBots: this.#houseBots.size,
       seats,
       pending: this.#pending.map(({ owner: _owner, ...view }) => view),
       hand: this.#play?.publicView() ?? null,

@@ -169,7 +169,7 @@ export const TEST_LOOP_OPTIONS: LoopOptions = {
 };
 
 /** Loop options, plus overrides of the fake chain's table config (timeouts are seconds of chain time, the fee is wei). */
-export type SetupOptions = Partial<LoopOptions> & { config?: Partial<OnChainTableConfig> };
+export type SetupOptions = Partial<LoopOptions> & { config?: Partial<OnChainTableConfig>; houseBots?: ReadonlySet<string> };
 
 export interface Scenario {
   ledger: FakeLedger;
@@ -180,7 +180,7 @@ export interface Scenario {
 }
 
 export function setup(specs: PlayerSpec[], setupOptions: SetupOptions = {}, ledger = new FakeLedger(), logger?: LoopLogger, recorder?: SettledHandSink): Scenario {
-  const { config, ...options } = setupOptions;
+  const { config, houseBots, ...options } = setupOptions;
   if (config !== undefined) ledger.core.config = { ...ledger.core.config, ...config };
   const sink = new TestSink();
   const players = specs.map((spec, i) => new TestPlayer(spec, ["alice", "bob", "carol", "dave", "erin"][i] as string, { sink }));
@@ -204,6 +204,7 @@ export function setup(specs: PlayerSpec[], setupOptions: SetupOptions = {}, ledg
     timings: ledger.timings ?? undefined,
     logger,
     recorder,
+    houseBots,
     random: (n) => {
       counter += 1;
       const bytes = new Uint8Array(n).fill(counter % 251);

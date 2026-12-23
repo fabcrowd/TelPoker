@@ -2,8 +2,9 @@
 
 import { parseWeiString, type TableRulesView } from "@telcoinpoker/shared";
 import { useRef, useState } from "react";
-import { parseTel, parseTelMessage } from "../../lib/parseTel";
-import { telText, toDecimal } from "../../lib/table/amounts";
+import { parseAmount, parseAmountMessage } from "../../lib/parseTel";
+import { amountLabel, unitText, toDecimal } from "../../lib/table/amounts";
+import { unitName } from "../../lib/unit";
 import { FEE_EXPLANATION, feeText } from "../../lib/table/fee";
 import styles from "./Table.module.css";
 import { useDialogFocus } from "./useDialogFocus";
@@ -28,13 +29,13 @@ export function SitPanel({ seat, rules, lobby, onConfirm, onCancel }: SitPanelPr
   const [error, setError] = useState<string | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   useDialogFocus(sheetRef, onCancel);
-  const parsed = parseTel(text);
+  const parsed = parseAmount(text);
   const shortfall = parsed.ok && lobby !== null && parsed.wei > lobby ? parsed.wei - lobby : 0n;
   const sixty = bigBlind * SIXTY_BB < min ? min : bigBlind * SIXTY_BB > max ? max : bigBlind * SIXTY_BB;
 
   function confirm(): void {
-    if (!parsed.ok) return setError(parseTelMessage(parsed.reason));
-    if (parsed.wei < min || parsed.wei > max) return setError(`The buy-in must be from ${telText(min)} to ${telText(max)} TEL.`);
+    if (!parsed.ok) return setError(parseAmountMessage(parsed.reason));
+    if (parsed.wei < min || parsed.wei > max) return setError(`The buy-in must be from ${unitText(min)} to ${unitText(max)} ${unitName()}.`);
     setError(null);
     onConfirm(seat, parsed.wei);
   }
@@ -45,7 +46,7 @@ export function SitPanel({ seat, rules, lobby, onConfirm, onCancel }: SitPanelPr
         <h2 className="t-h3">Sit at seat {seat + 1}</h2>
         <div className="tp-field">
           <label htmlFor="sit-amount">
-            Buy-in (TEL, {telText(min)} to {telText(max)}), from your lobby balance
+            Buy-in ({unitName()}, {unitText(min)} to {unitText(max)}), from your lobby balance
           </label>
           <input id="sit-amount" className="tp-input t-num" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} data-testid="sit-amount" />
         </div>
@@ -65,10 +66,10 @@ export function SitPanel({ seat, rules, lobby, onConfirm, onCancel }: SitPanelPr
             {feeText(rules)}. {FEE_EXPLANATION}
           </p>
         ) : null}
-        <p className="t-small c-2">Lobby balance: {lobby === null ? "..." : `${telText(lobby)} TEL`}</p>
+        <p className="t-small c-2">Lobby balance: {lobby === null ? "..." : amountLabel(lobby)}</p>
         {shortfall > 0n ? (
           <p className="t-small c-amber" role="status" data-testid="sit-shortfall">
-            Your lobby balance is {telText(shortfall)} TEL short. Add TEL in the cashier first.
+            Your lobby balance is {amountLabel(shortfall)} short. Add {unitName()} in the cashier first.
           </p>
         ) : null}
         <div className={styles.inline}>

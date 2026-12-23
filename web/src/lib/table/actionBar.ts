@@ -1,5 +1,6 @@
 import type { LegalView } from "@telcoinpoker/shared";
-import { parseTel, parseTelMessage } from "../parseTel";
+import { parseAmount, parseAmountMessage } from "../parseTel";
+import { unitName } from "../unit";
 
 export type ActionButton = "fold" | "check" | "call" | "raise";
 
@@ -21,12 +22,12 @@ export type RaiseCheck = { ok: true; amount: bigint } | { ok: false; message: st
  */
 export function checkRaise(text: string, legal: LegalView, format: (wei: bigint) => string, isBet: boolean = legal.check): RaiseCheck {
   if (legal.raiseMin === null || legal.raiseMax === null) return { ok: false, message: "Raising is not allowed now." };
-  const parsed = parseTel(text);
-  if (!parsed.ok) return { ok: false, message: parseTelMessage(parsed.reason) };
+  const parsed = parseAmount(text);
+  if (!parsed.ok) return { ok: false, message: parseAmountMessage(parsed.reason) };
   const min = BigInt(legal.raiseMin);
   const max = BigInt(legal.raiseMax);
   const word = isBet ? "bet is" : "raise is to";
-  if (parsed.wei < min) return { ok: false, message: `The smallest ${word} ${format(min)} TEL.` };
-  if (parsed.wei > max) return { ok: false, message: `The largest ${word} ${format(max)} TEL.` };
+  if (parsed.wei < min) return { ok: false, message: `The smallest ${word} ${format(min)} ${unitName()}.` };
+  if (parsed.wei > max) return { ok: false, message: `The largest ${word} ${format(max)} ${unitName()}.` };
   return { ok: true, amount: parsed.wei };
 }

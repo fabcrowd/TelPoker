@@ -1,27 +1,46 @@
-import { formatTel, parseWeiString, TEL_DECIMALS } from "@telcoinpoker/shared";
+import { exactUnitText, formatTel, formatUnitAmount, parseWeiString, TEL_DECIMALS } from "@telcoinpoker/shared";
+import { displayUnit, showsChips } from "../unit";
 import type { TableSettings } from "./settings";
 
 const ONE_TEL = 10n ** BigInt(TEL_DECIMALS);
+const asWei = (wei: string | bigint): bigint => (typeof wei === "bigint" ? wei : parseWeiString(wei));
 
 /**
  * A table amount: exact, never rounded, so rows add up (a 0.00285 payout and 0.00015 rake sum to the 0.003 pot).
  * Thousands separators, at least two decimals, trailing zeros beyond that dropped. Wei strings come from the table state.
  */
 export function telText(wei: string | bigint): string {
-  const exact = formatTel(typeof wei === "bigint" ? wei : parseWeiString(wei), TEL_DECIMALS);
+  const exact = formatTel(asWei(wei), TEL_DECIMALS);
   const [whole = "0", fraction = ""] = exact.split(".");
   return `${whole}.${fraction.replace(/0+$/, "").padEnd(2, "0")}`;
 }
 
-/** The cashier balances keep four decimals (the browser run compares them with the chain at that precision); the exact value is in the title. */
-export const balanceText = (wei: bigint): string => formatTel(wei, 4);
+/** A table amount in the display unit, without its name: TEL as `telText` writes it, or chips. */
+export const unitText = (wei: string | bigint): string => (showsChips() ? formatUnitAmount(asWei(wei), displayUnit()) : telText(wei));
+
+/** An amount with the name of its unit: "0.005 TEL", "50,000 chips", "1 chip". */
+export function amountLabel(wei: string | bigint): string {
+  const unit = displayUnit();
+  return `${unitText(wei)} ${asWei(wei) === unit.weiPerUnit ? unit.name : unit.namePlural}`;
+}
+
+/** What the player's wallet will call this amount, or null when the page already shows TEL. */
+export const walletNote = (wei: string | bigint): string | null => (showsChips() ? `${telText(wei)} TEL in your wallet` : null);
+
+/** For where the wallet is about to be asked, or has been: the amount, and the wallet's figure beside chips. */
+export function withWalletNote(wei: string | bigint): string {
+  const note = walletNote(wei);
+  return note === null ? amountLabel(wei) : `${amountLabel(wei)} (${note})`;
+}
+
+/** The rate, stated where a player moves money; null when there is nothing to convert. */
+export const rateText = (): string | null => (showsChips() ? `${amountLabel(ONE_TEL)} = 1 test TEL` : null);
+
+/** The cashier balances keep four TEL decimals (the browser run compares them with the chain at that precision); the exact value is in the title. */
+export const balanceText = (wei: bigint): string => (showsChips() ? formatUnitAmount(wei, displayUnit()) : formatTel(wei, 4));
 
 /** The exact decimal text of an amount with trailing zeros dropped, for an input the player can edit ("0.003"). */
-export function toDecimal(wei: bigint): string {
-  const whole = (wei / ONE_TEL).toString();
-  const fraction = (wei % ONE_TEL).toString().padStart(TEL_DECIMALS, "0").replace(/0+$/, "");
-  return fraction === "" ? whole : `${whole}.${fraction}`;
-}
+export const toDecimal = (wei: bigint): string => exactUnitText(wei, displayUnit());
 
 /**
  * An amount in big blinds: "12.5 BB", "0.5 BB", "100 BB". Rounded to the nearest tenth in bigint, an exact half down toward zero
@@ -46,10 +65,10 @@ export interface AmountContext {
  * every signed or on-chain amount always show TEL.
  */
 export function amountText(wei: string | bigint, { units, bigBlind }: AmountContext): { text: string; title: string } {
-  const tel = telText(wei);
+  const shown = unitText(wei);
   const bb = typeof bigBlind === "bigint" ? bigBlind : parseWeiString(bigBlind);
-  const text = units === "bb" && bb > 0n ? bbText(typeof wei === "bigint" ? wei : parseWeiString(wei), bb) : tel;
-  return { text, title: `${tel} TEL` };
+  const text = units === "bb" && bb > 0n ? bbText(asWei(wei), bb) : shown;
+  return { text, title: amountLabel(wei) };
 }
 
 /** A wallet address as 0x7a3...91c. The page never shows a full address. */

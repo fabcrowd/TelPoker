@@ -30,7 +30,10 @@ export const launchTableSchema = z
     seedTimeoutSeconds: seconds.min(MIN_SEED_TIMEOUT_SECONDS),
     settleTimeoutSeconds: seconds.min(1),
     handFeeWei: weiSchema,
+    /** Server-side only: how many house bots sit at this table. Optional, so that a table without bots reads and hashes as before. */
+    houseBots: z.number().int().min(0).optional(),
   })
+  .refine((t) => (t.houseBots ?? 0) < t.maxSeats, { message: "houseBots must leave at least one seat for a person", path: ["houseBots"] })
   .refine((t) => t.bigBlindWei >= t.smallBlindWei, "bigBlindWei must be at least smallBlindWei")
   .refine((t) => t.minBuyInWei <= t.maxBuyInWei, "minBuyInWei must be at most maxBuyInWei")
   .refine((t) => t.minBuyInWei > t.handFeeWei, "minBuyInWei must be more than handFeeWei")
@@ -50,6 +53,8 @@ const launchConfigSchema = z
       complianceGasWei: positiveWei,
       /** What the operator keeps for its own gas. */
       operatorGasReserveWei: positiveWei,
+      /** What one claim of test TEL sends. Without it the server's own default applies. */
+      faucetClaimWei: positiveWei.optional(),
     }),
   })
   .refine((c) => c.funding.relayerLowWei < c.funding.relayerStartWei, "relayerLowWei must be under relayerStartWei");
@@ -78,6 +83,21 @@ export function tableInput(t: LaunchTable, relayer: Address): TableConfigInput {
     relayer, handFee: t.handFeeWei,
   };
 }
+
+/** One house bot: the table it sits at and the number of its key file (`bot-<n>.key`), counted from 1 over all tables. */
+export interface BotSlot {
+  tableId: number;
+  bot: number;
+}
+
+/** Pure: the house bots of these tables, in table order. */
+export function botSlots(tables: readonly { id: number; config: Pick<LaunchTable, "houseBots"> }[]): BotSlot[] {
+  const seated = tables.flatMap((t) => Array.from({ length: t.config.houseBots ?? 0 }, () => t.id));
+  return seated.map((tableId, i) => ({ tableId, bot: i + 1 }));
+}
+
+/** Pure: how many house-bot keys the config asks for. */
+export const botCount = (config: LaunchConfig): number => botSlots(config.tables.map((t, i) => ({ id: i + 1, config: t }))).length;
 
 /** Pure: what the operator must hold before a deployment starts. */
 export function operatorNeedWei(config: LaunchConfig): bigint {

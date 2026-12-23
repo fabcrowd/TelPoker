@@ -134,6 +134,8 @@ export interface PublicSeatView {
   streetBet: string;
   /** Chips committed in the whole hand. */
   committed: string;
+  /** A house bot: a program the operator runs. It is labeled wherever the seat is shown. */
+  bot: boolean;
 }
 
 export interface LegalView {
@@ -245,6 +247,8 @@ export interface PublicTableState {
   status: TableStatus;
   haltReason: string | null;
   rules: TableRulesView;
+  /** House bots that serve this table: they sit down when a visitor does. 0 for a table without bots. */
+  houseBots: number;
   seats: PublicSeatView[];
   pending: PendingView[];
   hand: PublicHandView | null;

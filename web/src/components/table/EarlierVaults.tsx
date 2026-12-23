@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Address } from "viem";
 import { lobbyBalanceAt, withdrawCallAt } from "../../lib/table/chain";
-import { balanceText, shortAddress, telText } from "../../lib/table/amounts";
+import { amountLabel, balanceText, shortAddress, walletNote, withWalletNote } from "../../lib/table/amounts";
+import { unitName } from "../../lib/unit";
 import { requestBusy } from "../../lib/table/renewKey";
 import type { TxList } from "../../lib/table/useTxList";
 import type { Eip1193Provider } from "../../lib/wallet";
@@ -87,19 +88,20 @@ export function EarlierVaults({ owner, reader, vaults, txs }: EarlierVaultsProps
         <div key={vault} data-testid={`earlier-vault-row-${i}`}>
           <dt className="t-micro">Balance in an earlier vault</dt>
           <dd>
-            <strong className="t-num" data-testid={`earlier-vault-balance-${i}`} title={`${telText(balance)} TEL`}>
+            <strong className="t-num" data-testid={`earlier-vault-balance-${i}`} title={amountLabel(balance)}>
               {balanceText(balance)}
             </strong>{" "}
-            TEL
+            {unitName()}
           </dd>
           <dd className="t-small c-3">In the earlier vault {shortAddress(vault)}. Withdraw sends all of it to your wallet.</dd>
+          {walletNote(balance) !== null ? <dd className="t-small c-2">{withWalletNote(balance)}</dd> : null}
           <button type="button" className="tp-btn small" onClick={() => void withdraw(vault, balance)} disabled={pending} aria-busy={pending} data-testid={`earlier-vault-withdraw-${i}`}>
             {pending ? (onChain ? "Waiting for the chain" : "Confirm in your wallet") : "Withdraw"}
           </button>
           {pending ? (
             <span className="t-small c-2" role="status" data-testid={`earlier-vault-pending-${i}`}>
               {" "}
-              Pending: {telText(balance)} TEL to your wallet. It is not sent twice while it is pending.
+              Pending: {withWalletNote(balance)} to your wallet. It is not sent twice while it is pending.
             </span>
           ) : null}
         </div>

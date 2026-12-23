@@ -21,6 +21,13 @@ describe("SeatView feedback", () => {
   });
 
 
+  it("tags a house bot by its name, and nobody else", () => {
+    const { rerender } = render(<SeatView {...base} seat={{ ...seat!, bot: true }} />);
+    expect(screen.getByTestId("seat-0-bot").textContent).toBe("BOT");
+    rerender(<SeatView {...base} />);
+    expect(screen.queryByTestId("seat-0-bot")).toBeNull();
+  });
+
   it("shows the seat's last action with its amount", () => {
     render(<SeatView {...base} action={{ kind: "raise", text: "Raise to 6.00" }} />);
     expect(screen.getByTestId("seat-0-action").textContent).toBe("Raise to 6.00");
