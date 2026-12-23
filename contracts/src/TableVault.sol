@@ -12,7 +12,7 @@ import {SigLib} from "./SigLib.sol";
 ///      not counted). Every exit credits the owner's lobby balance
 ///      in PlayerVault; this contract never pushes TEL to a player wallet.
 abstract contract TableVault {
-    /// @notice Table parameters, fixed at creation. `actTimeout`, `seedTimeout` and `settleTimeout` are in seconds
+    /// @notice Table parameters, fixed at creation except the blinds, which only `setBlindLevel` moves. `actTimeout`, `seedTimeout` and `settleTimeout` are in seconds
     ///         of `block.timestamp` (Adiri makes no block while no transaction waits). `handFee` is in wei, debited
     ///         from every seat dealt into a hand and paid to the table's relayer (zero allowed, at most the big blind).
     struct TableConfig {
@@ -43,6 +43,7 @@ abstract contract TableVault {
         uint8 lastButtonPlus1;
         uint128 unswept;
         uint256 unclaimedFees;
+        uint8 blindLevel;
         mapping(uint8 => Seat) seats;
         mapping(address => uint8) seatPlusOne;
     }
@@ -53,6 +54,10 @@ abstract contract TableVault {
         keccak256("RelayedCall(address player,bytes4 call,bytes args,uint256 nonce,uint64 deadline)");
     bytes32 private constant NAME_HASH = keccak256("TelcoinPoker");
     bytes32 private constant VERSION_HASH = keccak256("slice-0");
+
+    /// @notice Raised blinds always leave the table's largest buy-in worth at least this many big blinds.
+    uint256 internal constant MIN_BIG_BLINDS = 20;
+    uint8 internal constant MAX_BLIND_LEVEL = 16;
 
     /// @notice The operator: creates tables.
     address public immutable operator;
@@ -76,6 +81,8 @@ abstract contract TableVault {
     event SeatPaid(uint32 indexed table, uint8 seat, address indexed owner, uint128 amount);
     /// @notice Unswept rake was sent to the treasury.
     event RakeSwept(uint32 indexed table, address indexed treasury, uint128 amount);
+    /// @notice The table's blinds changed; `level` 0 is the blinds of creation and each level above doubles them.
+    event BlindsChanged(uint32 indexed table, uint8 level, uint128 smallBlind, uint128 bigBlind);
     /// @notice The table's relayer claimed the hand fees of settled hands.
     event HandFeesClaimed(uint32 indexed table, address indexed relayer, uint256 amount);
 
@@ -93,6 +100,7 @@ abstract contract TableVault {
     error AlreadyLeaving();
     error Expired();
     error BadSigner();
+    error HandInProgress();
     error NothingToSweep();
     error NothingToClaim();
     error ClaimFailed();
@@ -101,15 +109,24 @@ abstract contract TableVault {
     error UnexpectedTransfer();
 
     modifier onlyRelayer(uint32 table) {
-        if (msg.sender != tables[table].cfg.relayer) revert NotRelayer();
+        _checkRelayer(table);
         _;
     }
 
+    /// @dev One copy for every function with the modifier: HandLedger is close to the 24,576-byte code limit (EIP-170).
+    function _checkRelayer(uint32 table) internal view {
+        if (msg.sender != tables[table].cfg.relayer) revert NotRelayer();
+    }
+
     modifier nonReentrant() {
-        if (_lock != 1) revert Reentrancy();
-        _lock = 2;
+        _enter();
         _;
         _lock = 1;
+    }
+
+    function _enter() private {
+        if (_lock != 1) revert Reentrancy();
+        _lock = 2;
     }
 
     /// @param operator_ The operator address.
@@ -200,6 +217,28 @@ abstract contract TableVault {
         _leaveSeat(table, seat);
     }
 
+    // ------------------------------------------------------------------ blinds
+
+    /// @notice Sets the table's blinds to those of creation times 2^`level`. Relayer of the table only, between hands only.
+    /// @dev Never touches a stack, the buy-in range, the rake or the hand fee, and never blocks an exit. The players' vote
+    ///      behind a raise is counted off chain; the contract only bounds what the relayer can do with it.
+    function setBlindLevel(uint32 table, uint8 level) external onlyRelayer(table) {
+        Table storage t = tables[table];
+        TableConfig storage c = t.cfg;
+        if (t.openHand != 0) revert HandInProgress();
+        uint8 current = t.blindLevel;
+        uint256 small = (uint256(c.smallBlind) >> current) << level;
+        uint256 big = (uint256(c.bigBlind) >> current) << level;
+        // A raise is bounded by maxBuyIn and a lower level only shrinks the blinds, so both always fit their type.
+        if (level == current || level > MAX_BLIND_LEVEL || (level > current && big * MIN_BIG_BLINDS > c.maxBuyIn)) {
+            revert BadConfig();
+        }
+        t.blindLevel = level;
+        c.smallBlind = uint128(small);
+        c.bigBlind = uint128(big);
+        emit BlindsChanged(table, level, uint128(small), uint128(big));
+    }
+
     // ------------------------------------------------------------------ rake
 
     /// @notice Sends the table's unswept rake to the treasury. Relayer of the table only.
@@ -245,7 +284,12 @@ abstract contract TableVault {
         return (sp != 0, sp == 0 ? 0 : sp - 1);
     }
 
-    /// @notice The fixed parameters of a table.
+    /// @notice How many times the blinds of creation are doubled now.
+    function blindLevelOf(uint32 table) external view returns (uint8) {
+        return tables[table].blindLevel;
+    }
+
+    /// @notice The parameters of a table, with the blinds of its current level.
     function tableConfig(uint32 table) external view returns (TableConfig memory) {
         return tables[table].cfg;
     }

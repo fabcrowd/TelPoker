@@ -10,7 +10,7 @@ const addr = (n: number): Address => `0x${n.toString(16).padStart(40, "0")}`;
 const word = (label: string): Hex => keccak256(toHex(label));
 
 export const FIXTURE = {
-  config: { smallBlind: 5n, bigBlind: 10n, rakeBps: 500, rakeCap: 20n, maxSeats: 6, handFee: 2n, actTimeout: 30, seedTimeout: 40, settleTimeout: 45 },
+  config: { smallBlind: 5n, bigBlind: 10n, rakeBps: 500, rakeCap: 20n, maxSeats: 6, maxBuyIn: 1_000n, handFee: 2n, actTimeout: 30, seedTimeout: 40, settleTimeout: 45 },
   ledger: addr(0x1001), vault: addr(0x1002), treasury: addr(0x1003), relayer: addr(0x1004), operator: addr(0x1005),
   players: [addr(0x2001), addr(0x2002), addr(0x2003)] as Address[],
   sessions: [addr(0x3001), addr(0x3002), addr(0x3003)] as Address[],

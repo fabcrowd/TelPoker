@@ -115,6 +115,25 @@ export const handLedgerAbi = [
   },
   {
     "type": "function",
+    "name": "blindLevelOf",
+    "inputs": [
+      {
+        "name": "table",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "buyIn",
     "inputs": [
       {
@@ -643,6 +662,24 @@ export const handLedgerAbi = [
   },
   {
     "type": "function",
+    "name": "setBlindLevel",
+    "inputs": [
+      {
+        "name": "table",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "level",
+        "type": "uint8",
+        "internalType": "uint8"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "settle",
     "inputs": [
       {
@@ -952,6 +989,37 @@ export const handLedgerAbi = [
       },
       {
         "name": "amount",
+        "type": "uint128",
+        "indexed": false,
+        "internalType": "uint128"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "BlindsChanged",
+    "inputs": [
+      {
+        "name": "table",
+        "type": "uint32",
+        "indexed": true,
+        "internalType": "uint32"
+      },
+      {
+        "name": "level",
+        "type": "uint8",
+        "indexed": false,
+        "internalType": "uint8"
+      },
+      {
+        "name": "smallBlind",
+        "type": "uint128",
+        "indexed": false,
+        "internalType": "uint128"
+      },
+      {
+        "name": "bigBlind",
         "type": "uint128",
         "indexed": false,
         "internalType": "uint128"
@@ -1493,6 +1561,11 @@ export const handLedgerAbi = [
   {
     "type": "error",
     "name": "HandExists",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "HandInProgress",
     "inputs": []
   },
   {

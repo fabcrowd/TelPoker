@@ -1,5 +1,5 @@
 // The real ChainAdapter: reads through a viem public client, writes through the relayer.
-import { handLedgerAbi, playerVaultAbi } from "@telcoinpoker/shared";
+import { canChangeBlinds, handLedgerAbi, playerVaultAbi } from "@telcoinpoker/shared";
 import {
   BaseError,
   ContractFunctionRevertedError,
@@ -88,11 +88,18 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
   const { publicClient, relayer, relayerAddress, handLedger, playerVault, chainId } = deps;
   const openedAt = new Map<bigint, bigint>();
 
-  const read = <F extends "tableConfig" | "seatOf" | "openHandOf" | "unsweptRake" | "unclaimedHandFees" | "handView" | "handMeta">(
+  const read = <F extends "tableConfig" | "seatOf" | "openHandOf" | "unsweptRake" | "unclaimedHandFees" | "blindLevelOf" | "handView" | "handMeta">(
     functionName: F,
     args: readonly unknown[],
   ) =>
     publicClient.readContract({ address: handLedger, abi: handLedgerAbi, functionName, args } as never) as Promise<unknown>;
+
+  let changeable: boolean | null = null;
+  /** Null for a ledger deployed before the blinds could change. */
+  const readBlindLevel = async (table: number): Promise<number | null> => {
+    changeable ??= canChangeBlinds(await publicClient.getCode({ address: handLedger }));
+    return changeable ? Number(await read("blindLevelOf", [table])) : null;
+  };
 
   const skew = new ClockSkew(deps.warn);
   /** Best effort: a block that could not be read only means no sample, and timeouts then rely on the fixed margin alone. */
@@ -270,10 +277,11 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
           return { seat, owner, stack, leaving };
         }),
       );
-      const [openHandId, unsweptRake, unclaimedFees] = await Promise.all([
+      const [openHandId, unsweptRake, unclaimedFees, blindLevel] = await Promise.all([
         read("openHandOf", [table]),
         read("unsweptRake", [table]),
         read("unclaimedHandFees", [table]),
+        readBlindLevel(table),
       ]);
       return {
         config,
@@ -281,6 +289,7 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
         openHandId: openHandId as bigint,
         unsweptRake: unsweptRake as bigint,
         unclaimedFees: unclaimedFees as bigint,
+        blindLevel,
       };
     },
 
@@ -438,6 +447,17 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
       // A seat its player already left costs no reverted transaction. A node that cannot answer says nothing about the seat.
       if ((await simulateData(data).catch(() => null)) !== null) throw new CallRevertedError("removeSeat");
       return included(await send("removeSeat", data));
+    },
+
+    async setBlindLevel(table, level) {
+      const data = encodeFunctionData({ abi: handLedgerAbi, functionName: "setBlindLevel", args: [table, level] });
+      if ((await simulateData(data)) !== null) return null;
+      for (const log of logsOf(await send("setBlindLevel", data))) {
+        if (log.eventName === "BlindsChanged" && log.args.table === table) {
+          return { level: log.args.level, smallBlind: log.args.smallBlind, bigBlind: log.args.bigBlind };
+        }
+      }
+      return missing("BlindsChanged");
     },
   };
 }

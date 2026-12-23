@@ -78,6 +78,14 @@ export const showCardsMessageSchema = z.object({
   /** Which of the two cards to show, in the order of the player's own hand. */
   cards: z.tuple([z.boolean(), z.boolean()]).refine(([a, b]) => a || b, { message: "name at least one card" }),
 });
+/** What a table can vote on: sending a house bot away, or doubling the blinds. */
+export const motionSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("removeBot"), seat: seatNumber }),
+  z.object({ kind: z.literal("raiseBlinds") }),
+]);
+/** Votes move no chips and are not signed: the connection has proved the session key, as for `watch`. */
+export const startVoteMessageSchema = z.object({ type: z.literal("startVote"), table: tableId, motion: motionSchema });
+export const castVoteMessageSchema = z.object({ type: z.literal("castVote"), table: tableId, voteId: z.string().min(1).max(40), yes: z.boolean() });
 export const pingMessageSchema = z.object({ type: z.literal("ping") });
 
 export const clientMessageSchema = z.discriminatedUnion("type", [
@@ -88,6 +96,8 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   buyInMessageSchema,
   leaveMessageSchema,
   showCardsMessageSchema,
+  startVoteMessageSchema,
+  castVoteMessageSchema,
   pingMessageSchema,
 ]);
 
@@ -98,6 +108,9 @@ export type ClientActionMessage = z.output<typeof actionMessageSchema>;
 export type ClientBuyInMessage = z.output<typeof buyInMessageSchema>;
 export type ClientLeaveMessage = z.output<typeof leaveMessageSchema>;
 export type ClientShowCardsMessage = z.output<typeof showCardsMessageSchema>;
+export type ClientStartVoteMessage = z.output<typeof startVoteMessageSchema>;
+export type ClientCastVoteMessage = z.output<typeof castVoteMessageSchema>;
+export type Motion = z.output<typeof motionSchema>;
 export type ClientMessage = z.output<typeof clientMessageSchema>;
 
 /** The text a client signs with its session key to prove it holds the key. Binds the chain and the contract. */
@@ -269,18 +282,60 @@ export interface HandResultView {
   handFeeTotal?: string;
 }
 
+export interface VoteView {
+  id: string;
+  motion: Motion;
+  /** The username of the bot the vote would remove; null for the blinds. */
+  bot: string | null;
+  startedBy: string;
+  /** Usernames of everyone who may vote: the people seated and connected when it started. Never a bot. */
+  voters: string[];
+  yes: string[];
+  no: string[];
+  /** Yes votes that pass it: more than half of the voters. */
+  needed: number;
+  /** Wall-clock milliseconds, server clock. */
+  endsAtMs: number;
+}
+
+export interface LastVoteView {
+  id: string;
+  motion: Motion;
+  bot: string | null;
+  passed: boolean;
+  endedAtMs: number;
+}
+
+/**
+ * Whether the blinds can be raised by a vote. `agreed`: a passed raise waits for the hand to end. `max`: a further raise would leave the
+ * largest buy-in worth too few big blinds. `fixed`: this table's contract cannot change its blinds.
+ */
+export type BlindsVoteState = "open" | "agreed" | "max" | "fixed";
+
+export interface VotesView {
+  open: VoteView | null;
+  last: LastVoteView | null;
+  blinds: BlindsVoteState;
+  /** The blinds a raise brings; null when none can come. */
+  nextBlinds: { smallBlind: string; bigBlind: string } | null;
+  /** Usernames of the bots voted out. They stay away until no person is seated. */
+  botsOut: string[];
+}
+
 export interface PublicTableState {
   table: number;
   status: TableStatus;
   haltReason: string | null;
   rules: TableRulesView;
-  /** House bots that serve this table: they sit down when a visitor does. 0 for a table without bots. */
+  /** House bots that serve this table: they sit down when a visitor does. 0 for a table without bots. A bot voted out does not count. */
   houseBots: number;
   seats: PublicSeatView[];
   pending: PendingView[];
   hand: PublicHandView | null;
   lastResult: HandResultView | null;
   handsPlayed: number;
+  /** The table's votes. Absent from a server that has none. */
+  votes?: VotesView;
 }
 
 export type TableErrorCode =

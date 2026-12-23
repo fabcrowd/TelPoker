@@ -1,6 +1,6 @@
 "use client";
 
-import type { ClientShowCardsMessage, PublicTableState } from "@telcoinpoker/shared";
+import type { ClientCastVoteMessage, ClientShowCardsMessage, ClientStartVoteMessage, Motion, PublicTableState } from "@telcoinpoker/shared";
 import type { ChainContext } from "../../lib/table/chain";
 import { forceExitCall, openHandOf, requestLeaveDirectCall, voidHandCall } from "../../lib/table/chain";
 import { signAction, signBuyIn, signLeave, type Signer } from "../../lib/table/signing";
@@ -108,5 +108,12 @@ export function tableActions(i: TableActionsInput) {
     return false;
   };
 
-  return { showCards, act, sit, leave, leaveDirect, forceExit, voidStalled };
+  /** Votes move no chips, so nothing is signed: the connection has proved the session key. */
+  const sendVote = (message: ClientStartVoteMessage | ClientCastVoteMessage): void => {
+    if (send(message) === false) notify(NOT_CONNECTED);
+  };
+  const startVote = (motion: Motion): void => sendVote({ type: "startVote", table: tableId, motion });
+  const castVote = (voteId: string, yes: boolean): void => sendVote({ type: "castVote", table: tableId, voteId, yes });
+
+  return { showCards, startVote, castVote, act, sit, leave, leaveDirect, forceExit, voidStalled };
 }

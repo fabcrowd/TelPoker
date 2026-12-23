@@ -12,9 +12,8 @@
   overflow: hidden;
   background: var(--ink-900);
 }
-.main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
-/* On the narrow stage the newest chat message has a line above the room. */
-.main[data-ticker="true"] { grid-template-rows: auto minmax(0, 1fr) auto; }
+/* The first row holds the vote bar and, on the narrow stage, the newest chat message; it is empty without them. The stage scales to what is left. */
+.main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
 .connection { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 20px; color: var(--text-3); white-space: nowrap; }
 .howLink { position: relative; z-index: 1; flex: none; padding: 0; border: 0; background: none; font-size: 12px; line-height: 20px; text-decoration: underline; white-space: nowrap; cursor: pointer; }
 /* A 44 px click area around the one line of text; it takes no room in the bar. */
@@ -149,7 +148,7 @@
 .drawerHead { flex: none; padding: 0 14px; border-bottom: 1px solid var(--line); }
 .drawerStatus { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-top: 8px; }
 .drawerTabs { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.drawerTabs > :global(.tp-tabs) { gap: 14px; border-bottom: 0; }
+.drawerTabs > :global(.tp-tabs) { gap: 12px; border-bottom: 0; }
 .drawerTabs > :global(.tp-tabs) > * { font-size: 14px; font-weight: 650; white-space: nowrap; }
 .drawerTabs > :global(.tp-tabs) > *:not(:global(.on)) { color: var(--text-3); }
 .drawerTabs > :global(.tp-tabs) > *:focus-visible, .drawerClose:focus-visible { outline: 2px solid var(--brass-300); outline-offset: -2px; }
@@ -188,6 +187,10 @@
 }
 @media (min-width: 1101px) and (max-width: 1699px) {
   .drawer { width: 340px; }
+  /* Six tabs and the close button in 312 px. */
+  .drawerTabs { gap: 4px; }
+  .drawerTabs > :global(.tp-tabs) { gap: 9px; }
+  .drawerTabs > :global(.tp-tabs) > * { font-size: 13px; }
 }
 /* 1100 px is FULL_BAR_PX of BarStatus.tsx less one: below it the bar has a menu button and the drawer is a sheet. */
 @media (max-width: 1100px) {

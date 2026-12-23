@@ -10,8 +10,18 @@ Owner's words: "the dealer should flip each card, ensure the graphics do that", 
 - [x] An all-in run-out turns every street (before, only the last one was turned) and the settle no longer cuts it short
 - [x] All-in hands with no more betting are tabled before the run-out cards turn
 - [x] Showdown order, muck, and Show both / one card / Muck after a hand; setting "My cards after a hand"
-- [ ] Browser proof on the fork with the layout check
+- [x] Browser proof on the fork with the layout check
 - [ ] Deploy: the web deploys on merge; muck, show and tabled hands need a new server image on the host (`docs/LAUNCH.md`)
+
+## Goal (owner, 2026-12-23): votes at the table
+
+Owner's words: "make it so if i right click on a bot i can vote to remove it. also make a section where i can start a vote to increase blinds. this is votes for live users only".
+
+- [x] Contract: `setBlindLevel`, bounded and between hands only; code size test
+- [x] Server: votes, bot removal, blinds, reset when no person is left; proved against a real contract and a real bot process on anvil
+- [x] Page: right-click menu, Votes tab, vote bar
+- [ ] On the host: a server image with the votes
+- [ ] On Adiri: a new `HandLedger` deployment, for votes on blinds
 
 ## Goal (owner, 2026-12-22): a chat room for all live players
 

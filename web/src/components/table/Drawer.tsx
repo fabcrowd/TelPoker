@@ -3,12 +3,13 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import styles from "./Table.module.css";
 
-export type DrawerTab = "cashier" | "chat" | "receipt" | "settings" | "help";
+export type DrawerTab = "cashier" | "chat" | "receipt" | "votes" | "settings" | "help";
 
 const TABS: readonly { id: DrawerTab; label: string }[] = [
   { id: "cashier", label: "Cashier" },
   { id: "chat", label: "Chat" },
   { id: "receipt", label: "Receipt" },
+  { id: "votes", label: "Votes" },
   { id: "settings", label: "Settings" },
   { id: "help", label: "Help" },
 ];
@@ -31,13 +32,13 @@ export interface DrawerProps {
   onClose: () => void;
   /** Shown above the tabs: what a narrow top bar has no room for. */
   status?: ReactNode;
-  /** A server without a chat gives no chat panel, and then there is no tab for it. */
-  panels: Record<Exclude<DrawerTab, "chat">, ReactNode> & { chat?: ReactNode };
+  /** A tab without a panel is not offered: a server without a chat or without votes gives none. */
+  panels: Record<Exclude<DrawerTab, "chat" | "votes">, ReactNode> & { chat?: ReactNode; votes?: ReactNode };
 }
 
 /** The side drawer: docked beside the room on a wide window, a sheet from the bottom on a narrow one. Every panel stays mounted, so a typed amount or a deck verdict survives a tab change. */
 export function Drawer({ open, tab, onTab, onClose, status = null, panels }: DrawerProps) {
-  const tabs = TABS.filter((t) => t.id !== "chat" || panels.chat !== undefined);
+  const tabs = TABS.filter((t) => panels[t.id] !== undefined);
   function onTabKey(event: KeyboardEvent<HTMLDivElement>): void {
     const next = tabs[nextIndex(event.key, tabs.findIndex((t) => t.id === tab), tabs.length) ?? -1];
     if (next === undefined) return;
@@ -49,7 +50,7 @@ export function Drawer({ open, tab, onTab, onClose, status = null, panels }: Dra
     <aside
       id="table-drawer"
       className={`${styles.drawer} ${open ? "" : styles.drawerClosed}`}
-      aria-label="Cashier, chat, receipt, settings and help"
+      aria-label="Cashier, chat, receipt, votes, settings and help"
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();

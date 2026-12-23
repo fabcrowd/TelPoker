@@ -57,6 +57,7 @@ export interface StageProps {
   layoutName: LayoutName;
   nowMs: number;
   onSit: (seat: number) => void;
+  onBotMenu?: (seat: number, x: number, y: number) => void;
   actions?: Record<number, ActionTag>;
   /** What the last confirmed states added: the motion layer plays it. */
   tracker?: ActionTracker;
@@ -322,6 +323,7 @@ export function Stage(props: StageProps) {
               returned={outcome?.kind === "returned" ? outcome.amount.toString() : null}
               amounts={amounts}
               onSit={props.onSit}
+              onBotMenu={props.onBotMenu}
               action={tags?.[seatNo] ?? null}
               tagPlace={tagPlace(L, at, side, mySeat === seatNo)}
               tagAnchor={mySeat === seatNo ? undefined : tagAnchor(L, at, side, settings.cards, textScale, reveal !== null)}
