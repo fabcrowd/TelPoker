@@ -29,6 +29,9 @@ const FAUCET_RETRIES = 3;
 export const claimOpen = ({ faucet, watch }: Pick<Faucet, "faucet" | "watch">): boolean =>
   faucet !== null && faucet.enabled && faucet.available && faucet.claim === null && watch !== "waiting";
 
+/** True from the press until the claim's outcome is known. */
+export const claimOnItsWay = ({ busy, watch }: Pick<Faucet, "busy" | "watch">): boolean => busy || watch === "waiting";
+
 /** The test-TEL claim as the server offers it to `address`. `onClaimed` runs once a claim is confirmed. */
 export function useFaucet(address: string | null, { enabled = true, onClaimed }: { enabled?: boolean; onClaimed?: () => void } = {}): Faucet {
   const [faucet, setFaucet] = useState<FaucetView | null>(null);
