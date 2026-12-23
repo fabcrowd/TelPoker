@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimsOnSite, parseNewcomerArgs } from "../../src/table/browser/newcomer/args.js";
 import type { Ctx } from "../../src/table/browser/newcomer/context.js";
-import { CAP_REFUSAL } from "../../src/table/browser/newcomer/expect.js";
+import { CAP_REFUSAL, shown } from "../../src/table/browser/newcomer/expect.js";
 import { hostedClaim, hostedFunding } from "../../src/table/browser/newcomer/hosted.js";
 import { claim } from "../../src/table/browser/newcomer/lobbySteps.js";
-import { shown } from "../../src/table/browser/newcomer/expect.js";
 import { send } from "../../src/table/chain.js";
 
 vi.mock("../../src/key.js", async (original) => ({ ...(await original<object>()), loadTestKey: () => "0x01" }));
