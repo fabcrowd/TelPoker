@@ -55,6 +55,11 @@ async function seeButton(page: Page, button: Locator, what: string): Promise<voi
   if (box === null || view === null || box.x < 0 || box.y < 0 || box.x + box.width > view.width || box.y + box.height > view.height) {
     throw new Error(`${what}: the Take this seat button is not on screen (${JSON.stringify(box)})`);
   }
+  const covered = await button.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return [0.05, 0.5, 0.95].filter((x) => [0.15, 0.5, 0.85].some((y) => !el.contains(el.ownerDocument.elementFromPoint(r.left + r.width * x, r.top + r.height * y)))).length;
+  });
+  if (covered > 0) throw new Error(`${what}: something lies over the Take this seat button`);
 }
 
 /** The phone shows the bot's tag on the avatar; the layout check does not measure it, and the button must not push it off the felt. */
@@ -170,6 +175,11 @@ export async function claimSeatStep(ctx: Ctx, table: TableInfo): Promise<void> {
   if (pending !== null) await act(newcomer, table, pending);
   const turn = await nextTurn(newcomer, table);
   const handId = BigInt(turn.hand);
+  // With a hand in play the bot's cards and action tag are up too.
+  await seeButton(phone, takeOn(phone), "phone, hand in play");
+  await seeBotTag(phone, botSeat);
+  await ctx.layout.page({ name: PHONE, page: phone }, "a bot's seat offered, hand in play");
+  await ctx.shot("11b-take-seat-phone-hand", phone);
 
   await openTableAt(ctx, table, second);
   await seeButton(desktop, takeOn(desktop), "desktop");
