@@ -1,6 +1,7 @@
 // Steps 1 to 10, the same for the fork run and for a running site.
 import type { Address, Hex } from "viem";
 import { PHONE_CONTEXT } from "../phone.js";
+import { CLAIM_PAGES, claimSeatStep } from "./claimSteps.js";
 import { openPage, type Ctx, type TableInfo } from "./context.js";
 import { addNetwork, claim, listTables, noWallet, signIn, signInAddsNetwork } from "./lobbySteps.js";
 import { straightToTable, type StraightProof } from "./straightSteps.js";
@@ -74,9 +75,11 @@ export async function runSteps(ctx: Ctx): Promise<{ faucet: Address; claimHash: 
   await openWatchers(ctx, picked.bots);
   await botTable(ctx, picked.bots, FULL_HANDS, { number: 7, measure: true, shots: BOTS_SHOTS, votes: ctx.mode === "fork" });
   await botTable(ctx, picked.headsUp, HEADS_UP_HANDS, { number: 8, measure: false, shots: HEADS_UP_SHOTS });
+  // It needs the second wallet's lobby balance from step 5b.
+  if (straight !== null) await claimSeatStep(ctx, picked.headsUp);
   await cashOut(ctx, picked.bots);
   for (const line of ctx.layout.report()) ctx.print(line);
-  const needed = straight === null ? NEEDED : [...NEEDED, "table straight-phone-390x844"];
+  const needed = straight === null ? NEEDED : [...NEEDED, "table straight-phone-390x844", ...CLAIM_PAGES.map((name) => `table ${name}`), ...CLAIM_PAGES.map((name) => `lobby ${name}`)];
   const missed = needed.filter((name) => !ctx.layout.measured.has(name));
   if (missed.length > 0) throw new Error(`layout: never measured: ${missed.join(", ")}`);
   if (ctx.layout.problems.length > 0) throw new Error(`layout problems: ${ctx.layout.problems.length}`);

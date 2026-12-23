@@ -111,6 +111,8 @@ const COLLECT_JS = `(() => {
     const plate = q('seat-' + n + '-plate');
     if (plate) {
       add(plate, 'seat-' + n + '-plate', ['seat-plate'], Object.assign({ seat: n }, withScroll(plate)));
+      const take = plate.querySelector('[data-testid="take-seat-button"]');
+      if (take) add(take, 'seat-' + n + '-take-seat', ['seat-plate'], Object.assign({ seat: n }, withScroll(take)));
       for (const cls of ['name', 'stack']) { const t = plate.querySelector('.' + cls); if (t) add(t, 'seat-' + n + '-' + cls, ['plate-text'], Object.assign({ seat: n }, withScroll(t))); }
     }
     // Every tag hangs at its seat. Only the last action has a test id; Fold, All in, Won and Leaving are named by their kind.
