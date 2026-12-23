@@ -42,7 +42,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
             <a href={ADIRI_FAUCET_URL} target="_blank" rel="noopener noreferrer">
               public Adiri faucet
             </a>{" "}
-            is a separate site. It is a second source of test TEL if you have used your claim here and run out of chips.
+            is a separate site. It is a second source of test TEL if you have used your claim here and run out of chips, or if the claims here are used up for the day.
           </p>
         ),
       },

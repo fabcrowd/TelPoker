@@ -146,7 +146,7 @@ describe("the common questions", () => {
     const need = answer("Do I need a faucet?");
     expect(next).toBe(need);
     expect(need.querySelector("div")?.textContent).toBe(
-      "No. This site holds test TEL and sends some to your wallet when you press the claim button. Telcoin's public Adiri faucet is a separate site. It is a second source of test TEL if you have used your claim here and run out of chips.",
+      "No. This site holds test TEL and sends some to your wallet when you press the claim button. Telcoin's public Adiri faucet is a separate site. It is a second source of test TEL if you have used your claim here and run out of chips, or if the claims here are used up for the day.",
     );
     const link = within(need).getByRole("link", { name: "public Adiri faucet", hidden: true });
     expect(link.getAttribute("href")).toBe(ADIRI_FAUCET_URL);

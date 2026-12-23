@@ -208,6 +208,7 @@ describe("GetStarted test TEL", () => {
     await show();
     expect(claimButton()).toBeNull();
     expect(step("tel").getByText("The claim is out of test TEL for today.")).toBeTruthy();
+    expect(step("tel").queryByText("This site sends them to your wallet. You do not need a faucet.")).toBeNull();
     secondSource();
     expect(stateOf("tel")).toBe("attention");
   });
