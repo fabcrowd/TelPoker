@@ -106,6 +106,17 @@ function exactTag(a: ServerAction): ActionTag {
 type Seat = PublicTableState["seats"][number];
 const who = (seat: Seat): { username: string; bot?: true } => ({ username: seat.username, ...(seat.bot ? { bot: true as const } : {}) });
 
+/** One entry for every street after `from`: an all-in run-out brings several at once. */
+function streetEntries(from: number, to: number, board: readonly number[]): LogEntry[] {
+  return Array.from({ length: Math.max(0, to - from) }, (_, k) => ({ type: "street", street: from + k + 1, board: board.slice(0, from + k + 3) }));
+}
+
+/** The tracker without the streets its last state brought: while run-out cards still lie face down, no text may name them. */
+export function withoutFreshStreets(tracker: ActionTracker): ActionTracker {
+  const hidden = new Set<LogEntry>(tracker.fresh.filter((e) => e.type === "street"));
+  return hidden.size === 0 ? tracker : { ...tracker, entries: tracker.entries.filter((e) => !hidden.has(e)), fresh: tracker.fresh.filter((e) => !hidden.has(e)) };
+}
+
 function trackActions(tracker: ActionTracker, next: PublicTableState, acts: ServerAction[], base: ActionTracker): ActionTracker {
   const names = new Map(next.seats.map((x) => [x.seat, who(x)]));
   const hand = next.hand!;
@@ -116,8 +127,8 @@ function trackActions(tracker: ActionTracker, next: PublicTableState, acts: Serv
   for (const a of fresh) {
     if (a.street > street) {
       tags = Object.fromEntries(Object.entries(tags).filter(([, t]) => t.kind === "fold" || t.kind === "allin"));
+      entries.push(...streetEntries(street, a.street, hand.board));
       street = a.street;
-      entries.push({ type: "street", street, board: hand.board.slice(0, street === 1 ? 3 : street + 2) });
     }
     const found = exactTag(a);
     tags[a.seat] = found;
@@ -125,7 +136,7 @@ function trackActions(tracker: ActionTracker, next: PublicTableState, acts: Serv
   }
   if (hand.street > street) {
     tags = Object.fromEntries(Object.entries(tags).filter(([, t]) => t.kind === "fold" || t.kind === "allin"));
-    entries.push({ type: "street", street: hand.street, board: [...hand.board] });
+    entries.push(...streetEntries(street, hand.street, hand.board));
   }
   const prevBets = tracker.last ? tracker.last.seats.map((x) => ({ seat: x.seat, amount: wei(x.streetBet) })).filter((b) => b.amount > 0n) : [];
   const lastSeq = fresh.length > 0 ? Math.max(...fresh.map((a) => a.seq)) : base.lastSeq;
@@ -175,7 +186,7 @@ export function trackState(tracker: ActionTracker, next: PublicTableState): Acti
   if (hand.street !== tracker.street) {
     // A new street starts: the tags of the street before it are cleared, except that a fold stays on the seat.
     tags = Object.fromEntries(Object.entries(tags).filter(([, t]) => t.kind === "fold" || t.kind === "allin").map(([k, t]) => [k, t]));
-    entries.push({ type: "street", street: hand.street, board: [...hand.board] });
+    entries.push(...streetEntries(tracker.street, hand.street, hand.board));
   }
   return { ...tracker, street: hand.street, entries, tags, last: next, fresh: entries.slice(tracker.entries.length), prevBets, batch: tracker.batch + 1 };
 }

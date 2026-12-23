@@ -2,6 +2,17 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Goal (owner, 2026-12-23): the dealer flips each card, all-in hands are shown, muck and show
+
+Owner's words: "the dealer should flip each card, ensure the graphics do that", "should show hands pre-turn/river when all in" (Nick), "need to add a muck/show feature" (BZ33), "add some more intuitive options for this".
+
+- [x] Every card comes from the deck by itself and turns over: hole cards, flop, turn, river, shown hands
+- [x] An all-in run-out turns every street (before, only the last one was turned) and the settle no longer cuts it short
+- [x] All-in hands with no more betting are tabled before the run-out cards turn
+- [x] Showdown order, muck, and Show both / one card / Muck after a hand; setting "My cards after a hand"
+- [x] Browser proof on the fork with the layout check
+- [ ] Deploy: the web deploys on merge; muck, show and tabled hands need a new server image on the host (`docs/LAUNCH.md`)
+
 ## Goal (owner, 2026-12-23): votes at the table
 
 Owner's words: "make it so if i right click on a bot i can vote to remove it. also make a section where i can start a vote to increase blinds. this is votes for live users only".
