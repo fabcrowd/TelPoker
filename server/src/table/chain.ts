@@ -1,5 +1,5 @@
 // The real ChainAdapter: reads through a viem public client, writes through the relayer.
-import { canChangeBlinds, handLedgerAbi, playerVaultAbi } from "@telcoinpoker/shared";
+import { canChangeBlinds, complianceRegistryAbi, handLedgerAbi, playerVaultAbi } from "@telcoinpoker/shared";
 import {
   BaseError,
   ContractFunctionRevertedError,
@@ -14,6 +14,7 @@ import {
 import { TimeGatedRevertError, type CallKind, type Relayer, type TxReceipt } from "./relayer";
 import {
   CallRevertedError,
+  CLAIM_KEY_MARGIN_SECONDS,
   HaltedError,
   TOO_EARLY_RETRY_MS,
   TooEarlyError,
@@ -464,6 +465,32 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
       });
       const block = await publicClient.getBlock({ blockTag: "latest" });
       return key !== ZERO_ADDRESS && block.timestamp < expiry ? key : null;
+    },
+
+    // What buyIn would check of the player (TableVault: staff, session key, balance; PlayerVault: pause and flags), read for a
+    // seat that is not free yet and so cannot be simulated. A player waits for it: viem's short retries.
+    async claimBlocker(player, minBuyIn) {
+      const client = publicClient.forPlayers ?? publicClient;
+      const ledger = (functionName: "operator" | "treasury") => client.readContract({ address: handLedger, abi: handLedgerAbi, functionName });
+      const vault = <F extends "paused" | "registry">(functionName: F) => client.readContract({ address: playerVault, abi: playerVaultAbi, functionName });
+      const [operator, treasury, paused, registry, balance, [key, expiry], block] = await Promise.all([
+        ledger("operator"),
+        ledger("treasury"),
+        vault("paused"),
+        vault("registry"),
+        client.readContract({ address: playerVault, abi: playerVaultAbi, functionName: "lobbyBalance", args: [player] }),
+        client.readContract({ address: playerVault, abi: playerVaultAbi, functionName: "sessionKeyOf", args: [player] }),
+        client.getBlock({ blockTag: "latest" }),
+      ]);
+      // loadTable refuses a table of another relayer, so the table's relayer is this one.
+      if ([operator, treasury, relayerAddress].some((staff) => (staff as string).toLowerCase() === player.toLowerCase())) return "staff";
+      if (paused) return "paused";
+      const flags = await client.readContract({ address: registry as Address, abi: complianceRegistryAbi, functionName: "flagsOf", args: [player] });
+      if (flags !== 0) return "flagged";
+      if ((balance as bigint) < minBuyIn) return "balance";
+      // A quiet chain makes no block, so its latest timestamp can be old: the later of the two clocks is used.
+      const now = BigInt(Math.max(Number(block.timestamp), Math.floor(Date.now() / 1000)));
+      return key === ZERO_ADDRESS || (expiry as bigint) < now + BigInt(CLAIM_KEY_MARGIN_SECONDS) ? "sessionKey" : null;
     },
 
     async removeSeat(table, seat) {

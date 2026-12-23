@@ -88,6 +88,11 @@ export const startVoteMessageSchema = z.object({ type: z.literal("startVote"), t
 export const castVoteMessageSchema = z.object({ type: z.literal("castVote"), table: tableId, voteId: z.string().min(1).max(40), yes: z.boolean() });
 /** Gives up the sender's held seat. It moves no chips, so like a vote it is not signed. */
 export const releaseSeatMessageSchema = z.object({ type: z.literal("releaseSeat"), table: tableId });
+/**
+ * Asks for the seat of a house bot at a full table: the table removes the bot between two hands and holds the seat for the sender's
+ * ordinary buy-in. It moves no chips of the sender, so it is not signed. `releaseSeat` takes it back.
+ */
+export const claimSeatMessageSchema = z.object({ type: z.literal("claimSeat"), table: tableId, seat: seatNumber });
 export const pingMessageSchema = z.object({ type: z.literal("ping") });
 
 export const clientMessageSchema = z.discriminatedUnion("type", [
@@ -101,6 +106,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   startVoteMessageSchema,
   castVoteMessageSchema,
   releaseSeatMessageSchema,
+  claimSeatMessageSchema,
   pingMessageSchema,
 ]);
 
@@ -114,6 +120,7 @@ export type ClientShowCardsMessage = z.output<typeof showCardsMessageSchema>;
 export type ClientStartVoteMessage = z.output<typeof startVoteMessageSchema>;
 export type ClientCastVoteMessage = z.output<typeof castVoteMessageSchema>;
 export type ClientReleaseSeatMessage = z.output<typeof releaseSeatMessageSchema>;
+export type ClientClaimSeatMessage = z.output<typeof claimSeatMessageSchema>;
 export type Motion = z.output<typeof motionSchema>;
 export type ClientMessage = z.output<typeof clientMessageSchema>;
 
@@ -252,6 +259,14 @@ export interface SeatHoldView {
   username: string;
   /** Wall-clock milliseconds, server clock, as `TurnView.deadlineMs`. */
   untilMs: number;
+  /** The seat was claimed from a house bot, not run out of chips in. */
+  claim?: true;
+}
+
+/** A house bot's seat somebody has asked for, until the table has removed the bot or dropped the claim. */
+export interface SeatClaimView {
+  seat: number;
+  username: string | null;
 }
 
 export interface HandResultSeat {
@@ -347,6 +362,8 @@ export interface PublicTableState {
   pending: PendingView[];
   /** Seats held for players who ran out of chips; empty when there are none. Absent only from an older table service, which holds no seat. */
   holds?: SeatHoldView[];
+  /** Claimed bot seats; empty when there are none. Absent only from an older table service, which takes no claim. */
+  claims?: SeatClaimView[];
   hand: PublicHandView | null;
   lastResult: HandResultView | null;
   handsPlayed: number;

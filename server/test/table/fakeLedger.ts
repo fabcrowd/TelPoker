@@ -30,6 +30,7 @@ import {
   type BuyInCall,
   type ChainAdapter,
   type ChainSeat,
+  type ClaimBlocker,
   type HandSnapshot,
   type HandStart,
   type HandStarted,
@@ -358,6 +359,21 @@ export class FakeLedger implements ChainAdapter {
   async activeSessionKey(owner: Address): Promise<Address | null> {
     if (this.#keyReadsHeld !== null) await this.#keyReadsHeld;
     return this.core.keys.get(key(owner)) ?? null;
+  }
+
+  // What the contracts would refuse a buy-in for. Empty and false until a test says otherwise.
+  readonly staff = new Set<string>();
+  readonly flagged = new Set<string>();
+  moneyInPaused = false;
+
+  /** Like the real adapter's, without the key's expiry: a key in `core.keys` is a lasting one. */
+  claimBlocker(player: Address, minBuyIn: bigint): Promise<ClaimBlocker | null> {
+    const who = key(player);
+    if (this.staff.has(who)) return Promise.resolve("staff");
+    if (this.moneyInPaused) return Promise.resolve("paused");
+    if (this.flagged.has(who)) return Promise.resolve("flagged");
+    if ((this.core.lobby.get(who) ?? 0n) < minBuyIn) return Promise.resolve("balance");
+    return Promise.resolve(this.core.keys.has(who) ? null : "sessionKey");
   }
 
   halt(reason: string): void {
