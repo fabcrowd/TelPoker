@@ -17,8 +17,8 @@ const GAS_ESTIMATE_WAIT_MS = 4000;
 const withGasMargin = (estimate: bigint): bigint => (estimate * 3n) / 2n;
 
 /**
- * The gas limit to name for a call, from the reader's own estimate. A wallet whose own estimate fails shows no fee, and MetaMask asks for
- * none when the limit is named. Null when the reader cannot tell in time, or the call would revert: the wallet then does as it always did.
+ * The gas limit to name for a call, from the reader's own estimate. A wallet whose own estimate fails shows no fee; MetaMask uses a
+ * named limit as it is given and then does not depend on its own estimate. Null when the reader cannot tell in time, or the call would revert: the wallet then does as it always did.
  */
 export async function gasLimitFor(reader: Eip1193Provider, from: string, call: CallData): Promise<bigint | null> {
   let timer: ReturnType<typeof setTimeout> | undefined;
