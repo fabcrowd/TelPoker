@@ -107,7 +107,7 @@ describe("signInWithWallet and the table's network", () => {
         "eth_requestAccounts", "personal_sign",
         "eth_chainId", "wallet_revokePermissions", "eth_requestAccounts",
         "personal_sign",
-        "eth_chainId", "wallet_switchEthereumChain",
+        "eth_chainId", "wallet_switchEthereumChain", "eth_chainId",
       ]);
       expect(String(vi.mocked(fetch).mock.calls.at(-1)![0])).toContain("/api/auth/verify");
     });
@@ -130,6 +130,21 @@ describe("signInWithWallet and the table's network", () => {
       const w = unpermitted({ healed: false });
       await expect(signInWithWallet(w, null)).rejects.toThrow(UNPERMITTED_MESSAGE);
       expect(w.calls.filter((m) => m === "wallet_revokePermissions")).toHaveLength(1);
+    });
+
+    it("says what to do in the wallet when the reconnection itself fails, with a code that says nothing was signed", async () => {
+      const busy = { code: -32002, message: "Request of type 'wallet_requestPermissions' already pending." };
+      const w = unpermitted({ fail: { method: "eth_requestAccounts", error: busy } });
+      // The first eth_requestAccounts is the connection itself, so only the second one may fail.
+      let connected = false;
+      const request = async (args: { method: string; params?: unknown[] }): Promise<unknown> => {
+        if (args.method === "eth_requestAccounts" && !connected) {
+          connected = true;
+          return [ADDRESS];
+        }
+        return w.request(args);
+      };
+      await expect(signInWithWallet({ request }, null)).rejects.toMatchObject({ message: UNPERMITTED_MESSAGE, code: -32602 });
     });
 
     it("passes on the player's refusal to reconnect", async () => {

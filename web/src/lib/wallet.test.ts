@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { isWalletReconnecting, reconnectWallet, REJECTED_MESSAGE, rememberWalletChoice, resolveWallet, walletErrorText, type Eip1193Provider } from "./wallet";
+import { describe, expect, it, vi } from "vitest";
+import { isWalletReconnecting, RECONNECT_GRACE_MS, reconnectWallet, REJECTED_MESSAGE, rememberWalletChoice, resolveWallet, walletErrorText, type Eip1193Provider } from "./wallet";
 import { WALLET_CHOICE_KEY } from "./table/pickProvider";
 
 const provider = (name: string): Eip1193Provider => ({ request: async () => name });
@@ -17,6 +17,21 @@ describe("reconnectWallet", () => {
     expect(accounts).toEqual(["0xabc"]);
     expect(seen).toEqual({ eth_chainId: false, wallet_revokePermissions: true, eth_requestAccounts: true });
     expect(isWalletReconnecting(wallet)).toBe(false);
+  });
+
+  it("stops counting as reconnecting when the connection prompt is left unanswered", async () => {
+    let began = 0;
+    const wallet: Eip1193Provider = {
+      request: ({ method }) => {
+        if (method !== "eth_requestAccounts") return Promise.resolve(null);
+        began = Date.now();
+        return new Promise(() => undefined);
+      },
+    };
+    void reconnectWallet(wallet);
+    await vi.waitFor(() => expect(began).toBeGreaterThan(0));
+    expect(isWalletReconnecting(wallet, began + RECONNECT_GRACE_MS - 1000)).toBe(true);
+    expect(isWalletReconnecting(wallet, began + RECONNECT_GRACE_MS + 1000)).toBe(false);
   });
 
   it("is no longer marked after the player refuses the connection", async () => {

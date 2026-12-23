@@ -67,7 +67,10 @@ export function walletErrorText(cause: unknown, fallback: string): string {
 
 const INVALID_PARAMS = -32602;
 const UNPERMITTED_TEXT = /must provide an Ethereum address/i;
+/** EIP-1193: the wallet is not connected to the requested chain. Nothing was sent. */
+const CHAIN_DISCONNECTED = 4901;
 const NO_ACCOUNT_MESSAGE = "Your wallet did not share an account.";
+export const WRONG_NETWORK_MESSAGE = "Your wallet reconnected on another network, so nothing was sent. Switch your wallet back to the table's network and try again.";
 export const UNPERMITTED_MESSAGE =
   "Your wallet has not allowed your account on this network for this site. In your wallet, open this site's connection settings, disconnect the site, then come back and try again.";
 
@@ -96,23 +99,27 @@ async function chainOf(provider: Eip1193Provider): Promise<string | null> {
   }
 }
 
-const reconnecting = new WeakSet<Eip1193Provider>();
+/** When each provider's reconnection began. */
+const reconnecting = new WeakMap<Eip1193Provider, number>();
+/** A connection prompt left unanswered for this long no longer counts: the site is then simply disconnected. */
+export const RECONNECT_GRACE_MS = 2 * 60 * 1000;
 
 /** True while `reconnectWallet` has the site disconnected. The wallet shares no account then, which is not the player changing account. */
-export function isWalletReconnecting(provider: Eip1193Provider): boolean {
-  return reconnecting.has(provider);
+export function isWalletReconnecting(provider: Eip1193Provider, now: number = Date.now()): boolean {
+  const since = reconnecting.get(provider);
+  return since !== undefined && now - since < RECONNECT_GRACE_MS;
 }
 
 /**
  * Connects the site to the wallet afresh, which is what repairs `isUnpermittedAccount`: the network exists in the wallet by now, so the new
  * connection permits the account on it. The player approves one connection prompt. A new connection starts on the wallet's own network, so
- * `restoreNetwork` puts the wallet back on the one it was on. Returns the accounts shared after it; a refusal by the player is thrown as it is.
+ * `restoreNetwork` puts the wallet back on the one it was on and answers whether it is there. Returns the accounts shared after it; a refusal by the player is thrown as it is.
  */
-export async function reconnectWallet(provider: Eip1193Provider): Promise<{ accounts: string[]; restoreNetwork: () => Promise<void> }> {
+export async function reconnectWallet(provider: Eip1193Provider): Promise<{ accounts: string[]; restoreNetwork: () => Promise<boolean> }> {
   const chainBefore = await chainOf(provider);
   const permission = [{ eth_accounts: {} }];
   let accounts: string[];
-  reconnecting.add(provider);
+  reconnecting.set(provider, Date.now());
   try {
     try {
       await provider.request({ method: "wallet_revokePermissions", params: permission });
@@ -125,13 +132,15 @@ export async function reconnectWallet(provider: Eip1193Provider): Promise<{ acco
   } finally {
     reconnecting.delete(provider);
   }
-  const restoreNetwork = async (): Promise<void> => {
-    if (chainBefore === null || (await chainOf(provider)) === chainBefore) return;
+  const restoreNetwork = async (): Promise<boolean> => {
+    if (chainBefore === null) return false;
+    if ((await chainOf(provider)) === chainBefore) return true;
     try {
       await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: chainBefore }] });
     } catch {
-      // A page that needs the network asks for it again.
+      // The answer below says whether the wallet is back; a page that needs the network asks for it again.
     }
+    return (await chainOf(provider)) === chainBefore;
   };
   return { accounts, restoreNetwork };
 }
@@ -153,10 +162,14 @@ export async function withPermittedAccount<T>(
   } catch (cause) {
     if (!isUnpermittedAccount(cause)) throw cause;
   }
-  const { accounts, restoreNetwork } = await reconnectWallet(provider);
+  const { accounts, restoreNetwork } = await reconnectWallet(provider).catch((cause: unknown) => {
+    // Nothing was signed or sent, and the error has to say so: a failure without a code reads as "may have been sent".
+    throw isUserRejection(cause) ? cause : unpermittedError();
+  });
   const again = accounts[0];
-  if (!again) throw new Error(NO_ACCOUNT_MESSAGE);
-  if (!anyNetwork) await restoreNetwork();
+  if (!again) throw unpermittedError();
+  // A transaction retried on another network would go to an address that means something else there, so it is not sent at all.
+  if (!anyNetwork && !(await restoreNetwork())) throw Object.assign(new Error(WRONG_NETWORK_MESSAGE), { code: CHAIN_DISCONNECTED });
   try {
     return await call(again);
   } catch (cause) {
