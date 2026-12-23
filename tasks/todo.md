@@ -7,7 +7,8 @@ Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 - [x] Server: messages, posting limits, text rule, moderation, 30-day retention, send-only `/ws/chat`
 - [x] Web: chat under the lobby's tables, Chat tab and unread mark at every table, hide a player
 - [x] Tests: shared, server, web, and `web/e2e/chat.spec.ts` (two players and a visitor)
-- [ ] Hosted: update the server image on the API host (`docs/LAUNCH.md` section 9), set `CHAT_MODERATORS`. Until then the site shows no chat, because the API answers 404
+- [x] Hosted: the server image on the API host is updated and the chat is live (2026-12-23)
+- [ ] Hosted: set `CHAT_MODERATORS` in `infra/.env` (needs the owner's wallet address)
 
 ## Goal (owner, 2026-12-22): ready to launch on telcoinpoker.com on the Adiri testnet
 
