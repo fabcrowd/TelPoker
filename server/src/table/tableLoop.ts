@@ -102,6 +102,9 @@ export const STOP_HAND_GRACE_MS = 15_000;
 export const MAX_TIMED_OUT_HANDS = 2;
 /** The contract's MIN_BIG_BLINDS: raised blinds leave the largest buy-in worth at least this many big blinds. */
 const MIN_BIG_BLINDS = 20n;
+/** New blinds the chain refuses are tried again at once this often (a lagging node still shows the last hand open), then after a pause. */
+const BLINDS_TRIES = 4;
+const BLINDS_PAUSE_MS = 30_000;
 
 /**
  * Per seat, the consecutive hands in which it had a turn, every turn timed out and it sent no signed action in time. A hand without
@@ -161,13 +164,13 @@ export class TableLoop {
   readonly #votes: TableVotes;
   /** House bots the players voted out, lower-case address to username, until no person is seated. */
   readonly #botsOut = new Map<string, string>();
-  /** The level a passed vote asks for, until it is on the chain. */
+  /** The level still to be set: one more after a passed vote, 0 once no person was seated. Kept until it is on the chain. */
   #agreedLevel: number | null = null;
   /** The level the chain has; null when this table's contract cannot change its blinds. */
   #blindLevel: number | null = null;
   /** The last change this process made: a read from a node that has not seen it yet must not bring the old blinds back. */
   #blindsSet: Blinds | null = null;
-  #blindsRefused = false;
+  #blindsRetryAt = 0;
   #play: HandPlay | null = null;
   #status: TableStatus = "starting";
   #haltReason: string | null = null;
@@ -443,7 +446,7 @@ export class TableLoop {
   #votesView(): VotesView {
     const c = this.#config as OnChainTableConfig;
     const next = { smallBlind: (c.smallBlind * 2n).toString(), bigBlind: (c.bigBlind * 2n).toString() };
-    const blinds = this.#blindLevel === null ? "fixed" : this.#agreedLevel !== null ? "agreed" : c.bigBlind * 2n * MIN_BIG_BLINDS > c.maxBuyIn ? "max" : "open";
+    const blinds = this.#blindLevel === null ? "fixed" : (this.#agreedLevel ?? 0) > this.#blindLevel ? "agreed" : c.bigBlind * 2n * MIN_BIG_BLINDS > c.maxBuyIn ? "max" : "open";
     return { ...this.#votes.view(), blinds, nextBlinds: blinds === "open" || blinds === "agreed" ? next : null, botsOut: [...this.#botsOut.values()] };
   }
 
@@ -463,27 +466,30 @@ export class TableLoop {
     return this.#votedOutSeats().length > 0 || this.#levelDue() !== null;
   }
 
-  /** The level to set now: what was agreed, or the blinds of creation once no person holds or awaits a seat. */
   #levelDue(): number | null {
-    if (this.#blindLevel === null) return null;
-    const person = this.#pending.some((p) => p.kind === "buyIn" && !p.bot) || [...this.#seats.values()].some((s) => !this.isBot(s.owner));
-    if (!person) return this.#blindLevel > 0 ? 0 : null;
+    if (this.#blindLevel === null || this.#agreedLevel === this.#blindLevel || this.#now() < this.#blindsRetryAt) return null;
     return this.#agreedLevel;
   }
 
   /** Between hands only. */
   async #applyVotes(): Promise<void> {
     await this.#removeBetweenHands(() => this.#votedOutSeats(), "The players voted this bot out.");
-    const level = this.#stopping || this.#halted() ? null : this.#levelDue();
-    if (level === null) return;
-    this.#agreedLevel = null;
-    const set = await this.#chain.setBlindLevel(this.table, level);
-    if (set === null) {
-      // Asking again would get the same answer, so this process leaves the blinds alone from here on.
-      this.#blindsRefused = true;
-      this.#log?.warn({ table: this.table, level }, "the chain refuses new blinds for this table; they stay as they are");
-    } else this.#blindsSet = set;
-    await this.#reload();
+    for (let tries = 1; !this.#stopping && !this.#halted(); tries++) {
+      const level = this.#levelDue();
+      if (level === null) return;
+      const set = await this.#chain.setBlindLevel(this.table, level);
+      if (set !== null) {
+        this.#blindsSet = set;
+        if (this.#agreedLevel === level) this.#agreedLevel = null;
+        return this.#reload();
+      }
+      if (tries === BLINDS_TRIES) {
+        this.#blindsRetryAt = this.#now() + BLINDS_PAUSE_MS;
+        this.#log?.warn({ table: this.table, level }, "the chain refuses new blinds for this table; trying again later");
+        return;
+      }
+      await this.#waitUntil(this.#now() + this.#options.tooEarlyRetryMs);
+    }
   }
 
   #closedReply(leaving = false): Reply | null {
@@ -872,14 +878,14 @@ export class TableLoop {
   async #reload(): Promise<void> {
     const loaded = await this.#chain.loadTable(this.table);
     const set = this.#blindsSet;
-    this.#blindLevel = loaded.blindLevel === null || this.#blindsRefused ? null : (set?.level ?? loaded.blindLevel);
+    this.#blindLevel = loaded.blindLevel === null ? null : (set?.level ?? loaded.blindLevel);
     this.#config = set === null ? loaded.config : { ...loaded.config, smallBlind: set.smallBlind, bigBlind: set.bigBlind };
     this.#seats = new Map(loaded.seats.map((s) => [s.seat, s]));
     this.#votes.retain(new Set(loaded.seats.filter((s) => !s.leaving).map((s) => lower(s.owner))));
     // The table starts afresh once the last person has gone: the bots may come back, and #applyVotes puts the blinds back.
     if (!loaded.seats.some((s) => !this.isBot(s.owner))) {
       this.#botsOut.clear();
-      this.#agreedLevel = null;
+      this.#agreedLevel = this.#blindLevel ? 0 : null;
     }
     this.#timeouts.retain(loaded.seats);
     this.#seenSeated = new Map(

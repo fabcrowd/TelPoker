@@ -211,12 +211,27 @@ describe("votes at the table", () => {
     const load = vi.spyOn(s.ledger, "loadTable");
     await s.loop.start();
     s.loop.startVote(s.at(0), raise);
-    await until(() => s.loop.state().votes?.blinds === "fixed", "the refusal");
+    expect(s.loop.state().votes?.blinds).toBe("agreed");
+    await new Promise((r) => setTimeout(r, 100));
     const reads = load.mock.calls.length;
     await new Promise((r) => setTimeout(r, 100));
     expect(load.mock.calls.length - reads).toBeLessThan(15);
     await s.loop.stop();
     expect(s.ledger.core.halted).toBeNull();
+  });
+
+  it("tries again when a lagging node refuses the new blinds, on the way up and on the way back", async () => {
+    const s = table([{ seat: 0, stack: 5_000n, silentAction: true }], [], { config: RICH });
+    const real = s.ledger.setBlindLevel.bind(s.ledger);
+    let refusals = 2;
+    s.ledger.setBlindLevel = (id, level) => (refusals-- > 0 ? Promise.resolve(null) : real(id, level));
+    await s.loop.start();
+    s.loop.startVote(s.at(0), raise);
+    await until(() => s.ledger.core.blindLevel === 1, "the raise");
+    refusals = 2;
+    s.ledger.externalLeave(0);
+    await until(() => s.ledger.core.blindLevel === 0, "the blinds of creation");
+    await s.loop.stop();
   });
 
   it("needs a proven session key on the game channel", async () => {

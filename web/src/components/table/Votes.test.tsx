@@ -85,6 +85,14 @@ describe("a right-click on a bot", () => {
     expect(screen.queryByTestId("bot-menu")).toBeNull();
   });
 
+  it("closes when another bot takes that seat", async () => {
+    const update = await show(withBot());
+    fireEvent.contextMenu(screen.getByTestId("seat-2"));
+    const other = withBot();
+    update({ ...other, seats: other.seats.map((s) => (s.bot ? { ...s, username: "bot_lin" } : s)) });
+    expect(screen.queryByTestId("bot-menu")).toBeNull();
+  });
+
   it("tells a spectator to take a seat and sends nothing", async () => {
     await show(withBot(), "carol");
     fireEvent.contextMenu(screen.getByTestId("seat-2"));

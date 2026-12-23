@@ -1,5 +1,5 @@
 // The real ChainAdapter: reads through a viem public client, writes through the relayer.
-import { handLedgerAbi, playerVaultAbi } from "@telcoinpoker/shared";
+import { canChangeBlinds, handLedgerAbi, playerVaultAbi } from "@telcoinpoker/shared";
 import {
   BaseError,
   ContractFunctionRevertedError,
@@ -94,17 +94,11 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
   ) =>
     publicClient.readContract({ address: handLedger, abi: handLedgerAbi, functionName, args } as never) as Promise<unknown>;
 
-  let blindsFixed = false;
-  /** Null for a ledger deployed before the blinds could change: it has no such function, and is asked once only. */
+  let changeable: boolean | null = null;
+  /** Null for a ledger deployed before the blinds could change. */
   const readBlindLevel = async (table: number): Promise<number | null> => {
-    if (blindsFixed) return null;
-    try {
-      return Number(await read("blindLevelOf", [table]));
-    } catch (error) {
-      if (revertReason(error) === null) throw error;
-      blindsFixed = true;
-      return null;
-    }
+    changeable ??= canChangeBlinds(await publicClient.getCode({ address: handLedger }));
+    return changeable ? Number(await read("blindLevelOf", [table])) : null;
   };
 
   const skew = new ClockSkew(deps.warn);

@@ -186,6 +186,20 @@ describe("blinds that a vote changed", () => {
     expect(problems).toEqual([]);
   });
 
+  it("reports a change during a hand, one that is no doubling, and one past the bound", () => {
+    const last = ended.at(-1) as ChainLog;
+    const audit = (log: ChainLog, config = doubled): string[] => {
+      const problems: string[] = [];
+      replayHands({ ...clean.input, config, logs: [...clean.input.logs, log] }, problems);
+      return problems;
+    };
+    const good = change(last, 1);
+    expect(audit({ ...good, args: { ...good.args, bigBlind: (good.args.bigBlind as bigint) + 1n } }).some((p) => /is not the blinds of creation doubled 1 times/.test(p))).toBe(true);
+    expect(audit(good, { ...doubled, maxBuyIn: doubled.bigBlind * 19n }).some((p) => /under 20 big blinds/.test(p))).toBe(true);
+    const opened = clean.input.logs.filter((l) => l.name === "HandOpened").at(-1) as ChainLog;
+    expect(audit({ ...good, blockNumber: opened.blockNumber, logIndex: opened.logIndex + 0.5 }).some((p) => /a hand was open/.test(p))).toBe(true);
+  });
+
   it("expects the new blinds in the hands after the change", () => {
     const problems: string[] = [];
     const logs = clean.input.logs.flatMap((l) => (l === ended[0] ? [l, change(l, 1)] : [l]));

@@ -1,3 +1,4 @@
+import { canChangeBlinds } from "@telcoinpoker/shared";
 import type { Abi, Address, PublicClient } from "viem";
 import { loadAllArtifacts, type ContractName } from "../table/artifacts.js";
 import { STAFF_FLAG, type TableConfigInput } from "../table/deploy.js";
@@ -18,6 +19,8 @@ export interface OnChainIdentity {
   flags: Record<LaunchRole, number>;
   /** By table id, for every table of the record. */
   tables: Record<number, TableConfigInput>;
+  /** By table id: how often the players' votes have doubled the blinds, as the contract says. */
+  blindLevels: Record<number, number>;
 }
 
 type Contracts = Pick<LaunchRecord["contracts"], "registry" | "vault" | "ledger">;
@@ -37,13 +40,9 @@ export async function readIdentity(client: PublicClient, record: Pick<LaunchReco
   ])) as [Address, Address, Address, Address, Address, Address, Address];
   const flags = Object.fromEntries(await Promise.all(LAUNCH_ROLES.map(async (role) => [role, Number(await read("ComplianceRegistry", "flagsOf", [record.roles[role]]))]))) as Record<LaunchRole, number>;
   const tables = Object.fromEntries(await Promise.all(record.tables.map(async (t) => [t.id, (await read("HandLedger", "tableConfig", [t.id])) as TableConfigInput]))) as Record<number, TableConfigInput>;
-  return { complianceSigner, vaultOperator, vaultRegistry, tableVault, ledgerOperator, ledgerVault, ledgerTreasury, tableCount: Number(await read("HandLedger", "tableCount")), flags, tables };
-}
-
-/** How often the players' votes have doubled the blinds of the record; 0 when the blinds on the chain are not a doubling of them. */
-function timesDoubled(found: bigint, recorded: bigint): bigint {
-  for (let level = 0n; recorded << level <= found; level++) if (recorded << level === found) return level;
-  return 0n;
+  const changeable = canChangeBlinds(await client.getCode({ address: record.contracts.ledger, blockNumber }));
+  const blindLevels = Object.fromEntries(await Promise.all(record.tables.map(async (t) => [t.id, changeable ? Number(await read("HandLedger", "blindLevelOf", [t.id])) : 0]))) as Record<number, number>;
+  return { complianceSigner, vaultOperator, vaultRegistry, tableVault, ledgerOperator, ledgerVault, ledgerTreasury, tableCount: Number(await read("HandLedger", "tableCount")), flags, tables, blindLevels };
 }
 
 /** Pure: every way the chain differs from the record. Blinds that a vote doubled are no difference. An empty list means the deployment is what the record says. */
@@ -65,7 +64,7 @@ export function identityProblems(record: Pick<LaunchRecord, "contracts" | "roles
   for (const t of record.tables) {
     const found = chain.tables[t.id];
     const want = tableInput(t.config, roles.relayer);
-    const doubled = found === undefined ? 0n : timesDoubled(found.bigBlind, want.bigBlind);
+    const doubled = BigInt(chain.blindLevels[t.id] ?? 0);
     const now: TableConfigInput = { ...want, smallBlind: want.smallBlind << doubled, bigBlind: want.bigBlind << doubled };
     for (const key of Object.keys(want) as (keyof TableConfigInput)[]) same(`table ${t.id} ${key}`, found?.[key], now[key]);
   }

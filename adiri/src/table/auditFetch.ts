@@ -232,7 +232,7 @@ export async function fetchAuditInput(args: FetchArgs): Promise<AuditInput> {
   const cfg = onChainConfig as AuditConfig;
   const config: AuditConfig = {
     smallBlind: cfg.smallBlind, bigBlind: cfg.bigBlind, rakeBps: cfg.rakeBps, rakeCap: cfg.rakeCap, maxSeats: cfg.maxSeats,
-    handFee: cfg.handFee, actTimeout: cfg.actTimeout, seedTimeout: cfg.seedTimeout, settleTimeout: cfg.settleTimeout,
+    maxBuyIn: cfg.maxBuyIn, handFee: cfg.handFee, actTimeout: cfg.actTimeout, seedTimeout: cfg.seedTimeout, settleTimeout: cfg.settleTimeout,
   };
   return {
     chainId,

@@ -217,7 +217,7 @@ describe("the read-back of a deployment", () => {
   const onTable = deploymentOf(record, 1).config;
   const good: OnChainIdentity = {
     complianceSigner: roles.compliance, vaultOperator: roles.operator, vaultRegistry: addr(1), tableVault: addr(3), ledgerOperator: roles.operator, ledgerVault: addr(2), ledgerTreasury: roles.treasury,
-    tableCount: 1, flags: { operator: 4, compliance: 4, relayer: 4, treasury: 4 }, tables: { 1: onTable },
+    tableCount: 1, flags: { operator: 4, compliance: 4, relayer: 4, treasury: 4 }, tables: { 1: onTable }, blindLevels: { 1: 0 },
   };
 
   it("accepts the state that was asked for", () => {
@@ -225,10 +225,11 @@ describe("the read-back of a deployment", () => {
   });
 
   it("accepts blinds that the players' votes doubled, and no other blinds", () => {
-    const at = (small: bigint, big: bigint): string[] => identityProblems(record, { ...good, tables: { 1: { ...onTable, smallBlind: onTable.smallBlind * small, bigBlind: onTable.bigBlind * big } } });
-    expect(at(4n, 4n)).toEqual([]);
-    expect(at(3n, 3n)).toHaveLength(2);
-    expect(at(1n, 2n)).toEqual([expect.stringMatching(/table 1 smallBlind/)]);
+    const at = (small: bigint, big: bigint, level: number): string[] => identityProblems(record, { ...good, blindLevels: { 1: level }, tables: { 1: { ...onTable, smallBlind: onTable.smallBlind * small, bigBlind: onTable.bigBlind * big } } });
+    expect(at(4n, 4n, 2)).toEqual([]);
+    expect(at(2n, 2n, 0)).toHaveLength(2);
+    expect(at(3n, 3n, 1)).toHaveLength(2);
+    expect(at(1n, 2n, 1)).toEqual([expect.stringMatching(/table 1 smallBlind/)]);
   });
 
   it.each<[string, Partial<OnChainIdentity>, RegExp]>([

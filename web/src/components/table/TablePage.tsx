@@ -194,6 +194,8 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     const bot = seatsRef.current?.find((s) => s.seat === seat && s.bot);
     if (bot !== undefined) setBotMenu({ seat, username: bot.username, x, y });
   }, []);
+  // The menu is about one bot: when that bot has gone, so has the menu.
+  const menuFor = botMenu !== null && rawState?.seats.some((s) => s.seat === botMenu.seat && s.bot && s.username === botMenu.username) ? botMenu : null;
   // Votes are never held back with the finished hand: they run on the newest state.
   const votes = rawState?.votes ?? null;
   const onForceExit = useCallback(() => void actRef.current.forceExit(), []);
@@ -541,7 +543,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
           ),
         }}
       />
-      {botMenu !== null && votes !== null ? <BotMenu key={`${botMenu.seat}:${botMenu.x}:${botMenu.y}`} at={botMenu} votes={votes} seated={mySeat !== null} onStart={onStartVote} onClose={closeBotMenu} /> : null}
+      {menuFor !== null && votes !== null ? <BotMenu key={`${menuFor.seat}:${menuFor.x}:${menuFor.y}`} at={menuFor} votes={votes} seated={mySeat !== null} onStart={onStartVote} onClose={closeBotMenu} /> : null}
       {state && sitSeat !== null && mySeat === null ? (
         <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} keyPending={keyPending} onConfirm={onConfirmSit} onCancel={closeSit} />
       ) : null}
