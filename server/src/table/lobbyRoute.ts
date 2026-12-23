@@ -56,6 +56,7 @@ function tableView(state: PublicTableState, settled: SettledHands): LobbyTableVi
     handInPlay: hand !== null,
     pot: hand?.pot ?? null,
     stats: { handsSettled: state.handsPlayed, ...settled.rates(Date.now(), BigInt(rules.bigBlind)) },
+    claims: (state.claims ?? []).map((c) => c.seat),
   };
 }
 

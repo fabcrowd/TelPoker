@@ -6,6 +6,7 @@ import {
   type ClientActionMessage,
   type ClientBuyInMessage,
   type ClientCastVoteMessage,
+  type ClientClaimSeatMessage,
   type ClientLeaveMessage,
   type ClientShowCardsMessage,
   type ClientSeedMessage,
@@ -24,6 +25,7 @@ import { HandPlay, OK, refuse, RESYNC_MAX_RETRIES, type HandContext, type Missin
 import type { RandomSource } from "./dealer";
 import { dueAtMs, SupersededError, sendTimeGated } from "./timeGate";
 import type { TxTimings } from "./txTimings";
+import { CLAIM_BLOCKED, SeatClaims, type SeatClaim } from "./seatClaims";
 import { SeatHolds } from "./seatHolds";
 import { TableVotes, type MotionFacts, type Voter } from "./votes";
 import {
@@ -164,8 +166,10 @@ export class TableLoop {
   /** Seat to its owner and the time this process first saw that owner in it. */
   #seenSeated = new Map<number, { owner: Address; at: number }>();
   readonly #votes: TableVotes;
-  /** Seats kept for players who ran out of chips. */
+  /** Seats kept for players who ran out of chips or claimed them from a bot. */
   readonly #seatHolds: SeatHolds;
+  /** House bots' seats people have asked for, until the next gap between two hands. */
+  readonly #claims: SeatClaims;
   /** House bots the players voted out, lower-case address to username, until no person is seated. */
   readonly #botsOut = new Map<string, string>();
   /** The level still to be set: one more after a passed vote, 0 once no person was seated. Kept until it is on the chain. */
@@ -215,6 +219,7 @@ export class TableLoop {
     this.#houseBots = deps.houseBots ?? new Set();
     this.#votes = new TableVotes({ now: this.#now, changed: () => this.#publish(), passed: (facts) => this.#agreed(facts) });
     this.#seatHolds = new SeatHolds({ ms: this.#options.seatHoldMs, now: this.#now, changed: () => this.#publish() });
+    this.#claims = new SeatClaims({ now: this.#now });
   }
 
   // ------------------------------------------------------------------ lifecycle
@@ -233,6 +238,7 @@ export class TableLoop {
   async stop(handGraceMs = STOP_HAND_GRACE_MS): Promise<void> {
     this.#stopping = true;
     this.#votes.cancel();
+    this.#dropClaims();
     this.#endGap?.();
     this.#poke();
     const grace = setTimeout(() => this.#play?.abandon(), handGraceMs);
@@ -319,6 +325,8 @@ export class TableLoop {
       pending: this.#pending.map(({ owner: _owner, ...view }) => view),
       // Always sent, also when empty: its presence tells the page that this table service holds seats.
       holds: this.#seatHolds.view(),
+      // Always sent too: its presence tells the page that this table service takes claims.
+      claims: this.#claims.view(),
       hand: this.#play?.publicView() ?? null,
       lastResult: this.#lastResult,
       handsPlayed: this.#handsPlayed,
@@ -445,6 +453,120 @@ export class TableLoop {
     });
   }
 
+  /** Asks for a house bot's seat at a full table. The bot is removed and the seat held between two hands (#applyClaims). */
+  async requestClaim(owner: Address, msg: ClientClaimSeatMessage): Promise<Reply> {
+    const closed = this.#closedReply();
+    if (closed !== null) return closed;
+    if (this.isBot(owner)) return refuse("REJECTED", "A house bot cannot take a seat from a bot.");
+    // Read before any wait: a releaseSeat that arrives while the claim is checked takes it back.
+    const epoch = this.#claims.epoch(owner);
+    const identity = await this.#identityOf(owner);
+    if (identity === null) return refuse("NO_PROFILE", "Claim a username before you sit down.");
+    return this.#serial(async () => {
+      const early = this.#closedReply();
+      if (early !== null) return early;
+      const why = this.#claimRefusal(owner, msg.seat) ?? (await this.#claimProblem(owner));
+      if (why !== null) return refuse("REJECTED", why);
+      const closedMeanwhile = this.#closedReply();
+      if (closedMeanwhile !== null) return closedMeanwhile;
+      if (this.#claims.add(msg.seat, owner, identity.username, epoch) !== null) {
+        this.#publish();
+        this.#poke();
+      }
+      return OK;
+    });
+  }
+
+  /** What the table itself says against a claim; what the chain says is #claimProblem. */
+  #claimRefusal(owner: Address, seat: number): string | null {
+    const { maxSeats } = this.#config as OnChainTableConfig;
+    if (seat >= maxSeats) return "No such seat.";
+    if (this.#holds(owner)) return "You already have a seat or a request at this table.";
+    if (this.#claims.of(owner) !== undefined) return "You already asked for a seat at this table.";
+    const held = new Set(this.#seatHolds.view().map((h) => h.seat));
+    const free = (i: number): boolean => !this.#seatTaken(i) && !held.has(i) && this.#claims.onSeat(i) === undefined;
+    if (Array.from({ length: maxSeats }, (_, i) => i).some(free)) return "A seat is free at this table. Sit there.";
+    if ([...this.#seats.values()].some((s) => this.#askedToLeave(s.seat, s.owner))) return "A seat frees up after this hand.";
+    const bot = this.#seats.get(seat);
+    if (bot === undefined || !this.isBot(bot.owner)) return "There is no bot in that seat.";
+    if (this.#claims.onSeat(seat) !== undefined) return "Someone else already asked for that seat.";
+    if (this.#claims.removedLately(owner)) return "You took a bot's seat here a moment ago. Try again in a few minutes.";
+    return null;
+  }
+
+  /** A read that fails refuses the claim; it must not halt the table. */
+  async #claimProblem(owner: Address): Promise<string | null> {
+    try {
+      const why = await this.#chain.claimBlocker(owner, (this.#config as OnChainTableConfig).minBuyIn);
+      return why === null ? null : CLAIM_BLOCKED[why];
+    } catch (error) {
+      this.#log?.warn({ table: this.table, reason: safeReason(error) }, "checking a claim failed");
+      return "Your claim could not be checked. Try again.";
+    }
+  }
+
+  /** Between hands only, after the votes. Each claim is one turn of the request queue, so no request lands inside its removal. */
+  async #applyClaims(): Promise<void> {
+    for (const claim of this.#claims.all()) {
+      if (this.#stopping || this.#halted()) return;
+      await this.#serial(() => this.#applyClaim(claim));
+    }
+  }
+
+  async #applyClaim(claim: SeatClaim): Promise<void> {
+    // A leave or buy-in relayed before this may still be on its way and changes who sits where.
+    while (this.#pending.length > 0 && !this.#stopping) await this.#sleep(PENDING_POLL_MS);
+    // Cancelled, or the table is closing: asked again after every wait.
+    const gone = (): boolean => this.#stopping || this.#halted() || !this.#claims.has(claim);
+    if (gone()) return;
+    await this.#reload();
+    const { seat, owner, username } = claim;
+    const mine = this.#seats.get(seat);
+    if (mine !== undefined && lower(mine.owner) === lower(owner)) {
+      this.#claims.drop(claim);
+      return this.#publish();
+    }
+    const problem = !this.#sink.isOnline(owner)
+      ? "You were offline when your seat came free."
+      : this.#holds(owner)
+        ? "You already have a seat or a request at this table."
+        : await this.#claimProblem(owner);
+    if (gone()) return;
+    const holder = this.#seats.get(seat);
+    const taken = (holder !== undefined && !this.isBot(holder.owner)) || this.#seatHolds.blocks(seat, owner);
+    const why = problem ?? (taken ? "That seat was taken." : null);
+    if (why !== null) {
+      this.#claims.drop(claim);
+      this.#tell(owner, why);
+      return this.#publish();
+    }
+    // Already free when a vote or an idle removal got there first.
+    if (holder !== undefined) {
+      if (await this.#removeSeat(holder, "A player took this seat.")) this.#claims.noteRemoval(owner);
+      this.#timeouts.forget(seat);
+      this.#seats.delete(seat);
+      // Cancelled or stopped while it was on its way: the seat is held for nobody.
+      if (gone()) return this.#reload();
+    }
+    // The hold exists before anything publishes the seat as free.
+    this.#claims.drop(claim);
+    this.#seatHolds.add(seat, owner, username, true);
+    await this.#reload();
+  }
+
+  #dropClaims(): void {
+    for (const { owner } of this.#claims.clear()) this.#tell(owner, "The table stopped before your seat was free.");
+  }
+
+  /** A message that cannot be delivered changes nothing else. */
+  #tell(owner: Address, message: string): void {
+    try {
+      this.#sink.sendTo(owner, { type: "error", code: "REJECTED", message });
+    } catch (error) {
+      this.#log?.warn({ table: this.table, reason: safeReason(error) }, "telling a claimant failed");
+    }
+  }
+
   /** Turns cards of the last settled hand face up. Folded and mucked hands stay down unless their player asks for this. */
   showCards(owner: Address, msg: ClientShowCardsMessage): Reply {
     const result = this.#lastResult;
@@ -564,6 +686,8 @@ export class TableLoop {
   }
 
   releaseSeat(owner: Address): Reply {
+    // Not queued: it has to reach a claim whose removeSeat the queue is waiting for.
+    if (this.#claims.cancel(owner)) this.#publish();
     this.#seatHolds.release(owner);
     return OK;
   }
@@ -669,6 +793,7 @@ export class TableLoop {
         const requests = this.#nextPendingId;
         await this.#reload();
         await this.#applyVotes();
+        await this.#applyClaims();
         await this.#removeDust();
         const ready = await this.#readyToOpen();
         // The work above runs inside the gap after a settled hand; only what is left of the gap is waited for.
@@ -676,7 +801,7 @@ export class TableLoop {
         // Halted is terminal: a halt during the reads above must not be overwritten by idle or running.
         if (this.#halted() || this.#stopping) break;
         // Things moved on during the gap (a leave or buy-in was relayed, a player went offline): look again.
-        if (this.#votesDue()) continue;
+        if (this.#votesDue() || this.#claims.all().length > 0) continue;
         if (waited && (!ready || requests !== this.#nextPendingId || !this.#seatsCanOpen())) continue;
         if (!ready) {
           this.#status = "idle";
@@ -1004,6 +1129,7 @@ export class TableLoop {
     const reason = safeReason(error);
     this.#status = "halted";
     this.#votes.cancel();
+    this.#dropClaims();
     this.#haltReason = reason;
     this.#log?.error({ table: this.table, reason }, "table halted");
     if (!(error instanceof HaltedError)) this.#chain.halt(reason);
