@@ -1,20 +1,36 @@
 // The dashboard page, drawn on the server from one snapshot.
 import { ADIRI_DISPLAY_UNIT, formatTel, formatUnitAmount } from "@telcoinpoker/shared";
+import type { Held } from "./balances";
+import { GIFTS_SHOWN, MAX_GIFT_WEI, type GiftRow, type GiftState } from "./gifts";
 import { html, render, type Html } from "./html";
-import { CLAIM_LIMIT, DAYS_SHOWN, PLAYER_LIMIT, type ClaimRow, type ClaimState, type DayRow, type PlayerRow, type Totals } from "./queries";
+import { CLAIM_LIMIT, DAYS_SHOWN, PLAYERS_PER_PAGE, type ClaimRow, type ClaimState, type DayRow, type PlayerRow, type Totals } from "./queries";
 import type { LiveTable, ServerStatus } from "./serverStatus";
 
 export interface Snapshot {
   at: Date;
   search: string;
+  /** From 1. */
+  page: number;
   server: ServerStatus;
   /** Null when the database gave no answer. */
-  data: { totals: Totals; players: PlayerRow[]; claims: ClaimRow[]; days: DayRow[] } | null;
+  data: { totals: Totals; found: number; players: PlayerRow[]; claims: ClaimRow[]; days: DayRow[] } | null;
   houseBots: ReadonlySet<string>;
+  /** By lower-case address; a player whose balance could not be read is missing. */
+  held: ReadonlyMap<string, Held>;
+  /** Null when giving chips is off. */
+  gifts: GiftSummary | null;
+}
+
+export interface GiftSummary {
+  address: string;
+  balanceWei: bigint | null;
+  /** Null when the database gave no answer. */
+  rows: GiftRow[] | null;
 }
 
 type Level = "warn" | "bad";
 const TEL_DIGITS = 4;
+const SLOW_GIFT_MS = 10 * 60_000;
 
 const tel = (wei: string): string => `${formatTel(BigInt(wei), TEL_DIGITS)} TEL`;
 const chips = (wei: string): string => formatUnitAmount(BigInt(wei), ADIRI_DISPLAY_UNIT);
@@ -30,7 +46,7 @@ function claimsLeft({ ready, claimWei }: Snapshot["server"]): number | null {
 }
 
 /** What needs the operator's attention, worst first. */
-export function alertsOf({ server, data }: Pick<Snapshot, "server" | "data">): { level: Level; text: string }[] {
+export function alertsOf({ at, server, data, gifts }: Pick<Snapshot, "at" | "server" | "data" | "gifts">): { level: Level; text: string }[] {
   const bad: string[] = [];
   const warn: string[] = [];
   const { ready, tables } = server;
@@ -50,6 +66,7 @@ export function alertsOf({ server, data }: Pick<Snapshot, "server" | "data">): {
   if (left !== null && left < FEW_CLAIMS && ready?.faucetBalanceWei !== "0") warn.push(`The faucet can pay only ${left} more claims: npm run launch:fund-faucet -- --amount <TEL>.`);
   // A server without the table service has no such route and lists no tables on /readyz.
   if (tables === null && ready?.tables.length !== 0) bad.push("The game server gave no usable answer on /api/tables.");
+  if (gifts?.rows?.some((g) => g.state === "sent" && at.getTime() - g.created_at.getTime() > SLOW_GIFT_MS)) warn.push("A gift of chips is still on its way after 10 minutes. No other gift can be sent before it lands.");
   if (data === null) bad.push("This dashboard cannot read the database.");
   else {
     if (data.totals.claimsStuck > 0) warn.push(`Test-TEL claims still unconfirmed after 10 minutes: ${data.totals.claimsStuck}.`);
@@ -69,7 +86,7 @@ const alertList = (s: Snapshot): Html => {
 const tile = (label: string, value: string, note: string): Html =>
   html`<div><dt>${label}</dt><dd class="value">${value}</dd><dd class="muted">${note}</dd></div>`;
 
-function tiles({ server, data }: Snapshot): Html {
+function tiles({ server, data, gifts }: Snapshot): Html {
   const { ready, tables } = server;
   const left = claimsLeft(server);
   const seats = tables?.flatMap((t) => t.seats) ?? null;
@@ -81,6 +98,7 @@ function tiles({ server, data }: Snapshot): Html {
     ${tile("Hands, 24 h", t ? count(t.hands24h) : "–", t ? `${count(t.hands)} in all` : "no answer")}
     ${tile("Players", t ? count(t.players) : "–", t ? `${count(t.newPlayers7d)} new in 7 days` : "no answer")}
     ${tile("Relayer gas", ready?.relayerBalanceWei ? tel(ready.relayerBalanceWei) : "–", ready?.relayerAddress ?? "off or no answer")}
+    ${gifts !== null && tile("Gift wallet", gifts.balanceWei === null ? "–" : tel(gifts.balanceWei.toString()), gifts.address)}
     ${tile("Faucet", ready?.faucetBalanceWei ? tel(ready.faucetBalanceWei) : "–", [left === null ? "" : `enough for ${count(left)} claims, `, t ? `${count(t.claims)} so far` : "no answer"].join(""))}
   </dl>`;
 }
@@ -113,16 +131,56 @@ const daysView = (days: readonly DayRow[]): Html =>
 
 const CLAIM_CLASS: Record<ClaimState, string> = { confirmed: "", failed: "bad", sent: "warn", reserved: "warn" };
 
-const playersView = (players: readonly PlayerRow[], houseBots: ReadonlySet<string>): Html =>
-  grid(
-    html`<th>Username</th><th>Wallet</th><th>Country</th><th>Joined (UTC)</th><th class="num">Hands</th><th class="num">Net, chips</th><th>Last hand (UTC)</th><th>Claim</th><th>Notes</th>`,
-    players.map((p) => {
+/** What each seated player has at the tables, by username. Null when the server gave no answer. */
+function atTables(tables: LiveTable[] | null): ReadonlyMap<string, bigint> | null {
+  if (tables === null) return null;
+  const sums = new Map<string, bigint>();
+  for (const seat of tables.flatMap((t) => t.seats)) sums.set(seat.username, (sums.get(seat.username) ?? 0n) + BigInt(seat.stack));
+  return sums;
+}
+
+const amount = (wei: bigint | undefined): string => (wei === undefined ? "–" : chips(wei.toString()));
+const giftUrl = (address: string): string => `/admin/gift?to=${address}`;
+
+function playersView({ data, houseBots, held, server, gifts }: Snapshot): Html {
+  const seated = atTables(server.tables);
+  return grid(
+    html`<th>Username</th>${gifts !== null && html`<th>Chips</th>`}<th class="num">In wallet</th><th class="num">In lobby</th><th class="num">At tables</th><th class="num">Hands</th><th class="num">Net</th><th>Last hand (UTC)</th><th>Joined (UTC)</th><th>Country</th><th>Claim</th><th>Notes</th><th>Wallet</th>`,
+    (data?.players ?? []).map((p) => {
       const notes = [houseBots.has(p.address) && "house bot", p.excluded_reason, !p.show_on_leaderboards && "hides from leaderboards"].filter(Boolean).join(", ");
-      return html`<tr><th>${p.username}</th><td class="mono">${p.address}</td><td>${p.country}</td><td>${when(p.created_at)}</td><td class="num">${count(p.hands)}</td>
-        <td class="num">${chips(p.net_wei)}</td><td>${when(p.last_hand_at)}</td><td>${p.claim ?? "none"}</td><td>${notes}</td></tr>`;
+      const own = held.get(p.address);
+      return html`<tr><th>${p.username}</th>${gifts !== null && html`<td><a href="${giftUrl(p.address)}">Give chips</a></td>`}<td class="num">${amount(own?.wallet)}</td><td class="num">${amount(own?.lobby)}</td>
+        <td class="num">${amount(seated === null ? undefined : (seated.get(p.username) ?? 0n))}</td><td class="num">${count(p.hands)}</td><td class="num">${chips(p.net_wei)}</td>
+        <td>${when(p.last_hand_at)}</td><td>${when(p.created_at)}</td><td>${p.country}</td><td>${p.claim ?? "none"}</td><td>${notes}</td><td class="mono">${p.address}</td></tr>`;
     }),
-    9,
-    "No player matches.",
+    gifts === null ? 12 : 13,
+    data === null ? "The database gave no answer." : "No player matches.",
+  );
+}
+
+function pager({ data, page, search }: Snapshot): Html {
+  const found = data?.found ?? 0;
+  const last = Math.max(1, Math.ceil(found / PLAYERS_PER_PAGE));
+  const link = (to: number, text: string): Html => html`<a href="${`/admin?${new URLSearchParams({ q: search, page: String(to) })}#players`}">${text}</a>`;
+  const from = (page - 1) * PLAYERS_PER_PAGE;
+  return html`<p class="pages muted"><span>${found === 0 ? "None found" : `${count(from + 1)} to ${count(Math.min(from + PLAYERS_PER_PAGE, found))} of ${count(found)} registered${search === "" ? "" : " that match"}, newest first. Amounts in chips.`}</span>${page > 1 && link(page - 1, "Newer")}${page < last && link(page + 1, "Older")}</p>`;
+}
+
+const GIFT_TEXT: Record<GiftState, { text: string; look: string }> = {
+  reserved: { text: "being sent", look: "warn" },
+  sent: { text: "on its way", look: "warn" },
+  confirmed: { text: "arrived", look: "good" },
+  failed: { text: "refused by the wallet", look: "bad" },
+  cancelled: { text: "not sent", look: "" },
+  replaced: { text: "probably not sent, check the player's wallet before you give again", look: "bad" },
+};
+
+const giftsView = (rows: readonly GiftRow[] | null): Html =>
+  grid(
+    html`<th>Time (UTC)</th><th>Player</th><th class="num">Chips</th><th>State</th><th>Transaction</th>`,
+    (rows ?? []).map((g) => html`<tr><td>${when(g.created_at)}</td><th>${g.username ?? g.address}</th><td class="num">${chips(g.amount_wei)}</td><td class="${GIFT_TEXT[g.state].look}">${GIFT_TEXT[g.state].text}</td><td class="mono">${g.tx_hash ?? "–"}</td></tr>`),
+    5,
+    rows === null ? "The gifts could not be read. Do not send one again before this list is back." : "No chips given yet.",
   );
 
 const claimsView = (claims: readonly ClaimRow[]): Html =>
@@ -136,20 +194,45 @@ const claimsView = (claims: readonly ClaimRow[]): Html =>
     "Nobody has claimed yet.",
   );
 
-export function dashboard(s: Snapshot): string {
-  return render(html`<!doctype html>
+const shell = (title: string, body: Html): string => render(html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TelcoinPoker admin</title><link rel="stylesheet" href="/admin/style.css"><script src="/admin/app.js" defer></script></head>
-<body><main>
-<header><h1>TelcoinPoker admin</h1><p class="muted" id="updated" data-live>Read only. Updated ${s.at.toISOString().slice(0, 19).replace("T", " ")} UTC, refreshes every 15 seconds.</p>
+<title>${title}</title><link rel="stylesheet" href="/admin/style.css"><script src="/admin/app.js" defer></script></head>
+<body><main>${body}</main></body></html>`);
+
+export function dashboard(s: Snapshot): string {
+  return shell("TelcoinPoker admin", html`
+<header><h1>TelcoinPoker admin</h1><p class="muted" id="updated" data-live>Updated ${s.at.toISOString().slice(0, 19).replace("T", " ")} UTC, refreshes every 15 seconds.</p>
 <p class="bad" id="refresh" role="status"></p></header>
 <section id="alerts" data-live>${alertList(s)}</section>
 <section id="tiles" data-live>${tiles(s)}</section>
 <section><h2>Tables now</h2><div id="tables" data-live>${tablesView(s.server.tables)}</div><p class="muted">Amounts in chips, as players see them.</p></section>
-<section><h2>Last ${DAYS_SHOWN} days</h2><div id="days" data-live>${daysView(s.data?.days ?? [])}</div><p class="muted">House bots are not counted as people.</p></section>
-<section><h2>Players</h2>
+<section><h2>Registered players</h2>
 <form method="get" action="/admin"><input type="search" name="q" value="${s.search}" maxlength="64" placeholder="Username or wallet address" aria-label="Search players"><button>Search</button></form>
-<div id="players" data-live>${playersView(s.data?.players ?? [], s.houseBots)}</div><p class="muted">Newest first, at most ${PLAYER_LIMIT}.</p></section>
-<section><h2>Test-TEL claims</h2><div id="claims" data-live>${claimsView(s.data?.claims ?? [])}</div><p class="muted">The newest ${CLAIM_LIMIT}.</p></section>
-</main></body></html>`);
+<div id="players" data-live>${playersView(s)}${pager(s)}</div></section>
+${s.gifts !== null && html`<section><h2>Chips given</h2><div id="gifts" data-live>${giftsView(s.gifts.rows)}</div><p class="muted">The newest ${GIFTS_SHOWN}.</p></section>`}
+<section><h2>Last ${DAYS_SHOWN} days</h2><div id="days" data-live>${daysView(s.data?.days ?? [])}</div><p class="muted">House bots are not counted as people.</p></section>
+<section><h2>Test-TEL claims</h2><div id="claims" data-live>${claimsView(s.data?.claims ?? [])}</div><p class="muted">The newest ${CLAIM_LIMIT}.</p></section>`);
+}
+
+export interface GiftPage {
+  player: { address: string; username: string };
+  held: Held | undefined;
+  gifts: GiftSummary;
+  /** A new one for each form shown: the same form sent twice is one gift. */
+  formId: string;
+  /** Why the gift that was just asked for was not made. */
+  error: string | null;
+}
+
+export function giftPage({ player, held, gifts, formId, error }: GiftPage): string {
+  return shell(`Give chips to ${player.username}`, html`
+<header><h1>Give chips to ${player.username}</h1><p><a href="/admin">Back to the dashboard</a></p><p class="bad" id="refresh" role="status"></p></header>
+<section><p class="mono">${player.address}</p>
+<p id="held" data-live>In wallet: ${amount(held?.wallet)} chips. In lobby: ${amount(held?.lobby)} chips. The gift wallet holds ${amount(gifts.balanceWei ?? undefined)} chips.</p></section>
+<section>${error !== null && html`<p class="bad" role="alert">▲ ${error}</p>`}
+<form class="gift" method="post" action="${giftUrl(player.address)}"><input type="hidden" name="id" value="${formId}">
+<label for="chips">Chips, at most ${amount(MAX_GIFT_WEI)}</label><input id="chips" name="chips" inputmode="decimal" autocomplete="off" maxlength="30" required>
+<button>Give chips</button></form>
+<p class="muted">The chips go to the player's own wallet, and the player adds them to the lobby. A gift cannot be taken back.</p></section>
+<section><h2>Given to ${player.username}</h2><div id="gifts" data-live>${giftsView(gifts.rows)}</div></section>`);
 }

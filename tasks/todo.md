@@ -11,7 +11,8 @@ Owner's words: "the dealer should flip each card, ensure the graphics do that", 
 - [x] All-in hands with no more betting are tabled before the run-out cards turn
 - [x] Showdown order, muck, and Show both / one card / Muck after a hand; setting "My cards after a hand"
 - [x] Browser proof on the fork with the layout check
-- [ ] Deploy: the web deploys on merge; muck, show and tabled hands need a new server image on the host (`docs/LAUNCH.md`)
+- [x] Deploy: web live on merge; the host runs server image `be63c4a`
+- [ ] Watch one real all-in and one real Show on telcoinpoker.com
 
 ## Goal (owner, 2026-12-23): votes at the table
 
@@ -141,7 +142,7 @@ The owner: "top up the wallet, standardize chip balances so everyone gets 10m ma
 - [x] Every recorded claim checked against the chain (9 of 9 match)
 - [x] Server rule: an account below the current claim amount may claim the difference; never more than the amount in total
 - [x] Merged (pull request 30, `a9f143d`); the new statements run on real Postgres 18
-- [ ] Host runs an image at or after `a9f143d`, and an early account sees the difference on the live site
+- [x] Host runs an image with the rule (`be63c4a`, deployed by another session); all 16 recorded transfers match the chain and no account is above 1 TEL. Not seen: an early account pressing the button for its difference on the live site
 
 ## Goal done: UI/UX design from the poker-room research (2026-12-20)
 
@@ -491,7 +492,9 @@ Owner: "we need to explore tronbet where people can mine another token 'ante'. r
 
 ## Phase 5: compliance and back office
 - [x] Read-only operator dashboard (`server/src/admin/`) at telcoinpoker.com/admin behind a password (owner's choice, 2026-12-23; the SSH-only version of the day before is gone)
-- [ ] Start the `admin` service on the API host (`docs/LAUNCH.md` section 9)
+- [x] Start the `admin` service on the API host (`docs/LAUNCH.md` section 9)
+- [x] Dashboard: every registered player with balances, and giving a player chips (`server/src/admin/gifts.ts`, owner's request, 2026-12-23)
+- [x] Turn giving on at the API host: gift key, funding, `ADMIN_GIFT_KEY` (`docs/LAUNCH.md` section 9)
 - [ ] Geo-IP, KYC tiers, wallet screening, responsible-gambling limits, admin
 
 ## Phase 6: audit and launch

@@ -1,0 +1,14 @@
+Copyright (c) 2026 The TelcoinPoker authors. All rights reserved.
+
+This repository is public so that its code can be read and checked. It is not
+open source. No license is granted to copy, change, run as a service,
+distribute or sell this software or any part of it, in any form, without the
+written permission of the copyright holder.
+
+Third-party code keeps its own license. `contracts/lib/forge-std` and the
+packages installed from npm are covered by the license files they carry, not
+by this notice.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE SOFTWARE OR ITS USE.

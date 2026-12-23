@@ -8,11 +8,11 @@ import { loadRecord } from "../src/launch/record.js";
 import { forgeBuild } from "../src/table/anvil.js";
 
 // The operator commands of a deployed launch: launch-ops.ts <command> [flags]. Real chain unless --fork <folder> is given.
-const COMMANDS = ["status", "env", "add-tables", "fund-operator", "fund-relayer", "fund-faucet", "fund-bots", "pause", "unpause", "flag", "sweep"] as const;
+const COMMANDS = ["status", "env", "add-tables", "fund-operator", "fund-relayer", "fund-faucet", "fund-gifts", "fund-bots", "pause", "unpause", "flag", "sweep"] as const;
 type Command = (typeof COMMANDS)[number];
 const VALUE_FLAGS: Record<Command, readonly string[]> = {
   status: [], env: ["--out", "--bots-out", "--api-origin", "--web-origin"], "add-tables": [], "fund-operator": ["--amount"], "fund-relayer": ["--amount"],
-  "fund-faucet": ["--amount"], "fund-bots": ["--amount"], pause: [], unpause: [], flag: ["--address", "--flags"], sweep: [],
+  "fund-faucet": ["--amount"], "fund-gifts": ["--amount"], "fund-bots": ["--amount"], pause: [], unpause: [], flag: ["--address", "--flags"], sweep: [],
 };
 const BARE_FLAGS: Partial<Record<Command, readonly string[]>> = { "add-tables": ["--dry-run"], sweep: ["--server-stopped"] };
 const ARTIFACT = fileURLToPath(new URL("../../contracts/out/HandLedger.sol/HandLedger.json", import.meta.url));
@@ -58,6 +58,9 @@ async function main(): Promise<number> {
     }
     case "fund-faucet":
       await ops.fundFaucet(target, telAmount("--amount", flags.get("--amount")), print);
+      return 0;
+    case "fund-gifts":
+      await ops.fundGifts(target, telAmount("--amount", flags.get("--amount")), print);
       return 0;
     case "fund-bots":
       await ops.fundBots(target, telAmount("--amount", flags.get("--amount")), print);

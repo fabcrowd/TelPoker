@@ -4,8 +4,8 @@
   "chainId": 2017,
   "rpcUrl": "https://rpc.adiri.tel",
   "clientVersion": "not read",
-  "startedAt": "2026-12-23T05:21:14.533Z",
-  "finishedAt": "2026-12-23T05:29:24.781Z",
+  "startedAt": "2026-12-23T07:08:44.540Z",
+  "finishedAt": "2026-12-23T07:15:56.262Z",
   "rateLimitPerSecond": 10,
   "entries": [
     {
@@ -16,7 +16,7 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-23T05:29:24.781Z"
+      "date": "2026-12-23T07:15:56.262Z"
     },
     {
       "id": "newcomer.check.2",
@@ -26,7 +26,7 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-23T05:29:24.781Z"
+      "date": "2026-12-23T07:15:56.262Z"
     },
     {
       "id": "newcomer.check.3",
@@ -36,7 +36,7 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-23T05:29:24.781Z"
+      "date": "2026-12-23T07:15:56.262Z"
     },
     {
       "id": "newcomer.check.4",
@@ -46,17 +46,17 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-23T05:29:24.781Z"
+      "date": "2026-12-23T07:15:56.262Z"
     },
     {
       "id": "newcomer.check.5",
       "label": "Passed check",
-      "value": "4. claim: refused for the day's cap of this network (429 RATE_LIMITED, nothing sent); the newcomer got the same 5000000000000000 wei (50,000 chips) from the test wallet instead and the step is done; the claim transfer itself was not checked in this run",
+      "value": "4. claim: refused for the day's cap of this network (429 RATE_LIMITED, nothing sent); the newcomer got the same 1000000000000000000 wei (10,000,000 chips) from the test wallet instead and the step is done; the claim transfer itself was not checked in this run",
       "unit": "text",
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-23T05:29:24.781Z"
+      "date": "2026-12-23T07:15:56.262Z"
     },
     {
       "id": "newcomer.check.6",
@@ -66,7 +66,7 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-23T05:29:24.781Z"
+      "date": "2026-12-23T07:15:56.262Z"
     },
     {
       "id": "newcomer.check.7",
@@ -76,37 +76,37 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-23T05:29:24.781Z"
+      "date": "2026-12-23T07:15:56.262Z"
     },
     {
       "id": "newcomer.check.8",
       "label": "Passed check",
-      "value": "7. table 2: 2 bot(s) sat with the BOT tag, the newcomer's seat had none, hands 1798003344914, 1798003423988, 1798003502692 settled with the newcomer acting, it left, and the bots left 55 s later",
+      "value": "7. table 2: 2 bot(s) sat with the BOT tag, the newcomer's seat had none, hands 1798009791043, 1798009867946, 1798009926993 settled with the newcomer acting, it left, and the bots left 57 s later",
       "unit": "text",
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-23T05:29:24.781Z"
+      "date": "2026-12-23T07:15:56.262Z"
     },
     {
       "id": "newcomer.check.9",
       "label": "Passed check",
-      "value": "8. table 3: 1 bot(s) sat with the BOT tag, the newcomer's seat had none, hands 1798003638718 settled with the newcomer acting, it left, and the bots left 34 s later",
+      "value": "8. table 3: 1 bot(s) sat with the BOT tag, the newcomer's seat had none, hands 1798010044942 settled with the newcomer acting, it left, and the bots left 34 s later",
       "unit": "text",
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-23T05:29:24.781Z"
+      "date": "2026-12-23T07:15:56.262Z"
     },
     {
       "id": "newcomer.check.10",
       "label": "Passed check",
-      "value": "9. cash out: withdrew 1586100000000000 wei; PlayerVault holds 0 for the newcomer; wallet 4986099999228208 wei = claim 5000000000000000 - gas 771792 + hands -13900000000000 (2 wallet transactions)",
+      "value": "9. cash out: withdrew 1414600000000000 wei; PlayerVault holds 0 for the newcomer; wallet 999814599999228208 wei = claim 1000000000000000000 - gas 771792 + hands -185400000000000 (2 wallet transactions)",
       "unit": "text",
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-23T05:29:24.781Z"
+      "date": "2026-12-23T07:15:56.262Z"
     },
     {
       "id": "newcomer.check.11",
@@ -116,7 +116,7 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-23T05:29:24.781Z"
+      "date": "2026-12-23T07:15:56.262Z"
     },
     {
       "id": "newcomer.layout",
@@ -126,7 +126,7 @@
       "sampleSize": 5,
       "method": "[]",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-23T05:29:24.781Z"
+      "date": "2026-12-23T07:15:56.262Z"
     },
     {
       "id": "newcomer.notChecked",
@@ -136,7 +136,7 @@
       "sampleSize": 1,
       "method": "[\"step 4: the claim transfer, the second claim and the claim after a reload (the day's claims of this network are used up)\"]",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-23T05:29:24.781Z"
+      "date": "2026-12-23T07:15:56.262Z"
     },
     {
       "id": "newcomer.transactions",
@@ -146,7 +146,7 @@
       "sampleSize": 1,
       "method": "every transaction found on the chain",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-23T05:29:24.781Z",
+      "date": "2026-12-23T07:15:56.262Z",
       "txs": []
     }
   ],

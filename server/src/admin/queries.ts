@@ -1,7 +1,7 @@
 // Every database read of the admin dashboard. Selects only. Session tokens and client addresses are never read.
 import type { Db } from "../db/types";
 
-export const PLAYER_LIMIT = 100;
+export const PLAYERS_PER_PAGE = 50;
 export const CLAIM_LIMIT = 25;
 export const DAYS_SHOWN = 14;
 /** A claim is normally confirmed within seconds. */
@@ -58,6 +58,8 @@ const CLAIM_STATE = `case when c.address is null then null when c.confirmed_at i
 const ALL_CLAIMS = `(select address, amount_wei, tx_hash, created_at, confirmed_at, failed_at from faucet_claims
   union all select address, amount_wei, tx_hash, created_at, confirmed_at, null from faucet_claims_settled)`;
 
+const FOUND = "($1::text = '' or strpos(username_key, lower($1::text)) > 0 or starts_with(address, lower($1::text)))";
+
 export function adminQueries(db: Db, houseBots: ReadonlySet<string>) {
   const bots = [...houseBots];
   return {
@@ -81,13 +83,19 @@ export function adminQueries(db: Db, houseBots: ReadonlySet<string>) {
       return row;
     },
 
-    /** Newest first. `search` matches part of a username or the start of an address. */
-    players(search: string): Promise<PlayerRow[]> {
+    /** How many registered players the search finds: all of them for an empty one. */
+    async playerCount(search: string): Promise<number> {
+      const [row] = await db.query<{ n: number }>(`select count(*)::int as n from players where ${FOUND}`, [search]);
+      return row?.n ?? 0;
+    },
+
+    /** One page, from 1, newest first. `search` matches part of a username or the start of an address. */
+    players(search: string, page = 1): Promise<PlayerRow[]> {
       return db.query<PlayerRow>(
         `with shown as (
            select * from players
-           where $1::text = '' or strpos(username_key, lower($1::text)) > 0 or starts_with(address, lower($1::text))
-           order by created_at desc, username_key limit ${PLAYER_LIMIT}
+           where ${FOUND}
+           order by created_at desc, username_key limit ${PLAYERS_PER_PAGE} offset $2::int
          ), played as (
            select f.address, count(*)::int as hands, sum(f.net_wei)::text as net_wei, max(f.ended_at) as last_hand_at
            from player_hand_facts f join shown s on s.address = f.address join hands h using (hand_id)
@@ -98,7 +106,7 @@ export function adminQueries(db: Db, houseBots: ReadonlySet<string>) {
                 coalesce(${CLAIM_STATE}, (select 'confirmed' from faucet_claims_settled f where f.address = p.address limit 1)) as claim
          from shown p left join played d on d.address = p.address left join faucet_claims c on c.address = p.address
          order by p.created_at desc, p.username_key`,
-        [search],
+        [search, (page - 1) * PLAYERS_PER_PAGE],
       );
     },
 

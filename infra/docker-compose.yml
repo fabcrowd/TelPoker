@@ -110,8 +110,8 @@ services:
       - edge
     logging: *logging
 
-  # The operator's dashboard at /admin, behind a password. It reads the database and the server's public routes, and holds
-  # no key. Without ADMIN_PASSWORD it refuses to start.
+  # The operator's dashboard at /admin, behind a password. It reads the database, the server's public routes and the
+  # chain. Its one key opens the gift wallet; never give it the relayer's or the faucet's. Without ADMIN_PASSWORD it refuses to start.
   admin:
     image: ${SERVER_IMAGE:?set it in infra/.env}
     restart: unless-stopped
@@ -126,8 +126,15 @@ services:
       NODE_ENV: production
       ADMIN_HOST: 0.0.0.0
       ADMIN_PORT: "4300"
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_SERVER_URL: http://server:4000
+      # Giving chips is off while this key is empty.
+      ADMIN_GIFT_KEY: ${ADMIN_GIFT_KEY:-}
+      WEB_ORIGIN: ${WEB_ORIGIN:?set it in infra/.env}
+      TELCOIN_NETWORK: ${TELCOIN_NETWORK:?set it in infra/.env}
+      PLAYER_VAULT_ADDRESS: ${PLAYER_VAULT_ADDRESS:-}
+      TABLE_RPC_URL: ${TABLE_RPC_URL:-}
       DATABASE_URL: postgres://telcoinpoker:${POSTGRES_PASSWORD:?set it in infra/.env}@postgres:5432/telcoinpoker
       HOUSE_BOTS: ${HOUSE_BOTS:-}
     healthcheck:

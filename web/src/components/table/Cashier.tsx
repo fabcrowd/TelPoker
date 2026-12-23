@@ -11,7 +11,7 @@ import { authorizeCall, depositAndAuthorizeCall, depositCall, withdrawCall, type
 import { parseEarlierVaults } from "../../lib/table/earlierVaults";
 import { feeText } from "../../lib/table/fee";
 import { missingFor, suggestedDeposit } from "../../lib/table/funds";
-import { claimOpen } from "../../lib/onboarding/useFaucet";
+import { claimOnItsWay, claimOpen } from "../../lib/onboarding/useFaucet";
 import { EarlierVaults } from "./EarlierVaults";
 import { TableClaim, type TableClaimState } from "./TableClaim";
 import { renewSessionKey, requestBusy, withCandidateKey } from "../../lib/table/renewKey";
@@ -69,6 +69,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   }, [touched, suggested]);
   const missing = minBuyIn === null || atTable !== null ? 0n : (missingFor(minBuyIn, session) ?? 0n);
   const canClaim = claim !== null && claimOpen(claim);
+  const claimSent = claim !== null && claimOnItsWay(claim);
   const [withdrawText, setWithdrawText] = useState("");
   const [error, setError] = useState<string | null>(null);
   // Which button started the transaction in flight: it shows what is happening and every other cashier button but Withdraw stays off until it ends.
@@ -178,6 +179,16 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   };
   const rate = rateText();
   const firstTime = decision === "first-time";
+  // While the player has too little for this table, the claim or what is missing comes first.
+  const depositNext = firstTime && missing === 0n;
+  // After a deposit with an ended key the renewal is the next step, so its button stands beside the confirmation.
+  const renewNext = added !== null && atTable === null;
+  const renewButton =
+    decision !== null && needsRenewal(decision) ? (
+      <button type="button" className="tp-btn primary" onClick={() => void tracked("renew", renew)} disabled={othersOff} aria-busy={busy === "renew"} data-testid="renew-session-key">
+        {label("renew", "Renew session key")}
+      </button>
+    ) : null;
   // The newest deposit or key request, so its refusal or failure shows beside the buttons and not only under the Receipt tab.
   // While one is under way, only its own record counts: the last one's message says nothing about it.
   const newerThan = busy !== null && busyState !== null ? busyState.afterId : 0;
@@ -189,7 +200,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
     <section className={`tp-panel ${styles.section}`} data-testid="cashier" aria-label="Cashier">
       <h2 className="t-h3">Cashier</h2>
       {claim !== null ? <TableClaim claim={claim} short={missing > 0n} testId="cashier-claim" /> : null}
-      {missing > 0n && !canClaim ? (
+      {missing > 0n && !canClaim && !claimSent ? (
         <p className="t-small c-amber" role="status" data-testid="cashier-missing">
           You need {exactLabel(missing)} more for this table. <Link href="/">See the other tables</Link>
         </p>
@@ -225,7 +236,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
       {chain && account && EARLIER_VAULTS.length > 0 ? <EarlierVaults owner={account} reader={chain.reader} vaults={EARLIER_VAULTS} txs={txs} /> : null}
       {rate ? <p className="t-small c-2">{rate}</p> : null}
       <div className="tp-field" data-testid="add-tel-field">
-        {firstTime ? (
+        {depositNext ? (
           <p className="t-small" data-testid="first-deposit-steps">
             To take a seat: press Add {unitName()}, confirm in your wallet, then pick an empty seat.
           </p>
@@ -233,7 +244,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
         <label htmlFor="add-amount">Add {unitName()} (wallet to lobby balance)</label>
         <div className={styles.inline}>
           <input id="add-amount" className="tp-input t-num" inputMode="decimal" value={addText} onChange={(e) => { setTouched(true); setAddText(e.target.value); }} data-testid="add-tel-amount" />
-          <button type="button" className={`tp-btn ${firstTime ? "primary" : "chain"}`} onClick={() => void tracked("add", add)} disabled={othersOff} aria-busy={busy === "add"} data-testid="add-tel-button">
+          <button type="button" className={`tp-btn ${depositNext ? "primary" : "chain"}`} onClick={() => void tracked("add", add)} disabled={othersOff} aria-busy={busy === "add"} data-testid="add-tel-button">
             {label("add", `Add ${unitName()}`)}
           </button>
         </div>
@@ -241,6 +252,12 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
           <p className="t-small c-mint" role="status" data-testid="add-confirmed">
             {exactLabel(added)} added to your lobby balance.
           </p>
+        ) : null}
+        {renewNext && renewButton !== null ? (
+          <div className={styles.inline} data-testid="cashier-renew-next">
+            <span className="t-small">Renew your session key to sit.</span>
+            {renewButton}
+          </div>
         ) : null}
         {canPickSeat ? (
           <div className={styles.inline} data-testid="cashier-pick-seat">
@@ -307,11 +324,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
         and back. It cannot withdraw and cannot send TEL anywhere else.
         {decision === "ready" ? " It is active." : ""}
       </p>
-      {decision !== null && needsRenewal(decision) ? (
-        <button type="button" className="tp-btn primary" onClick={() => void tracked("renew", renew)} disabled={othersOff} aria-busy={busy === "renew"} data-testid="renew-session-key">
-          {label("renew", "Renew session key")}
-        </button>
-      ) : null}
+      {renewNext ? null : renewButton}
       {error ? (
         <p className="c-coral t-small" role="alert" data-testid="cashier-error">
           {error}
