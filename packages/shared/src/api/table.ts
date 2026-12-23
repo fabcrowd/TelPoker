@@ -86,6 +86,8 @@ export const motionSchema = z.discriminatedUnion("kind", [
 /** Votes move no chips and are not signed: the connection has proved the session key, as for `watch`. */
 export const startVoteMessageSchema = z.object({ type: z.literal("startVote"), table: tableId, motion: motionSchema });
 export const castVoteMessageSchema = z.object({ type: z.literal("castVote"), table: tableId, voteId: z.string().min(1).max(40), yes: z.boolean() });
+/** Gives up the sender's held seat. It moves no chips, so like a vote it is not signed. */
+export const releaseSeatMessageSchema = z.object({ type: z.literal("releaseSeat"), table: tableId });
 export const pingMessageSchema = z.object({ type: z.literal("ping") });
 
 export const clientMessageSchema = z.discriminatedUnion("type", [
@@ -98,6 +100,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   showCardsMessageSchema,
   startVoteMessageSchema,
   castVoteMessageSchema,
+  releaseSeatMessageSchema,
   pingMessageSchema,
 ]);
 
@@ -110,6 +113,7 @@ export type ClientLeaveMessage = z.output<typeof leaveMessageSchema>;
 export type ClientShowCardsMessage = z.output<typeof showCardsMessageSchema>;
 export type ClientStartVoteMessage = z.output<typeof startVoteMessageSchema>;
 export type ClientCastVoteMessage = z.output<typeof castVoteMessageSchema>;
+export type ClientReleaseSeatMessage = z.output<typeof releaseSeatMessageSchema>;
 export type Motion = z.output<typeof motionSchema>;
 export type ClientMessage = z.output<typeof clientMessageSchema>;
 
@@ -240,6 +244,14 @@ export interface PendingView {
   bot: boolean;
 }
 
+/** A free seat kept for the player who ran out of chips in it. The table service's promise, not the contract's. */
+export interface SeatHoldView {
+  seat: number;
+  username: string;
+  /** Wall-clock milliseconds, server clock, as `TurnView.deadlineMs`. */
+  untilMs: number;
+}
+
 export interface HandResultSeat {
   seat: number;
   username: string;
@@ -331,6 +343,8 @@ export interface PublicTableState {
   houseBots: number;
   seats: PublicSeatView[];
   pending: PendingView[];
+  /** Seats held for players who ran out of chips; empty when there are none. Absent only from an older table service, which holds no seat. */
+  holds?: SeatHoldView[];
   hand: PublicHandView | null;
   lastResult: HandResultView | null;
   handsPlayed: number;

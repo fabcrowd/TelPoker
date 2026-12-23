@@ -20,6 +20,7 @@ import { exactLabel } from "../../lib/table/amounts";
 import { needsRenewal } from "../../lib/table/sessionKey";
 import { unitName } from "../../lib/unit";
 import { useTableSettings } from "../../lib/table/settings";
+import { heldForOthers } from "../../lib/table/topUp";
 import type { Signer } from "../../lib/table/signing";
 import { viewProbes } from "../../lib/table/txGuard";
 import { useTableConfig } from "../../lib/table/useTableConfig";
@@ -52,8 +53,10 @@ import { Stage } from "./Stage";
 import styles from "./Table.module.css";
 import { Ticker } from "./Ticker";
 import { TopBar } from "./TopBar";
+import { TopUpBar, TopUpPanel } from "./TopUp";
 import { TxList } from "./TxList";
 import { tableActions } from "./useTableActions";
+import { useTopUp } from "./useTopUp";
 import { BotMenu, VoteBar, VotesPanel, type BotMenuAt } from "./Votes";
 
 const CLOCK_TICK_MS = 200;
@@ -179,17 +182,34 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const actRef = useRef(act);
   actRef.current = act;
   const onAct = useCallback<ActionAreaProps["onAct"]>((a, n, shown, queued) => actRef.current.act(a, n, shown, queued), []);
+  // Set by Leave, Leave from my wallet and Force exit: a seat then held for me is given up, not bought into.
+  // It holds the hand the press was made in ("" between hands), until I am dealt into a later one.
+  const choseToLeave = useRef<string | null>(null);
+  const handRef = useRef("");
+  handRef.current = noticeHand ?? "";
+  const saveAutoTopUp = useCallback((autoTopUp: boolean): void => update({ autoTopUp }), [update]);
+  const topUp = useTopUp({ tableId, state: rawState, username, ready: signer !== null && socket.authed, lobby: session.lobby, noticeSeq: socket.noticeSeq, auto: settings.autoTopUp, waiting: held.runout || held.holding || held.state?.hand?.handId !== rawState?.hand?.handId, left: choseToLeave, saveAuto: saveAutoTopUp, actions: actRef });
+  const rememberAmount = topUp.remember;
+  // One buy-in sheet at a time: the popup takes the place of an open sit sheet.
+  useEffect(() => {
+    if (topUp.popup) closeSit();
+  }, [topUp.popup, closeSit]);
   const onLeave = useCallback((): void => {
+    choseToLeave.current = handRef.current;
     void actRef.current.leave().then((sent) => {
       if (sent) setLeaving(true);
+      else choseToLeave.current = null;
     });
   }, []);
   const onConfirmSit = useCallback((seat: number, wei: bigint): void => {
     void actRef.current.sit(seat, wei).then((sent) => {
-      if (sent) setSitting(seat);
+      if (!sent) return;
+      rememberAmount(wei);
+      setSitting(seat);
     });
-  }, []);
+  }, [rememberAmount]);
   const onLeaveDirect = useCallback((): void => {
+    choseToLeave.current = handRef.current;
     clearLocal();
     void actRef.current.leaveDirect();
   }, [clearLocal]);
@@ -208,7 +228,10 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const menuFor = botMenu !== null && rawState?.seats.some((s) => s.seat === botMenu.seat && s.bot && s.username === botMenu.username) ? botMenu : null;
   // Votes are never held back with the finished hand: they run on the newest state.
   const votes = rawState?.votes ?? null;
-  const onForceExit = useCallback(() => void actRef.current.forceExit(), []);
+  const onForceExit = useCallback((): void => {
+    choseToLeave.current = handRef.current;
+    void actRef.current.forceExit();
+  }, []);
 
   const onShowCards = useCallback((handId: string, cards: [boolean, boolean]): boolean => actRef.current.showCards(handId, cards), []);
 
@@ -241,7 +264,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
 
   // A signed-in player with no seat needs the cashier first, so the docked drawer opens on it by itself, and closes once they sit.
   // On a narrow screen the drawer is a sheet over the table and never opens by itself.
-  const needsCashier = session.me?.profile != null && mySeat === null && state !== null;
+  const needsCashier = session.me?.profile != null && mySeat === null && state !== null && !topUp.holding;
   useEffect(() => {
     if (window.innerWidth >= DRAWER_WIDE) return;
     if (needsCashier && window.innerWidth < FULL_BAR_PX) return;
@@ -469,10 +492,11 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
                   hole={hole}
                   commitment={commitment}
                   result={result}
-                  canSit={ready && username !== null && mySeat === null && !myPendingBuyIn}
+                  canSit={ready && username !== null && mySeat === null && !myPendingBuyIn && !topUp.busy}
                   settings={settings}
                   layoutName={portrait ? "port" : "land"}
                   nowMs={nowMs}
+                  heldSeats={heldForOthers(rawState, username)}
                   onSit={setSitSeat}
                   onBotMenu={votes !== null ? onBotMenu : undefined}
                   actions={tracker.tags}
@@ -566,7 +590,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={(promptInBand ? stepPrompt : null) ?? profilePrompt ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={mySeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={(promptInBand ? stepPrompt : null) ?? profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={mySeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} />
@@ -619,7 +643,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
             </>
           ),
           votes: rawState !== null && votes !== null ? <VotesPanel state={rawState} votes={votes} seated={mySeat !== null} onStart={onStartVote} /> : undefined,
-          settings: <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} />,
+          settings: <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} autoTopUpOffered={rawState?.holds !== undefined} />,
           help: (
             <>
               {mySeat !== null || (chain !== null && account !== null) ? (
@@ -631,9 +655,10 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         }}
       />
       {menuFor !== null && votes !== null ? <BotMenu key={`${menuFor.seat}:${menuFor.x}:${menuFor.y}`} at={menuFor} votes={votes} seated={mySeat !== null} onStart={onStartVote} onClose={closeBotMenu} /> : null}
-      {state && sitSeat !== null && mySeat === null ? (
+      {state && sitSeat !== null && mySeat === null && !topUp.busy && !topUp.popup ? (
         <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} keyPending={keyPending} onConfirm={onConfirmSit} onCancel={closeSit} onOpenCashier={sitToCashier} />
       ) : null}
+      {rawState && topUp.popup ? <TopUpPanel topUp={topUp} rules={rawState.rules} lobby={session.lobby} onOpenCashier={openCashier} /> : null}
     </>
   );
 }

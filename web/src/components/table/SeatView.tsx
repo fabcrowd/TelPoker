@@ -40,6 +40,8 @@ export interface SeatViewProps {
   seconds?: number | null;
   pendingLeave: boolean;
   canSit: boolean;
+  /** The free seat is kept for another player. */
+  held?: boolean;
   keyPending?: boolean;
   minBuyIn: string;
   /** What the seat won in the hand just settled, as wei text, or null. */
@@ -242,6 +244,10 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
             ) : p.pendingBuyIn ? (
               <div className="name" data-testid={`seat-${p.seatNo}-pending`}>
                 <span className="tp-spinner" aria-hidden="true" /> Joining…
+              </div>
+            ) : p.held ? (
+              <div className="name" data-testid={`seat-${p.seatNo}-held`}>
+                Held<span className="sr-only"> for another player, seat {p.seatNo + 1}</span>
               </div>
             ) : (
               <>

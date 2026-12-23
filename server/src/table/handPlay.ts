@@ -55,6 +55,8 @@ export interface HandContext {
   random?: RandomSource;
   now(): number;
   isLeaving(seat: number): boolean;
+  /** A leave of this player is under way here, or a reload has shown the seat as leaving. The chain is asked too. */
+  askedToLeave(seat: number, owner: Address): boolean;
   displayName(owner: Address, seat: number): string;
   isBot(owner: Address): boolean;
   /** The public state changed; publish it. */
@@ -80,7 +82,7 @@ export type HandOutcome =
   /** The table stops and the hand did not end within the grace: it stays open on the chain, where players can time it out or void it. */
   | { kind: "abandoned" }
   /** `settledAtMs`: the server's clock when settle was confirmed. */
-  | { kind: "settled"; rake: bigint; result: HandResultView; settledAtMs: number; hand: SettledHand; turns: SeatTurns[]; runoutStreets: number }
+  | { kind: "settled"; rake: bigint; result: HandResultView; settledAtMs: number; hand: SettledHand; turns: SeatTurns[]; runoutStreets: number; busted: { seat: number; owner: Address }[] }
   | { kind: "voided"; missing: MissingSeat[]; result: HandResultView };
 
 interface Deferred<T> {
@@ -661,6 +663,20 @@ export class HandPlay {
     this.#stage = "settling";
     this.#tableHands();
     this.ctx.changed();
+    const snap = this.#snapshot as HandSnapshot;
+    // Asked before the settle, which frees an empty seat, of every seat that can end with nothing. Not awaited here, so it
+    // never delays the settle; a read that fails counts as "was leaving", so no seat is held on a guess.
+    const stays = snap.seats.map((seat, pos) => {
+      const owner = snap.owners[pos] as Address;
+      if (engine.stacks[pos] !== 0n || this.ctx.askedToLeave(seat, owner)) return false;
+      // A read that does not answer soon counts as a failed one, so it never holds back the result.
+      const limit = timer(this.ctx.options.seatReadLimitMs);
+      const read = this.ctx.chain.seatOf(this.ctx.table, seat).then(
+        (now) => !now.leaving && now.owner.toLowerCase() === owner.toLowerCase(),
+        () => false,
+      );
+      return Promise.race([read, limit.promise.then(() => false)]).finally(limit.cancel);
+    });
     const done = await this.ctx.chain.settle(this.handId, this.#dealer.revealSeed());
     const settledAtMs = this.ctx.now();
     if (done.kind === "voided") throw new DivergenceError(`the chain voided the hand at settle (reason ${done.reason})`);
@@ -671,7 +687,6 @@ export class HandPlay {
     if (!same || settled.rake !== done.rake || settled.uncalled !== done.uncalled) {
       throw new DivergenceError("the engine's payouts differ from the chain's");
     }
-    const snap = this.#snapshot as HandSnapshot;
     await this.#checkStacks(settled.state, snap);
     this.#board = board.slice(0, engine.boardCount);
     this.#engine = settled.state;
@@ -698,7 +713,10 @@ export class HandPlay {
       uncalled: done.uncalled,
     };
     const turns = [...this.#turns].map(([seat, acted]) => ({ seat, owner: snap.owners[snap.seats.indexOf(seat)] as Address, acted: acted || this.#present.has(seat) }));
-    return { kind: "settled", rake: done.rake, result, settledAtMs, hand, turns, runoutStreets: this.#runoutStreets };
+    // The settle freed these seats on the chain: nothing was left in them. A player who was leaving anyway is left out.
+    const stayed = await Promise.all(stays);
+    const busted = snap.seats.flatMap((seat, pos) => (settled.state.stacks[pos] === 0n && stayed[pos] === true ? [{ seat, owner: snap.owners[pos] as Address }] : []));
+    return { kind: "settled", rake: done.rake, result, settledAtMs, hand, turns, runoutStreets: this.#runoutStreets, busted };
   }
 
   /** The stacks the chain holds after settle must equal the engine's, hand fee taken: payouts alone would miss a fee difference. */

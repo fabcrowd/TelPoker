@@ -15,3 +15,24 @@ it("switches table amounts between TEL and big blinds", () => {
   fireEvent.click(group.getByRole("button", { name: "Off" }));
   expect(onChange).toHaveBeenLastCalledWith({ units: "tel" });
 });
+
+it("offers auto top up only when the table service holds seats, or to turn it off", () => {
+  const show = (autoTopUp: boolean, offered: boolean) =>
+    render(<SettingsPanel settings={{ ...DEFAULT_SETTINGS, autoTopUp }} onChange={() => undefined} wallets={[]} activeRdns={null} onChooseWallet={() => undefined} autoTopUpOffered={offered} />);
+  const first = show(false, false);
+  expect(screen.queryByRole("group", { name: "Auto top up" })).toBeNull();
+  first.unmount();
+  show(true, false);
+  expect(screen.getByRole("group", { name: "Auto top up" })).toBeTruthy();
+});
+
+it("turns auto top up on and off, off by default", () => {
+  const onChange = vi.fn();
+  render(<SettingsPanel settings={DEFAULT_SETTINGS} onChange={onChange} wallets={[]} activeRdns={null} onChooseWallet={() => undefined} autoTopUpOffered />);
+  const group = within(screen.getByRole("group", { name: "Auto top up" }));
+  expect(group.getByRole("button", { name: "Off" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(group.getByRole("button", { name: "On" }));
+  expect(onChange).toHaveBeenLastCalledWith({ autoTopUp: true });
+  fireEvent.click(group.getByRole("button", { name: "Off" }));
+  expect(onChange).toHaveBeenLastCalledWith({ autoTopUp: false });
+});

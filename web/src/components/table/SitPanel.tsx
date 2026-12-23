@@ -1,7 +1,7 @@
 "use client";
 
 import { parseWeiString, type TableRulesView } from "@telcoinpoker/shared";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { parseAmount, parseAmountMessage } from "../../lib/parseTel";
 import { amountLabel, exactLabel, exactText, toDecimal } from "../../lib/table/amounts";
 import { unitName } from "../../lib/unit";
@@ -19,17 +19,27 @@ export interface SitPanelProps {
   onOpenCashier: () => void;
   /** The table service has not accepted the session key yet: nothing can be sent. */
   keyPending?: boolean;
+  /** The rest is for a sheet that buys in with other words (the top-up popup). Absent: the sit sheet. */
+  title?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  startWith?: bigint;
+  /** What the second button does, when it is not what Escape and the backdrop do. */
+  onDecline?: () => void;
+  testIds?: { panel: string; confirm: string; cancel: string };
+  /** Shown above the buttons. */
+  children?: ReactNode;
 }
 
 const SIXTY_BB = 60n;
 export const KEY_WAIT_TEXT = "Connecting your session key…";
 
 /** The buy-in sheet over the dimmed table (UI-DESIGN 9.4). It needs no wallet pop-up: the session key signs it. */
-export function SitPanel({ seat, rules, lobby, onConfirm, onCancel, onOpenCashier, keyPending = false }: SitPanelProps) {
+export function SitPanel({ seat, rules, lobby, onConfirm, onCancel, onOpenCashier, keyPending = false, title = `Sit at seat ${seat + 1}`, confirmLabel = "Sit here", cancelLabel = "Cancel", startWith, onDecline, testIds, children }: SitPanelProps) {
   const min = parseWeiString(rules.minBuyIn);
   const max = parseWeiString(rules.maxBuyIn);
   const bigBlind = parseWeiString(rules.bigBlind);
-  const [text, setText] = useState(toDecimal(min));
+  const [text, setText] = useState(toDecimal(startWith ?? min));
   const [error, setError] = useState<string | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
   useDialogFocus(sheetRef, onCancel);
@@ -46,8 +56,8 @@ export function SitPanel({ seat, rules, lobby, onConfirm, onCancel, onOpenCashie
 
   return (
     <div className={styles.backdrop} onClick={onCancel} data-testid="sit-backdrop">
-      <div ref={sheetRef} className={`tp-panel-raised ${styles.sheet}`} role="dialog" aria-modal="true" aria-label={`Sit at seat ${seat + 1}`} onClick={(e) => e.stopPropagation()} data-testid="sit-panel">
-        <h2 className="t-h3">Sit at seat {seat + 1}</h2>
+      <div ref={sheetRef} className={`tp-panel-raised ${styles.sheet}`} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()} data-testid={testIds?.panel ?? "sit-panel"}>
+        <h2 className="t-h3">{title}</h2>
         <div className="tp-field">
           <label htmlFor="sit-amount">
             Buy-in ({unitName()}, {exactText(min)} to {exactText(max)}), from your lobby balance
@@ -79,12 +89,13 @@ export function SitPanel({ seat, rules, lobby, onConfirm, onCancel, onOpenCashie
             </button>
           </p>
         ) : null}
+        {children}
         <div className={styles.inline}>
-          <button type="button" className="tp-btn primary" onClick={confirm} disabled={keyPending} data-testid="sit-confirm">
-            Sit here
+          <button type="button" className="tp-btn primary" onClick={confirm} disabled={keyPending} data-testid={testIds?.confirm ?? "sit-confirm"}>
+            {confirmLabel}
           </button>
-          <button type="button" className="tp-btn quiet" onClick={onCancel}>
-            Cancel
+          <button type="button" className="tp-btn quiet" onClick={onDecline ?? onCancel} data-testid={testIds?.cancel}>
+            {cancelLabel}
           </button>
         </div>
         {keyPending ? (

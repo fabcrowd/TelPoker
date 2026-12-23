@@ -1,6 +1,6 @@
 import { MIN_BUY_IN_WEI, PLAYER_DEPOSIT_WEI, PLAYER_FUNDING_WEI, REBUY_WEI } from "../config.js";
 import { lobbyOf, seatedAt } from "./chainView.js";
-import { addTel, sitDown } from "./onboard.js";
+import { addTel, dismissTopUp, sitDown } from "./onboard.js";
 import type { Player } from "./player.js";
 import { milestone, type RunEnv, type RunStats } from "./runTypes.js";
 
@@ -59,6 +59,7 @@ export class Resitter {
 
   private async sit(p: Player, want: bigint): Promise<void> {
     const { reader } = this.env;
+    await dismissTopUp(p);
     let lobby = await lobbyOf(reader, p.address);
     if (lobby < MIN_BUY_IN_WEI) {
       const wallet = await reader.client.getBalance({ address: p.address });

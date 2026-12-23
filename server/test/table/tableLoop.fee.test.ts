@@ -80,7 +80,9 @@ describe("hand fee", () => {
     await s.loop.start();
     await until(() => s.sink.results().length >= 1, "a hand");
     expect(s.sink.results()[0]?.seats.map((x) => x.seat)).toEqual([0, 1]);
-    expect(s.ledger.core.seats.get(2)?.stack).toBe(FEE);
+    // Its chips went back to the lobby balance between hands, and the seat is held (tableLoop.seatHolds.test.ts).
+    expect(s.ledger.core.seats.has(2)).toBe(false);
+    expect(s.ledger.core.lobby.get(s.players[2]?.address.toLowerCase() as string)).toBe(FEE);
   });
 
   it("a void refunds the fee: every seat is back at its stack from before the hand", async () => {

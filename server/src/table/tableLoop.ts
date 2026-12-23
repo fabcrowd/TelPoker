@@ -24,6 +24,7 @@ import { HandPlay, OK, refuse, RESYNC_MAX_RETRIES, type HandContext, type Missin
 import type { RandomSource } from "./dealer";
 import { dueAtMs, SupersededError, sendTimeGated } from "./timeGate";
 import type { TxTimings } from "./txTimings";
+import { SeatHolds } from "./seatHolds";
 import { TableVotes, type MotionFacts, type Voter } from "./votes";
 import {
   DEFAULT_LOOP_OPTIONS,
@@ -163,6 +164,8 @@ export class TableLoop {
   /** Seat to its owner and the time this process first saw that owner in it. */
   #seenSeated = new Map<number, { owner: Address; at: number }>();
   readonly #votes: TableVotes;
+  /** Seats kept for players who ran out of chips. */
+  readonly #seatHolds: SeatHolds;
   /** House bots the players voted out, lower-case address to username, until no person is seated. */
   readonly #botsOut = new Map<string, string>();
   /** The level still to be set: one more after a passed vote, 0 once no person was seated. Kept until it is on the chain. */
@@ -209,6 +212,7 @@ export class TableLoop {
     this.#recorder = deps.recorder;
     this.#houseBots = deps.houseBots ?? new Set();
     this.#votes = new TableVotes({ now: this.#now, changed: () => this.#publish(), passed: (facts) => this.#agreed(facts) });
+    this.#seatHolds = new SeatHolds({ ms: this.#options.seatHoldMs, now: this.#now, changed: () => this.#publish() });
   }
 
   // ------------------------------------------------------------------ lifecycle
@@ -245,6 +249,7 @@ export class TableLoop {
       }
     }
     if (this.#status !== "halted") this.#status = "stopped";
+    this.#seatHolds.clear();
     this.#publish();
   }
 
@@ -309,6 +314,8 @@ export class TableLoop {
       houseBots: [...this.#houseBots].filter((bot) => !this.#botsOut.has(bot)).length,
       seats,
       pending: this.#pending.map(({ owner: _owner, ...view }) => view),
+      // Always sent, also when empty: its presence tells the page that this table service holds seats.
+      holds: this.#seatHolds.view(),
       hand: this.#play?.publicView() ?? null,
       lastResult: this.#lastResult,
       handsPlayed: this.#handsPlayed,
@@ -358,6 +365,7 @@ export class TableLoop {
       if (msg.seat >= config.maxSeats) return refuse("REJECTED", "No such seat.");
       if (amount < config.minBuyIn || amount > config.maxBuyIn) return refuse("REJECTED", "The buy-in is outside the table's range.");
       if (this.#seatTaken(msg.seat)) return refuse("REJECTED", "That seat is taken.");
+      if (this.#seatHolds.blocks(msg.seat, owner)) return refuse("REJECTED", "That seat is held for its player for a minute.");
       if (this.#holds(owner)) return refuse("REJECTED", "You already have a seat or a request at this table.");
       if (this.#pending.length >= MAX_PENDING_PER_TABLE) return refuse("RATE_LIMITED", "Too many requests are queued.");
       const call: BuyInCall = {
@@ -528,7 +536,30 @@ export class TableLoop {
   }
 
   #seatTaken(seat: number): boolean {
-    return this.#seats.has(seat) || this.#pending.some((p) => p.kind === "buyIn" && p.seat === seat);
+    // A seat of the open hand stays taken until the hand is over here too: a reload after the settle may already show a
+    // busted player's seat as free, before its hold exists.
+    return this.#seats.has(seat) || this.#play?.overlays().has(seat) === true || this.#pending.some((p) => p.kind === "buyIn" && p.seat === seat);
+  }
+
+  releaseSeat(owner: Address): Reply {
+    this.#seatHolds.release(owner);
+    return OK;
+  }
+
+  #holdSeat(seat: number, owner: Address): void {
+    // A player who asked to leave wants out, and a bot has its own way back.
+    if (!this.#askedToLeave(seat, owner) && !this.isBot(owner)) this.#seatHolds.add(seat, owner, this.#names.get(lower(owner))?.username ?? `Seat ${seat}`);
+  }
+
+  #askedToLeave(seat: number, owner: Address): boolean {
+    return this.#pending.some((p) => p.kind === "leave" && lower(p.owner) === lower(owner)) || this.#seats.get(seat)?.leaving === true;
+  }
+
+  /** Between hands: a stack too short to be dealt in goes to its owner's lobby balance, and the seat is held. */
+  async #removeDust(): Promise<void> {
+    const fee = (this.#config as OnChainTableConfig).handFee;
+    const due = (): ChainSeat[] => [...this.#seats.values()].filter((s) => !this.isBot(s.owner) && s.stack > 0n && s.stack <= fee);
+    await this.#removeBetweenHands(due, null);
   }
 
   #holds(owner: Address): boolean {
@@ -601,6 +632,7 @@ export class TableLoop {
       } catch (error) {
         this.#log?.warn({ table: this.table, reason: safeReason(error) }, "reload after a relayed call failed");
       }
+      if (item.kind === "buyIn") this.#seatHolds.release(item.owner);
       this.#poke();
     })();
     this.#relayed = this.#relayed.then(() => work);
@@ -615,6 +647,7 @@ export class TableLoop {
         const requests = this.#nextPendingId;
         await this.#reload();
         await this.#applyVotes();
+        await this.#removeDust();
         const ready = await this.#readyToOpen();
         // The work above runs inside the gap after a settled hand; only what is left of the gap is waited for.
         const waited = await this.#waitForGap();
@@ -673,16 +706,18 @@ export class TableLoop {
     return !seat.leaving && seat.stack > (this.#config as OnChainTableConfig).handFee;
   }
 
-  async #removeSeat(seat: ChainSeat, reason: string): Promise<void> {
+  /** `reason` is told to the owner; null removes silently. False when the seat had already been given up. */
+  async #removeSeat(seat: ChainSeat, reason: string | null): Promise<boolean> {
     try {
       await this.#chain.removeSeat(this.table, seat.seat);
     } catch (error) {
       if (!(error instanceof CallRevertedError)) throw error;
       if (await this.#stillHolds(seat)) throw new Error(`removeSeat of seat ${seat.seat} reverted although its owner still holds it`);
       this.#log?.warn({ table: this.table, seat: seat.seat }, "removeSeat was refused: the seat was already given up");
-      return;
+      return false;
     }
-    this.#sink.sendTo(seat.owner, { type: "error", code: "REMOVED", message: reason });
+    if (reason !== null) this.#sink.sendTo(seat.owner, { type: "error", code: "REMOVED", message: reason });
+    return true;
   }
 
   /** After a refused removeSeat: true when the owner still has the seat and has not asked to leave. */
@@ -718,7 +753,7 @@ export class TableLoop {
   }
 
   /** Removes the seats `due` names, asked again before every removal. A seat that asked to leave is left alone. True when one was due. */
-  async #removeBetweenHands(due: () => ChainSeat[], reason: string): Promise<boolean> {
+  async #removeBetweenHands(due: () => ChainSeat[], reason: string | null): Promise<boolean> {
     const next = (): ChainSeat | undefined => (this.#stopping || this.#halted() ? undefined : due().find((s) => !s.leaving));
     if (next() === undefined) return false;
     await this.#serial(async () => {
@@ -727,7 +762,8 @@ export class TableLoop {
       if (this.#stopping || this.#halted()) return;
       await this.#reload(); // drops the seats that are gone
       for (let seat = next(); seat !== undefined; seat = next()) {
-        await this.#removeSeat(seat, reason);
+        // A silent removal is the dust one: its seat is held instead.
+        if ((await this.#removeSeat(seat, reason)) && reason === null) this.#holdSeat(seat.seat, seat.owner);
         this.#timeouts.forget(seat.seat);
         this.#seats.delete(seat.seat);
       }
@@ -747,6 +783,7 @@ export class TableLoop {
       random: this.#random,
       now: this.#now,
       isLeaving: (seat) => this.#seats.get(seat)?.leaving ?? false,
+      askedToLeave: (seat, owner) => this.#askedToLeave(seat, owner),
       displayName: (owner, seat) => this.#names.get(lower(owner))?.username ?? `Seat ${seat}`,
       isBot: (owner) => this.isBot(owner),
       changed: () => this.#publish(),
@@ -776,6 +813,8 @@ export class TableLoop {
       this.#lastResult = outcome.result;
       this.#lastOwners = new Map(outcome.kind === "settled" ? outcome.hand.seats.map((s) => [s.seat, s.owner]) : []);
       if (outcome.kind === "settled") {
+        // Before the reload, so the first state that shows the seat free also shows it held.
+        for (const { seat, owner } of outcome.busted) this.#holdSeat(seat, owner);
         // Counted from the settle, so the reload (which shows paid-out leavers), the sweep and the checks for the next hand
         // run inside the gap. Buy-ins and leaves relayed during it run on their own; the main loop waits for them before openHand.
         this.#openNotBeforeMs = outcome.settledAtMs + this.#options.handGapMs + outcome.runoutStreets * this.#options.runoutStreetMs;

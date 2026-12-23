@@ -298,6 +298,11 @@ export class FakeLedger implements ChainAdapter {
     return Promise.resolve(this.core.block);
   }
 
+  seatOf(_table: number, seat: number): Promise<ChainSeat> {
+    const held = this.core.seats.get(seat);
+    return Promise.resolve(held === undefined ? { seat, owner: "0x0000000000000000000000000000000000000000", stack: 0n, leaving: false } : { ...held });
+  }
+
   loadTable(): Promise<TableChainState> {
     const { core } = this;
     return Promise.resolve({

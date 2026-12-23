@@ -16,6 +16,13 @@ describe("parseSettings", () => {
     expect(parseSettings(JSON.stringify({ felt: "blue" })).units).toBe("tel");
   });
 
+  it("tops up by itself only when exactly true was stored", () => {
+    expect(DEFAULT_SETTINGS.autoTopUp).toBe(false);
+    expect(parseSettings(JSON.stringify({ autoTopUp: true })).autoTopUp).toBe(true);
+    for (const autoTopUp of ["true", 1, "on", null, {}]) expect(parseSettings(JSON.stringify({ autoTopUp })).autoTopUp).toBe(false);
+    expect(parseSettings("not json").autoTopUp).toBe(false);
+  });
+
   it("asks about my cards after a hand unless a choice was stored", () => {
     expect(DEFAULT_SETTINGS.afterHand).toBe("ask");
     for (const afterHand of ["ask", "muck", "show"]) expect(parseSettings(JSON.stringify({ afterHand })).afterHand).toBe(afterHand);

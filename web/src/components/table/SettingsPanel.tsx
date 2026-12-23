@@ -33,9 +33,11 @@ export interface SettingsPanelProps {
   wallets: DiscoveredWallet[];
   activeRdns: string | null;
   onChooseWallet: (rdns: string) => void;
+  /** The table service holds seats, so auto top up can work. Without it the row shows only while the setting is on, to turn it off. */
+  autoTopUpOffered?: boolean;
 }
 
-export function SettingsPanel({ settings, onChange, wallets, activeRdns, onChooseWallet }: SettingsPanelProps) {
+export function SettingsPanel({ settings, onChange, wallets, activeRdns, onChooseWallet, autoTopUpOffered = false }: SettingsPanelProps) {
   return (
     <section className={`tp-panel ${styles.section}`} aria-label="Table settings" data-testid="settings">
       <h2 className="t-h3">Table settings</h2>
@@ -48,6 +50,12 @@ export function SettingsPanel({ settings, onChange, wallets, activeRdns, onChoos
       <Seg label="Show amounts in big blinds" value={settings.units} options={[{ id: "tel", label: "Off" }, { id: "bb", label: "On" }]} onPick={(units) => onChange({ units })} />
       <Seg label="My cards after a hand" value={settings.afterHand} options={[{ id: "ask", label: "Ask me" }, { id: "muck", label: "Always muck" }, { id: "show", label: "Always show" }]} onPick={(afterHand) => onChange({ afterHand })} />
       <span className="t-small c-3">All-in hands and the best hand at a showdown are always shown. &quot;Always show&quot; leaves out hands you folded. Mucked cards stay face down here, but every hand is public on the chain once it has settled.</span>
+      {autoTopUpOffered || settings.autoTopUp ? (
+        <>
+          <Seg label="Auto top up" value={settings.autoTopUp ? "on" : "off"} options={[{ id: "off", label: "Off" }, { id: "on", label: "On" }]} onPick={(v) => onChange({ autoTopUp: v === "on" })} />
+          <span className="t-small c-3">When you run out of chips, this table page buys in again from your lobby balance into your held seat without asking, while it is open. If the lobby balance is short, it asks instead.</span>
+        </>
+      ) : null}
       {wallets.length > 1 ? (
         <div className="tp-field">
           <label htmlFor="wallet-picker">Wallet</label>

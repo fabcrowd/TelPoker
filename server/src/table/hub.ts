@@ -174,6 +174,8 @@ export class TableHub implements TableSink {
         return this.#reply(state, loop.startVote(owner, msg));
       case "castVote":
         return this.#reply(state, loop.castVote(owner, msg));
+      case "releaseSeat":
+        return this.#reply(state, loop.releaseSeat(owner));
     }
   }
 

@@ -23,6 +23,7 @@ import {
   type BlindEvent,
   type BuyInCall,
   type ChainAdapter,
+  type ChainSeat,
   type HandSnapshot,
   type HandStart,
   type HandStarted,
@@ -254,6 +255,11 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
     clockSkewMs: () => skew.ms(Date.now()),
 
     clockOffsetMs: () => skew.offsetMs(Date.now()),
+
+    async seatOf(table: number, seat: number): Promise<ChainSeat> {
+      const [owner, stack, leaving] = (await read("seatOf", [table, seat])) as readonly [Address, bigint, boolean];
+      return { seat, owner, stack, leaving };
+    },
 
     async loadTable(table: number): Promise<TableChainState> {
       const raw = (await read("tableConfig", [table])) as OnChainTableConfig;

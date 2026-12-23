@@ -72,11 +72,24 @@ const REDIRECT_GRACE_MS = 8_000;
 export async function clickWhenEnabled(p: Player, testId: string, what: string, inDrawer = false): Promise<void> {
   const button = tid(p, testId);
   await waitUntil(`${p.label}: ${what} to be enabled`, chainWaitMs(p.mode, STEP_MS), async () => {
+    if (await dismissTopUp(p)) return undefined;
     // The drawer may close by itself (a player sitting down), so it is checked on every poll, not once.
     if (inDrawer) await ensureDrawerOpen(p.page);
     return (await button.count()) > 0 && (await button.isEnabled()) ? true : undefined;
   });
   await press(p.page, button);
+}
+
+/**
+ * The out-of-chips popup is a modal over the table: presses its "Leave seat" and waits for it to go, so a run buys in the
+ * way it always has. Returns whether it was there.
+ */
+export async function dismissTopUp(p: Player): Promise<boolean> {
+  const panel = tid(p, "top-up-panel");
+  if (!(await panel.isVisible())) return false;
+  await press(p.page, panel.getByTestId("top-up-leave"), { timeout: 5_000 }).catch(() => undefined);
+  await panel.waitFor({ state: "hidden", timeout: 5_000 }).catch(() => undefined);
+  return true;
 }
 
 /**
@@ -209,6 +222,7 @@ export async function sitDown(p: Player, wei: bigint, preferred: number, r: Chai
   const tooSmall = buyInProblem(wei, minBuyIn, handFee);
   if (tooSmall !== null) throw new Error(`${p.label}: ${tooSmall}`);
   await dismissKeyPrompt(p);
+  await dismissTopUp(p);
   await clickWhenEnabled(p, `sit-here-${seat}`, `the Sit button of seat ${seat}`);
   await tid(p, "sit-amount").fill(typedAmount(wei));
   // The fee has to be on the page before a player sits: in the buy-in dialog and in the top bar.
