@@ -57,12 +57,18 @@ export class FaucetService {
     this.#deps = deps;
   }
 
-  async view(caller: Address | null): Promise<FaucetView> {
-    const { claimWei } = this.#deps;
+  async view(caller: Address | null, clientKey: string | null = null): Promise<FaucetView> {
+    const { claimWei, repo } = this.#deps;
     // Before the counts: a row that is released here no longer counts.
     const { claim, amountWei } = caller ? await this.#ownStanding(caller) : { claim: null, amountWei: claimWei };
     const available = (await this.#claimsLeftToday()) && (await this.#funded(amountWei));
-    return { enabled: true, amountWei: amountWei.toString(), available, claim };
+    const view: FaucetView = { enabled: true, amountWei: amountWei.toString(), available, claim };
+    if (!available || claim || clientKey === null || !(await this.#networkUsedUp(clientKey, this.#deps.now()))) return view;
+    // A claim already in flight is settled before the cap is looked at, so its account may still ask. A confirmed row
+    // means a top-up, which the cap refuses like a first claim.
+    const row = caller ? await repo.find(caller) : null;
+    if (row && !row.confirmedAt) return view;
+    return { ...view, available: false, networkLimited: true };
   }
 
   async health(): Promise<{ address: Address; balanceWei: bigint | null }> {
@@ -85,7 +91,7 @@ export class FaucetService {
   }
 
   async #claimInTurn(address: Address, clientKey: string): Promise<FaucetClaimView> {
-    const { repo, ipDailyClaims, now } = this.#deps;
+    const { repo, now } = this.#deps;
     const row = await repo.find(address);
     const confirmed = row?.confirmedAt ? row : null;
     const resolved = row && !confirmed ? await this.#resolve(address, row) : null;
@@ -95,7 +101,7 @@ export class FaucetService {
     const createdAt = now();
     // Other accounts' rows in flight are counted as they stand: asking the chain about each one here is not worth it,
     // and counting a row that will turn out released only makes the caps stricter.
-    if ((await repo.countSince(utcDayStart(createdAt), clientKey)) >= ipDailyClaims) {
+    if (await this.#networkUsedUp(clientKey, createdAt)) {
       throw new FaucetError(429, "RATE_LIMITED", "Too many claims from your network today. Please try again tomorrow.");
     }
     if (!(await this.#claimsLeftToday()) || !(await this.#funded(owed))) throw unavailable();
@@ -256,6 +262,10 @@ export class FaucetService {
     const { repo, log, now } = this.#deps;
     log.error({ to: address, txHash }, "faucet: the transfer reverted");
     await repo.markFailed(address, txHash, now());
+  }
+
+  async #networkUsedUp(clientKey: string, at: Date): Promise<boolean> {
+    return (await this.#deps.repo.countSince(utcDayStart(at), clientKey)) >= this.#deps.ipDailyClaims;
   }
 
   async #claimsLeftToday(): Promise<boolean> {

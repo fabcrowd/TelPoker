@@ -190,6 +190,11 @@ export async function claim(ctx: Ctx): Promise<{ faucet: Address; hash: Hex } | 
   const amount = shown(ctx.claimWei);
   await waitText(page, "tel", `Your wallet holds ${shown(0n)} chip`);
   const button = step(page, "tel").getByRole("button", { name: /^Claim / });
+  // A server that knows the network's cap is reached offers no button and says so in the step.
+  if ((await waitUntil("the claim button or the day's cap", STEP_MS, async () => ((await button.count()) > 0 ? "button" : claimOutcome(ctx.mode, await textOf(page, "tel"), amount) === "cap" ? "cap" : undefined))) === "cap") {
+    await fundAfterRefusal(ctx, amount);
+    return null;
+  }
   const label = (await button.textContent({ timeout: STEP_MS })) ?? "";
   if (!label.includes(`${amount} chips`)) throw new Error(`the claim button reads "${label}", expected ${amount} chips`);
   await ctx.shot("05-test-tel-before-claim", page);

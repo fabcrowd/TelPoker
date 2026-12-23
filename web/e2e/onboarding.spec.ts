@@ -41,3 +41,14 @@ test("with a wallet, the lobby names it, signs the visitor in and keeps the unfi
   await expect(step(page, "play").getByRole("link", { name: "Pick a table" })).toHaveAttribute("href", "#tables");
   await expect(faucetLink(page)).toBeVisible();
 });
+
+test("the setup check in the common questions finds what is missing", async ({ page }) => {
+  const check = page.getByTestId("setup-check");
+  await page.goto("/");
+  await expect(check.getByRole("link", { name: "Get MetaMask" })).toBeVisible();
+
+  await installWallet(page);
+  await page.goto("/");
+  // This wallet does not say which network it is on.
+  await expect(check.getByRole("button", { name: "Switch to Adiri" })).toBeVisible();
+});
