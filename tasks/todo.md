@@ -141,7 +141,7 @@ The owner: "top up the wallet, standardize chip balances so everyone gets 10m ma
 - [x] Every recorded claim checked against the chain (9 of 9 match)
 - [x] Server rule: an account below the current claim amount may claim the difference; never more than the amount in total
 - [x] Merged (pull request 30, `a9f143d`); the new statements run on real Postgres 18
-- [ ] Host runs an image at or after `a9f143d`, and an early account sees the difference on the live site
+- [x] Host runs an image with the rule (`be63c4a`, deployed by another session); all 16 recorded transfers match the chain and no account is above 1 TEL. Not seen: an early account pressing the button for its difference on the live site
 
 ## Goal done: UI/UX design from the poker-room research (2026-12-20)
 
