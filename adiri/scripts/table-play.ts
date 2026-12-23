@@ -26,6 +26,7 @@ import { API_ORIGIN, HAND_GAP_SECONDS, PLAYER_COUNTRIES, TABLE_ID, WEB_ORIGIN } 
 import { allRecords, auditFromChain, claimedFeesFromChain, claimLeftoverFees, extraEntries, perHandCounts, sessionSpeed, settleWallets, summarizeLatency, sweepLeftoverRake, waitForRelayerIdle } from "../src/table/browser/finish.js";
 import { Film, FILM_VIEWPORT } from "../src/table/browser/film.js";
 import { layoutFails } from "../src/table/browser/layoutGeometry.js";
+import { Chatter } from "../src/table/browser/chatter.js";
 import { FakeOutsider, guestRemoval, type GuestAbsence } from "../src/table/browser/guest.js";
 import { PHONE_BOT_INDEX, PHONE_SPECTATOR, press } from "../src/table/browser/phone.js";
 import type { Player } from "../src/table/browser/player.js";
@@ -172,6 +173,7 @@ async function main(): Promise<number> {
       ...(film !== undefined ? { film } : {}),
     };
     const orch = new Orchestrator(env, stats, "calm");
+    const chatter = mode === "fork" ? new Chatter(browsers.players.map((p) => p.page)) : null;
     orch.resitter.capIsFatal = false;
     print(`Play: ${WEB_ORIGIN}/table/${TABLE_ID}`);
     print(`The table stays open for ${opts.minutes} min. Stop it with Ctrl+C, or create the file ${stopFile}.`);
@@ -196,6 +198,7 @@ async function main(): Promise<number> {
     }
     await orch.run(async () => {
       if (server?.proc.exitCode !== null && server !== undefined) throw new Error(`the server exited with code ${server.proc.exitCode}`);
+      await chatter?.step();
       if (guest?.failure !== undefined) throw new Error(guest.failure);
       if (guest?.finished === true) {
         reason = "guest-done";
@@ -206,6 +209,10 @@ async function main(): Promise<number> {
       return reason !== null;
     });
     print(`Closing the table (${String(reason)}).`);
+    if (chatter !== null) {
+      print(chatter.report());
+      if (chatter.seen === 0) stats.violations.push("the seated players wrote in the chat, but no speech bubble was seen at a seat");
+    }
     await botsLeave(env, stats, orch);
     if (guest?.failure !== undefined) throw new Error(guest.failure);
     const held = await graceForOutsiders(reader, bots, opts.graceMinutes, print);

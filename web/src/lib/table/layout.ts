@@ -178,6 +178,15 @@ export function compactLogBox(layout: Pick<Layout, "w" | "h">): Box {
   return { x: layout.w - COMPACT_LOG_W - COMPACT_LOG_MARGIN, y: layout.h - COMPACT_LOG_H - COMPACT_LOG_MARGIN, w: COMPACT_LOG_W, h: COMPACT_LOG_H };
 }
 
+export const CHAT_DOCK_W = 340;
+/** More seats than this leave no free corner for the chat; the bar's button still carries its badge. */
+export const CHAT_DOCK_MAX_SEATS = 6;
+
+/** The chat's box on the wide stage: the bottom-left corner, across from the "This hand" panel. */
+export function chatDockBox(layout: Pick<Layout, "h">): Box {
+  return { x: COMPACT_LOG_MARGIN, y: layout.h - COMPACT_LOG_H - COMPACT_LOG_MARGIN, w: CHAT_DOCK_W, h: COMPACT_LOG_H };
+}
+
 // The panel's rows, as Table.module.css draws them (.compactLog, .compactHead, .compactLines, .compactStreet).
 const COMPACT_LOG_FRAME = 2 * (8 + 1);
 const COMPACT_LOG_HEAD_H = 30;
@@ -467,3 +476,42 @@ export function tagBox(layout: Pick<Layout, "board" | "w" | "h">, at: Point, sid
   const x = anchor.edge === "right" ? seat.x + seat.w - anchor.inset - w : anchor.edge === "left" ? seat.x + anchor.inset : at[0] - w / 2;
   return { x, y: place === "above" ? seat.y - anchor.lift - TAG_GAP - h : seat.y + seat.h + TAG_GAP_BELOW, w, h };
 }
+
+/** Where a player's speech bubble hangs, in stage coordinates: one horizontal and one vertical edge, so it grows away from the portrait. */
+export interface BubblePlace {
+  left?: number;
+  right?: number;
+  top?: number;
+  bottom?: number;
+  /** `left` is the middle of the bubble. */
+  centered?: boolean;
+  tail: "bl" | "br";
+  maxWidth: number;
+}
+
+const BUBBLE_MAX_W = { land: 200, port: 94 } as const;
+
+/** At the portrait, on the side where the seat has neither cards nor tags. A phone's side seats have no such side, so there it covers the top of the portrait. */
+export function bubblePlace(layout: Pick<Layout, "w">, at: Point, side: Side, isHero: boolean, fit: number): BubblePlace {
+  const name = stageName(layout);
+  const port = name === "port";
+  const maxWidth = BUBBLE_MAX_W[name];
+  const seat = seatPlateBox(layout, at, isHero, fit);
+  if (isHero) return port ? { right: seat.x + 28, bottom: seat.y + 14, tail: "br", maxWidth } : { right: seat.x + 10, bottom: at[1] - 30, tail: "br", maxWidth };
+  if (side === "c") return { right: at[0] - (port ? 16 : 26), top: seat.y, tail: "br", maxWidth };
+  if (side === "t") return port ? { right: at[0] - 16, top: Math.max(2, seat.y), tail: "br", maxWidth } : { left: at[0] + 26, top: Math.max(2, seat.y - 4), tail: "bl", maxWidth };
+  if (!port) return { left: at[0], centered: true, bottom: seat.y - 2, tail: side === "l" ? "bl" : "br", maxWidth };
+  return side === "l" ? { left: Math.max(STAGE_MARGIN, seat.x), top: seat.y - 7, tail: "bl", maxWidth } : { right: Math.min(layout.w - STAGE_MARGIN, seat.x + seat.w), top: seat.y - 7, tail: "br", maxWidth };
+}
+
+/** A bubble at its widest: one line of text and its padding, as .bubble in Chat.module.css draws it. */
+export function bubbleBox(layout: Pick<Layout, "w">, at: Point, side: Side, isHero: boolean, fit: number): Box {
+  const p = bubblePlace(layout, at, side, isHero, fit);
+  const w = p.maxWidth;
+  const h = stageName(layout) === "land" ? Math.max(14, 13 / fit) * 1.4 + 8 : 22;
+  return { x: p.right !== undefined ? p.right - w : (p.left ?? 0) - (p.centered ? w / 2 : 0), y: p.bottom !== undefined ? p.bottom - h : (p.top ?? 0), w, h };
+}
+
+/** Whether a bubble would cover the cards the seat has just shown. It then stays away: the cards matter more, and the message is in the chat beside the felt. */
+export const bubbleOverRevealed = (layout: Pick<Layout, "w" | "h">, at: Point, side: Side, cs: CardSize, fit: number): boolean =>
+  revealedCards(layout, at, side, cs, fit).some((card) => boxesIntersect(card, bubbleBox(layout, at, side, false, fit)));

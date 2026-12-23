@@ -88,7 +88,7 @@ export interface PairRule {
 }
 
 /** The stage's own groups: elements of these groups must lie inside the stage. */
-export const STAGE_GROUPS = ["seat-plate", "tag", "bet", "card", "result", "pot", "deck", "board", "compact-log"] as const;
+export const STAGE_GROUPS = ["seat-plate", "tag", "bet", "card", "result", "pot", "deck", "board", "compact-log", "speech"] as const;
 
 export const PAIR_RULES: readonly PairRule[] = [
   { rule: "key-chip over lobby balance", a: "key-chip", b: "lobby" },
@@ -115,6 +115,13 @@ export const PAIR_RULES: readonly PairRule[] = [
   { rule: "compact log over bet tag", a: "compact-log", b: "tag" },
   { rule: "compact log over bet amount", a: "compact-log", b: "bet" },
   { rule: "compact log over action band", a: "compact-log", b: "band" },
+  { rule: "speech bubble over board card", a: "speech", b: "board-card" },
+  { rule: "speech bubble over action tag", a: "speech", b: "tag" },
+  { rule: "speech bubble over bet amount", a: "speech", b: "bet" },
+  { rule: "speech bubble over pot", a: "speech", b: "pot" },
+  { rule: "speech bubble over the corner panels", a: "speech", b: "compact-log" },
+  { rule: "speech bubble over another seat's plate", a: "speech", b: "seat-plate", otherSeat: true },
+  { rule: "speech bubble over another seat's cards", a: "speech", b: "seat-card", otherSeat: true },
   { rule: "hand log over action bar", a: "hand-log", b: "action-bar" },
   { rule: "hand log over turn line", a: "hand-log", b: "turn-line" },
   { rule: "cards of one seat over another seat's plate", a: "seat-card", b: "seat-plate", otherSeat: true },
