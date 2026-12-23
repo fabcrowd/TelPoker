@@ -2,7 +2,7 @@ import type { LobbyTableView } from "@telcoinpoker/shared";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { EMPTY_VALUE, formatCount } from "../../lib/format";
-import { avgPotText, botsJoinText, isFull, isOpen, mySeat, shortAmount } from "../../lib/lobby/tables";
+import { avgPotText, botSeatsText, botSeatsToTake, botsJoinText,isFull, isOpen, mySeat, shortAmount } from "../../lib/lobby/tables";
 import { unitName } from "../../lib/unit";
 import styles from "./Lobby.module.css";
 import { TablePreview } from "./TablePreview";
@@ -97,10 +97,18 @@ function RowAction({ table, seated }: { table: LobbyTableView; seated: boolean }
     );
   }
   if (!isOpen(table)) return <span className={styles.off}>{table.status === "halted" ? "Halted" : "Stopped"}</span>;
-  if (isFull(table)) return <span className={styles.off}>Table full</span>;
-  return (
+  const botSeats = botSeatsToTake(table);
+  if (isFull(table) && botSeats === 0) return <span className={styles.off}>Table full</span>;
+  const sit = (
     <Link href={`/table/${table.id}`} className={`${styles.btn} ${styles.sit}`} aria-label={`Sit at ${table.name}`}>
       Sit
     </Link>
+  );
+  if (botSeats === 0) return sit;
+  return (
+    <span className={styles.takeable}>
+      <span>{botSeatsText(botSeats)}</span>
+      {sit}
+    </span>
   );
 }

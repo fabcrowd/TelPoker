@@ -84,6 +84,8 @@
 .action { justify-self: end; }
 .action .btn { min-width: 72px; }
 .off { font-size: 13px; font-weight: 600; color: var(--text-3); white-space: nowrap; }
+/* A full table with a bot seat: the words wrap above the button, so the column stays narrow. */
+.takeable { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 130px; font-size: 13px; font-weight: 600; line-height: 1.25; text-align: right; color: var(--text-3); }
 .rowPreview { display: none; }
 
 /* ---------- The preview: a small felt under the lamp ---------- */

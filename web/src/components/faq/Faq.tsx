@@ -169,7 +169,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
       },
       {
         q: "Am I playing against bots?",
-        a: <p>At some tables, yes. The operator runs them, and each one is labeled as a bot in the lobby and at its seat. Tables without that label in the list have no house bots.</p>,
+        a: <p>At some tables, yes. The operator runs them, and each one is labeled as a bot in the lobby and at its seat. Tables without that label in the list have no house bots. Where a full table shows Take this seat on a bot, you can take that seat: the bot leaves when the current hand ends and you join the next one.</p>,
       },
       {
         q: "What is a session key?",
