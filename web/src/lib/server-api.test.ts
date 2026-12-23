@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const visitor = vi.hoisted(() => ({ headers: new Headers() }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ toString: () => "tp_session=abc" }), headers: async () => visitor.headers }));
 
+import { visitorProof } from "./forward";
 import { serverApi } from "./server-api";
 
 const SECRET = "test-secret-value";
@@ -25,27 +26,41 @@ async function sent(headers: Record<string, string>): Promise<{ url: string; hea
 }
 
 describe("serverApi", () => {
-  it("sends the secret and the address Netlify saw", async () => {
-    vi.stubEnv("SSR_SHARED_SECRET", SECRET);
-    const { headers } = await sent({ "x-nf-client-connection-ip": "203.0.113.9", "x-forwarded-for": "198.51.100.7, 10.0.0.2" });
-    expect(headers).toMatchObject({ "x-tp-ssr-secret": SECRET, "x-tp-client-ip": "203.0.113.9", cookie: "tp_session=abc" });
+  const ADDRESS = "203.0.113.9";
+  const CHAIN = "198.51.100.7, 10.0.0.2";
+  const proven = async (address: string, secret: string = SECRET): Promise<Record<string, string>> => ({
+    "x-tp-visitor-address": address,
+    "x-tp-visitor-proof": await visitorProof(secret, address),
   });
 
-  it("does not vouch for an x-forwarded-for entry, which a visitor can set", async () => {
+  it("sends the secret and the address the proxy proved", async () => {
     vi.stubEnv("SSR_SHARED_SECRET", SECRET);
-    const { headers } = await sent({ "x-forwarded-for": "198.51.100.7, 10.0.0.2" });
-    expect(headers).toEqual({ cookie: "tp_session=abc", "x-forwarded-for": "198.51.100.7, 10.0.0.2" });
+    const { headers } = await sent({ ...(await proven(ADDRESS)), "x-forwarded-for": CHAIN });
+    expect(headers).toMatchObject({ "x-tp-ssr-secret": SECRET, "x-tp-client-ip": ADDRESS, cookie: "tp_session=abc" });
   });
 
-  it("does not vouch for a visitor whose address it does not know", async () => {
+  it.each<[string, () => Promise<Record<string, string>>]>([
+    ["no proof", async () => ({ "x-tp-visitor-address": ADDRESS })],
+    ["a proof for another address", async () => ({ ...(await proven("198.51.100.50")), "x-tp-visitor-address": ADDRESS })],
+    ["a proof made with another secret", () => proven(ADDRESS, "another-secret")],
+    ["a proof of the wrong length", async () => ({ "x-tp-visitor-address": ADDRESS, "x-tp-visitor-proof": "abc" })],
+    ["an empty address", () => proven("")],
+    ["a blank address", () => proven("   ")],
+  ])("does not vouch for an address with %s", async (_case, incoming) => {
     vi.stubEnv("SSR_SHARED_SECRET", SECRET);
-    const { headers } = await sent({});
+    const { headers } = await sent(await incoming());
     expect(headers).toEqual({ cookie: "tp_session=abc" });
   });
 
-  it("sends neither header without the secret", async () => {
+  it("does not vouch for any other request header, and still forwards the chain", async () => {
+    vi.stubEnv("SSR_SHARED_SECRET", SECRET);
+    const { headers } = await sent({ "x-nf-client-connection-ip": "198.51.100.50", "x-forwarded-for": CHAIN });
+    expect(headers).toEqual({ cookie: "tp_session=abc", "x-forwarded-for": CHAIN });
+  });
+
+  it("sends neither header without the secret, even with a valid proof", async () => {
     vi.stubEnv("SSR_SHARED_SECRET", "");
-    const { headers } = await sent({ "x-nf-client-connection-ip": "203.0.113.9", "x-forwarded-for": "198.51.100.7" });
+    const { headers } = await sent({ ...(await proven(ADDRESS)), "x-forwarded-for": "198.51.100.7" });
     expect(headers).toEqual({ cookie: "tp_session=abc", "x-forwarded-for": "198.51.100.7" });
   });
 

@@ -61,10 +61,12 @@ describe("one way to the API, and no way for the secret into the browser", () =>
     expect(callers.sort()).toEqual(["lib/api.ts", "lib/table/readClient.ts"]);
   });
 
-  it("reads SSR_SHARED_SECRET only in a module the browser bundle refuses", () => {
+  it("reads SSR_SHARED_SECRET only in a module the browser bundle refuses, and in the proxy, which no module imports", () => {
     const readers = sources().filter(([, text]) => text.includes("SSR_SHARED_SECRET"));
-    expect(readers.map(([path]) => path)).toEqual(["lib/server-api.ts"]);
-    expect(readers[0]?.[1]).toMatch(/^import "server-only";/);
+    expect(readers.map(([path]) => path).sort()).toEqual(["lib/server-api.ts", "proxy.ts"]);
+    expect(readers.find(([path]) => path === "lib/server-api.ts")?.[1]).toMatch(/^import "server-only";/);
+    // Next.js runs proxy.ts by its file name, on the server only. An import of it would be the one way into a browser bundle.
+    expect(sources().filter(([, text]) => /from\s+"[^"]*\/proxy"/.test(text)).map(([path]) => path)).toEqual([]);
   });
 
   it("never gives the secret a NEXT_PUBLIC name", () => {

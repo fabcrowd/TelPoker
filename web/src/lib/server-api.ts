@@ -1,8 +1,9 @@
 import "server-only";
+import { timingSafeEqual } from "node:crypto";
 import type { MyAccount } from "@telcoinpoker/shared";
 import { cookies, headers } from "next/headers";
 import { ApiError, apiRequest, type ApiResult } from "./api";
-import { buildApiHeaders, buildSsrIdentity } from "./forward";
+import { buildApiHeaders, buildSsrIdentity, VISITOR_ADDRESS_HEADER, VISITOR_PROOF_HEADER, visitorProof } from "./forward";
 
 export function apiOrigin(): string {
   return process.env.API_ORIGIN ?? "http://localhost:4000";
@@ -14,13 +15,25 @@ export function apiOrigin(): string {
  */
 export const SERVER_API_TIMEOUT_MS = 4_000;
 
+/** The visitor's address, only if it carries the proxy's proof: a request that skipped the proxy could have set any address. */
+async function provenVisitor(incoming: Pick<Headers, "get">, secret: string | undefined): Promise<string | null> {
+  const address = incoming.get(VISITOR_ADDRESS_HEADER)?.trim();
+  const proof = incoming.get(VISITOR_PROOF_HEADER);
+  if (!secret || !address || !proof) return null;
+  const given = Buffer.from(proof);
+  const expected = Buffer.from(await visitorProof(secret, address));
+  return given.length === expected.length && timingSafeEqual(given, expected) ? address : null;
+}
+
 /** For server components: calls the API directly and forwards the visitor's cookies and x-forwarded-for chain. */
 export async function serverApi<T>(path: string): Promise<ApiResult<T>> {
   const cookie = (await cookies()).toString();
   const incoming = await headers();
+  const secret = process.env.SSR_SHARED_SECRET;
+  const visitor = await provenVisitor(incoming, secret);
   return apiRequest<T>(`/api${path}`, {
     baseUrl: apiOrigin(),
-    headers: { ...buildApiHeaders(cookie, incoming.get("x-forwarded-for")), ...buildSsrIdentity(process.env.SSR_SHARED_SECRET, incoming) },
+    headers: { ...buildApiHeaders(cookie, incoming.get("x-forwarded-for")), ...buildSsrIdentity(secret, visitor) },
     timeoutMs: SERVER_API_TIMEOUT_MS,
   });
 }
