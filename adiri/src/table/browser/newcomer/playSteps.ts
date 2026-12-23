@@ -155,7 +155,8 @@ async function botsGone(ctx: Ctx, table: TableInfo): Promise<number | null> {
   const outcome = await waitUntil(`table ${table.id}: the bots to leave`, BOTS_LEAVE_MS, async () => {
     const others = (await snapshotOf(page)).seats.filter((s) => s.occupied && !s.mine);
     if (others.length === 0) return (await openHandId(table.reader)) === 0n ? "gone" : undefined;
-    return ctx.mode === "real" && others.length > (await page.locator(BOT_TAGS).count()) ? "stay" : undefined;
+    // Read from the same snapshot as the seats, so a bot that leaves between two reads is not taken for a player.
+    return ctx.mode === "real" && others.some((s) => !s.bot) ? "stay" : undefined;
   });
   return outcome === "gone" ? (Date.now() - started) / 1000 : null;
 }

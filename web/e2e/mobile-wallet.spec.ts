@@ -5,7 +5,7 @@ import { installMobileBugWallet } from "./wallet";
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-// The server takes 10 sign-in requests a minute from one address, and every spec comes from the same one. These tests use half of them,
+// The server takes 10 sign-in requests a minute from one address, and every spec comes from the same one. These tests use most of them,
 // so wait the minute out rather than leave the next spec short.
 const AUTH_WINDOW_MS = 60_000;
 test.afterAll(async () => {
