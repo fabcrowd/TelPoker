@@ -13,6 +13,9 @@ export interface SeatClaimInput {
   /** The session key is there and the table service has accepted it. */
   ready: boolean;
   lobby: bigint | null;
+  noticeSeq: number;
+  /** The last notice is an error of the table service, not one of the page's own. */
+  serverError: boolean;
   /** The ordinary buy-in from the sit panel. */
   buyIn: (seat: number, wei: bigint) => void;
   /** Opens the sit panel, for a held seat whose amount is not known or no longer covered. */
@@ -20,7 +23,7 @@ export interface SeatClaimInput {
 }
 
 /** My claim of a bot's seat: the wait for the hand to end, and the buy-in once a seat is held for me. */
-export function useSeatClaim({ tableId, state, username, account, ready, lobby, buyIn, askAmount }: SeatClaimInput) {
+export function useSeatClaim({ tableId, state, username, account, ready, lobby, noticeSeq, serverError, buyIn, askAmount }: SeatClaimInput) {
   const claimed = myClaim(state, username);
   const hold = myClaimHold(state, username, Date.now());
   const seated = username !== null && state?.seats.some((s) => s.username === username) === true;
@@ -39,6 +42,17 @@ export function useSeatClaim({ tableId, state, username, account, ready, lobby, 
     seen.current = under && !seated;
   }, [tableId, account, seated, under]);
 
+  // A claim that was sent and not yet listed: the notice count at that moment. An error that comes first refused it.
+  const unlisted = useRef<number | null>(null);
+  useEffect(() => {
+    if (unlisted.current === null) return;
+    if (!under) {
+      if (noticeSeq === unlisted.current || !serverError) return;
+      if (account !== null) forgetClaimAmount(tableId, account);
+    }
+    unlisted.current = null;
+  }, [tableId, account, under, noticeSeq, serverError]);
+
   useEffect(() => {
     if (hold === null || !ready || seated || pending || account === null || lobby === null || answered.current === holdKey) return;
     answered.current = holdKey;
@@ -50,9 +64,10 @@ export function useSeatClaim({ tableId, state, username, account, ready, lobby, 
 
   const remember = useCallback(
     (wei: bigint): void => {
+      unlisted.current = noticeSeq;
       if (account !== null) rememberClaimAmount(tableId, account, wei);
     },
-    [tableId, account],
+    [tableId, account, noticeSeq],
   );
   const forget = (): void => {
     if (account !== null) forgetClaimAmount(tableId, account);

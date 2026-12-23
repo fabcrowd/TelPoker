@@ -224,6 +224,66 @@ describe("the seat is held for me", () => {
   });
 });
 
+const LEAVES = "The bot leaves when this hand ends, and you join the next one.";
+
+describe("the sit panel on a bot's seat", () => {
+  it("says that it takes the seat, not that it sits at once", async () => {
+    await show();
+    await click("take-seat-button");
+    expect(screen.getByTestId("sit-panel").getAttribute("aria-label")).toBe("Take seat 3");
+    expect(screen.getByTestId("sit-confirm").textContent).toBe("Take this seat");
+    expect(screen.getByTestId("sit-panel").textContent).toContain(LEAVES);
+  });
+
+  it("keeps the sit wording for a held seat", async () => {
+    serve(freed());
+    await show();
+    expect(screen.getByTestId("sit-panel").getAttribute("aria-label")).toBe("Sit at seat 3");
+    expect(screen.getByTestId("sit-confirm").textContent).toBe("Sit here");
+    expect(screen.getByTestId("sit-panel").textContent).not.toContain(LEAVES);
+  });
+});
+
+describe("the hint in the action area", () => {
+  it("points at a bot's seat when only bots' seats are on offer", async () => {
+    const view = await show();
+    expect(screen.getByTestId("action-band").textContent).toContain("Pick a bot's seat to take.");
+    expect(screen.getByTestId("action-band").textContent).not.toContain("Pick an empty seat");
+    await view.next(full({ claims: undefined }));
+    expect(screen.getByTestId("action-band").textContent).toContain("Pick an empty seat.");
+    expect(screen.getByTestId("action-band").textContent).not.toContain("Pick a bot's seat");
+  });
+});
+
+describe("a way out and a refusal", () => {
+  it("Cancel on a held seat sends releaseSeat", async () => {
+    serve(freed());
+    await show();
+    await click("seat-claim-cancel");
+    expect(sent("releaseSeat")).toEqual([{ type: "releaseSeat", table: 1 }]);
+  });
+
+  const refused = { notice: "Add chips to your lobby balance first.", noticeCode: "REJECTED" as const, noticeSeq: 1 };
+
+  it("forgets the amount of a claim that was refused", async () => {
+    const view = await show();
+    await click("take-seat-button");
+    await click("sit-confirm");
+    expect(sessionStorage.getItem(STORE)).not.toBeNull();
+    await view.next(full(), refused);
+    expect(sessionStorage.getItem(STORE)).toBeNull();
+  });
+
+  it("keeps the amount when an error arrives after the claim was listed", async () => {
+    const view = await show();
+    await click("take-seat-button");
+    await click("sit-confirm");
+    await view.next(full({ claims: [{ seat: 2, username: "carol" }] }));
+    await view.next(full({ claims: [{ seat: 2, username: "carol" }] }), refused);
+    expect(sessionStorage.getItem(STORE)).not.toBeNull();
+  });
+});
+
 describe("a full table with a bot seat to take", () => {
   it("still offers Pick a seat in the cashier, and not without claims", async () => {
     const view = await show();

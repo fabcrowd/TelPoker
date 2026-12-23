@@ -210,7 +210,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
       setSitting(seat);
     });
   }, [rememberAmount]);
-  const seatClaim = useSeatClaim({ tableId, state: rawState, username, account, ready: signer !== null && socket.authed, lobby: session.lobby, buyIn: onConfirmSit, askAmount: setSitSeat });
+  const seatClaim = useSeatClaim({ tableId, state: rawState, username, account, ready: signer !== null && socket.authed, lobby: session.lobby, noticeSeq: socket.noticeSeq, serverError: socket.noticeCode !== null, buyIn: onConfirmSit, askAmount: setSitSeat });
   const rememberClaim = seatClaim.remember;
   const rawRef = useRef(rawState);
   rawRef.current = rawState;
@@ -413,7 +413,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const keyPending = ready && username !== null && mySeat === null && !socket.authed;
   const hint = keyPending ? KEY_WAIT_TEXT : session.me && mySeat === null && session.decision === "first-time" ? `Add ${unitName()} to take a seat.` : !session.me
     ? botsWait ? "Sign in to take a seat. Bots join when you sit." : "You are watching. Sign in with your wallet to take a seat."
-    : mySeat !== null ? "Waiting for your turn." : session.decision !== null && needsRenewal(session.decision) ? "Renew your session key to sit." : botsWait ? "Pick an empty seat. Bots join when you sit." : "Pick an empty seat to sit.";
+    : mySeat !== null ? "Waiting for your turn." : session.decision !== null && needsRenewal(session.decision) ? "Renew your session key to sit." : takeSeats.length > 0 ? "Pick a bot's seat to take." : botsWait ? "Pick an empty seat. Bots join when you sit." : "Pick an empty seat to sit.";
   // The service says so itself, or its own table list already shows it. A remembered list may be old, so it does not count.
   const unlisted = !remembered && config !== null && config.tables.length > 0 && !config.tables.some((t) => t.table === tableId);
   const noTable = rawState === null && (unlisted || socket.noticeCode === "UNKNOWN_TABLE");
@@ -455,23 +455,21 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     actRef.current.releaseSeat();
     seatClaim.forget();
   };
+  const claimText =
+    seatClaim.waiting !== null ? `Seat ${seatClaim.waiting + 1} is yours after this hand.` : seatClaim.heldSeat !== null ? `Seat ${seatClaim.heldSeat + 1} is held for you.` : null;
   const claimBar =
-    seatClaim.waiting !== null ? (
+    claimText !== null ? (
       <span className={styles.pickBar}>
         <span role="status" data-testid="seat-claim-status">
-          Seat {seatClaim.waiting + 1} is yours after this hand.
+          {claimText}
         </span>
         <button type="button" className="tp-btn quiet" onClick={cancelClaim} data-testid="seat-claim-cancel">
           Cancel
         </button>
       </span>
-    ) : seatClaim.heldSeat !== null ? (
-      <span className={styles.pickBar}>
-        <span role="status" data-testid="seat-claim-status">
-          Seat {seatClaim.heldSeat + 1} is held for you.
-        </span>
-      </span>
     ) : null;
+  // On a bot's seat the sit panel asks for the seat, so it says that instead of "sit".
+  const claimingSeat = sitSeat !== null && rawState?.claims !== undefined && rawState.seats.some((s) => s.seat === sitSeat && s.bot);
   const connectionText =`${socket.connected ? "Connected to the table." : "Connecting to the table..."} ${account ? `Wallet connected${socket.authed ? " and session key proven" : ""}.` : "Watching as a spectator."}`;
   const barStatus = { me: session.me, lobby: session.lobby, decision: session.decision, keyExpiry: session.keyExpiry ?? null, onRenewKey: askForKey };
 
@@ -694,7 +692,9 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
       />
       {menuFor !== null && votes !== null ? <BotMenu key={`${menuFor.seat}:${menuFor.x}:${menuFor.y}`} at={menuFor} votes={votes} seated={mySeat !== null} onStart={onStartVote} onClose={closeBotMenu} /> : null}
       {state && sitSeat !== null && mySeat === null && !topUp.busy && !topUp.popup ? (
-        <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} keyPending={keyPending} onConfirm={onConfirmPanel} onCancel={closeSit} onOpenCashier={sitToCashier} />
+        <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} keyPending={keyPending} onConfirm={onConfirmPanel} onCancel={closeSit} onOpenCashier={sitToCashier} {...(claimingSeat ? { title: `Take seat ${sitSeat + 1}`, confirmLabel: "Take this seat" } : {})}>
+          {claimingSeat ? <p className="t-small c-2">The bot leaves when this hand ends, and you join the next one.</p> : null}
+        </SitPanel>
       ) : null}
       {rawState && topUp.popup ? <TopUpPanel topUp={topUp} rules={rawState.rules} lobby={session.lobby} onOpenCashier={openCashier} /> : null}
     </>

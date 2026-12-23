@@ -4,7 +4,7 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lobbyTable, TEL } from "../../lib/lobby/fixtures";
 import { loadBalances, loadTables } from "../../lib/lobby/load";
-import { quickSeat } from "../../lib/lobby/tables";
+import { filterTables, quickSeat } from "../../lib/lobby/tables";
 import { cheapestTable } from "../../lib/onboarding/diagnose";
 import { resolveWallet, type Eip1193Provider } from "../../lib/wallet";
 import { Lobby } from "./Lobby";
@@ -65,6 +65,11 @@ describe("a full table with a bot seat to take", () => {
     expect(row(1).queryByRole("link", { name: "Sit at Table 1" })).toBeNull();
     expect(screen.queryByTestId("lobby-quick-seat")).toBeNull();
     for (const words of ["bot seat you can take", "bot seats you can take"]) expect(document.body.textContent).not.toContain(words);
+  });
+
+  it("is not hidden by Hide full, which still hides a table that is just full", () => {
+    const tables = [full(1, 1), full(2, 0), full(3, 1, { claims: undefined }), lobbyTable(4, 0)];
+    expect(filterTables(tables, { hideFull: true, search: "" }).map((t) => t.id)).toEqual([1, 4]);
   });
 
   it("comes after a free seat in Quick seat and in the setup check's choice", () => {
