@@ -27,7 +27,7 @@ export function TableClaim({ claim: { network, ...faucet }, short, testId }: Tab
     <div className={styles.claim} data-testid={testId}>
       {open ? (
         <p>
-          <strong>Start here: get your free {unitName()}.</strong> They have no value and are only for play.
+          <strong>{short ? "Start here: get" : "Get"} your free {unitName()}.</strong> They have no value and are only for play.
         </p>
       ) : null}
       <ClaimTel {...faucet} network={network} signedIn stuck={short && !open} />

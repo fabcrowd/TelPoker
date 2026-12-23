@@ -1,9 +1,11 @@
 "use client";
 
-import { unitName } from "../../lib/unit";
+import Link from "next/link";
 import { useEffect, useRef } from "react";
+import { exactLabel } from "../../lib/table/amounts";
+import { unitName } from "../../lib/unit";
 import { needsRenewal, type SessionKeyDecision } from "../../lib/table/sessionKey";
-import { claimOpen } from "../../lib/onboarding/useFaucet";
+import { claimOnItsWay, claimOpen } from "../../lib/onboarding/useFaucet";
 import { TableClaim, type TableClaimState } from "./TableClaim";
 import styles from "./Table.module.css";
 
@@ -14,22 +16,23 @@ export interface SessionKeyPromptProps {
   onOpenCashier: () => void;
   onDismiss: () => void;
   claim?: TableClaimState | null;
-  /** The player cannot reach this table's smallest buy-in with what they have. */
-  short?: boolean;
+  /** What the player lacks for this table's smallest buy-in, counting wallet and lobby; 0n when it is within reach or not known. */
+  missing?: bigint;
   /** Out of sight while the cashier, which offers the same steps, is open beside it. */
   hidden?: boolean;
 }
 
 /** Opens by itself when the session key is not usable. It never sends anything on its own. */
-export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, claim = null, short = false, hidden = false }: SessionKeyPromptProps) {
+export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, claim = null, missing = 0n, hidden = false }: SessionKeyPromptProps) {
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!hidden) dialog.current?.focus();
   }, [hidden]);
   if (decision === "ready") return null;
   const renewing = needsRenewal(decision);
-  // With nothing to add, the cashier is no help yet: the claim comes first.
-  const claimFirst = short && claim !== null && claimOpen(claim);
+  const short = missing > 0n;
+  // With too little to add, the cashier is no help yet: the claim comes first, or what is missing is said.
+  const claimComesFirst = short && claim !== null && (claimOpen(claim) || claimOnItsWay(claim));
   return (
     <div
       ref={dialog}
@@ -57,7 +60,11 @@ export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, 
       ) : (
         <>
           {claim !== null ? <TableClaim claim={claim} short={short} testId="prompt-claim" /> : null}
-          {claimFirst ? null : (
+          {claimComesFirst ? null : short ? (
+            <p data-testid="prompt-missing">
+              You need {exactLabel(missing)} more for this table. <Link href="/">See the other tables</Link>
+            </p>
+          ) : (
             <>
               <p>To take a seat, first move {unitName()} from your wallet to your lobby balance. Press Add {unitName()}, then confirm in your wallet.</p>
               <button type="button" className="tp-btn primary" onClick={onOpenCashier} data-testid="prompt-open-cashier">

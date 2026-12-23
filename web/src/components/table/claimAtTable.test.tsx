@@ -103,6 +103,45 @@ describe("the free claim at a table", () => {
     expect(screen.getByTestId("first-deposit-button").textContent).toBe("Add TEL");
   });
 
+  it.each([
+    ["this network has used up its claims of the day", { enabled: true, amountWei: CLAIM.amountWei, available: false, networkLimited: true, claim: null }],
+    ["the claim is used", { enabled: true, amountWei: CLAIM.amountWei, available: true, claim: CLAIM }],
+  ])("an empty wallet is not told to add chips when %s", async (_, answer) => {
+    faucet = answer;
+    await show(390);
+    expect(screen.queryByTestId("prompt-open-cashier")).toBeNull();
+    expect(screen.getByTestId("prompt-missing").textContent).toContain("You need 40.00 TEL more for this table.");
+    expect(screen.queryByTestId("first-deposit-steps")).toBeNull();
+    const bar = screen.getByTestId("first-deposit-bar").textContent;
+    expect(bar).toContain("You need 40.00 TEL more to take a seat.");
+    expect(bar).not.toContain("Add TEL");
+  });
+
+  it("on a phone, Pick a seat closes the cashier; at a full table there is no such button", async () => {
+    const again = await show(390, { lobby: 100n * TEL, decision: "ready" });
+    fireEvent.click(screen.getByTestId("toggle-drawer"));
+    await settle();
+    expect(screen.getByTestId("table-drawer").dataset.open).toBe("true");
+    fireEvent.click(screen.getByTestId("pick-seat-button"));
+    await settle();
+    expect(screen.getByTestId("table-drawer").dataset.open).not.toBe("true");
+    const { state } = socket;
+    socket.state = { ...state!, rules: { ...state!.rules, maxSeats: state!.seats.length } };
+    await again();
+    expect(screen.queryByTestId("pick-seat-button")).toBeNull();
+    socket.state = state;
+  });
+
+  it("after a top-up with an ended session key, the renewal stands beside the confirmation", async () => {
+    await show(1280, { lobby: 100n * TEL, wallet: 500n * TEL, decision: "missing" });
+    expect(screen.queryByTestId("cashier-renew-next")).toBeNull();
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    await settle();
+    expect(screen.getByTestId("add-confirmed")).toBeTruthy();
+    expect(within(screen.getByTestId("cashier-renew-next")).getByTestId("renew-session-key")).toBeTruthy();
+    expect(screen.getAllByTestId("renew-session-key")).toHaveLength(1);
+  });
+
   it("a pending claim outlives the prompt it was pressed in, and the cashier shows it too", async () => {
     let answer = (): unknown => Promise.reject(new (ApiError as unknown as new (code: string) => Error)("FAUCET_PENDING"));
     mocks.api.mockImplementation(async (path: string) => (path === "/api/faucet/claim" ? answer() : { data: path === "/api/faucet" ? faucet : { ...CONFIG, chainId: 2017 } }));
@@ -111,6 +150,9 @@ describe("the free claim at a table", () => {
     await settle();
     expect(claimIn("cashier-claim")).toBeNull();
     expect(screen.getByTestId("cashier-claim").textContent).toContain("way");
+    expect(screen.queryByTestId("prompt-open-cashier")).toBeNull();
+    expect(screen.queryByTestId("prompt-missing")).toBeNull();
+    expect(screen.queryByTestId("cashier-missing")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     expect(screen.queryByTestId("prompt-claim")).toBeNull();
     faucet = { enabled: true, amountWei: CLAIM.amountWei, available: true, claim: CLAIM };

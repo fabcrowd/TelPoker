@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { eventAnnouncements, announcement } from "../../lib/table/announce";
 import { networkForChain, publicChain } from "../../lib/table/readClient";
 import { missingFor } from "../../lib/table/funds";
-import { claimOpen, useFaucet } from "../../lib/onboarding/useFaucet";
+import { claimOnItsWay, claimOpen, useFaucet } from "../../lib/onboarding/useFaucet";
 import { emptyTracker, trackState, withoutFreshStreets } from "../../lib/table/actionLog";
 import { resultLines } from "../../lib/table/resultLines";
 import { handTitle } from "../../lib/table/handName";
@@ -16,6 +16,7 @@ import { isStickyNotice, NOTICE_MS, useAuthResolved, useExpiringNotice, useLocal
 import { useCommitmentCheck } from "../../lib/table/useCommitmentCheck";
 import { useHeldTable } from "../../lib/table/useHeldTable";
 import { renewSessionKey } from "../../lib/table/renewKey";
+import { exactLabel } from "../../lib/table/amounts";
 import { needsRenewal } from "../../lib/table/sessionKey";
 import { unitName } from "../../lib/unit";
 import { useTableSettings } from "../../lib/table/settings";
@@ -294,8 +295,9 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const faucet = useFaucet(session.me?.address ?? null, { enabled: claims, onClaimed: onSettled });
   const claim = useMemo(() => (claims && network !== null ? { ...faucet, network } : null), [claims, network, faucet]);
   const minBuyIn = state?.rules.minBuyIn;
-  const short = mySeat === null && minBuyIn !== undefined && (missingFor(parseWeiString(minBuyIn), session) ?? 0n) > 0n;
-  const claimFirst = short && claim !== null && claimOpen(claim);
+  const missing = mySeat === null && minBuyIn !== undefined ? (missingFor(parseWeiString(minBuyIn), session) ?? 0n) : 0n;
+  const tableFull = state !== null && state.seats.length >= state.rules.maxSeats;
+  const claimFirst = missing > 0n && claim !== null && claimOpen(claim);
   // On a narrow screen the amount field does not take the focus: the phone's keyboard would cover the Add button.
   const addFocus = fullBar ? "add-tel-amount" : "add-tel-button";
   const openCashier = useCallback((): void => {
@@ -372,7 +374,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const keyPending = ready && username !== null && mySeat === null && !socket.authed;
   const hint = keyPending ? KEY_WAIT_TEXT : session.me && mySeat === null && session.decision === "first-time" ? `Add ${unitName()} to take a seat.` : !session.me
     ? botsWait ? "Sign in to take a seat. Bots join when you sit." : "You are watching. Sign in with your wallet to take a seat."
-    : mySeat !== null ? "Waiting for your turn." : botsWait ? "Pick an empty seat. Bots join when you sit." : "Pick an empty seat to sit.";
+    : mySeat !== null ? "Waiting for your turn." : session.decision !== null && needsRenewal(session.decision) ? "Renew your session key to sit." : botsWait ? "Pick an empty seat. Bots join when you sit." : "Pick an empty seat to sit.";
   // The service says so itself, or its own table list already shows it. A remembered list may be old, so it does not count.
   const unlisted = !remembered && config !== null && config.tables.length > 0 && !config.tables.some((t) => t.table === tableId);
   const noTable = rawState === null && (unlisted || socket.noticeCode === "UNKNOWN_TABLE");
@@ -396,12 +398,17 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     </span>
   ) : null;
   // Until the first deposit no seat can be taken. This stays in view after the prompt is dismissed, on every screen size.
+  const depositStep = claimFirst
+    ? { text: `Get your free ${unitName()} to take a seat.`, button: `Get ${unitName()}` }
+    : missing === 0n
+      ? { text: `Add ${unitName()} to take a seat.`, button: `Add ${unitName()}` }
+      : { text: claim !== null && claimOnItsWay(claim) ? `Your ${unitName()} will be here soon.` : `You need ${exactLabel(missing)} more to take a seat.`, button: "Open the cashier" };
   const depositPrompt =
     session.me?.profile && session.chainOk && session.decision === "first-time" && mySeat === null && hasCashier ? (
       <span className={styles.pickBar} data-testid="first-deposit-bar">
-        {claimFirst ? `Get your free ${unitName()} to take a seat.` : `Add ${unitName()} to take a seat.`}
+        {depositStep.text}
         <button type="button" className="tp-btn primary" onClick={openCashier} data-testid="first-deposit-button">
-          {claimFirst ? "Get" : "Add"} {unitName()}
+          {depositStep.button}
         </button>
       </span>
     ) : null;
@@ -520,7 +527,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
               onOpenCashier={openCashier}
               onDismiss={dismissKeyPrompt}
               claim={claim}
-              short={short}
+              missing={missing}
               hidden={cashierOpen}
             />
           ) : null}
@@ -586,7 +593,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         panels={{
           cashier:
             config && hasCashier ? (
-              <Cashier session={session} txs={txs} config={config} atTable={mySeatView ? parseWeiString(mySeatView.stack) : null} atTableUnknown={remembered && state === null} rules={state?.rules ?? null} claim={claim} onPickSeat={myPendingBuyIn ? undefined : closeDrawer} />
+              <Cashier session={session} txs={txs} config={config} atTable={mySeatView ? parseWeiString(mySeatView.stack) : null} atTableUnknown={remembered && state === null} rules={state?.rules ?? null} claim={claim} onPickSeat={myPendingBuyIn || tableFull ? undefined : closeDrawer} />
             ) : (
               <p className="t-small c-2">{session.me?.profile ? "The cashier opens once your wallet is connected and the table service answers." : "Sign in with your wallet and pick a username to use the cashier."}</p>
             ),

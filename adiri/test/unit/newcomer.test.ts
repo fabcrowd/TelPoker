@@ -10,6 +10,7 @@ import { depositFor, pickTables } from "../../src/table/browser/newcomer/flow.js
 import type { TableInfo } from "../../src/table/browser/newcomer/context.js";
 import { perTable, rolesOf } from "../../src/table/browser/newcomer/forkStack.js";
 import { lobbyProblems } from "../../src/table/browser/newcomer/lobbyLayout.js";
+import { claimToExpect } from "../../src/table/browser/newcomer/hosted.js";
 import { recoveryPlan, runPlan } from "../../src/table/browser/newcomer/recovery.js";
 import { UNKNOWN_CHAIN_CODE, WalletChains } from "../../src/table/browser/newcomer/walletChain.js";
 import { PlayerWallet } from "../../src/table/browser/walletBridge.js";
@@ -18,6 +19,20 @@ import { buildFixture } from "./tableFixture.js";
 
 const ADIRI_HEX = numberToHex(ADIRI.chainId);
 const addParams = { chainId: ADIRI_HEX, chainName: ADIRI.chainName, nativeCurrency: ADIRI.nativeCurrency, rpcUrls: [...ADIRI.rpcUrls], blockExplorerUrls: [...(ADIRI.blockExplorerUrls ?? [])] };
+
+describe("the claim a running site would send", () => {
+  const faucet = { enabled: true, amountWei: "1000000000000000000", available: true, claim: null };
+
+  it("does not stop the run when only this network has used up its claims of the day", () => {
+    expect(claimToExpect(faucet)).toBe(10n ** 18n);
+    expect(claimToExpect({ ...faucet, available: false, networkLimited: true })).toBe(10n ** 18n);
+  });
+
+  it("stops the run when the faucet is empty or off", () => {
+    expect(() => claimToExpect({ ...faucet, available: false })).toThrow("would not send a claim");
+    expect(() => claimToExpect({ ...faucet, enabled: false })).toThrow("would not send a claim");
+  });
+});
 
 describe("the answer to Claim", () => {
   it("is the transfer when the step says the chips were sent, in both modes", () => {
