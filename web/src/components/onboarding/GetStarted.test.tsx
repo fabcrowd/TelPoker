@@ -109,7 +109,7 @@ describe("GetStarted network and sign-in", () => {
     await show(null);
     expect(screen.getByTestId("login-button")).toBeTruthy();
     expect(claimButton()).toBeNull();
-    expect(step("tel").getByText("Sign in first, then get your free TEL here.")).toBeTruthy();
+    expect(step("tel").getByText("Sign in first, then claim your free TEL here.")).toBeTruthy();
   });
 
   it("shows nothing for a chain that is not Adiri", async () => {
@@ -120,6 +120,35 @@ describe("GetStarted network and sign-in", () => {
 });
 
 describe("GetStarted test TEL", () => {
+  const SENDS = "This site sends them to your wallet. You do not need a faucet.";
+
+  /** The second source is a link in a sentence, not a button. */
+  function secondSource(): void {
+    const link = step("tel").getByRole("link", { name: "Telcoin's public Adiri faucet" });
+    expect(link.getAttribute("href")).toBe(ADIRI_FAUCET_URL);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link.classList.contains("btn")).toBe(false);
+    expect(link.parentElement?.textContent).toBe("Telcoin's public Adiri faucet, a separate site, also sends test TEL.");
+  }
+
+  it("says that this site sends the chips, while the account has not claimed", async () => {
+    await show();
+    expect(step("tel").getByText(SENDS)).toBeTruthy();
+  });
+
+  it("does not say so once the account has claimed", async () => {
+    faucet = { ...OFFER, claim: CLAIM };
+    await show();
+    expect(step("tel").queryByText(SENDS)).toBeNull();
+  });
+
+  it("does not say so where the server's claim is off", async () => {
+    faucet = { enabled: false, amountWei: "0", available: false, claim: null };
+    await show();
+    expect(step("tel").queryByText(SENDS)).toBeNull();
+  });
+
   it("claims, shows progress, then the new balance and the transaction", async () => {
     let finish: (value: unknown) => void = () => undefined;
     post = () => new Promise((resolve) => (finish = resolve));
@@ -145,7 +174,7 @@ describe("GetStarted test TEL", () => {
     await settle();
     expect(stateOf("tel")).toBe("attention");
     expect(step("tel").getByText(/less than the smallest buy-in/)).toBeTruthy();
-    expect(step("tel").getByRole("link", { name: "Get test TEL at the Adiri faucet" })).toBeTruthy();
+    secondSource();
   });
 
   const refusals: [ApiErrorCode, string][] = [
@@ -179,7 +208,8 @@ describe("GetStarted test TEL", () => {
     await show();
     expect(claimButton()).toBeNull();
     expect(step("tel").getByText("The claim is out of test TEL for today.")).toBeTruthy();
-    expect(step("tel").getByRole("link", { name: "Get test TEL at the Adiri faucet" }).getAttribute("href")).toBe(ADIRI_FAUCET_URL);
+    expect(step("tel").queryByText("This site sends them to your wallet. You do not need a faucet.")).toBeNull();
+    secondSource();
     expect(stateOf("tel")).toBe("attention");
   });
 
@@ -188,7 +218,7 @@ describe("GetStarted test TEL", () => {
     await show();
     expect(claimButton()).toBeNull();
     expect(step("tel").getByText("Too many claims from your network today. You can claim again after 00:00 UTC.")).toBeTruthy();
-    expect(step("tel").getByRole("link", { name: "Get test TEL at the Adiri faucet" })).toBeTruthy();
+    secondSource();
   });
 
   it("shows the earlier claim when the server says this account has claimed", async () => {
@@ -213,6 +243,16 @@ describe("GetStarted test TEL", () => {
     fireEvent.click(claimButton()!);
     await settle();
     expect(step("tel").getByText(words)).toBeTruthy();
+    // The server's words point to the public faucet, so the page must not say the opposite, and it gives the link.
+    expect(step("tel").queryByText("This site sends them to your wallet. You do not need a faucet.")).toBeNull();
+    secondSource();
+  });
+
+  it("promises no claim to a visitor when the server offers none", async () => {
+    faucet = { enabled: false, amountWei: "0", available: false, claim: null };
+    await show(null);
+    expect(step("tel").getByText("Sign in first to see your balance.")).toBeTruthy();
+    expect(step("tel").queryByText("Sign in first, then claim your free TEL here.")).toBeNull();
   });
 
   it.each([

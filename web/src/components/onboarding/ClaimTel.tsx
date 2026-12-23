@@ -15,7 +15,7 @@ export interface ClaimTelProps extends Faucet {
   stuck: boolean;
 }
 
-/** The claim button, what became of it, and the public faucet wherever this server has nothing to send. */
+/** The claim button, what became of it, and the public faucet wherever this server has nothing to send: a button where it offers no claim, else a link in a sentence. */
 export function ClaimTel({ faucet, busy, watch, sent, refusal, claim, signedIn, network, stuck }: ClaimTelProps) {
   const earlier = faucet?.claim ?? null;
   const amount = earlier ? exactLabel(earlier.amountWei) : faucet && parseWeiString(faucet.amountWei) > 0n ? exactLabel(faucet.amountWei) : null;
@@ -43,12 +43,20 @@ export function ClaimTel({ faucet, busy, watch, sent, refusal, claim, signedIn, 
             See the transaction
           </a>
         ) : null}
-        {faucet !== null && (!faucet.enabled || out || (!pending && stuck)) ? (
+        {faucet !== null && !faucet.enabled ? (
           <a className="btn btn-secondary" href={ADIRI_FAUCET_URL} target="_blank" rel="noopener noreferrer">
             Get test TEL at the Adiri faucet
           </a>
         ) : null}
       </div>
+      {faucet !== null && faucet.enabled && (out || refusal !== null || (!pending && stuck)) ? (
+        <p>
+          <a href={ADIRI_FAUCET_URL} target="_blank" rel="noopener noreferrer">
+            Telcoin&apos;s public Adiri faucet
+          </a>
+          , a separate site, also sends test TEL.
+        </p>
+      ) : null}
     </>
   );
 }
