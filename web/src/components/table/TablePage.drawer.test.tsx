@@ -121,7 +121,7 @@ describe("each control opens its own tab", () => {
 
   it("on a phone the first deposit stays one tap away after the prompt is dismissed, and the keyboard does not cover its button", async () => {
     vi.stubGlobal("innerWidth", 390);
-    mocks.session = { ...seated, me: unseated.me, decision: "first-time", sessionKey: null };
+    mocks.session = { ...seated, me: unseated.me, wallet: 10n ** 21n, decision: "first-time", sessionKey: null };
     await show();
     fireEvent.click(screen.getByRole("button", { name: "Not now" }));
     expect(screen.queryByTestId("session-key-prompt")).toBeNull();

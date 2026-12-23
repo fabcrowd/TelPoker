@@ -18,8 +18,12 @@ async function getData<T>(api: string, path: string): Promise<T> {
 
 /** The claim the site's faucet would send now. */
 export async function hostedClaim(api: string): Promise<bigint> {
-  const faucet = await getData<FaucetView>(api, "/api/faucet");
-  if (!faucet.enabled || !faucet.available) throw new Error("the site's faucet would not send a claim now");
+  return claimToExpect(await getData<FaucetView>(api, "/api/faucet"));
+}
+
+/** A network that used up its claims of the day is no reason to stop: step 4 checks the refusal and carries on. */
+export function claimToExpect(faucet: FaucetView): bigint {
+  if (!faucet.enabled || (!faucet.available && faucet.networkLimited !== true)) throw new Error("the site's faucet would not send a claim now");
   return parseWeiString(faucet.amountWei);
 }
 
