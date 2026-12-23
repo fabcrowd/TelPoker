@@ -109,7 +109,7 @@ describe("GetStarted network and sign-in", () => {
     await show(null);
     expect(screen.getByTestId("login-button")).toBeTruthy();
     expect(claimButton()).toBeNull();
-    expect(step("tel").getByText("Sign in first to see your balance and claim test TEL.")).toBeTruthy();
+    expect(step("tel").getByText("Sign in first, then get your free TEL here.")).toBeTruthy();
   });
 
   it("shows nothing for a chain that is not Adiri", async () => {
@@ -127,7 +127,7 @@ describe("GetStarted test TEL", () => {
     vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: TEL });
     fireEvent.click(claimButton()!);
     await settle();
-    expect(step("tel").getByRole("button", { name: "Sending your test TEL…" }).hasAttribute("disabled")).toBe(true);
+    expect(step("tel").getByRole("button", { name: "Sending your TEL…" }).hasAttribute("disabled")).toBe(true);
     expect(step("tel").getByRole("status").getAttribute("aria-live")).toBe("polite");
     await act(async () => finish(CLAIM));
     await settle();
@@ -241,12 +241,31 @@ describe("GetStarted test TEL", () => {
   });
 });
 
+describe("GetStarted right after signing in", () => {
+  it("offers the claim before the wallet and the balances have answered", async () => {
+    vi.mocked(resolveWallet).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(loadBalances).mockReturnValue(new Promise(() => undefined));
+    await show();
+    expect(claimButton()).not.toBeNull();
+    expect(step("tel").getByText("Checking your balance…")).toBeTruthy();
+  });
+
+  it("a seated player sees no steps flash by while the facts come in", async () => {
+    vi.mocked(resolveWallet).mockReturnValue(new Promise(() => undefined));
+    await show(ME, [lobbyTable(1, 2)]);
+    expect(screen.queryByTestId("get-started")).toBeNull();
+  });
+});
+
 describe("GetStarted when finished", () => {
   it("leads to the table list until the player is seated, then goes away", async () => {
     vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: TEL });
     await show(ME, [lobbyTable(1, 0)]);
     expect(step("signIn").getByText("Signed in as bob.")).toBeTruthy();
     expect(step("play").getByRole("link", { name: "Pick a table" }).getAttribute("href")).toBe("#tables");
+    // Signing in took a wallet on the right network, so those two steps are out of the way of the chips.
+    expect(screen.queryByTestId("step-wallet")).toBeNull();
+    expect(screen.queryByTestId("step-network")).toBeNull();
     cleanup();
     await show(ME, [lobbyTable(1, 2)]);
     expect(screen.queryByTestId("get-started")).toBeNull();

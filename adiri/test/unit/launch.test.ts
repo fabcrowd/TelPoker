@@ -252,7 +252,7 @@ describe("the server's env file", () => {
     expect(parseEnvFile(readFileSync(out, "utf8"))).toEqual({
       TELCOIN_NETWORK: "adiri", TABLE_IDS: "1", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), COMPLIANCE_REGISTRY_ADDRESS: addr(1),
       RELAYER_PRIVATE_KEY: key, TABLE_RPC_URL: rpcUrlFor("real"), RELAYER_MIN_BALANCE_WEI: String(config.funding.relayerLowWei),
-      FAUCET_PRIVATE_KEY: loadLaunchKey(target.keyDir, "faucet"), FAUCET_CLAIM_WEI: "5000000000000000",
+      FAUCET_PRIVATE_KEY: loadLaunchKey(target.keyDir, "faucet"), FAUCET_CLAIM_WEI: "1000000000000000000",
     });
     expect(lines.join("\n")).not.toContain(key.slice(2));
     expect(() => writeServerEnv(target, out, 1n)).toThrow(/refusing to overwrite/);

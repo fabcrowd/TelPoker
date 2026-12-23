@@ -6,7 +6,7 @@ import styles from "./Welcome.module.css";
 export default async function WelcomePage() {
   const me = await getMe();
   if (!me) redirect("/login");
-  if (me.profile) redirect("/account");
+  if (me.profile) redirect("/");
   return (
     <div className={styles.page}>
       <h1 className={styles.title}>Welcome</h1>

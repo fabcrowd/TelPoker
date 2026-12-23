@@ -57,7 +57,10 @@ describe("stepStates", () => {
   it("counts enough wallet TEL, a lobby balance or a seat", () => {
     expect(stepStates(facts({ walletWei: NEEDED })).tel).toBe("done");
     expect(stepStates(facts({ walletWei: NEEDED - 1n })).tel).toBe("todo");
-    expect(stepStates(facts({ lobbyWei: 1n })).tel).toBe("done");
+    expect(stepStates(facts({ walletWei: null, lobbyWei: NEEDED - GAS_MARGIN_WEI })).tel).toBe("done");
+    expect(stepStates(facts({ walletWei: NEEDED - 5n, lobbyWei: 5n })).tel).toBe("done");
+    // Dust left in the lobby buys no seat.
+    expect(stepStates(facts({ lobbyWei: 1n })).tel).toBe("todo");
     expect(stepStates(facts({ walletWei: null, seated: true })).tel).toBe("done");
   });
 

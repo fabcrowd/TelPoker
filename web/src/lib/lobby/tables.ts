@@ -24,9 +24,12 @@ export function mySeat(table: LobbyTableView, username: string | null): LobbySea
   return username === null ? null : (table.seats.find((s) => s.username === username) ?? null);
 }
 
-/** The first table with a free seat. One where the player already sits is passed over: a player holds one seat per table. */
-export function quickSeat(tables: readonly LobbyTableView[], username: string | null): LobbyTableView | null {
-  return tables.find((t) => hasFreeSeat(t) && mySeat(t, username) === null) ?? null;
+/**
+ * The first table with a free seat that the player can buy in at. One where the player already sits is passed over: a player holds
+ * one seat per table. `reachWei` is what the player could buy in with; while it is unknown (null) every table counts as affordable.
+ */
+export function quickSeat(tables: readonly LobbyTableView[], username: string | null, reachWei: bigint | null = null): LobbyTableView | null {
+  return tables.find((t) => hasFreeSeat(t) && mySeat(t, username) === null && (reachWei === null || parseWeiString(t.minBuyIn) <= reachWei)) ?? null;
 }
 
 export function stackAtTables(tables: readonly LobbyTableView[], username: string | null): bigint {

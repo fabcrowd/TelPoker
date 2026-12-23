@@ -1,12 +1,14 @@
 "use client";
 
 import type { HandResultView, MyAccount } from "@telcoinpoker/shared";
-import { parseWeiString } from "@telcoinpoker/shared";
+import { ADIRI_PRESET_ENV, parseWeiString } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { eventAnnouncements, announcement } from "../../lib/table/announce";
-import { publicChain } from "../../lib/table/readClient";
+import { networkForChain, publicChain } from "../../lib/table/readClient";
+import { missingFor } from "../../lib/table/funds";
+import { useFaucet } from "../../lib/onboarding/useFaucet";
 import { emptyTracker, trackState } from "../../lib/table/actionLog";
 import { resultLines } from "../../lib/table/resultLines";
 import { handTitle } from "../../lib/table/handName";
@@ -53,6 +55,8 @@ const CLOCK_TICK_MS = 200;
 /** The session key chip counts days, hours and minutes, so it needs no faster clock. */
 const KEY_CLOCK_TICK_MS = 10_000;
 const DRAWER_WIDE = 1700;
+/** The free claim sends test TEL, so no other chain has it. */
+const ADIRI_CHAIN_ID = Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID);
 const PORTRAIT_MAX_WIDTH = 899;
 const REMEMBERED_CONFIG_TEXT = "The table service is not answering. Your wallet exits and withdrawals still work.";
 
@@ -255,10 +259,27 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
       if (back === null || document.activeElement !== back) drawerPart("toggle-drawer")?.focus();
     }, 0);
   }, []);
+  // The free chips are offered where a new player finds out that they need them.
+  const network = config?.chainId === ADIRI_CHAIN_ID ? networkForChain(config.chainId) : null;
+  const claims = network !== null && session.me?.profile != null;
+  const { faucet, claimed, reloadFaucet } = useFaucet(session.me?.address ?? null, { enabled: claims, onClaimed: onSettled });
+  const claim = useMemo(() => (claims && network !== null ? { faucet, claimed, reloadFaucet, network } : null), [claims, network, faucet, claimed, reloadFaucet]);
+  const minBuyIn = state?.rules.minBuyIn;
+  const short = mySeat === null && minBuyIn !== undefined && (missingFor(parseWeiString(minBuyIn), session) ?? 0n) > 0n;
   const openCashier = useCallback((): void => {
     setKeyPromptDismissed(true);
     openDrawerAt("cashier", "add-tel-amount");
   }, [openDrawerAt]);
+  const sitToCashier = useCallback((): void => {
+    closeSit();
+    openCashier();
+  }, [closeSit, openCashier]);
+  // The chips have arrived: show the seats, which the drawer covers on a narrow screen.
+  const onAdded = useCallback((): void => {
+    if (mySeat !== null) return;
+    if (!fullBar) closeDrawer();
+    notify(`Your ${unitName()} are in. Pick an empty seat to sit.`);
+  }, [mySeat, fullBar, closeDrawer, notify]);
   // The prompt stays out of sight while the drawer with the cashier is open, so asking for it then leads to the cashier's own button.
   const askForKey = useCallback((): void => {
     setKeyPromptDismissed(false);
@@ -318,7 +339,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const botsWait = state !== null && state.houseBots > 0 && mySeat === null;
   // The service refuses a buy-in until it has accepted the session key, so Sit waits for that.
   const keyPending = ready && username !== null && mySeat === null && !socket.authed;
-  const hint = keyPending ? KEY_WAIT_TEXT : !session.me
+  const hint = keyPending ? KEY_WAIT_TEXT : session.me && mySeat === null && session.decision === "first-time" ? `Add ${unitName()} to take a seat.` : !session.me
     ? botsWait ? "Sign in to take a seat. Bots join when you sit." : "You are watching. Sign in with your wallet to take a seat."
     : mySeat !== null ? "Waiting for your turn." : botsWait ? "Pick an empty seat. Bots join when you sit." : "Pick an empty seat to sit.";
   // The service says so itself, or its own table list already shows it. A remembered list may be old, so it does not count.
@@ -425,6 +446,8 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
               onRenew={() => (chain && account ? void renewSessionKey(txs, chain, account, notify) : notify("Connect your wallet first."))}
               onOpenCashier={openCashier}
               onDismiss={dismissKeyPrompt}
+              claim={claim}
+              short={short}
               hidden={cashierOpen}
             />
           ) : null}
@@ -490,7 +513,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         panels={{
           cashier:
             config && hasCashier ? (
-              <Cashier session={session} txs={txs} config={config} atTable={mySeatView ? parseWeiString(mySeatView.stack) : null} atTableUnknown={remembered && state === null} rules={state?.rules ?? null} />
+              <Cashier session={session} txs={txs} config={config} atTable={mySeatView ? parseWeiString(mySeatView.stack) : null} atTableUnknown={remembered && state === null} rules={state?.rules ?? null} claim={claim} onAdded={onAdded} />
             ) : (
               <p className="t-small c-2">{session.me?.profile ? "The cashier opens once your wallet is connected and the table service answers." : "Sign in with your wallet and pick a username to use the cashier."}</p>
             ),
@@ -526,7 +549,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         }}
       />
       {state && sitSeat !== null && mySeat === null ? (
-        <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} keyPending={keyPending} onConfirm={onConfirmSit} onCancel={closeSit} />
+        <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} keyPending={keyPending} onConfirm={onConfirmSit} onCancel={closeSit} onOpenCashier={sitToCashier} />
       ) : null}
     </>
   );

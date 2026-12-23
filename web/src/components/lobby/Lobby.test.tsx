@@ -84,6 +84,29 @@ describe("Lobby with one table", () => {
   });
 });
 
+describe("Lobby for a player's balance", () => {
+  const dear = lobbyTable(1, 0, { minBuyIn: (100n * TEL).toString() });
+
+  it("Quick seat skips a table the player cannot buy in at", async () => {
+    await show([dear, lobbyTable(2, 0)], ME);
+    expect(screen.getByTestId("lobby-quick-seat").getAttribute("href")).toBe("/table/2");
+  });
+
+  it("leads to the free chips when no seat is within reach", async () => {
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: 0n });
+    await show([dear, lobbyTable(2, 0)], ME);
+    expect(screen.queryByTestId("lobby-quick-seat")).toBeNull();
+    expect(screen.getByTestId("lobby-get-chips").getAttribute("href")).toBe("#get-started");
+    expect(document.getElementById("get-started")).not.toBeNull();
+  });
+
+  it("keeps Quick seat while the balances cannot be read", async () => {
+    vi.mocked(loadBalances).mockRejectedValue(new Error("down"));
+    await show([dear], ME);
+    expect(screen.getByTestId("lobby-quick-seat").getAttribute("href")).toBe("/table/1");
+  });
+});
+
 describe("Lobby with several tables", () => {
   it("selects a table for the preview and filters the list", async () => {
     await show([lobbyTable(1, 6), lobbyTable(2, 3), lobbyTable(3, 0)]);

@@ -22,7 +22,7 @@ export function LoginButton({ chainId }: { chainId: number | null }) {
         return;
       }
       const account = await signInWithWallet(provider, chainId);
-      router.replace(account.profile ? "/account" : "/welcome");
+      router.replace(account.profile ? "/" : "/welcome");
       router.refresh();
     } catch (cause) {
       if (cause instanceof ApiError) setError(cause.message);

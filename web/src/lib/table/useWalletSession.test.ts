@@ -41,3 +41,38 @@ describe("useWalletSession while the wallet is being reconnected", () => {
     expect(await loggedOut(false)).toBe(true);
   });
 });
+
+describe("useWalletSession sign-in", () => {
+  it("pressed before the search for wallets has ended, waits for it and signs in", async () => {
+    const wallet: Eip1193Provider = {
+      request: ({ method }) => {
+        if (method === "eth_requestAccounts" || method === "eth_accounts") return Promise.resolve([ME.address]);
+        if (method === "eth_chainId") return Promise.resolve(`0x${CONFIG.chainId.toString(16)}`);
+        return Promise.resolve(method === "personal_sign" ? "0xsigned" : null);
+      },
+    };
+    vi.stubGlobal("fetch", vi.fn(async (input: unknown) => {
+      const data = String(input).includes("/challenge") ? { message: "sign me" } : ME;
+      return new Response(JSON.stringify({ success: true, data }));
+    }));
+    let end: (found: Awaited<ReturnType<typeof resolveWallet>>) => void = () => undefined;
+    vi.mocked(resolveWallet).mockReturnValue(new Promise((done) => void (end = done)));
+    const { result } = renderHook(() => useWalletSession(CONFIG, null));
+
+    let press: Promise<void> = Promise.resolve();
+    act(() => void (press = result.current.signIn()));
+    expect(result.current.error).toBeNull();
+    end({ provider: wallet, wallets: [] });
+    await act(() => press);
+
+    expect(result.current.error).toBeNull();
+    expect(result.current.me).toEqual(ME);
+  });
+
+  it("says to install a wallet once the search found none", async () => {
+    vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] });
+    const { result } = renderHook(() => useWalletSession(CONFIG, null));
+    await act(() => result.current.signIn());
+    expect(result.current.error).toMatch(/^Install a wallet/);
+  });
+});

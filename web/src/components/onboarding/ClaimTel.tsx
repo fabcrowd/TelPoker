@@ -5,14 +5,21 @@ import { useCallback, useState } from "react";
 import { ApiError } from "../../lib/api";
 import { onItsWay, OUT_FOR_TODAY, refusalText, sendClaim, STILL_ON_ITS_WAY } from "../../lib/onboarding/claim";
 import { useClaimWatch } from "../../lib/onboarding/useClaimWatch";
-import type { Onboarding } from "../../lib/onboarding/useOnboarding";
+import { claimOpen, type Faucet } from "../../lib/onboarding/useFaucet";
 import { exactLabel, walletNote, withWalletNote } from "../../lib/table/amounts";
 import { explorerTxUrl } from "../../lib/table/tx";
+import { unitName } from "../../lib/unit";
 import styles from "./GetStarted.module.css";
 
+export interface ClaimTelProps extends Faucet {
+  signedIn: boolean;
+  network: TelcoinNetwork;
+  /** The player has too little to play and has nothing left to claim here. */
+  stuck: boolean;
+}
+
 /** The claim button, what became of it, and the public faucet wherever this server has nothing to send. */
-export function ClaimTel({ onboarding, signedIn, network }: { onboarding: Onboarding; signedIn: boolean; network: TelcoinNetwork }) {
-  const { faucet, claimed, reloadFaucet } = onboarding;
+export function ClaimTel({ faucet, claimed, reloadFaucet, signedIn, network, stuck }: ClaimTelProps) {
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
@@ -46,7 +53,7 @@ export function ClaimTel({ onboarding, signedIn, network }: { onboarding: Onboar
   const amount = earlier ? exactLabel(earlier.amountWei) : faucet && parseWeiString(faucet.amountWei) > 0n ? exactLabel(faucet.amountWei) : null;
   const pending = earlier === null && watch !== "idle";
   const out = !pending && faucet !== null && faucet.enabled && !faucet.available && earlier === null;
-  const canClaim = signedIn && faucet !== null && faucet.enabled && faucet.available && earlier === null;
+  const canClaim = signedIn && faucet !== null && claimOpen(faucet);
   const link = earlier ? explorerTxUrl(network.blockExplorerUrls?.[0] ?? null, earlier.txHash) : null;
   const paid = earlier ? withWalletNote(earlier.amountWei) : null;
   const words = earlier ? (sent ? `Sent ${paid}.` : `This account has already claimed its ${paid}.`) : pending ? (watch === "waiting" ? onItsWay() : STILL_ON_ITS_WAY) : out ? OUT_FOR_TODAY : refusal;
@@ -60,7 +67,7 @@ export function ClaimTel({ onboarding, signedIn, network }: { onboarding: Onboar
       <div className={styles.actions}>
         {canClaim ? (
           <button type="button" className="btn" onClick={() => void claim()} disabled={busy}>
-            {busy ? "Sending your test TEL…" : `Claim ${amount}`}
+            {busy ? `Sending your ${unitName()}…` : `Claim ${amount}`}
           </button>
         ) : null}
         {link ? (
@@ -68,7 +75,7 @@ export function ClaimTel({ onboarding, signedIn, network }: { onboarding: Onboar
             See the transaction
           </a>
         ) : null}
-        {faucet !== null && (!faucet.enabled || out || (!pending && onboarding.states.tel === "attention")) ? (
+        {faucet !== null && (!faucet.enabled || out || (!pending && stuck)) ? (
           <a className="btn btn-secondary" href={ADIRI_FAUCET_URL} target="_blank" rel="noopener noreferrer">
             Get test TEL at the Adiri faucet
           </a>

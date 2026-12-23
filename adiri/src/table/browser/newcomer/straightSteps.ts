@@ -1,0 +1,83 @@
+// Step 5b, fork run only: a second newcomer on a phone who never sees the lobby. It opens a table's link, and the page alone
+// leads it through sign-in, the free claim, the deposit and a seat. Every amount is the one the page fills in.
+import type { Address, Hex } from "viem";
+import { seatedAt } from "../chainView.js";
+import { clickWhenEnabled, dismissKeyPrompt, leaveTable } from "../onboard.js";
+import { waitUntil, type Player } from "../player.js";
+import { press } from "../phone.js";
+import type { Ctx, TableInfo } from "./context.js";
+import { shown } from "./expect.js";
+
+const STEP_MS = 90_000;
+
+export interface StraightProof {
+  player: Player;
+  address: Address;
+  claimHash: Hex;
+}
+
+async function claimHashOf(p: Player): Promise<Hex> {
+  const hash = await p.page.evaluate(async () => {
+    const answer = (await (await fetch("/api/faucet", { credentials: "include" })).json()) as { data?: { claim?: { txHash?: string } } };
+    return answer.data?.claim?.txHash;
+  });
+  if (hash === undefined) throw new Error("the faucet shows no claim for the second newcomer");
+  return hash as Hex;
+}
+
+export async function straightToTable(ctx: Ctx, table: TableInfo): Promise<StraightProof> {
+  const { player } = await ctx.probe({ phone: true });
+  try {
+    return await walk(ctx, table, player);
+  } catch (error) {
+    await ctx.shot("08-phone-failed", player.page);
+    throw new Error(`the second newcomer, at ${player.page.url()}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+async function walk(ctx: Ctx, table: TableInfo, p: Player): Promise<StraightProof> {
+  const { page } = p;
+  const at = (id: string) => page.getByTestId(id);
+  const shows = (what: string, id: string, wanted: string) =>
+    waitUntil(what, STEP_MS, async () => ((await at(id).count()) > 0 && (await at(id).first().textContent())?.includes(wanted) ? true : undefined));
+
+  await page.goto(`${ctx.site}/table/${table.id}`);
+  await clickWhenEnabled(p, "connect-button", "the table's sign-in button");
+  await page.waitForURL((url) => url.pathname === "/welcome", { timeout: STEP_MS });
+  await at("username-input").fill(p.username);
+  await shows("the username to be available", "username-availability", "Available");
+  await at("country-select").selectOption("US");
+  await clickWhenEnabled(p, "welcome-submit", "the profile form's button");
+  await page.waitForURL((url) => url.pathname === `/table/${table.id}`, { timeout: STEP_MS });
+
+  const claim = at("prompt-claim").getByRole("button", { name: /^Claim / });
+  await claim.waitFor({ state: "visible", timeout: STEP_MS });
+  await ctx.shot("08a-phone-table-claim", page);
+  if (await at("prompt-open-cashier").isVisible()) throw new Error("the prompt sends a player with no chips to the cashier before the claim");
+  await press(page, claim);
+  await shows("the claim to be sent", "prompt-claim", `Sent ${shown(ctx.claimWei)} chips`);
+  await at("prompt-open-cashier").waitFor({ state: "visible", timeout: STEP_MS });
+  await ctx.shot("08b-phone-table-claimed", page);
+
+  await clickWhenEnabled(p, "prompt-open-cashier", "the prompt's cashier button");
+  await waitUntil("the cashier to suggest an amount", STEP_MS, async () => ((await at("add-tel-amount").inputValue()) !== "" ? true : undefined));
+  await ctx.shot("08c-phone-cashier", page);
+  await press(page, at("add-tel-button"));
+  await shows("the page to point at the seats", "table-notice", "Pick an empty seat to sit.");
+  if ((await at("table-drawer").getAttribute("data-open")) === "true") throw new Error("the cashier still covers the seats after the deposit");
+  await ctx.shot("08d-phone-pick-a-seat", page);
+
+  await dismissKeyPrompt(p);
+  const seat = page.locator('[data-testid^="sit-here-"]:enabled').first();
+  await seat.waitFor({ state: "visible", timeout: STEP_MS });
+  await press(page, seat);
+  await clickWhenEnabled(p, "sit-confirm", "the sit confirmation");
+  await waitUntil("the second newcomer to be seated", STEP_MS, async () => ((await seatedAt(table.reader, p.address)).seated ? true : undefined));
+  await ctx.shot("08e-phone-seated", page);
+  const claimHash = await claimHashOf(p);
+  await leaveTable(p);
+  await waitUntil("the second newcomer's seat to be free", STEP_MS, async () => ((await seatedAt(table.reader, p.address)).seated ? undefined : true));
+  await page.context().close();
+  ctx.ok(`5b. straight to table ${table.id} on a phone, without the lobby: sign-in, name, free claim, deposit and seat, each from the button the page showed next and with the amounts it filled in`);
+  return { player: p, address: p.address, claimHash };
+}

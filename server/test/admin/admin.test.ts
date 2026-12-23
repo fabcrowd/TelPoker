@@ -24,12 +24,13 @@ const ready: Ready = {
   faucetAddress: addr(0xfa),
   faucetBalanceWei: "25000000000000000000",
 };
+const CLAIM_WEI = "1000000000000000000";
 const table: LiveTable = {
   id: 1, name: "Table 1", smallBlind: "500000000000000", bigBlind: "1000000000000000", maxSeats: 6, status: "running", handInPlay: true, pot: "3000000000000000",
   seats: [{ seat: 0, username: "Alice", stack: "20000000000000000", bot: false }, { seat: 1, username: "Robo", stack: "20000000000000000", bot: true }],
   stats: { handsSettled: 12, handsPerHour: null },
 };
-const healthy: ServerStatus = { ready, tables: [table] };
+const healthy: ServerStatus = { ready, tables: [table], claimWei: CLAIM_WEI };
 
 async function seed(db: Db): Promise<void> {
   const player = (address: string, name: string, age: string): Promise<unknown> =>
@@ -156,7 +157,7 @@ describe("page", () => {
 
   it("still opens, and says so, when the server and the database are down", async () => {
     const broken: Db = { ...db, query: () => Promise.reject(new Error("down")) };
-    const { statusCode, body } = await get("/", { ready: null, tables: null }, broken);
+    const { statusCode, body } = await get("/", { ready: null, tables: null, claimWei: null }, broken);
     expect(statusCode).toBe(200);
     expect(body).toContain("This dashboard cannot read the database.");
     expect(body).toContain("no usable answer on /readyz");
@@ -167,7 +168,7 @@ describe("page", () => {
 describe("alerts", () => {
   const totals = { claimsStuck: 0, claimsFailed: 0 } as never;
   const data = { totals, players: [], claims: [], days: [] };
-  const texts = (change: Partial<Ready>): string[] => alertsOf({ server: { ready: { ...ready, ...change }, tables: [] }, data }).map((a) => `${a.level} ${a.text}`);
+  const texts = (change: Partial<Ready>): string[] => alertsOf({ server: { ready: { ...ready, ...change }, tables: [], claimWei: CLAIM_WEI }, data }).map((a) => `${a.level} ${a.text}`);
 
   it("is silent when all is well", () => expect(texts({})).toEqual([]));
   it("names a halted table before a stopping one", () => {
@@ -177,8 +178,12 @@ describe("alerts", () => {
   });
   it("accepts a server without tables, and not one whose table list is missing", () => {
     const off = { ...ready, tables: [] };
-    expect(alertsOf({ server: { ready: off, tables: null }, data })).toEqual([]);
-    expect(alertsOf({ server: { ready, tables: null }, data })).toHaveLength(1);
+    expect(alertsOf({ server: { ready: off, tables: null, claimWei: null }, data })).toEqual([]);
+    expect(alertsOf({ server: { ready, tables: null, claimWei: null }, data })).toHaveLength(1);
+  });
+  it("warns while the faucet can still pay a few claims, and says how many", () => {
+    expect(texts({ faucetBalanceWei: "19999999999999999999" })).toEqual(["warn The faucet can pay only 19 more claims: npm run launch:fund-faucet -- --amount <TEL>."]);
+    expect(texts({ faucetBalanceWei: "20000000000000000000" })).toEqual([]);
   });
   it("reports low gas, an empty faucet and a lost database", () => {
     expect(texts({ relayerLow: true, faucetBalanceWei: "0", database: false })).toHaveLength(3);
@@ -192,8 +197,8 @@ describe("server status", () => {
     expect((await readServerStatus("http://s", answer(503, { ...ready, ok: false }))).ready).toMatchObject({ relayerAddress: RELAYER });
   });
   it("gives null for a strange answer or none", async () => {
-    expect(await readServerStatus("http://s", answer(200, { hello: 1 }))).toEqual({ ready: null, tables: null });
-    expect(await readServerStatus("http://s", async () => Promise.reject(new Error("refused")))).toEqual({ ready: null, tables: null });
+    expect(await readServerStatus("http://s", answer(200, { hello: 1 }))).toEqual({ ready: null, tables: null, claimWei: null });
+    expect(await readServerStatus("http://s", async () => Promise.reject(new Error("refused")))).toEqual({ ready: null, tables: null, claimWei: null });
   });
 });
 

@@ -24,7 +24,7 @@ const provider = { request: async () => "0x0" };
 const CHAIN = { provider, reader: provider, config: CONFIG, owner: "0x00000000000000000000000000000000000000d4" };
 const sessionWith =(lobby: bigint): WalletSession =>
   ({
-    account: "0x00000000000000000000000000000000000000d4", decision: "ready", networkName: "Telcoin Adiri Testnet", wallet: 5n, lobby,
+    account: "0x00000000000000000000000000000000000000d4", decision: "ready", networkName: "Telcoin Adiri Testnet", wallet: 1_000n * TEL, lobby, refresh: async () => undefined,
     chain: CHAIN,
   }) as unknown as WalletSession;
 

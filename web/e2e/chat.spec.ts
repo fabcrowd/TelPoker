@@ -14,7 +14,7 @@ async function player(browser: Browser, options: Parameters<Browser["newContext"
   await expect(page.getByTestId("username-availability")).toContainText("Available");
   await page.getByTestId("country-select").selectOption("NL");
   await page.getByTestId("welcome-submit").click();
-  await page.waitForURL("**/account");
+  await page.waitForURL((url) => url.pathname === "/");
   return { page, name };
 }
 

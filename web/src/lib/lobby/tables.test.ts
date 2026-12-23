@@ -32,6 +32,15 @@ describe("lobby tables", () => {
     expect(quickSeat([full, halted], null)).toBeNull();
   });
 
+  it("offers a quick seat only where the player can buy in, once that is known", () => {
+    const dear = lobbyTable(1, 0, { minBuyIn: (4n * TEL).toString() });
+    const cheap = lobbyTable(2, 0, { minBuyIn: TEL.toString() });
+    expect(quickSeat([dear, cheap], null, null)?.id).toBe(1);
+    expect(quickSeat([dear, cheap], null, 4n * TEL)?.id).toBe(1);
+    expect(quickSeat([dear, cheap], null, 4n * TEL - 1n)?.id).toBe(2);
+    expect(quickSeat([dear, cheap], null, TEL - 1n)).toBeNull();
+  });
+
   it("finds the player's seat and adds up the stacks", () => {
     expect(mySeat(free, "bob")?.seat).toBe(1);
     expect(mySeat(free, null)).toBeNull();
