@@ -126,8 +126,8 @@ function receipt(over: Partial<HandResultView> = {}): HandResultView {
   return {
     handId: "9", voided: false, board: [], rake: "0", uncalled: "0",
     seats: [
-      { seat: 0, username: "a", folded: false, hole: [1, 2], committed: "100", payout: "100" },
-      { seat: 2, username: "b", folded: false, hole: [3, 4], committed: "100", payout: "0" },
+      { seat: 0, username: "a", folded: false, hole: [1, 2], committed: "100", payout: "100", bot: false },
+      { seat: 2, username: "b", folded: false, hole: [3, 4], committed: "100", payout: "0", bot: false },
     ],
     pots: [{ amount: "100", winners: [{ seat: 0, amount: "100" }] }],
     ...over,
@@ -144,10 +144,10 @@ describe("receipt pots against the receipt and the chain", () => {
     const r = receipt({
       uncalled: "30",
       seats: [
-        { seat: 0, username: "a", folded: false, hole: [1, 2], committed: "50", payout: "120" },
-        { seat: 1, username: "b", folded: false, hole: [3, 4], committed: "80", payout: "0" },
-        { seat: 2, username: "c", folded: false, hole: [5, 6], committed: "80", payout: "0" },
-        { seat: 4, username: "d", folded: false, hole: [7, 8], committed: "110", payout: "30" },
+        { seat: 0, username: "a", folded: false, hole: [1, 2], committed: "50", payout: "120", bot: false },
+        { seat: 1, username: "b", folded: false, hole: [3, 4], committed: "80", payout: "0", bot: false },
+        { seat: 2, username: "c", folded: false, hole: [5, 6], committed: "80", payout: "0", bot: false },
+        { seat: 4, username: "d", folded: false, hole: [7, 8], committed: "110", payout: "30", bot: false },
       ],
       pots: [{ amount: "120", winners: [{ seat: 0, amount: "120" }] }],
     });
@@ -180,8 +180,8 @@ describe("receipt pots against the receipt and the chain", () => {
     const r = receipt({
       uncalled: "20",
       seats: [
-        { seat: 0, username: "a", folded: false, hole: null, committed: "50", payout: "10" },
-        { seat: 2, username: "b", folded: false, hole: null, committed: "50", payout: "10" },
+        { seat: 0, username: "a", folded: false, hole: null, committed: "50", payout: "10", bot: false },
+        { seat: 2, username: "b", folded: false, hole: null, committed: "50", payout: "10", bot: false },
       ],
       pots: [],
     });
@@ -211,11 +211,11 @@ describe("hand fee: seat stacks on the page against the chain", () => {
     expect(handStackProblems("h1 p0", [{ n: 2, stack: 1n }], chain).join("\n")).toMatch(/seat 2.*no stack/);
   });
   it("the fee text on the sit dialog and the top bar shows the table's fee exactly", () => {
-    expect(feeTextProblems("p0", FEE, "Hand fee 0.00001 TEL per hand. Each hand...", "Hand fee 0.00001 TEL per hand")).toEqual([]);
-    expect(feeTextProblems("p0", FEE, null, "Hand fee 0.00001 TEL per hand").join("\n")).toMatch(/sit-hand-fee.*missing/);
-    expect(feeTextProblems("p0", FEE, "Hand fee 0.00001 TEL per hand", null).join("\n")).toMatch(/hand-fee.*missing/);
-    expect(feeTextProblems("p0", FEE, "Hand fee 0.0001 TEL per hand", "Hand fee 0.00001 TEL per hand").join("\n")).toMatch(/sit-hand-fee.*0.0001/);
-    expect(feeTextProblems("p0", FEE, "Hand fee 0.00001 TEL per hand", "Hand fee 0 TEL per hand").join("\n")).toMatch(/hand-fee.*0 TEL/);
+    expect(feeTextProblems("p0", FEE, "Hand fee 100 chips per hand. Each hand...", "Hand fee 100 chips per hand")).toEqual([]);
+    expect(feeTextProblems("p0", FEE, null, "Hand fee 100 chips per hand").join("\n")).toMatch(/sit-hand-fee.*missing/);
+    expect(feeTextProblems("p0", FEE, "Hand fee 100 chips per hand", null).join("\n")).toMatch(/hand-fee.*missing/);
+    expect(feeTextProblems("p0", FEE, "Hand fee 1,000 chips per hand", "Hand fee 100 chips per hand").join("\n")).toMatch(/sit-hand-fee.*1,000/);
+    expect(feeTextProblems("p0", FEE, "Hand fee 100 chips per hand", "Hand fee 0 chips per hand").join("\n")).toMatch(/hand-fee.*0 chips/);
     expect(feeTextProblems("p0", 0n, null, null)).toEqual([]);
   });
   it("a seat with a stack equal to or below the fee is not dealt in", () => {

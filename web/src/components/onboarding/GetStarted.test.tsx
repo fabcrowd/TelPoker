@@ -1,0 +1,320 @@
+import { ADIRI_FAUCET_URL, metaMaskDeepLink, type ApiErrorCode, type FaucetView, type LobbyTableView, type MyAccount } from "@telcoinpoker/shared";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError, apiRequest } from "../../lib/api";
+import { lobbyTable, TEL } from "../../lib/lobby/fixtures";
+import { amountLabel } from "../../lib/table/amounts";
+import { loadBalances } from "../../lib/lobby/load";
+import { resolveWallet, type Eip1193Provider } from "../../lib/wallet";
+import { GetStarted } from "./GetStarted";
+
+const shared = vi.hoisted(() => ({ ensure: vi.fn() }));
+vi.mock("@telcoinpoker/shared", async (original) => ({ ...(await original<object>()), ensureTelcoinNetwork: shared.ensure }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("../../lib/api", async (original) => ({ ...(await original<object>()), apiRequest: vi.fn() }));
+vi.mock("../../lib/lobby/load", () => ({ loadBalances: vi.fn() }));
+vi.mock("../../lib/wallet", async (original) => ({ ...(await original<object>()), resolveWallet: vi.fn() }));
+
+const ADDRESS = "0x00000000000000000000000000000000000000d4";
+const ME: MyAccount = { address: ADDRESS, profile: { bot: false, username: "bob", country: "US", memberSince: "2026-12-01T00:00:00.000Z", showOnLeaderboards: true } };
+const HASH = `0x${"ab".repeat(32)}` as const;
+const EXPLORER_TX = `https://adiri.telscan.io/tx/${HASH}`;
+/** The server's smallest claim; the page takes the amount from the view. */
+const CLAIM_WEI = TEL / 200n;
+const AMOUNT = amountLabel(CLAIM_WEI);
+const CLAIM = { amountWei: CLAIM_WEI.toString(), txHash: HASH, claimedAt: "2026-12-22T00:00:00.000Z" };
+const OFFER: FaucetView = { enabled: true, amountWei: CLAIM_WEI.toString(), available: true, claim: null };
+
+let chainId = "0x7e1";
+let faucet: FaucetView = OFFER;
+let post: () => Promise<unknown>;
+
+const provider: Eip1193Provider = {
+  request: async ({ method }) => (method === "eth_chainId" ? chainId : [ADDRESS]),
+};
+const found = { provider, wallets: [{ provider: provider as never, info: { uuid: "1", name: "MetaMask", icon: "", rdns: "io.metamask" } }] };
+
+const settle = (): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(10)));
+
+async function show(me: MyAccount | null = ME, tables: LobbyTableView[] = [lobbyTable(1, 0)]): Promise<void> {
+  render(<GetStarted chainId={2017} me={me} tables={tables} pickHref="#tables" signInHere />);
+  await settle();
+}
+
+const step = (id: string) => within(screen.getByTestId(`step-${id}`));
+const stateOf = (id: string): string | null => screen.getByTestId(`step-${id}`).getAttribute("data-state");
+const claimButton = () => screen.queryByRole("button", { name: `Claim ${AMOUNT}` });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  chainId = "0x7e1";
+  faucet = OFFER;
+  post = async () => CLAIM;
+  vi.mocked(resolveWallet).mockResolvedValue(found);
+  vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: 0n });
+  vi.mocked(apiRequest).mockImplementation(async (path, options) => {
+    if (path === "/api/faucet") return { data: faucet, meta: undefined } as never;
+    if (path === "/api/faucet/claim" && options?.method === "POST") return { data: await post(), meta: undefined } as never;
+    throw new Error(`unexpected ${path}`);
+  });
+});
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+  vi.useRealTimers();
+});
+
+describe("GetStarted without a wallet", () => {
+  beforeEach(() => vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] }));
+
+  it("links to the MetaMask download and, for a phone, into the MetaMask app", async () => {
+    await show(null);
+    expect(stateOf("wallet")).toBe("attention");
+    expect(step("wallet").getByText("Needs attention")).toBeTruthy();
+    const install = step("wallet").getByRole("link", { name: "Install MetaMask" });
+    expect(install.getAttribute("href")).toBe("https://metamask.io/download/");
+    expect(install.getAttribute("target")).toBe("_blank");
+    expect(install.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(step("wallet").getByRole("link", { name: "Open this page in MetaMask" }).getAttribute("href")).toBe(metaMaskDeepLink(window.location.href));
+    expect(screen.getByText(/reload this page/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Add Adiri to my wallet" })).toBeNull();
+    expect(screen.queryByTestId("login-button")).toBeNull();
+  });
+});
+
+describe("GetStarted network and sign-in", () => {
+  it("names the wallet and offers to add Adiri when it is on another chain", async () => {
+    chainId = "0x1";
+    shared.ensure.mockImplementation(async () => void (chainId = "0x7e1"));
+    await show(null);
+    expect(step("wallet").getByText("MetaMask found.")).toBeTruthy();
+    expect(stateOf("network")).toBe("todo");
+    fireEvent.click(screen.getByRole("button", { name: "Add Adiri to my wallet" }));
+    await settle();
+    expect(shared.ensure).toHaveBeenCalledOnce();
+    expect(stateOf("network")).toBe("done");
+  });
+
+  it("says so when the wallet refuses", async () => {
+    chainId = "0x1";
+    shared.ensure.mockRejectedValue(Object.assign(new Error("no"), { code: 4001 }));
+    await show(null);
+    fireEvent.click(screen.getByRole("button", { name: "Add Adiri to my wallet" }));
+    await settle();
+    expect(stateOf("network")).toBe("attention");
+    expect(step("network").getByText("You declined in your wallet. Adiri was not added.")).toBeTruthy();
+  });
+
+  it("offers the sign-in button to a visitor and claims nothing before sign-in", async () => {
+    await show(null);
+    expect(screen.getByTestId("login-button")).toBeTruthy();
+    expect(claimButton()).toBeNull();
+    expect(step("tel").getByText("Sign in first to see your balance and claim test TEL.")).toBeTruthy();
+  });
+
+  it("shows nothing for a chain that is not Adiri", async () => {
+    render(<GetStarted chainId={731} me={null} tables={[]} pickHref="/" signInHere />);
+    await settle();
+    expect(screen.queryByTestId("get-started")).toBeNull();
+  });
+});
+
+describe("GetStarted test TEL", () => {
+  it("claims, shows progress, then the new balance and the transaction", async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    post = () => new Promise((resolve) => (finish = resolve));
+    await show();
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: TEL });
+    fireEvent.click(claimButton()!);
+    await settle();
+    expect(step("tel").getByRole("button", { name: "Sending your test TEL…" }).hasAttribute("disabled")).toBe(true);
+    expect(step("tel").getByRole("status").getAttribute("aria-live")).toBe("polite");
+    await act(async () => finish(CLAIM));
+    await settle();
+    expect(stateOf("tel")).toBe("done");
+    expect(step("tel").getByText(`Your wallet holds ${amountLabel(TEL)}.`)).toBeTruthy();
+    expect(step("tel").getByRole("link", { name: "See the transaction" }).getAttribute("href")).toBe(EXPLORER_TX);
+    expect(claimButton()).toBeNull();
+    expect(step("tel").getByText(/has no value/)).toBeTruthy();
+  });
+
+  it("says when a claim is still short of a buy-in, and offers the public faucet", async () => {
+    await show();
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: CLAIM_WEI });
+    fireEvent.click(claimButton()!);
+    await settle();
+    expect(stateOf("tel")).toBe("attention");
+    expect(step("tel").getByText(/less than the smallest buy-in/)).toBeTruthy();
+    expect(step("tel").getByRole("link", { name: "Get test TEL at the Adiri faucet" })).toBeTruthy();
+  });
+
+  const refusals: [ApiErrorCode, string][] = [
+    ["RATE_LIMITED", "Too many tries. Wait a little and try again."],
+    ["FAUCET_UNAVAILABLE", "The claim is out of test TEL for today."],
+    ["UNAUTHENTICATED", "Your sign-in ended. Sign in again, then claim."],
+    ["INTERNAL", "Something broke."],
+  ];
+  it.each(refusals)("says in plain words what %s means", async (code, words) => {
+    post = async () => {
+      throw new ApiError(code, "Something broke.", 400);
+    };
+    await show();
+    fireEvent.click(claimButton()!);
+    await settle();
+    expect(step("tel").getByRole("status").textContent).toContain(words);
+  });
+
+  it("offers the public faucet when the claim is out for today", async () => {
+    faucet = { ...OFFER, available: false };
+    await show();
+    expect(claimButton()).toBeNull();
+    expect(step("tel").getByText("The claim is out of test TEL for today.")).toBeTruthy();
+    expect(step("tel").getByRole("link", { name: "Get test TEL at the Adiri faucet" }).getAttribute("href")).toBe(ADIRI_FAUCET_URL);
+    expect(stateOf("tel")).toBe("attention");
+  });
+
+  it("shows the earlier claim when the server says this account has claimed", async () => {
+    post = async () => {
+      faucet = { ...OFFER, claim: CLAIM };
+      throw new ApiError("FAUCET_CLAIMED", "Claimed.", 409);
+    };
+    await show();
+    fireEvent.click(claimButton()!);
+    await settle();
+    expect(step("tel").getByText(`This account has already claimed its ${AMOUNT}.`)).toBeTruthy();
+    expect(step("tel").getByRole("link", { name: "See the transaction" }).getAttribute("href")).toBe(EXPLORER_TX);
+    expect(claimButton()).toBeNull();
+  });
+
+  it("shows the server's words when the claim is spent but no transfer arrived (it failed and is not tried again)", async () => {
+    const words = "The transfer of test TEL to this wallet failed and will not be tried again. You can use the public faucet instead.";
+    post = async () => {
+      throw new ApiError("FAUCET_CLAIMED", words, 409);
+    };
+    await show();
+    fireEvent.click(claimButton()!);
+    await settle();
+    expect(step("tel").getByText(words)).toBeTruthy();
+  });
+
+  it.each([
+    ["says it is off", { enabled: false, amountWei: "0", available: false, claim: null } satisfies FaucetView],
+    ["refuses with FAUCET_OFF", OFFER],
+  ])("shows only the public faucet link when the server %s", async (name, view) => {
+    faucet = view;
+    post = async () => {
+      faucet = { enabled: false, amountWei: "0", available: false, claim: null };
+      throw new ApiError("FAUCET_OFF", "Off.", 404);
+    };
+    await show();
+    if (name === "refuses with FAUCET_OFF") {
+      fireEvent.click(claimButton()!);
+      await settle();
+    }
+    expect(screen.queryByRole("button", { name: /Claim/ })).toBeNull();
+    expect(step("tel").getByRole("status").textContent).toBe("");
+    expect(step("tel").getByRole("link", { name: "Get test TEL at the Adiri faucet" })).toBeTruthy();
+  });
+
+  it("treats a server without the route as a faucet that is off", async () => {
+    vi.mocked(apiRequest).mockRejectedValue(new ApiError("NOT_FOUND", "Not found.", 404));
+    await show();
+    expect(claimButton()).toBeNull();
+    expect(step("tel").getByRole("link", { name: "Get test TEL at the Adiri faucet" })).toBeTruthy();
+  });
+
+  it("is done with a lobby balance", async () => {
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: TEL, wallet: 0n });
+    await show();
+    expect(stateOf("tel")).toBe("done");
+    expect(step("tel").getByText("You have TEL in your lobby balance.")).toBeTruthy();
+  });
+});
+
+describe("GetStarted when finished", () => {
+  it("leads to the table list until the player is seated, then goes away", async () => {
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: TEL });
+    await show(ME, [lobbyTable(1, 0)]);
+    expect(step("signIn").getByText("Signed in as bob.")).toBeTruthy();
+    expect(step("play").getByRole("link", { name: "Pick a table" }).getAttribute("href")).toBe("#tables");
+    cleanup();
+    await show(ME, [lobbyTable(1, 2)]);
+    expect(screen.queryByTestId("get-started")).toBeNull();
+  });
+});
+
+describe("a claim that is on its way", () => {
+  const PENDING_LINE = "Your TEL is on its way. This can take a minute.";
+  const GIVE_UP_LINE = "Still on its way. Reload this page in a few minutes.";
+  const reads = (): number => vi.mocked(apiRequest).mock.calls.filter(([path]) => path === "/api/faucet").length;
+  const posts = () => vi.mocked(apiRequest).mock.calls.filter(([path]) => path === "/api/faucet/claim");
+  const later = (ms: number): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  async function pressClaim(): Promise<void> {
+    post = async () => {
+      // While the transfer is unconfirmed the server has nothing more to offer this account.
+      faucet = { ...OFFER, available: false };
+      throw new ApiError("FAUCET_PENDING" satisfies ApiErrorCode, "pending", 409);
+    };
+    await show();
+    fireEvent.click(claimButton()!);
+    await settle();
+  }
+
+  it("says so, reads the faucet again, and shows the claim once it appears, with a fresh balance", async () => {
+    await pressClaim();
+    expect(screen.getByText(PENDING_LINE)).toBeTruthy();
+    expect(screen.queryByText(/out of test TEL/)).toBeNull();
+    const before = { reads: reads(), balances: vi.mocked(loadBalances).mock.calls.length };
+    await later(5_000);
+    expect(reads()).toBe(before.reads + 1);
+    faucet = { ...OFFER, claim: CLAIM };
+    await later(5_000);
+    expect(screen.getByText(`Sent ${AMOUNT}.`)).toBeTruthy();
+    expect(screen.queryByText(PENDING_LINE)).toBeNull();
+    expect(vi.mocked(loadBalances).mock.calls.length).toBeGreaterThan(before.balances);
+    const after = reads();
+    await later(60_000);
+    expect(reads()).toBe(after);
+  });
+
+  it("stops after about two minutes and says what to do", async () => {
+    await pressClaim();
+    const before = reads();
+    await later(120_000);
+    expect(reads()).toBe(before + 24);
+    expect(screen.getByText(GIVE_UP_LINE)).toBeTruthy();
+    await later(60_000);
+    expect(reads()).toBe(before + 24);
+  });
+
+  it("sends only the same request on a second press", async () => {
+    await pressClaim();
+    faucet = OFFER;
+    const button = claimButton();
+    if (button) fireEvent.click(button);
+    await settle();
+    for (const [path, options] of posts()) expect([path, options]).toEqual(["/api/faucet/claim", { method: "POST" }]);
+    expect(screen.getByText(PENDING_LINE)).toBeTruthy();
+  });
+
+  it("stops asking when the page is left", async () => {
+    await pressClaim();
+    cleanup();
+    const before = reads();
+    await later(60_000);
+    expect(reads()).toBe(before);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("still says out for today when the faucet has nothing to send", async () => {
+    post = async () => {
+      throw new ApiError("FAUCET_UNAVAILABLE" satisfies ApiErrorCode, "empty", 503);
+    };
+    await show();
+    fireEvent.click(claimButton()!);
+    await settle();
+    expect(screen.getByText("The claim is out of test TEL for today.")).toBeTruthy();
+    expect(screen.queryByText(PENDING_LINE)).toBeNull();
+  });
+});

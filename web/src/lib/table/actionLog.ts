@@ -1,5 +1,5 @@
 import { parseWeiString, type PublicSeatView, type PublicTableState } from "@telcoinpoker/shared";
-import { telText } from "./amounts";
+import { unitText } from "./amounts";
 import { readActions, type ServerAction } from "./serverFields";
 
 /**
@@ -20,7 +20,7 @@ export interface ActionTag {
 
 export type LogEntry =
   | { type: "street"; street: number; board: number[] }
-  | { type: "action"; seat: number; username: string; tag: ActionTag };
+  | { type: "action"; seat: number; username: string; bot?: true; tag: ActionTag };
 
 export interface ActionTracker {
   handId: string | null;
@@ -50,7 +50,7 @@ export const emptyTracker = (): ActionTracker => ({ handId: null, street: 0, ent
 /** A tag's words with its amount written by `format`: a bet, a raise and an all-in name the street total, a call and a blind what was added. */
 export function tagLabel(t: ActionTag, format: (wei: bigint) => string): string {
   const amount = t.kind === "bet" || t.kind === "raise" || t.kind === "allin" ? t.to : t.added;
-  return amount === undefined ? t.text : t.text.replace(telText(amount), format(amount));
+  return amount === undefined ? t.text : t.text.replace(unitText(amount), format(amount));
 }
 
 const tag = (kind: ActionKind, text: string, added?: bigint, to?: bigint): ActionTag => ({ kind, text, ...(added !== undefined ? { added } : {}), ...(to !== undefined ? { to } : {}) });
@@ -62,11 +62,11 @@ function describe(before: PublicSeatView, after: PublicSeatView, prev: PublicTab
   if (added <= 0n) return null;
   const sameStreet = (next.hand?.street ?? 0) === (prev.hand?.street ?? 0);
   const streetTotal = (sameStreet ? wei(after.streetBet) : wei(before.streetBet) + added);
-  if (after.allIn && !before.allIn) return tag("allin", `All in ${telText(streetTotal)}`, added, streetTotal);
+  if (after.allIn && !before.allIn) return tag("allin", `All in ${unitText(streetTotal)}`, added, streetTotal);
   const toMatch = wei(prev.hand?.betToMatch ?? "0");
-  if (toMatch === 0n) return tag("bet", `Bet ${telText(streetTotal)}`, added, streetTotal);
-  if (streetTotal > toMatch) return tag("raise", `Raise to ${telText(streetTotal)}`, added, streetTotal);
-  return tag("call", `Call ${telText(added)}`, added, streetTotal);
+  if (toMatch === 0n) return tag("bet", `Bet ${unitText(streetTotal)}`, added, streetTotal);
+  if (streetTotal > toMatch) return tag("raise", `Raise to ${unitText(streetTotal)}`, added, streetTotal);
+  return tag("call", `Call ${unitText(added)}`, added, streetTotal);
 }
 
 /** The blinds are already posted when a hand first appears: name them by the table's blind amounts. */
@@ -75,24 +75,24 @@ function blindTags(next: PublicTableState): Array<[PublicSeatView, ActionTag]> {
   for (const seat of next.seats) {
     const bet = wei(seat.streetBet);
     if (!seat.inHand || bet === 0n) continue;
-    if (bet === wei(next.rules.bigBlind)) out.push([seat, tag("bb", `Big blind ${telText(bet)}`, bet, bet)]);
-    else if (bet === wei(next.rules.smallBlind)) out.push([seat, tag("sb", `Small blind ${telText(bet)}`, bet, bet)]);
-    else if (seat.allIn) out.push([seat, tag("allin", `All in ${telText(bet)}`, bet, bet)]);
+    if (bet === wei(next.rules.bigBlind)) out.push([seat, tag("bb", `Big blind ${unitText(bet)}`, bet, bet)]);
+    else if (bet === wei(next.rules.smallBlind)) out.push([seat, tag("sb", `Small blind ${unitText(bet)}`, bet, bet)]);
+    else if (seat.allIn) out.push([seat, tag("allin", `All in ${unitText(bet)}`, bet, bet)]);
   }
   return out;
 }
 
 
 const SERVER_TAGS: Record<ServerAction["kind"], (a: bigint, to: bigint) => [ActionKind, string]> = {
-  smallBlind: (a) => ["sb", `Small blind ${telText(a)}`],
-  bigBlind: (a) => ["bb", `Big blind ${telText(a)}`],
+  smallBlind: (a) => ["sb", `Small blind ${unitText(a)}`],
+  bigBlind: (a) => ["bb", `Big blind ${unitText(a)}`],
   fold: () => ["fold", "Fold"],
   timeoutFold: () => ["fold", "Fold (timed out)"],
   check: () => ["check", "Check"],
-  call: (a) => ["call", `Call ${telText(a)}`],
-  bet: (_a, to) => ["bet", `Bet ${telText(to)}`],
-  raise: (_a, to) => ["raise", `Raise to ${telText(to)}`],
-  allIn: (_a, to) => ["allin", `All in ${telText(to)}`],
+  call: (a) => ["call", `Call ${unitText(a)}`],
+  bet: (_a, to) => ["bet", `Bet ${unitText(to)}`],
+  raise: (_a, to) => ["raise", `Raise to ${unitText(to)}`],
+  allIn: (_a, to) => ["allin", `All in ${unitText(to)}`],
 };
 
 /** The exact path: the server named every confirmed action, so nothing is guessed. */
@@ -103,7 +103,11 @@ function exactTag(a: ServerAction): ActionTag {
   return kind === "fold" || kind === "check" ? { kind, text } : { kind, text, added, to };
 }
 
-function trackActions(tracker: ActionTracker, next: PublicTableState, acts: ServerAction[], names: Map<number, string>, base: ActionTracker): ActionTracker {
+type Seat = PublicTableState["seats"][number];
+const who = (seat: Seat): { username: string; bot?: true } => ({ username: seat.username, ...(seat.bot ? { bot: true as const } : {}) });
+
+function trackActions(tracker: ActionTracker, next: PublicTableState, acts: ServerAction[], base: ActionTracker): ActionTracker {
+  const names = new Map(next.seats.map((x) => [x.seat, who(x)]));
   const hand = next.hand!;
   const entries = [...base.entries];
   let tags = { ...base.tags };
@@ -117,7 +121,7 @@ function trackActions(tracker: ActionTracker, next: PublicTableState, acts: Serv
     }
     const found = exactTag(a);
     tags[a.seat] = found;
-    entries.push({ type: "action", seat: a.seat, username: names.get(a.seat) ?? `Seat ${a.seat + 1}`, tag: found });
+    entries.push({ type: "action", seat: a.seat, ...(names.get(a.seat) ?? { username: `Seat ${a.seat + 1}` }), tag: found });
   }
   if (hand.street > street) {
     tags = Object.fromEntries(Object.entries(tags).filter(([, t]) => t.kind === "fold" || t.kind === "allin"));
@@ -141,19 +145,19 @@ export function trackState(tracker: ActionTracker, next: PublicTableState): Acti
     const acts = readActions(hand);
     if (acts !== null) {
       const base: ActionTracker = { handId: hand.handId, street: 0, entries: [{ type: "street", street: 0, board: [] }], tags: {}, previous, last: null, fresh: [], prevBets: [], batch: tracker.batch, lastSeq: NO_SEQ };
-      return trackActions(tracker, next, acts, new Map(next.seats.map((x) => [x.seat, x.username])), base);
+      return trackActions(tracker, next, acts, base);
     }
     const tags: Record<number, ActionTag> = {};
     const entries: LogEntry[] = [{ type: "street", street: hand.street, board: [...hand.board] }];
     for (const [seat, t] of blindTags(next)) {
       tags[seat.seat] = t;
-      entries.push({ type: "action", seat: seat.seat, username: seat.username, tag: t });
+      entries.push({ type: "action", seat: seat.seat, ...who(seat), tag: t });
     }
     return { handId: hand.handId, street: hand.street, entries, tags, previous, last: next, fresh: entries, prevBets: [], batch: tracker.batch + 1, lastSeq: NO_SEQ };
   }
 
   const acts = readActions(hand);
-  if (acts !== null) return trackActions(tracker, next, acts, new Map(next.seats.map((x) => [x.seat, x.username])), tracker);
+  if (acts !== null) return trackActions(tracker, next, acts, tracker);
   const entries = [...tracker.entries];
   const prevBets = prev.seats.map((x) => ({ seat: x.seat, amount: wei(x.streetBet) })).filter((b) => b.amount > 0n);
   let tags = { ...tracker.tags };
@@ -166,7 +170,7 @@ export function trackState(tracker: ActionTracker, next: PublicTableState): Acti
     if (found === null && turnMoved && prevTurn.seat === after.seat && !after.folded) found = tag("check", "Check");
     if (found === null) continue;
     tags[after.seat] = found;
-    entries.push({ type: "action", seat: after.seat, username: after.username, tag: found });
+    entries.push({ type: "action", seat: after.seat, ...who(after), tag: found });
   }
   if (hand.street !== tracker.street) {
     // A new street starts: the tags of the street before it are cleared, except that a fold stays on the seat.

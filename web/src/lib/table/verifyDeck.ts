@@ -1,3 +1,4 @@
+import { botName } from "../botMark";
 import { deal, deriveDeck, type HandResultView } from "@telcoinpoker/shared";
 import type { Hex } from "viem";
 import { revealedSeeds, snapshotSeats, type ChainContext } from "./chain";
@@ -25,7 +26,7 @@ export function verifyDeckAgainst(input: {
     const pos = snapshot.indexOf(seat.seat);
     const expected = pos < 0 ? undefined : dealt.holes[pos];
     if (!expected || expected[0] !== seat.hole[0] || expected[1] !== seat.hole[1]) {
-      return { ok: false, message: `The cards shown for ${seat.username} do NOT match the deck from the revealed seeds.` };
+      return { ok: false, message: `The cards shown for ${botName(seat.username, seat.bot)} do NOT match the deck from the revealed seeds.` };
     }
   }
   return { ok: true, message: "The board and every shown hand match the deck derived from the revealed server seed and the player seeds." };

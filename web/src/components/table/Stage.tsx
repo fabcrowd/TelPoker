@@ -24,6 +24,7 @@ import { CardFace } from "./CardFace";
 import { bettingClosed } from "./runout";
 import { SeatView } from "./SeatView";
 import { LOW_CLOCK_MS } from "./turnClock";
+import { withBotTags } from "../BotTag";
 import styles from "./Table.module.css";
 
 const EMPTY_TRACKER = emptyTracker();
@@ -40,6 +41,8 @@ export interface StageProps {
   commitment: CommitmentCheck | null;
   result: HandResultView | null;
   canSit: boolean;
+  /** The Sit buttons are shown but wait for the table service to accept the session key. */
+  keyPending?: boolean;
   settings: TableSettings;
   layoutName: LayoutName;
   nowMs: number;
@@ -210,7 +213,7 @@ export function Stage(props: StageProps) {
               const rows = shown.length > 0 ? shown : [null];
               return rows.map((line, i) => (
                 <div key={line ?? "none"} className={styles.resultRow}>
-                  {line !== null ? <p className="a-rise" title={telLines[lines.indexOf(line)]}>{line}</p> : null}
+                  {line !== null ? <p className="a-rise" title={telLines[lines.indexOf(line)]}>{withBotTags(line)}</p> : null}
                   {i === rows.length - 1 && more > 0 ? <span className={styles.moreLines}>+{more} more</span> : null}
                   {i === rows.length - 1 ? receipt : null}
                 </div>
@@ -288,6 +291,7 @@ export function Stage(props: StageProps) {
               seconds={remaining === null ? null : Math.ceil(remaining / 1000)}
               pendingLeave={seat ? state.pending.some((p) => p.kind === "leave" && p.username === seat.username) || (props.leaving === true && mySeat === seatNo) : false}
               canSit={props.canSit}
+              keyPending={props.keyPending}
               minBuyIn={state.rules.minBuyIn}
               won={outcome?.kind === "won" ? outcome.amount.toString() : null}
               returned={outcome?.kind === "returned" ? outcome.amount.toString() : null}

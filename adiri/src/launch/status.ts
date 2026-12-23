@@ -1,9 +1,12 @@
+import { existsSync } from "node:fs";
 import { Phase } from "@telcoinpoker/shared";
 import { formatEther, type Abi, type Address, type PublicClient } from "viem";
 import { loadAllArtifacts } from "../table/artifacts.js";
 import { takeSnapshot } from "../table/auditFetch.js";
+import { addressOf } from "../table/keys.js";
+import { botSlots, type BotSlot } from "./config.js";
 import { identityProblems, readerAt, readIdentity } from "./identity.js";
-import { LAUNCH_ROLES, type LaunchRole } from "./keys.js";
+import { botKeyName, keyFile, LAUNCH_ROLES, loadLaunchKey, type KeyName, type LaunchRole } from "./keys.js";
 import { deploymentOf, type LaunchRecord } from "./record.js";
 
 export interface SeatStatus {
@@ -37,6 +40,21 @@ export interface LaunchStatus {
   tables: TableStatus[];
   /** Where the chain differs from the deployment record. */
   identity: string[];
+  /** Absent when the helper wallets were not asked for. A null address: the key folder has no such key. */
+  faucet?: { address: Address | null; balance: bigint };
+  bots?: (BotSlot & { address: Address | null; balance: bigint; lobby: bigint })[];
+}
+
+/** The faucet's and the house bots' addresses: not in the record, because they hold no role in the contracts. */
+export interface HelperWallets {
+  faucet: Address | null;
+  bots: (BotSlot & { address: Address | null })[];
+}
+
+/** The addresses of the helper keys in the key folder, for the bots of the record's tables. */
+export function helperWallets(keyDir: string, record: Pick<LaunchRecord, "tables">): HelperWallets {
+  const address = (name: KeyName): Address | null => (existsSync(keyFile(keyDir, name)) ? addressOf(loadLaunchKey(keyDir, name)) : null);
+  return { faucet: address("faucet"), bots: botSlots(record.tables).map((slot) => ({ ...slot, address: address(botKeyName(slot.bot)) })) };
 }
 
 const NO_OWNER = /^0x0{40}$/i;
@@ -56,7 +74,7 @@ async function depositors(client: PublicClient, record: LaunchRecord, toBlock: b
 }
 
 /** Reads everything at one block. Sends nothing and needs no key. */
-export async function readStatus(client: PublicClient, record: LaunchRecord, atBlock?: bigint): Promise<LaunchStatus> {
+export async function readStatus(client: PublicClient, record: LaunchRecord, atBlock?: bigint, wallets?: HelperWallets): Promise<LaunchStatus> {
   const block = atBlock ?? (await client.getBlockNumber({ cacheTime: 0 }));
   const read = readerAt(client, record.contracts, block);
   const owners = await depositors(client, record, block);
@@ -79,7 +97,15 @@ export async function readStatus(client: PublicClient, record: LaunchRecord, atB
     });
   }
   const balances = Object.fromEntries(await Promise.all(LAUNCH_ROLES.map(async (role) => [role, await client.getBalance({ address: record.roles[role], blockNumber: block })]))) as Record<LaunchRole, bigint>;
+  const held = async (address: Address | null): Promise<bigint> => (address === null ? 0n : client.getBalance({ address, blockNumber: block }));
+  const helpers = wallets === undefined ? {} : {
+    faucet: { address: wallets.faucet, balance: await held(wallets.faucet) },
+    bots: await Promise.all(wallets.bots.map(async (b) => ({
+      ...b, balance: await held(b.address), lobby: b.address === null ? 0n : ((await read("PlayerVault", "lobbyBalance", [b.address])) as bigint),
+    }))),
+  };
   return {
+    ...helpers,
     block, paused: (await read("PlayerVault", "paused")) as boolean, balances, ledgerBalance: shared.ledgerBalance, vaultBalance: shared.vaultBalance,
     lobbies: owners.map((owner, i) => ({ owner, lobby: shared.lobby[i] as bigint })), tables, identity: identityProblems(record, await readIdentity(client, record, block)),
   };
@@ -105,6 +131,14 @@ export const relayerLow = (s: Pick<LaunchStatus, "balances">, lowWei: bigint): b
 
 const phaseName = (phase: number): string => Object.entries(Phase).find(([, value]) => Number(value) === phase)?.[0] ?? `phase ${phase}`;
 
+function helperLines(s: Pick<LaunchStatus, "faucet" | "bots">): string[] {
+  const faucet = s.faucet === undefined ? [] : [s.faucet.address === null ? "  faucet     has no key in the key folder (npm run launch:keygen adds it)" : `  faucet     ${s.faucet.address} holds ${formatEther(s.faucet.balance)} TEL`];
+  const bots = (s.bots ?? []).map((b) => (b.address === null
+    ? `  bot-${b.bot} (table ${b.tableId}) has no key in the key folder (npm run launch:keygen adds it)`
+    : `  bot-${b.bot} (table ${b.tableId}) ${b.address} holds ${formatEther(b.balance)} TEL in its wallet and ${formatEther(b.lobby)} TEL in the lobby`));
+  return [...faucet, ...bots];
+}
+
 /** Pure: the report of `launch:status`. */
 export function statusLines(record: LaunchRecord, s: LaunchStatus, relayerLowWei: bigint): string[] {
   const problems = statusProblems(s);
@@ -114,10 +148,11 @@ export function statusLines(record: LaunchRecord, s: LaunchStatus, relayerLowWei
     `  PlayerVault        ${record.contracts.vault} holds ${formatEther(s.vaultBalance)} TEL for ${s.lobbies.filter((l) => l.lobby > 0n).length} owner(s)`,
     `  HandLedger         ${record.contracts.ledger} holds ${formatEther(s.ledgerBalance)} TEL`,
     ...LAUNCH_ROLES.map((role) => `  ${role.padEnd(10)} ${record.roles[role]} holds ${formatEther(s.balances[role])} TEL${role === "relayer" && relayerLow(s, relayerLowWei) ? ` LOW (mark ${formatEther(relayerLowWei)}): npm run launch:fund-relayer` : ""}`),
+    ...helperLines(s),
     ...s.tables.flatMap((t) => {
       const c = record.tables.find((r) => r.id === t.id)?.config;
       return [
-        ...(c === undefined ? [] : [`Table ${t.id}: blinds ${formatEther(c.smallBlindWei)}/${formatEther(c.bigBlindWei)}, buy-in ${formatEther(c.minBuyInWei)} to ${formatEther(c.maxBuyInWei)}, ${c.maxSeats} seats, rake ${c.rakeBps} bps capped at ${formatEther(c.rakeCapWei)}, hand fee ${formatEther(c.handFeeWei)}, timeouts ${c.actTimeoutSeconds}/${c.seedTimeoutSeconds}/${c.settleTimeoutSeconds} s (act/seed/settle)`]),
+        ...(c === undefined ? [] : [`Table ${t.id}: blinds ${formatEther(c.smallBlindWei)}/${formatEther(c.bigBlindWei)}, buy-in ${formatEther(c.minBuyInWei)} to ${formatEther(c.maxBuyInWei)}, ${c.maxSeats} seats, rake ${c.rakeBps} bps capped at ${formatEther(c.rakeCapWei)}, hand fee ${formatEther(c.handFeeWei)}, timeouts ${c.actTimeoutSeconds}/${c.seedTimeoutSeconds}/${c.settleTimeoutSeconds} s (act/seed/settle), ${c.houseBots ?? 0} house bot(s)`]),
         `  ${t.phase === null ? "no hand is open" : `hand ${t.openHand} is open, phase ${phaseName(t.phase)}, ${formatEther(t.committed)} TEL committed`}; unswept rake ${formatEther(t.unswept)}, unclaimed hand fees ${formatEther(t.unclaimedFees)}`,
         ...(t.seats.length === 0 ? ["  every seat is empty"] : t.seats.map((x) => `  seat ${x.seat}: ${x.owner} with ${formatEther(x.stack)} TEL${x.leaving ? ", leaving" : ""}`)),
       ];

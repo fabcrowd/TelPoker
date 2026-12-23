@@ -1,7 +1,8 @@
 import type { PublicSeatView } from "@telcoinpoker/shared";
 import { memo, type CSSProperties } from "react";
 import { CountryFlag } from "../CountryFlag";
-import { amountText, type AmountContext } from "../../lib/table/amounts";
+import { amountText, exactText, type AmountContext } from "../../lib/table/amounts";
+import { unitName } from "../../lib/unit";
 import { tagLabel, type ActionTag } from "../../lib/table/actionLog";
 import { TAG_GAP, type Point, type Side, type TagAnchor, type TagPlace } from "../../lib/table/layout";
 import { sameValue } from "../../lib/table/sameValue";
@@ -10,6 +11,7 @@ import { CountText } from "./CountText";
 import { CardFace } from "./CardFace";
 import { Portrait } from "./Portrait";
 import { useTurnClock } from "./turnClock";
+import { BotTag } from "../BotTag";
 import styles from "./Table.module.css";
 
 const RING_LENGTH = 207.3;
@@ -37,6 +39,7 @@ export interface SeatViewProps {
   seconds?: number | null;
   pendingLeave: boolean;
   canSit: boolean;
+  keyPending?: boolean;
   minBuyIn: string;
   /** What the seat won in the hand just settled, as wei text, or null. */
   won: string | null;
@@ -164,16 +167,27 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
             <span className={styles.flagSlot}>
               <SeatFlag code={seat.country} />
             </span>
+            {seat.bot ? (
+              // The phone plate is too narrow for a name and the tag in one row; the stylesheet shows one of the two.
+              <span className={styles.botBadge} aria-hidden="true">
+                <BotTag testId={`seat-${p.seatNo}-bot-badge`} />
+              </span>
+            ) : null}
           </div>
           <div className="tp-plate" data-testid={`seat-${p.seatNo}-plate`}>
-            <div className="name">
-              {seat.username}
+            <div className={seat.bot ? `name ${styles.botName}` : "name"}>
+              {seat.bot ? <span className={styles.botNameText} title={seat.username}>{seat.username}</span> : seat.username}
               {p.isHero ? <span className="c-3"> · you</span> : null}
+              {seat.bot ? (
+                <span className={styles.botRowTag}>
+                  <BotTag testId={`seat-${p.seatNo}-bot`} />
+                </span>
+              ) : null}
             </div>
             <div className="stack">
               <span data-testid={`seat-${p.seatNo}-stack`} data-wei={seat.stack} title={exact(p.shownStack ?? seat.stack)}>
                 <CountText wei={p.shownStack ?? seat.stack} format={shownAmount} />
-                {inBb ? null : <span className={styles.unit}> TEL</span>}
+                {inBb ? null : <span className={styles.unit}> {unitName()}</span>}
               </span>
             </div>
             {p.isHero && p.isTurn && p.seconds != null ? (
@@ -211,10 +225,10 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
               </div>
             ) : (
               <>
-                <button type="button" className="tp-btn small sit" onClick={() => p.onSit(p.seatNo)} data-testid={`sit-here-${p.seatNo}`}>
+                <button type="button" className="tp-btn small sit" onClick={() => p.onSit(p.seatNo)} disabled={p.keyPending} data-testid={`sit-here-${p.seatNo}`}>
                   Sit here
                 </button>
-                <div className="t-small c-3" title={exact(p.minBuyIn)}>{p.shortTags ? "Min" : "Min buy-in"} {shownAmount(p.minBuyIn)}</div>
+                <div className="t-small c-3" title={exact(p.minBuyIn)}>{p.shortTags ? "Min" : "Min buy-in"} {inBb ? shownAmount(p.minBuyIn) : exactText(p.minBuyIn)}</div>
               </>
             )}
           </div>

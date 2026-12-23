@@ -76,6 +76,20 @@ export function writeRecord(target: LaunchTarget, record: LaunchRecord): string[
   return written;
 }
 
+/**
+ * Rewrites the record of the same deployment (more tables), and its copy. Each file is written beside itself and renamed
+ * over, so a crash leaves the old text or the new one, never half of one.
+ */
+export function updateRecord(target: LaunchTarget, record: LaunchRecord): void {
+  const text = recordText(record);
+  if (loadRecord(target).deploymentBlock !== record.deploymentBlock) throw new Error(`${target.recordFile} records another deployment; it is not rewritten`);
+  mkdirSync(target.resultsDir, { recursive: true });
+  for (const file of [join(target.resultsDir, `deployment.adiri.${record.deploymentBlock}.json`), target.recordFile]) {
+    writeFileSync(`${file}.tmp`, text);
+    renameSync(`${file}.tmp`, file);
+  }
+}
+
 /** Pure: one table of the launch as the existing table helpers take it. */
 export function deploymentOf(record: LaunchRecord, tableId: number): Deployment {
   const table = record.tables.find((t) => t.id === tableId);

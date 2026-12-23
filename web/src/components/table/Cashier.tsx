@@ -3,8 +3,9 @@
 import { ADIRI_FAUCET_URL, parseWeiString, type TableRulesView, type TableServiceConfig } from "@telcoinpoker/shared";
 import { useEffect, useState } from "react";
 import { privateKeyToAccount } from "viem/accounts";
-import { parseTel, parseTelMessage } from "../../lib/parseTel";
-import { balanceText, shortAddress, telText, toDecimal } from "../../lib/table/amounts";
+import { parseAmount, parseAmountMessage } from "../../lib/parseTel";
+import { exactLabel, exactText, balanceText, rateText, shortAddress, unitText, toDecimal, withWalletNote } from "../../lib/table/amounts";
+import { showsChips, unitName } from "../../lib/unit";
 import { authorizeCall, depositAndAuthorizeCall, depositCall, withdrawCall, type CallData } from "../../lib/table/chain";
 import { parseEarlierVaults } from "../../lib/table/earlierVaults";
 import { feeText } from "../../lib/table/fee";
@@ -66,7 +67,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   // A withdrawal with a transaction hash has no such limit: a block can take minutes, so it stays pending until the chain answers.
   const onChain = (w: WithdrawalInFlight): boolean => txs.txs.some((t) => t.call === w.call && t.hash !== null);
   const pendingWithdrawals = withdrawals.filter((w) => onChain(w) || requestBusy(w.since, Date.now()));
-  const typedWithdrawal = parseTel(withdrawText);
+  const typedWithdrawal = parseAmount(withdrawText);
   const samePending = typedWithdrawal.ok ? pendingWithdrawals.find((w) => w.wei === typedWithdrawal.wei) : undefined;
   const withdrawPending = samePending !== undefined;
   const othersOff = busy !== null || pendingWithdrawals.some((w) => requestBusy(w.since, Date.now()));
@@ -99,9 +100,9 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   const testnet = session.networkName.toLowerCase().includes("adiri");
 
   function amountOf(text: string): bigint | null {
-    const parsed = parseTel(text);
+    const parsed = parseAmount(text);
     if (!parsed.ok) {
-      setError(parseTelMessage(parsed.reason));
+      setError(parseAmountMessage(parsed.reason));
       return null;
     }
     if (parsed.wei === 0n) {
@@ -116,9 +117,9 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
     const wei = amountOf(addText);
     if (wei === null || !chain || !account) return;
     if (decision === "first-time") {
-      await withCandidateKey(chain, account, (candidate) => txs.runOutcome("Add TEL and authorize session key", depositAndAuthorizeCall(chain, candidate, expiryFromNow(), wei)));
+      await withCandidateKey(chain, account, (candidate) => txs.runOutcome(`Add ${unitName()} and authorize session key`, depositAndAuthorizeCall(chain, candidate, expiryFromNow(), wei)));
     } else {
-      await txs.run("Add TEL", depositCall(chain, wei));
+      await txs.run(`Add ${unitName()}`, depositCall(chain, wei));
     }
   }
 
@@ -141,7 +142,17 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   }
 
   const show = (v: bigint | null): string => (v === null ? "..." : balanceText(v));
-  const exact = (v: bigint | null): string | undefined => (v === null ? undefined : `${telText(v)} TEL`);
+  const exact = (v: bigint | null): string | undefined => (v === null ? undefined : exactLabel(v));
+  // The wallet will name the typed amount in TEL, so beside chips that figure is shown before it is asked.
+  const walletLine = (text: string, testId: string) => {
+    const typed = parseAmount(text);
+    return showsChips() && typed.ok && typed.wei > 0n ? (
+      <span className="t-small c-2" data-testid={testId}>
+        {withWalletNote(typed.wei)}
+      </span>
+    ) : null;
+  };
+  const rate = rateText();
   return (
     <section className={`tp-panel ${styles.section}`} data-testid="cashier" aria-label="Cashier">
       <h2 className="t-h3">Cashier</h2>
@@ -149,21 +160,21 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
         <div>
           <dt className="t-micro">Wallet</dt>
           <dd>
-            <strong className="t-num" data-testid="wallet-balance" title={exact(session.wallet)}>{show(session.wallet)}</strong> TEL
+            <strong className="t-num" data-testid="wallet-balance" title={exact(session.wallet)}>{show(session.wallet)}</strong> {unitName()}
           </dd>
           <dd className="t-small c-3">In your own wallet{account ? `, ${shortAddress(account)}` : ""}. Only you move it.</dd>
         </div>
         <div>
           <dt className="t-micro">Lobby balance</dt>
           <dd>
-            <strong className="t-num" data-testid="lobby-balance" title={exact(session.lobby)}>{show(session.lobby)}</strong> TEL
+            <strong className="t-num" data-testid="lobby-balance" title={exact(session.lobby)}>{show(session.lobby)}</strong> {unitName()}
           </dd>
           <dd className="t-small c-3">Held by the vault contract for you. You can withdraw it any time.</dd>
         </div>
         <div>
           <dt className="t-micro">At this table</dt>
           <dd>
-            <strong className="t-num" data-testid="at-table-balance">{atTable !== null ? telText(atTable) : atTableUnknown ? "..." : "0"}</strong> TEL
+            <strong className="t-num" data-testid="at-table-balance">{atTable !== null ? unitText(atTable) : atTableUnknown ? "..." : "0"}</strong> {unitName()}
           </dd>
           <dd className="t-small c-3">Your stack in the table contract. It returns to your lobby balance when you leave.</dd>
           {feeText(rules) ? (
@@ -174,17 +185,19 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
         </div>
       </dl>
       {chain && account && EARLIER_VAULTS.length > 0 ? <EarlierVaults owner={account} reader={chain.reader} vaults={EARLIER_VAULTS} txs={txs} /> : null}
+      {rate ? <p className="t-small c-2">{rate}</p> : null}
       <div className="tp-field">
-        <label htmlFor="add-amount">Add TEL (wallet to lobby balance)</label>
+        <label htmlFor="add-amount">Add {unitName()} (wallet to lobby balance)</label>
         <div className={styles.inline}>
           <input id="add-amount" className="tp-input t-num" inputMode="decimal" value={addText} onChange={(e) => { setTouched(true); setAddText(e.target.value); }} data-testid="add-tel-amount" />
           <button type="button" className="tp-btn chain" onClick={() => void tracked("add", add)} disabled={othersOff} aria-busy={busy === "add"} data-testid="add-tel-button">
-            {label("add", "Add TEL")}
+            {label("add", `Add ${unitName()}`)}
           </button>
         </div>
+        {walletLine(addText, "add-wallet-note")}
         {minBuyIn !== null && maxBuyIn !== null ? (
           <span className="t-small c-2" data-testid="buy-in-range">
-            This table's buy-in is {telText(minBuyIn)} to {telText(maxBuyIn)} TEL.
+            This table's buy-in is {exactText(minBuyIn)} to {exactText(maxBuyIn)} {unitName()}.
           </span>
         ) : null}
         <span className="t-small c-3">
@@ -210,9 +223,10 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
             {samePending ? stepText((t) => t.call === samePending.call) : "Withdraw"}
           </button>
         </div>
+        {walletLine(withdrawText, "withdraw-wallet-note")}
         {pendingWithdrawals.length > 0 ? (
           <span className="t-small c-2" role="status" data-testid="withdraw-pending">
-            Pending: {pendingWithdrawals.map((w) => `${telText(w.wei)} TEL`).join(", ")} to your wallet. The same amount is not sent twice while it is pending.
+            Pending: {pendingWithdrawals.map((w) => withWalletNote(w.wei)).join(", ")} to your wallet. The same amount is not sent twice while it is pending.
           </span>
         ) : null}
         <span className="t-small c-3">Withdrawals go only to the wallet that owns this balance. Nothing here can block one.</span>

@@ -29,6 +29,7 @@ export interface LeaderboardRow {
   hands: number;
   netWei: string;
   bb100: number | null;
+  bot: boolean;
 }
 
 export interface LeaderboardPage {
@@ -96,7 +97,8 @@ const ORDER_SQL: Record<LeaderboardMetric, string> = {
   hands: "count(*) desc",
 };
 
-export function statsRepo(db: Db) {
+/** `houseBots` holds lower-case addresses; it only marks leaderboard rows, whose addresses never leave this file. */
+export function statsRepo(db: Db, houseBots: ReadonlySet<string> = new Set()) {
   return {
     /** Validates, then stores the hand and its per-player facts in one transaction. Returns false when hand_id was already stored. */
     async ingestHand(hand: HandRecord, source: HandSource): Promise<boolean> {
@@ -157,6 +159,7 @@ export function statsRepo(db: Db) {
         rank: number;
         total: number;
         is_caller: boolean;
+        address: string;
         username: string;
         country: CountryCode;
         hands: number;
@@ -164,7 +167,7 @@ export function statsRepo(db: Db) {
         net_centi_bb: string;
       }>(
         `with ranked as (
-           select p.username, p.country, count(*)::int as hands,
+           select p.address, p.username, p.country, count(*)::int as hands,
                   sum(f.net_wei)::text as net_wei, sum(f.net_centi_bb)::text as net_centi_bb,
                   (row_number() over (order by ${ORDER_SQL[metric]}, p.username_key))::int as rank,
                   (count(*) over ())::int as total,
@@ -192,6 +195,7 @@ export function statsRepo(db: Db) {
           hands: stats.hands,
           netWei: stats.netWei,
           bb100: stats.bb100,
+          bot: houseBots.has(r.address),
         };
       };
       const own = rows.find((r) => r.is_caller);

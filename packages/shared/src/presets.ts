@@ -1,4 +1,5 @@
 import type { Env } from "./config.js";
+import type { DisplayUnit } from "./units/displayUnit.js";
 
 /**
  * Verified network presets, expressed as config keys so they pass the same validation as env.
@@ -50,6 +51,18 @@ export const ADIRI_PRESET_ENV: Env = {
   TELCOIN_EXPLORER_URLS: "https://adiri.telscan.io",
   TELCOIN_NETWORK_EID: "40463",
 };
+
+/**
+ * The units the site shows amounts in. Source: the owner's decision of 2026-12-22 (tasks/todo.md): the testnet counts in
+ * chips, 10,000,000 chips to one test TEL, and mainnet stays in TEL.
+ */
+export const MAINNET_DISPLAY_UNIT: DisplayUnit = { name: "TEL", namePlural: "TEL", weiPerUnit: 10n ** 18n };
+export const ADIRI_DISPLAY_UNIT: DisplayUnit = { name: "chip", namePlural: "chips", weiPerUnit: 10n ** 11n };
+
+/** The unit of the chain the tables run on. TEL while the chain is unknown: it is never wrong about a value. */
+export function displayUnitFor(chainId: number | null): DisplayUnit {
+  return chainId !== null && String(chainId) === ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID ? ADIRI_DISPLAY_UNIT : MAINNET_DISPLAY_UNIT;
+}
 
 /**
  * Adiri testnet faucet page. Read 2026-12-20: HTTP 200, heading "Adiri Testnet Faucet". The page requires a wallet

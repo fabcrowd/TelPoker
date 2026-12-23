@@ -38,6 +38,9 @@ describe.skipIf(!RUN)("table service on a local anvil", () => {
       const roles = await newRoles(anvil);
       const deployed = await deploy(anvil, roles);
 
+      // Three players: fresh funded keys. Bob is listed as a house bot, which labels his seat and changes nothing else.
+      const names = ["alice", "bob", "carol"];
+      const owners: PrivateKeyAccount[] = names.map(() => privateKeyToAccount(generatePrivateKey()));
       const db = createDb("pglite:memory");
       await migrate(db);
       const config = loadConfig({
@@ -46,6 +49,7 @@ describe.skipIf(!RUN)("table service on a local anvil", () => {
         TELCOIN_NETWORK: "adiri",
         TABLE_RPC_URL: anvil.url,
         TABLE_IDS: String(TABLE),
+        HOUSE_BOTS: `${TABLE}:${owners[1]?.address}`,
         HAND_LEDGER_ADDRESS: deployed.handLedger,
         PLAYER_VAULT_ADDRESS: deployed.playerVault,
         COMPLIANCE_REGISTRY_ADDRESS: deployed.complianceRegistry,
@@ -68,9 +72,7 @@ describe.skipIf(!RUN)("table service on a local anvil", () => {
       await expect.poll(async () => (await ready()).relayerBalanceWei).toMatch(/^[1-9][0-9]*$/);
       expect(await ready()).toMatchObject({ ok: true, database: true, tables: [{ table: TABLE, state: "running" }], relayerAddress: relayer, relayerLow: false });
 
-      // Three players: fresh funded keys, a lobby deposit with a session key, a claimed username.
-      const names = ["alice", "bob", "carol"];
-      const owners: PrivateKeyAccount[] = names.map(() => privateKeyToAccount(generatePrivateKey()));
+      // Each gets funds, a lobby deposit with a session key and a claimed username.
       const sessions: PrivateKeyAccount[] = names.map(() => privateKeyToAccount(generatePrivateKey()));
       const players = playersRepo(db);
       const fees: bigint[] = [];
@@ -102,6 +104,8 @@ describe.skipIf(!RUN)("table service on a local anvil", () => {
       for (const [i, c] of clients.entries()) await c.buyIn(i, BUY_IN);
       await until(() => (clients[0]?.state?.seats.length ?? 0) === 3, "three seats on the chain", 60_000);
       const [alice, bob, carol] = clients as [WsClient, WsClient, WsClient];
+      expect(alice.state?.houseBots).toBe(1);
+      expect(alice.state?.seats.map((s) => s.bot)).toEqual([false, true, false]);
       // From here on Carol sends each seed signed in the high-s form first, which the contract would refuse in startHand.
       carol.rewriteSeedSignature = highS;
 

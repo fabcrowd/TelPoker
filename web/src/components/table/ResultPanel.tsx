@@ -2,9 +2,11 @@
 
 import { type HandResultView } from "@telcoinpoker/shared";
 import { useState } from "react";
-import { telText } from "../../lib/table/amounts";
+import { unitText } from "../../lib/table/amounts";
+import { unitName } from "../../lib/unit";
 import type { DeckVerdict } from "../../lib/table/verifyDeck";
 import { CardFace } from "./CardFace";
+import { BotTag } from "../BotTag";
 import styles from "./Table.module.css";
 
 /** The receipt after the hand (UI-DESIGN 5.9): board, shown hands, payouts, rake and the Verify button. */
@@ -43,18 +45,19 @@ export function ResultPanel({ result, onVerify }: { result: HandResultView; onVe
             <tr key={s.seat} data-testid={`result-seat-${s.seat}`}>
               <td>
                 {s.username}
+                {s.bot ? <BotTag /> : null}
                 {s.folded ? " (folded)" : ""}
               </td>
               <td>
                 <span className={styles.receiptCards}>{s.hole ? s.hole.map((c, i) => <CardFace key={i} card={c} />) : "-"}</span>
               </td>
-              <td className="t-num">{telText(s.committed)}</td>
+              <td className="t-num">{unitText(s.committed)}</td>
               <td className="t-num" data-testid={`result-payout-${s.seat}`}>
-                {telText(s.payout)}
+                {unitText(s.payout)}
               </td>
               {hasFees ? (
                 <td className="t-num" data-testid={`result-fee-${s.seat}`}>
-                  {telText(s.handFee ?? "0")}
+                  {unitText(s.handFee ?? "0")}
                 </td>
               ) : null}
             </tr>
@@ -62,11 +65,11 @@ export function ResultPanel({ result, onVerify }: { result: HandResultView; onVe
         </tbody>
       </table>
       <p className="t-small c-2">
-        Rake: <span data-testid="result-rake">{telText(result.rake)}</span> TEL. Settled by the contract.
+        Rake: <span data-testid="result-rake">{unitText(result.rake)}</span> {unitName()}. Settled by the contract.
       </p>
       {result.handFeeTotal !== undefined ? (
         <p className="t-small c-2">
-          Hand fee total: <span data-testid="result-fee-total">{telText(result.handFeeTotal)}</span> TEL. It repays the table's gas and is not rake{result.voided ? "; a voided hand refunds it" : ""}.
+          Hand fee total: <span data-testid="result-fee-total">{unitText(result.handFeeTotal)}</span> {unitName()}. It repays the table's gas and is not rake{result.voided ? "; a voided hand refunds it" : ""}.
         </p>
       ) : null}
       {result.voided ? null : (

@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { LoginButton } from "../../components/LoginButton";
-import { NewHere } from "../../components/NewHere";
+import { GetStarted } from "../../components/onboarding/GetStarted";
 import { getTableChainId } from "../../lib/network";
 import { getMe } from "../../lib/server-api";
 
@@ -14,7 +14,7 @@ export default async function LoginPage() {
         <p className="muted">One signature. No gas and no transaction.</p>
         <LoginButton chainId={chainId} />
       </div>
-      <NewHere chainId={chainId} open />
+      <GetStarted chainId={chainId} me={null} tables={[]} pickHref="/" signInHere={false} />
     </div>
   );
 }

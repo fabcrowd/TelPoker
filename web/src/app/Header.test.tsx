@@ -11,7 +11,7 @@ afterEach(cleanup);
 
 const account: MyAccount = {
   address: "0x0000000000000000000000000000000000000001",
-  profile: { username: "river_fox", country: "NL", memberSince: "2026-12-01T00:00:00.000Z", showOnLeaderboards: true },
+  profile: { bot: false, username: "river_fox", country: "NL", memberSince: "2026-12-01T00:00:00.000Z", showOnLeaderboards: true },
 };
 
 function show(path: string | null, me: MyAccount | null = null): void {

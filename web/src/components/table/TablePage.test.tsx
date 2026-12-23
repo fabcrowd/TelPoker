@@ -7,10 +7,11 @@ import type { TableSocket } from "../../lib/table/useTableSocket";
 import type { WalletSession } from "../../lib/table/useWalletSession";
 
 const mocks = vi.hoisted(() => ({ session: null as unknown, socket: null as unknown, replace: vi.fn() }));
+const apiConfig = vi.hoisted(() => vi.fn());
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: unknown }) => <a href={href} {...rest}>{children as never}</a> }));
-vi.mock("../../lib/api", () => ({ apiRequest: async () => ({ data: CONFIG, meta: undefined }), ApiError: class extends Error {} }));
+vi.mock("../../lib/api", () => ({ apiRequest: async () => ({ data: apiConfig() ?? CONFIG, meta: undefined }), ApiError: class extends Error {} }));
 vi.mock("../../lib/table/useWalletSession", () => ({ useWalletSession: () => mocks.session }));
 vi.mock("../../lib/table/useTableSocket", () => ({ useTableSocket: () => mocks.socket }));
 
@@ -39,6 +40,8 @@ function setup(session: WalletSession, state: PublicTableState | null, socketExt
 
 beforeEach(() => {
   mocks.replace.mockClear();
+  apiConfig.mockReset();
+  localStorage.clear();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
   vi.stubGlobal("ResizeObserver", class { observe(): void {} disconnect(): void {} });
   setup(base, tableState());
@@ -237,5 +240,43 @@ describe("reference parity chrome", () => {
     expect(screen.getByTestId("key-chip").getAttribute("title")).toMatch(/^Session key 3d (4|5)h$/);
     expect(screen.getByTestId("open-settings")).toBeTruthy();
     expect(screen.getByTestId("toggle-drawer").textContent).toBe("Cashier");
+  });
+});
+
+describe("house bots and unknown tables", () => {
+  const BOTS_LINE = /bots join when you sit/i;
+
+  it("tells an unseated visitor that bots join, only at a table that has them", () => {
+    setup(base, tableState({ houseBots: 2 }));
+    render(<TablePage tableId={1} />);
+    expect(screen.getByText(BOTS_LINE)).toBeTruthy();
+    cleanup();
+    setup(base, tableState());
+    render(<TablePage tableId={1} />);
+    expect(screen.queryByText(BOTS_LINE)).toBeNull();
+  });
+
+  it("says nothing about joining bots to a seated player", () => {
+    setup(seated, tableState({ houseBots: 2 }));
+    render(<TablePage tableId={1} />);
+    expect(screen.queryByText(BOTS_LINE)).toBeNull();
+  });
+
+  it("says that there is no such table, with a way back to the lobby", () => {
+    setup(base, null, { notice: "No such table.", noticeCode: "UNKNOWN_TABLE", noticeSeq: 1 });
+    render(<TablePage tableId={7} />);
+    const missing = screen.getByTestId("no-such-table");
+    expect(missing.textContent).toContain("There is no table 7");
+    expect(missing.querySelector("a")?.getAttribute("href")).toBe("/");
+    expect(screen.queryByTestId("table-notice")).toBeNull();
+    expect(screen.queryByTestId("table-loading")).toBeNull();
+    expect(screen.queryByTestId("connect-button")).toBeNull();
+  });
+
+  it("says the same from the service's table list, before the socket answers", async () => {
+    apiConfig.mockReturnValue({ ...CONFIG, tables: [{ table: 1, rules: tableState().rules }] });
+    setup(base, null);
+    render(<TablePage tableId={2} />);
+    expect(await screen.findByTestId("no-such-table")).toBeTruthy();
   });
 });

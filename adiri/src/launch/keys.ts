@@ -14,7 +14,12 @@ export type LaunchAddresses = Record<LaunchRole, Address>;
 const KEY_PATTERN = /^0x[0-9a-fA-F]{64}$/;
 const OWNER_ONLY = 0o600;
 
-export const keyFile = (dir: string, role: LaunchRole): string => join(dir, `${role}.key`);
+/** Keys beside the four roles: they hold no role in the contracts and are made when they are missing. */
+export type HelperKeyName = "faucet" | `bot-${number}`;
+export type KeyName = LaunchRole | HelperKeyName;
+
+export const keyFile = (dir: string, name: KeyName): string => join(dir, `${name}.key`);
+export const botKeyName = (bot: number): HelperKeyName => `bot-${bot}`;
 
 /** Windows ignores a file's mode: there the file's access list is cut down to the current user. Returns false when that failed. */
 function restrictToOwner(file: string): boolean {
@@ -50,8 +55,46 @@ export function createLaunchKeys(dir: string): { addresses: LaunchAddresses; own
   return { addresses, ownerOnly };
 }
 
+export interface MissingKeys {
+  /** Null when the four role keys were already there. */
+  core: LaunchAddresses | null;
+  /** The faucet and house-bot keys made now. */
+  extra: { name: HelperKeyName; address: Address }[];
+  ownerOnly: boolean;
+}
+
+/**
+ * Adds what is missing and never rewrites a file. The four role keys are all or nothing (createLaunchKeys refuses a partly
+ * filled folder, where a new key would not be the deployment's); the faucet and bot keys are added one by one.
+ */
+export function addMissingKeys(dir: string, bots: number): MissingKeys {
+  const made = LAUNCH_ROLES.every((role) => existsSync(keyFile(dir, role))) ? null : createLaunchKeys(dir);
+  assertKeyDir(dir);
+  let ownerOnly = made?.ownerOnly ?? true;
+  const names: HelperKeyName[] = ["faucet", ...Array.from({ length: bots }, (_, i) => botKeyName(i + 1))];
+  const extra: MissingKeys["extra"] = [];
+  for (const name of names) {
+    if (existsSync(keyFile(dir, name))) continue;
+    const key = generatePrivateKey();
+    ownerOnly = writeSecretFile(keyFile(dir, name), `${key}\n`).ownerOnly && ownerOnly;
+    extra.push({ name, address: addressOf(key) });
+  }
+  return { core: made?.addresses ?? null, extra, ownerOnly };
+}
+
+export function missingKeyLines(dir: string, added: MissingKeys): string[] {
+  const { core, extra, ownerOnly } = added;
+  if (core === null && extra.length === 0) return [`Every key is already in ${dir}; nothing was added.`];
+  return [
+    ...(core === null ? [] : keygenLines(dir, core, ownerOnly)),
+    ...(extra.length === 0 ? [] : [`Faucet and house-bot keys added in ${dir}:`, ...extra.map((k) => `  ${k.name}.key  ${k.address}`)]),
+    ...(core === null && !ownerOnly ? ["WARNING: the files could not be limited to the current user; limit them by hand before funding anything."] : []),
+    ...(core === null ? ["The keys that were already there are unchanged."] : []),
+  ];
+}
+
 /** Reads one key. Throws without echoing any of the file's text. */
-export function loadLaunchKey(dir: string, role: LaunchRole): Hex {
+export function loadLaunchKey(dir: string, role: KeyName): Hex {
   const file = keyFile(dir, role);
   if (!existsSync(file)) throw new Error(`no ${role} key: ${file} does not exist (npm run launch:keygen creates the launch keys)`);
   const text = readFileSync(file, "utf8").trim();

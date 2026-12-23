@@ -8,7 +8,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refres
 afterEach(cleanup);
 
 const profile: MyProfile = {
-  username: "Wording_Check",
+  bot: false, username: "Wording_Check",
   country: "NL",
   memberSince: "2026-12-20T00:00:00.000Z",
   showOnLeaderboards: true,

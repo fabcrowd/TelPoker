@@ -1,0 +1,280 @@
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { parseEther, type Address } from "viem";
+import { afterAll, describe, expect, it } from "vitest";
+import { telAmount } from "../../src/launch/args.js";
+import { botSlots, configHash, loadLaunchConfig, parseLaunchConfig, tableInput, type LaunchConfig } from "../../src/launch/config.js";
+import { parseEnvFile, writeEnvFiles } from "../../src/launch/envFile.js";
+import type { OnChainIdentity } from "../../src/launch/identity.js";
+import { addMissingKeys, createLaunchKeys, keyFile, LAUNCH_ROLES, loadLaunchKey, missingKeyLines } from "../../src/launch/keys.js";
+import { LAUNCH_CONFIG_FILE, REPO_ROOT, type LaunchTarget } from "../../src/launch/paths.js";
+import { loadRecord, updateRecord, writeRecord, type LaunchRecord } from "../../src/launch/record.js";
+import { helperWallets, statusLines, statusProblems, type LaunchStatus, type TableStatus } from "../../src/launch/status.js";
+import { applyTableSteps, planAddTables, type TableStep } from "../../src/launch/tables.js";
+import { rpcUrlFor } from "../../src/mode.js";
+import { ADIRI } from "../../src/network.js";
+import { addressOf } from "../../src/table/keys.js";
+
+const dir = mkdtempSync(join(tmpdir(), "adiri-tables-"));
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+const config = loadLaunchConfig(LAUNCH_CONFIG_FILE);
+const addr = (n: number): Address => `0x${String(n).padStart(40, "0")}`;
+const hash = (n: number): `0x${string}` => `0x${String(n).padStart(64, "0")}`;
+const roles = { operator: addr(11), compliance: addr(12), relayer: addr(13), treasury: addr(14) };
+const tablesOf = (c: LaunchConfig, count: number): LaunchRecord["tables"] => c.tables.slice(0, count).map((t, i) => ({ id: i + 1, config: t }));
+const recordOf = (count: number, who: LaunchRecord["roles"] = roles): LaunchRecord => ({
+  network: "adiri", mode: "real", chainId: ADIRI.chainId, revision: 2, configHash: hash(1), deployedAt: "2026-12-22T12:00:00.000Z", deploymentBlock: 1_234n,
+  contracts: { registry: addr(1), vault: addr(2), ledger: addr(3) }, roles: who, tables: tablesOf(config, count),
+  transactions: [{ kind: "createTable", hash: hash(7) }],
+});
+/** The chain as it is when the first `count` tables of the config exist. */
+const chainWith = (count: number): OnChainIdentity => ({
+  complianceSigner: roles.compliance, vaultOperator: roles.operator, vaultRegistry: addr(1), tableVault: addr(3), ledgerOperator: roles.operator, ledgerVault: addr(2), ledgerTreasury: roles.treasury,
+  tableCount: count, flags: { operator: 4, compliance: 4, relayer: 4, treasury: 4 },
+  tables: Object.fromEntries(config.tables.slice(0, count).map((t, i) => [i + 1, tableInput(t, roles.relayer)])),
+});
+const targetIn = (name: string): LaunchTarget => ({ mode: "real", keyDir: join(dir, name, "keys"), recordFile: join(dir, name, "deployment.adiri.json"), resultsDir: join(dir, name, "results") });
+
+describe("the four tables of the launch config", () => {
+  const [first, second, third, fourth] = config.tables as [LaunchConfig["tables"][number], LaunchConfig["tables"][number], LaunchConfig["tables"][number], LaunchConfig["tables"][number]];
+
+  it("keep the first table, and vary the others as planned", () => {
+    expect(config.tables).toHaveLength(4);
+    expect(first.houseBots).toBeUndefined();
+    const small = {
+      ...first, smallBlindWei: 5_000_000_000_000n, bigBlindWei: 10_000_000_000_000n, minBuyInWei: 200_000_000_000_000n,
+      maxBuyInWei: 1_000_000_000_000_000n, rakeCapWei: 20_000_000_000_000n, handFeeWei: 100_000_000_000n,
+    };
+    expect(second).toEqual({ ...small, houseBots: 2 });
+    expect(third).toEqual({ ...small, maxSeats: 2, houseBots: 1 });
+    expect(fourth).toEqual(small);
+    expect(small.smallBlindWei * 100n).toBe(first.smallBlindWei);
+    expect(botSlots(tablesOf(config, 4))).toEqual([{ tableId: 2, bot: 1 }, { tableId: 2, bot: 2 }, { tableId: 3, bot: 3 }]);
+  });
+
+  it.each<[string, unknown]>([["negative", -1], ["a fraction", 1.5], ["a string", "1"], ["every seat", 6], ["more than the seats", 7]])("refuses houseBots that is %s", (_label, value) => {
+    const raw = JSON.parse(readFileSync(LAUNCH_CONFIG_FILE, "utf8")) as { tables: Record<string, unknown>[] };
+    (raw.tables[1] as Record<string, unknown>).houseBots = value;
+    expect(() => parseLaunchConfig(JSON.stringify(raw))).toThrow(/houseBots/);
+  });
+});
+
+describe("the plan of add-tables", () => {
+  it("creates the three tables that a one-table record lacks, with the record's relayer", () => {
+    const steps = planAddTables(recordOf(1), config, chainWith(1));
+    expect(steps.map((s) => [s.kind, s.id])).toEqual([["create", 2], ["create", 3], ["create", 4]]);
+    expect(steps.map((s) => s.table)).toEqual(config.tables.slice(1));
+    expect(steps.map((s) => tableInput(s.table, roles.relayer).maxSeats)).toEqual([6, 2, 6]);
+  });
+
+  it("does nothing when the record already has all four", () => {
+    expect(planAddTables(recordOf(4), config, chainWith(4))).toEqual([]);
+  });
+
+  it("takes over a table that was created but not recorded, and creates only the rest", () => {
+    expect(planAddTables(recordOf(1), config, chainWith(2)).map((s) => [s.kind, s.id])).toEqual([["record", 2], ["create", 3], ["create", 4]]);
+  });
+
+  it.each<[string, OnChainIdentity, LaunchRecord, RegExp]>([
+    ["a recorded table that differs from the chain", { ...chainWith(1), tables: { 1: { ...tableInput(config.tables[0]!, roles.relayer), handFee: 1n } } }, recordOf(1), /table 1 handFee/],
+    ["another relayer on the recorded table", { ...chainWith(1), tables: { 1: tableInput(config.tables[0]!, addr(99)) } }, recordOf(1), /table 1 relayer/],
+    ["an unrecorded table that is not the config's", { ...chainWith(2), tables: { ...chainWith(2).tables, 2: tableInput(config.tables[2]!, roles.relayer) } }, recordOf(1), /table 2 maxSeats/],
+    ["more tables on the chain than in the config", { ...chainWith(4), tableCount: 5 }, recordOf(4), /tableCount is 5/],
+    ["fewer tables on the chain than in the record", chainWith(1), recordOf(2), /tableCount is 1/],
+    ["a recorded table that the config changed", chainWith(1), { ...recordOf(1), tables: [{ id: 1, config: { ...config.tables[0]!, rakeBps: 1 } }] }, /table 1 of the launch config differs/],
+  ])("refuses %s", (_label, chain, record, message) => {
+    expect(() => planAddTables(record, config, chain)).toThrow(message);
+  });
+
+  it("refuses a config with fewer tables than the record", () => {
+    expect(() => planAddTables(recordOf(2), { ...config, tables: config.tables.slice(0, 1) }, chainWith(2))).toThrow(/fewer/);
+  });
+});
+
+describe("the record while tables are added", () => {
+  it("is saved after each table, so a crash keeps what was confirmed", async () => {
+    const saved: LaunchRecord[] = [];
+    const steps = planAddTables(recordOf(1), config, chainWith(1));
+    const create = async (step: TableStep): Promise<`0x${string}`> => {
+      if (step.id === 3) throw new Error("the RPC went away");
+      return hash(step.id);
+    };
+    await expect(applyTableSteps(recordOf(1), config, steps, create, (r) => void saved.push(r))).rejects.toThrow(/went away/);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]!.tables.map((t) => t.id)).toEqual([1, 2]);
+    expect(saved[0]!.transactions.at(-1)).toEqual({ kind: "createTable", hash: hash(2) });
+    // Not every table is there yet, so the hash is still the deployment's.
+    expect(saved[0]!.configHash).toBe(hash(1));
+  });
+
+  it("records the config's hash with the last table, and no transaction for a table taken over", async () => {
+    const saved: LaunchRecord[] = [];
+    const steps = planAddTables(recordOf(1), config, chainWith(4));
+    await applyTableSteps(recordOf(1), config, steps, async () => { throw new Error("nothing to create"); }, (r) => void saved.push(r));
+    const last = saved.at(-1)!;
+    expect(last.tables).toEqual(tablesOf(config, 4));
+    expect(last.configHash).toBe(configHash(config));
+    expect(last.transactions).toHaveLength(1);
+  });
+
+  it("is rewritten in place, with the copy in the results, and never for another deployment", () => {
+    const target = targetIn("update");
+    writeRecord(target, recordOf(1));
+    updateRecord(target, recordOf(2));
+    expect(loadRecord(target).tables).toHaveLength(2);
+    expect(readFileSync(join(target.resultsDir, "deployment.adiri.1234.json"), "utf8")).toBe(readFileSync(target.recordFile, "utf8"));
+    expect(readdirSync(join(dir, "update")).sort()).toEqual(["deployment.adiri.json", "results"]);
+    expect(() => updateRecord(target, { ...recordOf(2), deploymentBlock: 9n })).toThrow(/another deployment/);
+  });
+});
+
+describe("the faucet and house-bot keys", () => {
+  it("are added beside the four, which stay byte-identical", () => {
+    const keyDir = join(dir, "add", "keys");
+    createLaunchKeys(keyDir);
+    const before = LAUNCH_ROLES.map((role) => readFileSync(keyFile(keyDir, role), "utf8"));
+    const added = addMissingKeys(keyDir, 3);
+    expect(added.core).toBeNull();
+    expect(added.extra.map((k) => k.name)).toEqual(["faucet", "bot-1", "bot-2", "bot-3"]);
+    expect(LAUNCH_ROLES.map((role) => readFileSync(keyFile(keyDir, role), "utf8"))).toEqual(before);
+    expect(readdirSync(keyDir).sort()).toEqual(["bot-1.key", "bot-2.key", "bot-3.key", "compliance.key", "faucet.key", "operator.key", "relayer.key", "treasury.key"]);
+    for (const k of added.extra) expect(addressOf(loadLaunchKey(keyDir, k.name))).toBe(k.address);
+    const printed = missingKeyLines(keyDir, added).join("\n");
+    for (const k of added.extra) {
+      expect(printed).toContain(k.address);
+      expect(printed).not.toContain(loadLaunchKey(keyDir, k.name).slice(2));
+    }
+  });
+
+  it("only fill gaps on a later run", () => {
+    const keyDir = join(dir, "later", "keys");
+    const first = addMissingKeys(keyDir, 1);
+    expect(first.core).not.toBeNull();
+    const before = readdirSync(keyDir).map((f) => [f, readFileSync(join(keyDir, f), "utf8")]);
+    expect(addMissingKeys(keyDir, 3).extra.map((k) => k.name)).toEqual(["bot-2", "bot-3"]);
+    for (const [file, text] of before) expect(readFileSync(join(keyDir, file as string), "utf8")).toBe(text);
+    expect(addMissingKeys(keyDir, 3).extra).toEqual([]);
+    expect(missingKeyLines(keyDir, addMissingKeys(keyDir, 3)).join("\n")).toMatch(/nothing was added/);
+  });
+
+  it("are not added to a folder that holds only some of the four", () => {
+    const keyDir = join(dir, "some", "keys");
+    createLaunchKeys(keyDir);
+    rmSync(keyFile(keyDir, "relayer"));
+    expect(() => addMissingKeys(keyDir, 3)).toThrow(/refusing to overwrite/);
+    expect(existsSync(keyFile(keyDir, "faucet"))).toBe(false);
+  });
+});
+
+describe("the env files", () => {
+  const target = targetIn("env");
+  addMissingKeys(target.keyDir, 3);
+  const who = Object.fromEntries(LAUNCH_ROLES.map((r) => [r, addressOf(loadLaunchKey(target.keyDir, r))])) as LaunchRecord["roles"];
+  writeRecord(target, recordOf(4, who));
+  const key = (name: Parameters<typeof loadLaunchKey>[1]): string => loadLaunchKey(target.keyDir, name);
+  const botAddress = (n: number): Address => addressOf(loadLaunchKey(target.keyDir, `bot-${n}`));
+  const origins = { apiOrigin: "https://api.example.test", webOrigin: "https://example.test" };
+  const low = config.funding.relayerLowWei;
+
+  it("hold exactly the named values", () => {
+    const out = join(dir, "server.env");
+    const botsOut = join(dir, "bots.env");
+    const lines = writeEnvFiles(target, { out, botsOut, ...origins }, low, config.funding.faucetClaimWei);
+    const server = parseEnvFile(readFileSync(out, "utf8"));
+    expect(server).toEqual({
+      TELCOIN_NETWORK: "adiri", TABLE_IDS: "1,2,3,4", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), COMPLIANCE_REGISTRY_ADDRESS: addr(1),
+      RELAYER_PRIVATE_KEY: key("relayer"), TABLE_RPC_URL: rpcUrlFor("real"), RELAYER_MIN_BALANCE_WEI: String(low),
+      FAUCET_PRIVATE_KEY: key("faucet"), FAUCET_CLAIM_WEI: "5000000000000000", HOUSE_BOTS: `2:${botAddress(1)},${botAddress(2)};3:${botAddress(3)}`,
+    });
+    expect(parseEnvFile(readFileSync(botsOut, "utf8"))).toEqual({
+      TELCOIN_NETWORK: "adiri", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), TABLE_RPC_URL: rpcUrlFor("real"),
+      BOT_API_ORIGIN: origins.apiOrigin, BOT_WEB_ORIGIN: origins.webOrigin, HOUSE_BOT_KEYS: `2:${key("bot-1")},${key("bot-2")};3:${key("bot-3")}`,
+    });
+    const botsText = readFileSync(botsOut, "utf8");
+    for (const secret of [key("relayer"), key("faucet"), key("operator"), key("compliance"), key("treasury")]) expect(botsText).not.toContain(secret.slice(2));
+    expect(botsText).not.toMatch(/DATABASE|POSTGRES|RELAYER|FAUCET/i);
+    for (const name of ["operator", "compliance", "treasury", "bot-1"] as const) expect(readFileSync(out, "utf8")).not.toContain(key(name).slice(2));
+    for (const secret of [key("relayer"), key("faucet"), key("bot-1"), key("bot-2"), key("bot-3")]) expect(lines.join("\n")).not.toContain(secret.slice(2));
+  });
+
+  it("are refused inside the repo, and then neither file is written", () => {
+    const fine = join(dir, "never.env");
+    const inside = join(REPO_ROOT, "infra", "bots.env");
+    expect(() => writeEnvFiles(target, { out: fine, botsOut: inside, ...origins }, low)).toThrow(/inside the repo/);
+    expect(() => writeEnvFiles(target, { out: inside, botsOut: fine, ...origins }, low)).toThrow(/inside the repo/);
+    expect([existsSync(fine), existsSync(inside)]).toEqual([false, false]);
+  });
+
+  it("are refused over an existing file, with one path for both, or without real origins", () => {
+    const taken = join(dir, "taken.env");
+    const fresh = join(dir, "fresh.env");
+    writeFileSync(taken, "x");
+    expect(() => writeEnvFiles(target, { out: fresh, botsOut: taken, ...origins }, low)).toThrow(/refusing to overwrite/);
+    expect(() => writeEnvFiles(target, { out: fresh, botsOut: fresh, ...origins }, low)).toThrow(/two different files/);
+    expect(() => writeEnvFiles(target, { botsOut: fresh, webOrigin: origins.webOrigin }, low)).toThrow(/--api-origin/);
+    expect(() => writeEnvFiles(target, { botsOut: fresh, ...origins, webOrigin: "https://example.test/path" }, low)).toThrow(/--web-origin/);
+    expect(() => writeEnvFiles(target, { botsOut: fresh, ...origins, apiOrigin: "http://example.test" }, low)).toThrow(/--api-origin/);
+    expect(() => writeEnvFiles(target, {}, low)).toThrow(/--out/);
+    expect(existsSync(fresh)).toBe(false);
+  });
+});
+
+describe("the faucet's claim amount", () => {
+  it("is optional in the config, and without it the server keeps its own default", () => {
+    expect(config.funding.faucetClaimWei).toBe(5_000_000_000_000_000n);
+    const raw = JSON.parse(readFileSync(LAUNCH_CONFIG_FILE, "utf8")) as { funding: Record<string, unknown> };
+    delete raw.funding.faucetClaimWei;
+    expect(parseLaunchConfig(JSON.stringify(raw)).funding.faucetClaimWei).toBeUndefined();
+    raw.funding.faucetClaimWei = "0";
+    expect(() => parseLaunchConfig(JSON.stringify(raw))).toThrow(/faucetClaimWei/);
+    const target = targetIn("claim");
+    addMissingKeys(target.keyDir, 0);
+    const who = Object.fromEntries(LAUNCH_ROLES.map((r) => [r, addressOf(loadLaunchKey(target.keyDir, r))])) as LaunchRecord["roles"];
+    writeRecord(target, recordOf(1, who));
+    const out = join(dir, "claim.env");
+    writeEnvFiles(target, { out }, 1n);
+    expect(Object.keys(parseEnvFile(readFileSync(out, "utf8")))).not.toContain("FAUCET_CLAIM_WEI");
+  });
+});
+
+describe("the funding amounts", () => {
+  it.each<[string, bigint]>([["0.1", 100_000_000_000_000_000n], ["0.7", 700_000_000_000_000_000n], ["1.000000000000000001", 1_000_000_000_000_000_001n], ["9007199254.740993", 9_007_199_254_740_993_000_000_000_000n]])("reads %s TEL as exact wei", (text, wei) => {
+    expect(telAmount("--amount", text)).toBe(wei);
+    expect(wei).toBe(parseEther(text));
+  });
+});
+
+describe("the status of several tables", () => {
+  const record = recordOf(4);
+  const table = (id: number, stack: bigint): TableStatus => ({ id, openHand: 0n, phase: null, committed: 0n, heldFees: 0n, unswept: 1n, unclaimedFees: 2n, seats: [{ seat: 0, owner: addr(20 + id), stack, leaving: false }] });
+  const status: LaunchStatus = {
+    block: 5n, paused: false, balances: { operator: 1n, compliance: 1n, relayer: 10n, treasury: 0n }, ledgerBalance: 112n, vaultBalance: 5n,
+    lobbies: [{ owner: addr(31), lobby: 5n }], identity: [], tables: [table(1, 10n), table(2, 20n), table(3, 30n), table(4, 40n)],
+    faucet: { address: addr(40), balance: parseEther("2") },
+    bots: [{ tableId: 2, bot: 1, address: addr(41), balance: parseEther("0.5"), lobby: 5n }, { tableId: 3, bot: 3, address: null, balance: 0n, lobby: 0n }],
+  };
+
+  it("checks the contracts over all tables", () => {
+    expect(statusProblems(status)).toEqual([]);
+    expect(statusProblems({ ...status, ledgerBalance: 111n })[0]).toMatch(/1 wei are MISSING/);
+  });
+
+  it("lists every table, the faucet and each bot by table", () => {
+    const text = statusLines(record, status, 1n).join("\n");
+    for (const id of [1, 2, 3, 4]) expect(text).toContain(`Table ${id}:`);
+    expect(text).toMatch(/Table 3: .*2 seats.*1 house bot/);
+    expect(text).toContain(`faucet     ${addr(40)} holds 2 TEL`);
+    expect(text).toContain(`bot-1 (table 2) ${addr(41)} holds 0.5 TEL in its wallet and 0.000000000000000005 TEL in the lobby`);
+    expect(text).toMatch(/bot-3 \(table 3\) has no key/);
+  });
+
+  it("takes the addresses from the key folder, and says null where there is no key", () => {
+    const keyDir = join(dir, "wallets", "keys");
+    addMissingKeys(keyDir, 1);
+    const wallets = helperWallets(keyDir, record);
+    expect(wallets.faucet).toBe(addressOf(loadLaunchKey(keyDir, "faucet")));
+    expect(wallets.bots).toEqual([{ tableId: 2, bot: 1, address: addressOf(loadLaunchKey(keyDir, "bot-1")) }, { tableId: 2, bot: 2, address: null }, { tableId: 3, bot: 3, address: null }]);
+  });
+});

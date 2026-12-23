@@ -20,7 +20,7 @@ const result = (handId: string, committed: string[], extra: Partial<HandResultVi
   board: [],
   rake: "0",
   uncalled: "0",
-  seats: committed.map((c, seat) => ({ seat, username: `p${seat}`, folded: false, hole: null, committed: c, payout: "0" })),
+  seats: committed.map((c, seat) => ({ seat, username: `p${seat}`, folded: false, hole: null, committed: c, payout: "0", bot: false })),
   ...extra,
 });
 
@@ -114,7 +114,8 @@ describe("GET /api/tables", () => {
         maxBuyIn: config.maxBuyIn.toString(),
         handFee: "1",
         maxSeats: config.maxSeats,
-        seats: [{ seat: 2, username: "alice", country: "US", stack: "1000" }],
+        houseBots: 0,
+        seats: [{ seat: 2, username: "alice", country: "US", stack: "1000", bot: false }],
         status: "idle",
         handInPlay: false,
         pot: null,

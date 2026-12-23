@@ -1,0 +1,21 @@
+/* The steps from no wallet to a seat, on the lobby and the sign-in page. */
+.box { padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--ink-800); font-family: var(--font); color: var(--text); }
+.title { margin: 0 0 4px; font-size: 16px; line-height: 1.3; font-weight: 700; font-stretch: 100%; }
+.steps { margin: 0; padding: 0; list-style: none; }
+.step { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; }
+.step + .step { border-top: 1px solid var(--line); }
+.icon { flex: none; color: var(--text-3); }
+.step[data-state="done"] .icon { color: var(--mint-400); }
+.step[data-state="attention"] .icon { color: var(--amber-400); }
+.body { min-width: 0; flex: 1; font-size: 14px; line-height: 20px; color: var(--text-2); }
+.body p { margin: 4px 0 0; overflow-wrap: anywhere; }
+.body .claimStatus:empty { margin: 0; }
+.stepTitle { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 0; font-size: 14px; font-weight: 700; color: var(--text); }
+.state { font-size: 12px; font-weight: 600; color: var(--text-3); }
+.step[data-state="done"] .state { color: var(--mint-400); }
+.step[data-state="attention"] .state { color: var(--amber-400); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
+.actions:empty { display: none; }
+.link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; }
+.actions .phoneOnly { display: none; }
+@media (max-width: 700px) { .actions .phoneOnly { display: inline-flex; } }

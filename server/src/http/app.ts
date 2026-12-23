@@ -7,6 +7,7 @@ import {
   type ApiErrorCode,
   type ApiMeta,
   type ApiResponse,
+  type FaucetView,
   type LeaderboardEntry,
   type MyAccount,
   type PlayerProfileView,
@@ -19,10 +20,14 @@ import { ZodError, z } from "zod";
 import { AuthError, createSiweService, type ContractWalletVerifier } from "../auth/siwe";
 import type { ServerConfig } from "../config";
 import type { Db } from "../db/types";
+import { FaucetError, FaucetService, type FaucetLogger } from "../faucet/service";
+import { createFaucetWallet, type FaucetWallet } from "../faucet/wallet";
 import { authRepo, SESSION_TTL_SECONDS } from "../repos/auth";
+import { faucetRepo } from "../repos/faucet";
 import { CountryInvalidError, ProfileExistsError, UsernameInvalidError, UsernameTakenError } from "../repos/errors";
 import { playersRepo, type PlayerRow } from "../repos/players";
 import { statsRepo } from "../repos/stats";
+import { chainFor, DEFAULT_RECEIPT_POLL_MS } from "../table/viemTransport";
 import { registerTableRoutes, type TableRoutesDeps } from "../table/ws";
 import { clientIp, limitKey } from "./clientAddress";
 import { registerEdgeHeaders } from "./edge";
@@ -38,6 +43,10 @@ export interface AppDeps {
   tables?: TableRoutesDeps;
   /** What /readyz reports about the table service; omitted when the service is off. */
   health?: TableHealth;
+  /** Replaces the faucet's chain wallet (tests). Used only when config.faucet is set. */
+  faucetWallet?: FaucetWallet;
+  /** The clock of the faucet's daily caps (tests). */
+  now?: () => Date;
 }
 
 const SESSION_COOKIE = "tp_session";
@@ -87,23 +96,46 @@ const leaderboardQuery = z.object({
   limit: z.coerce.number().int().min(1).max(MAX_LEADERBOARD_LIMIT).default(DEFAULT_LEADERBOARD_LIMIT),
 });
 
-const toPublic = (p: PlayerRow): PublicPlayer => ({
+/** Every table's house bots together: a profile and a leaderboard row belong to no one table. */
+const allHouseBots = (config: ServerConfig): ReadonlySet<string> => new Set([...(config.table?.houseBots.values() ?? [])].flatMap((bots) => [...bots]));
+
+const toPublic = (p: PlayerRow, houseBots: ReadonlySet<string>): PublicPlayer => ({
   username: p.username,
   country: p.country,
   memberSince: p.createdAt.toISOString(),
+  bot: houseBots.has(p.address.toLowerCase()),
 });
 
-const toAccount = (address: string, p: PlayerRow | null): MyAccount => ({
+const toAccount = (address: string, p: PlayerRow | null, houseBots: ReadonlySet<string>): MyAccount => ({
   address: getAddress(address),
-  profile: p ? { ...toPublic(p), showOnLeaderboards: p.showOnLeaderboards } : null,
+  profile: p ? { ...toPublic(p, houseBots), showOnLeaderboards: p.showOnLeaderboards } : null,
 });
+
+function createFaucet({ config, db, faucetWallet, now }: AppDeps, log: FaucetLogger): FaucetService | null {
+  const env = config.faucet;
+  if (env === null) return null;
+  const wallet =
+    faucetWallet ??
+    createFaucetWallet({
+      chain: chainFor(config.telcoin.network, env.rpcUrl),
+      rpcUrl: env.rpcUrl,
+      privateKey: env.key,
+      receiptTimeoutMs: env.receiptTimeoutMs,
+      pollMs: config.table?.pollMs ?? DEFAULT_RECEIPT_POLL_MS,
+    });
+  const { claimWei, dailyClaims, ipDailyClaims, receiptTimeoutMs } = env;
+  const repo = faucetRepo(db);
+  return new FaucetService({ repo, wallet, claimWei, dailyClaims, ipDailyClaims, receiptTimeoutMs, log, now: now ?? (() => new Date()) });
+}
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const { config, db } = deps;
   const app = Fastify({ logger: deps.logger ?? false, trustProxy: config.trustedProxies, bodyLimit: BODY_LIMIT_BYTES });
   const players = playersRepo(db);
   const auth = authRepo(db);
-  const stats = statsRepo(db);
+  const houseBots = allHouseBots(config);
+  const stats = statsRepo(db, houseBots);
+  const faucet = createFaucet(deps, app.log);
   const siwe = createSiweService({
     auth,
     webOrigin: config.webOrigin,
@@ -142,6 +174,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const send = (status: number, code: ApiErrorCode, message: string) => reply.code(status).send(fail(code, message));
     if (err instanceof HttpError) return send(err.status, err.code, err.message);
     if (err instanceof AuthError) return send(401, err.code, err.message);
+    if (err instanceof FaucetError) return send(err.status, err.code, err.message);
     if (err instanceof ZodError) return send(400, "BAD_REQUEST", "Invalid request.");
     if (err instanceof UsernameInvalidError) return send(400, "USERNAME_INVALID", err.message);
     if (err instanceof CountryInvalidError) return send(400, "COUNTRY_INVALID", err.message);
@@ -182,7 +215,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const { message, signature } = parse(verifyBody, req.body);
     const { address, token } = await siwe.verify(message, signature, sessionToken(req));
     setSessionCookie(reply, token);
-    return ok(toAccount(address, await players.findByAddress(address)));
+    return ok(toAccount(address, await players.findByAddress(address), houseBots));
   });
 
   app.post("/api/auth/logout", async (req, reply) => {
@@ -194,13 +227,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.get("/api/me", async (req) => {
     const address = await requireAddress(req);
-    return ok(toAccount(address, await players.findByAddress(address)));
+    return ok(toAccount(address, await players.findByAddress(address), houseBots));
   });
 
   app.post("/api/me/profile", async (req) => {
     const address = await requireAddress(req);
     const { username, country } = parse(createProfileBody, req.body);
-    return ok(toAccount(address, await players.createProfile(address, username, country)));
+    return ok(toAccount(address, await players.createProfile(address, username, country), houseBots));
   });
 
   app.patch("/api/me/profile", async (req) => {
@@ -208,7 +241,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const patch = parse(patchProfileBody, req.body);
     const updated = await players.updateProfile(address, patch);
     if (!updated) throw new HttpError(404, "NOT_FOUND", "Create a profile first.");
-    return ok(toAccount(address, updated));
+    return ok(toAccount(address, updated, houseBots));
   });
 
   app.get("/api/usernames/:name", { config: { rateLimit: USERNAME_LIMIT } }, async (req) => {
@@ -227,7 +260,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     // Excluded players (staff, self-excluded, compliance) get the same 404 as an unknown player. PLAN 3.11.
     if (!player || player.excludedReason !== null) throw new HttpError(404, "NOT_FOUND", "Player not found.");
     const view: PlayerProfileView = {
-      player: toPublic(player),
+      player: toPublic(player, houseBots),
       stats: await stats.playerStats(player.address, period as "7d" | "30d" | "all"),
     };
     return ok(view, { sampleData: await stats.hasSampleData() });
@@ -251,7 +284,18 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     });
   });
 
-  registerHealthRoutes(app, db, deps.health);
+  app.get("/api/faucet", async (req) => {
+    const off: FaucetView = { enabled: false, amountWei: "0", available: false, claim: null };
+    return ok(faucet ? await faucet.view(await callerAddress(req)) : off);
+  });
+
+  // No body is read: the TEL goes to the signed-in wallet and nowhere else.
+  app.post("/api/faucet/claim", async (req) => {
+    if (!faucet) throw new HttpError(404, "FAUCET_OFF", "This server has no faucet.");
+    return ok(await faucet.claim(await requireAddress(req), clientKey(req)));
+  });
+
+  registerHealthRoutes(app, db, deps.health, faucet);
   if (deps.tables) await registerTableRoutes(app, deps.tables, { ...config.ws, clientKey });
 
   return app;

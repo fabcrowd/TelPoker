@@ -1,6 +1,6 @@
 import type { CountryCode } from "../identity/countries.js";
 
-export type ApiErrorCode = "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "USERNAME_TAKEN" | "USERNAME_INVALID" | "COUNTRY_INVALID" | "PROFILE_EXISTS" | "NONCE_INVALID" | "SIGNATURE_INVALID" | "RATE_LIMITED" | "INTERNAL";
+export type ApiErrorCode = "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "USERNAME_TAKEN" | "USERNAME_INVALID" | "COUNTRY_INVALID" | "PROFILE_EXISTS" | "NONCE_INVALID" | "SIGNATURE_INVALID" | "RATE_LIMITED" | "INTERNAL" | "FAUCET_OFF" | "FAUCET_CLAIMED" | "FAUCET_PENDING" | "FAUCET_UNAVAILABLE";
 export type StatsPeriod = "7d" | "30d" | "all";
 export const STATS_PERIODS: readonly StatsPeriod[] = ["7d", "30d", "all"];
 export type LeaderboardMetric = "net" | "bb100" | "hands";
@@ -11,7 +11,7 @@ export interface ApiMeta { sampleData?: boolean; period?: StatsPeriod; metric?: 
   you?: LeaderboardEntry | null;
 }
 export type ApiResponse<T> = { success: true; data: T; meta?: ApiMeta } | { success: false; error: { code: ApiErrorCode; message: string } };
-export interface PublicPlayer { username: string; country: CountryCode; memberSince: string /* ISO 8601 */ }
+export interface PublicPlayer { username: string; country: CountryCode; memberSince: string /* ISO 8601 */; bot: boolean /* a house bot at some table */ }
 export interface PlayerStats {
   hands: number;
   netWei: string;        // decimal string of signed bigint wei, after rake
@@ -23,6 +23,6 @@ export interface PlayerStats {
 export interface PlayerProfileView { player: PublicPlayer; stats: PlayerStats }
 export interface MyProfile extends PublicPlayer { showOnLeaderboards: boolean }
 export interface MyAccount { address: `0x${string}`; profile: MyProfile | null }
-export interface LeaderboardEntry { rank: number; username: string; country: CountryCode; hands: number; netWei: string; bb100: number | null }
+export interface LeaderboardEntry { rank: number; username: string; country: CountryCode; hands: number; netWei: string; bb100: number | null; bot: boolean }
 export interface UsernameAvailability { available: boolean; reason?: "invalid" | "reserved" | "taken" }
 export interface ChallengeResponse { message: string }

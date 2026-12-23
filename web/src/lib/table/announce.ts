@@ -1,6 +1,7 @@
 import { parseWeiString, type PublicTableState } from "@telcoinpoker/shared";
 import { cardName } from "../../components/table/CardFace";
-import { telText } from "./amounts";
+import { botName } from "../botMark";
+import { unitText } from "./amounts";
 import { STREET_NAMES, type LogEntry } from "./actionLog";
 
 /** The words for the polite live region (UI-DESIGN 13): whose turn it is, what is owed and what is on the board. */
@@ -10,10 +11,11 @@ export function announcement(state: PublicTableState, mySeat: number | null): st
   const parts: string[] = [];
   const turn = hand.turn;
   if (turn && turn.seat === mySeat) {
-    const owed = turn.legal.call === null ? "Check is free." : `${telText(parseWeiString(turn.legal.call))} to call.`;
-    parts.push(`Your turn. ${owed} Pot ${telText(parseWeiString(hand.pot))}.`);
+    const owed = turn.legal.call === null ? "Check is free." : `${unitText(parseWeiString(turn.legal.call))} to call.`;
+    parts.push(`Your turn. ${owed} Pot ${unitText(parseWeiString(hand.pot))}.`);
   } else if (turn) {
-    parts.push(`${state.seats.find((s) => s.seat === turn.seat)?.username ?? `Seat ${turn.seat + 1}`} to act.`);
+    const seat = state.seats.find((s) => s.seat === turn.seat);
+    parts.push(`${seat ? botName(seat.username, seat.bot) : `Seat ${turn.seat + 1}`} to act.`);
   }
   if (hand.board.length > 0) parts.push(`Board: ${hand.board.map(cardName).join(", ")}.`);
   return parts.join(" ");
@@ -34,7 +36,7 @@ const VERBS: Record<string, (text: string) => string> = {
 export function eventAnnouncements(fresh: readonly LogEntry[]): string {
   return fresh
     .map((e) => {
-      if (e.type === "action") return `${e.username} ${(VERBS[e.tag.kind] ?? (() => e.tag.text))(e.tag.text)}.`;
+      if (e.type === "action") return `${botName(e.username, e.bot)} ${(VERBS[e.tag.kind] ?? (() => e.tag.text))(e.tag.text)}.`;
       return e.board.length > 0 ? `${STREET_NAMES[e.street] ?? "Street"}: ${e.board.map(cardName).join(", ")}.` : "";
     })
     .filter((x) => x !== "")

@@ -137,7 +137,7 @@ describe("TableHub", () => {
     await spectator.send({ type: "watch", table: 1 });
     await a.auth();
     await b.auth();
-    expect(a.inbox.some((m) => m.type === "authed" && m.username === "alice")).toBe(true);
+    expect(a.inbox.some((m) => m.type === "authed" && m.username === "alice" && m.bot === false)).toBe(true);
     await a.send({ type: "watch", table: 1 });
     await b.send({ type: "watch", table: 1 });
     await until(() => (a.lastState()?.handsPlayed ?? 0) >= 2, "two hands through the hub");

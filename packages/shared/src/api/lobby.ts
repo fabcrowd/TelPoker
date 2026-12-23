@@ -8,6 +8,8 @@ export interface LobbySeatView {
   username: string;
   country: string;
   stack: string;
+  /** A house bot: a program the operator runs. It is labeled wherever the seat is shown. */
+  bot: boolean;
 }
 
 export interface LobbyTableStats {
@@ -30,6 +32,8 @@ export interface LobbyTableView {
   /** Wei each dealt-in seat pays per hand; "0" when the table has none. */
   handFee: string;
   maxSeats: number;
+  /** House bots that serve this table: they sit down when a visitor does and leave when no visitor is seated. 0 for a table without bots. */
+  houseBots: number;
   /** The taken seats only, by seat number. */
   seats: LobbySeatView[];
   status: TableStatus;

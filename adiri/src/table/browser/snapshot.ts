@@ -127,8 +127,8 @@ export async function snapshotOf(page: Page): Promise<PageSnap> {
   return (await page.evaluate(SNAPSHOT_JS)) as PageSnap;
 }
 
-/** "Stack 0.0200 TEL" or "0.0200" to a number of TEL for comparisons that need no more than 4 decimals. */
-export function telText(text: string | null): string | null {
+/** The number in "Stack 2,000 chips" or "2,000", without separators, to compare with what the page should write. */
+export function amountOfText(text: string | null): string | null {
   if (text === null) return null;
   const match = /-?[0-9][0-9,]*(\.[0-9]+)?/.exec(text);
   return match === null ? null : match[0].replace(/,/g, "");

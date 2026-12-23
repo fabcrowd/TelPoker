@@ -27,7 +27,7 @@ export function Header({ me }: { me: MyAccount | null }) {
       <div className={styles.account}>
         {me?.profile ? (
           <Link href="/account" className={styles.link} aria-current={current("/account")} data-testid="header-account">
-            <PlayerName username={me.profile.username} country={me.profile.country} />
+            <PlayerName username={me.profile.username} country={me.profile.country} bot={me.profile.bot} />
           </Link>
         ) : me ? (
           <Link href="/welcome" className={styles.link} aria-current={current("/welcome")}>

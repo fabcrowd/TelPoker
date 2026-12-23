@@ -1,0 +1,2 @@
+/* --fit is the table stage's scale: inside it the word stays 11 px on screen. Elsewhere it is plain 11 px. */
+.botTag { display: inline-block; flex: none; margin-inline-start: 4px; padding: 0 4px; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--ink-900); font-size: max(11px, calc(11px / var(--fit, 1))); font-style: normal; font-weight: 700; line-height: 1.3; vertical-align: middle; white-space: nowrap; color: var(--text); }

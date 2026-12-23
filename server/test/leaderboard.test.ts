@@ -92,7 +92,7 @@ describe("GET /api/leaderboard: total and the caller's own rank", () => {
     const { data, meta } = await board("metric=net&period=all&limit=2", LOSER);
     expect(data.map((r) => r.username)).toEqual(["Topper", "amy_tie"]);
     expect(meta.total).toBe(4);
-    expect(meta.you).toEqual({ rank: 4, username: "Lower", country: "JP", hands: 6, netWei: (-34n * TEL).toString(), bb100: -50 });
+    expect(meta.you).toEqual({ rank: 4, username: "Lower", country: "JP", hands: 6, netWei: (-34n * TEL).toString(), bb100: -50, bot: false });
   });
 
   it("gives a listed caller the same entry as the list, and ranks per metric", async () => {

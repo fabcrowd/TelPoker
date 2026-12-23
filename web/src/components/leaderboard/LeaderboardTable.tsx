@@ -3,12 +3,14 @@ import Link from "next/link";
 import { EMPTY_VALUE, formatCount, formatSignedDecimal, formatWinnings, netSign } from "../../lib/format";
 import { CountryFlag } from "../CountryFlag";
 import { Portrait } from "../table/Portrait";
+import { BotTag } from "../BotTag";
 import styles from "./Leaderboard.module.css";
+import { unitName } from "../../lib/unit";
 
 const TOP_RANKS = 3;
-const COLUMNS: readonly { metric: LeaderboardMetric; heading: string }[] = [
+const columns = (): readonly { metric: LeaderboardMetric; heading: string }[] => [
   { metric: "hands", heading: "Hands" },
-  { metric: "net", heading: "Winnings (TEL)" },
+  { metric: "net", heading: `Winnings (${unitName()})` },
   { metric: "bb100", heading: "BB/100" },
 ];
 
@@ -23,10 +25,10 @@ function valueText(metric: LeaderboardMetric, entry: LeaderboardEntry): string {
 function otherValues(ranked: LeaderboardMetric, entry: LeaderboardEntry): string {
   const parts: Record<LeaderboardMetric, string> = {
     hands: `${valueText("hands", entry)} ${entry.hands === 1 ? "hand" : "hands"}`,
-    net: `${valueText("net", entry)} TEL`,
+    net: `${valueText("net", entry)} ${unitName()}`,
     bb100: `BB/100 ${valueText("bb100", entry)}`,
   };
-  return COLUMNS.filter((c) => c.metric !== ranked).map((c) => parts[c.metric]).join(" · ");
+  return columns().filter((c) => c.metric !== ranked).map((c) => parts[c.metric]).join(" · ");
 }
 
 interface RowProps {
@@ -57,12 +59,13 @@ function PlayerRow({ entry, metric, isYou, pinned = false }: RowProps) {
           </span>
           <span className={styles.name}>
             <Link href={`/players/${encodeURIComponent(entry.username)}`}>{pinned ? `You, rank ${formatCount(entry.rank)}` : entry.username}</Link>
+            {entry.bot ? <BotTag /> : null}
             {isYou && !pinned ? <span className={styles.youTag}>You</span> : null}
           </span>
           <span className={styles.others}>{otherValues(metric, entry)}</span>
         </div>
       </th>
-      {COLUMNS.map((column) => {
+      {columns().map((column) => {
         const ranked = column.metric === metric;
         return (
           <td
@@ -103,7 +106,7 @@ export function LeaderboardTable({ entries, metric, caption, total, you }: Leade
           <tr>
             <th scope="col" className={styles.rank}>Rank</th>
             <th scope="col">Player</th>
-            {COLUMNS.map((column) => {
+            {columns().map((column) => {
               const ranked = column.metric === metric;
               return (
                 <th
@@ -139,7 +142,7 @@ export function LeaderboardTable({ entries, metric, caption, total, you }: Leade
                 <td colSpan={2} className={styles.more}>
                   {`${formatCount(more)} more ${more === 1 ? "player" : "players"}`}
                 </td>
-                <td colSpan={COLUMNS.length - 1} className={`${styles.more} ${styles.moreRest}`} />
+                <td colSpan={columns().length - 1} className={`${styles.more} ${styles.moreRest}`} />
               </tr>
             ) : null}
             {pinned ? <PlayerRow entry={pinned} metric={metric} isYou pinned /> : null}

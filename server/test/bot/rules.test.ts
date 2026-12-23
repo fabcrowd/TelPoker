@@ -1,0 +1,157 @@
+// The pure decisions of a house bot: when to sit and leave, what to deposit and buy in, which names to try.
+import { validateUsername, type PublicSeatView, type PublicTableState } from "@telcoinpoker/shared";
+import { describe, expect, it } from "vitest";
+import {
+  absentSince,
+  buyInAmount,
+  fundingPlan,
+  IDLE_LEAVE_MS,
+  nameCandidates,
+  retryDelayMs,
+  shouldLeave,
+  shouldSit,
+  stopStep,
+  viewTable,
+} from "../../src/bot/rules";
+
+const ME = "bot_ada";
+const BOTS = new Set([ME, "bot_lin"]);
+
+const seat = (n: number, username: string, over: Partial<PublicSeatView> = {}): PublicSeatView => ({
+  seat: n, username, country: "US", stack: "100", leaving: false, inHand: false, folded: false, allIn: false, streetBet: "0", committed: "0", bot: false, ...over,
+});
+
+const state = (over: Partial<PublicTableState> = {}): PublicTableState => ({
+  table: 1,
+  status: "idle",
+  haltReason: null,
+  rules: { smallBlind: "1", bigBlind: "2", minBuyIn: "80", maxBuyIn: "400", maxSeats: 3, rakeBps: 0, rakeCap: "0", actionSeconds: 15 },
+  houseBots: 1,
+  seats: [],
+  pending: [],
+  hand: null,
+  lastResult: null,
+  handsPlayed: 0,
+  ...over,
+});
+
+const view = (over: Partial<PublicTableState>) => viewTable(state(over), ME, BOTS);
+const meSeated = (over: Partial<PublicSeatView> = {}) => seat(1, ME, { bot: true, ...over });
+
+describe("sit rule", () => {
+  it("does not sit at an empty table, or next to bots only", () => {
+    expect(shouldSit(view({}))).toBe(false);
+    expect(shouldSit(view({ seats: [seat(0, "carl", { bot: true }), seat(2, "bot_lin")] }))).toBe(false);
+    expect(shouldSit(view({ pending: [{ id: "1", kind: "buyIn", username: "bot_lin", seat: 0, amount: "80", bot: true }] }))).toBe(false);
+  });
+
+  it("does not take another process's bot, waiting for a seat, for a visitor", () => {
+    expect(shouldSit(view({ pending: [{ id: "1", kind: "buyIn", username: "carl", seat: 0, amount: "80", bot: true }] }))).toBe(false);
+  });
+
+  it("sits when a visitor is seated or waiting for a seat", () => {
+    expect(shouldSit(view({ seats: [seat(0, "alice")] }))).toBe(true);
+    expect(shouldSit(view({ pending: [{ id: "1", kind: "buyIn", username: "alice", seat: 0, amount: "80", bot: false }] }))).toBe(true);
+  });
+
+  it("offers only seats that are neither taken nor asked for", () => {
+    const v = view({ seats: [seat(0, "alice")], pending: [{ id: "1", kind: "buyIn", username: "bob", seat: 2, amount: "80", bot: false }] });
+    expect(v.freeSeats).toEqual([1]);
+  });
+
+  it.each([
+    ["it is already seated", { seats: [seat(0, "alice"), meSeated()] }],
+    ["its buy-in is pending", { seats: [seat(0, "alice")], pending: [{ id: "1", kind: "buyIn" as const, username: ME, seat: 1, amount: "80", bot: true }] }],
+    ["no seat is free", { seats: [seat(0, "alice"), seat(1, "bob"), seat(2, "carol")] }],
+    ["the table is halted", { seats: [seat(0, "alice")], status: "halted" as const }],
+    ["the table is stopped", { seats: [seat(0, "alice")], status: "stopped" as const }],
+    ["the server labels no bot at this table", { seats: [seat(0, "alice")], houseBots: 0 }],
+  ])("does not sit when %s", (_name, over) => {
+    expect(shouldSit(view(over))).toBe(false);
+  });
+});
+
+describe("leave rule", () => {
+  const alone = view({ seats: [meSeated()] });
+
+  it("starts its clock when the last visitor goes and stops it when one is back", () => {
+    expect(absentSince(null, false, 10)).toBe(10);
+    expect(absentSince(10, false, 500)).toBe(10);
+    expect(absentSince(10, true, 500)).toBeNull();
+  });
+
+  it("leaves after the idle time and not before", () => {
+    expect(IDLE_LEAVE_MS).toBe(30_000);
+    expect(shouldLeave(alone, 1_000, 1_000 + IDLE_LEAVE_MS - 1, IDLE_LEAVE_MS)).toBe(false);
+    expect(shouldLeave(alone, 1_000, 1_000 + IDLE_LEAVE_MS, IDLE_LEAVE_MS)).toBe(true);
+    expect(shouldLeave(alone, null, 10 ** 9, IDLE_LEAVE_MS)).toBe(false);
+  });
+
+  it.each([
+    ["a hand is in play for it", view({ seats: [meSeated({ inHand: true })] })],
+    ["it is already leaving", view({ seats: [meSeated({ leaving: true })] })],
+    ["its leave is pending", view({ seats: [meSeated()], pending: [{ id: "1", kind: "leave", username: ME, seat: 1, amount: null, bot: true }] })],
+    ["it has no seat", view({})],
+  ])("does not leave while %s", (_name, v) => {
+    expect(shouldLeave(v, 0, 10 ** 9, IDLE_LEAVE_MS)).toBe(false);
+  });
+
+  it("leaves at once a seat the server does not label as a bot", () => {
+    const unlabeled = view({ seats: [seat(0, "alice"), meSeated({ bot: false })] });
+    expect(shouldLeave(unlabeled, null, 0, IDLE_LEAVE_MS)).toBe(true);
+  });
+
+  it("on a stop, waits out a hand and a pending request, then leaves, then is done", () => {
+    expect(stopStep(view({ seats: [meSeated({ inHand: true })] }))).toBe("wait");
+    expect(stopStep(view({ pending: [{ id: "1", kind: "buyIn", username: ME, seat: 1, amount: "80", bot: true }] }))).toBe("wait");
+    expect(stopStep(view({ seats: [meSeated({ leaving: true })] }))).toBe("wait");
+    expect(stopStep(alone)).toBe("leave");
+    expect(stopStep(view({ seats: [seat(0, "alice")] }))).toBe("done");
+  });
+});
+
+describe("money", () => {
+  it("buys in for the middle of the range, or all of a smaller lobby balance", () => {
+    expect(buyInAmount(1_000n, 80n, 400n)).toBe(240n);
+    expect(buyInAmount(240n, 80n, 400n)).toBe(240n);
+    expect(buyInAmount(100n, 80n, 400n)).toBe(100n);
+    expect(buyInAmount(80n, 80n, 400n)).toBe(80n);
+    expect(buyInAmount(79n, 80n, 400n)).toBeNull();
+    // Wei beyond a double's precision stay exact.
+    expect(buyInAmount(10n ** 30n, 10n ** 18n + 1n, 4n * 10n ** 18n + 1n)).toBe(25n * 10n ** 17n + 1n);
+  });
+
+  const plan = (lobby: bigint, wallet: bigint) => fundingPlan({ lobby, wallet, gasReserve: 10n, minBuyIn: 80n, maxBuyIn: 400n });
+
+  it("leaves a lobby balance of at least one buy-in alone", () => {
+    expect(plan(240n, 10_000n)).toEqual({ deposit: 0n, missing: 0n, canSit: true });
+  });
+
+  it("tops a low lobby balance up to three buy-ins", () => {
+    expect(plan(100n, 10_000n)).toEqual({ deposit: 620n, missing: 0n, canSit: true });
+  });
+
+  it("deposits what the wallet can spare and names what is missing", () => {
+    expect(plan(0n, 110n)).toEqual({ deposit: 100n, missing: 620n, canSit: true });
+    expect(plan(0n, 50n)).toEqual({ deposit: 40n, missing: 680n, canSit: false });
+    expect(plan(0n, 5n)).toEqual({ deposit: 0n, missing: 720n, canSit: false });
+  });
+});
+
+describe("names and retries", () => {
+  it("offers obvious bot names that pass the rules, each bot starting elsewhere", () => {
+    const first = nameCandidates(0);
+    expect(first[0]).toBe("bot_ada");
+    expect(nameCandidates(1)[0]).toBe("bot_lin");
+    expect(first).toContain("bot_ada2");
+    for (const name of first) {
+      expect(name.startsWith("bot_"), name).toBe(true);
+      expect(validateUsername(name).ok, name).toBe(true);
+    }
+    expect(new Set(first).size).toBe(first.length);
+  });
+
+  it("waits longer after each failure, never under a second and never over thirty", () => {
+    expect([0, 1, 2, 10, 1_000].map(retryDelayMs)).toEqual([1_000, 2_000, 4_000, 30_000, 30_000]);
+  });
+});

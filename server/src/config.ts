@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 import { ADIRI_PRESET_ENV, loadTelcoinConfig, loadTelcoinNetwork, type TelcoinConfig } from "@telcoinpoker/shared";
 import { isAddress, isHex, type Address, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
 import { z } from "zod";
 import { DEFAULT_LOOP_OPTIONS, type LoopOptions } from "./table/types";
 import { DEFAULT_RECEIPT_POLL_MS } from "./table/viemTransport";
@@ -32,6 +33,20 @@ export interface ServerConfig {
   telcoin: TelcoinConfig;
   /** Null unless the table service is configured (see table/ in server/.env.example). */
   table: TableEnvConfig | null;
+  /** Null unless FAUCET_PRIVATE_KEY is set (testnet only). */
+  faucet: FaucetEnvConfig | null;
+}
+
+export interface FaucetEnvConfig {
+  /** The faucet's own key. Read from env only; never logged or returned. */
+  key: Hex;
+  claimWei: bigint;
+  /** All accounts together per UTC day. */
+  dailyClaims: number;
+  /** Per client address (IPv6: per /64) per UTC day. */
+  ipDailyClaims: number;
+  rpcUrl: string;
+  receiptTimeoutMs: number;
 }
 
 export interface TableEnvConfig {
@@ -52,6 +67,8 @@ export interface TableEnvConfig {
   loop: LoopOptions;
   /** Absolute ws(s) URL shown to clients; derived from the request host when unset. */
   publicWsUrl: string | null;
+  /** Per table id, the lower-case addresses of its house bots. A label for the views and nothing else. */
+  houseBots: ReadonlyMap<number, ReadonlySet<string>>;
 }
 
 const DEFAULT_PORT = 4000;
@@ -114,6 +131,11 @@ const DEFAULT_RECEIPT_TIMEOUT_SECONDS = 600;
 const MS_PER_SECOND = 1000;
 /** Faster than this only loads the RPC: a block takes about 2 s. */
 const MIN_POLL_MS = 100;
+const DEFAULT_FAUCET_CLAIM_WEI = 5_000_000_000_000_000n;
+const DEFAULT_FAUCET_DAILY_CLAIMS = 100;
+const DEFAULT_FAUCET_IP_DAILY_CLAIMS = 3;
+/** A visitor's request waits this long; far shorter than the relayer's limit. */
+const DEFAULT_FAUCET_RECEIPT_TIMEOUT_SECONDS = 120;
 
 function tableError(message: string, key: string): ServerConfigError {
   return new ServerConfigError(`Invalid config key ${key}: ${message}`, key);
@@ -142,6 +164,30 @@ function pollMs(env: Record<string, string | undefined>, key: string, fallbackMs
   return ms;
 }
 
+/** `tableId:address,address;tableId:address`. Every table must be served and every address listed once. */
+function houseBots(env: Record<string, string | undefined>, tableIds: readonly number[]): Map<number, Set<string>> {
+  const bad = (message: string): ServerConfigError => tableError(message, "HOUSE_BOTS");
+  const bots = new Map<number, Set<string>>();
+  const seen = new Set<string>();
+  for (const entry of (env.HOUSE_BOTS ?? "").split(";").map((v) => v.trim()).filter(Boolean)) {
+    const [id = "", list, ...rest] = entry.split(":");
+    const table = Number(id.trim());
+    if (list === undefined || rest.length > 0) throw bad("must be tableId:address,address entries separated by semicolons");
+    if (!tableIds.includes(table)) throw bad(`table ${id.trim()} is not in TABLE_IDS`);
+    if (bots.has(table)) throw bad(`table ${table} is listed twice`);
+    const addresses = list.split(",").map((raw) => {
+      const value = raw.trim();
+      if (!isAddress(value)) throw bad(`table ${table} has an entry that is not an EVM address with a valid checksum`);
+      const lowered = value.toLowerCase();
+      if (seen.has(lowered)) throw bad(`${value} is listed twice`);
+      seen.add(lowered);
+      return lowered;
+    });
+    bots.set(table, new Set(addresses));
+  }
+  return bots;
+}
+
 function address(env: Record<string, string | undefined>, key: string): Address {
   const raw = env[key]?.trim() ?? "";
   if (!isAddress(raw, { strict: false })) throw tableError("not a valid EVM address", key);
@@ -151,7 +197,10 @@ function address(env: Record<string, string | undefined>, key: string): Address 
 /** The table service is off unless every required key is set; a partial set fails fast naming the first missing key. */
 function loadTableEnv(env: Record<string, string | undefined>, network: TelcoinConfig["network"]): TableEnvConfig | null {
   const missing = TABLE_REQUIRED.filter((key) => !env[key]?.trim());
-  if (missing.length === TABLE_REQUIRED.length) return null;
+  if (missing.length === TABLE_REQUIRED.length) {
+    houseBots(env, []);
+    return null;
+  }
   if (network.chainId !== Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID)) {
     throw tableError(`the table service is not audited and runs on the Adiri testnet only, not on chain ${network.chainId}`, "TELCOIN_NETWORK");
   }
@@ -184,6 +233,44 @@ function loadTableEnv(env: Record<string, string | undefined>, network: TelcoinC
       handGapMs: handGapMs(env, "TABLE_HAND_GAP_SECONDS", DEFAULT_LOOP_OPTIONS.handGapMs),
     },
     publicWsUrl: wsUrl || null,
+    houseBots: houseBots(env, ids),
+  };
+}
+
+/** The address of a key, or a config error naming `name`; the key never enters a message. */
+function keyAddress(key: string, name: string): Address {
+  if (!isHex(key) || key.length !== 66) throw tableError("must be 0x followed by 64 hex digits", name);
+  try {
+    return privateKeyToAccount(key).address;
+  } catch {
+    throw tableError("is not a usable private key", name);
+  }
+}
+
+function faucetClaimWei(env: Record<string, string | undefined>): bigint {
+  const raw = env.FAUCET_CLAIM_WEI?.trim();
+  if (!raw) return DEFAULT_FAUCET_CLAIM_WEI;
+  if (!/^[1-9][0-9]{0,30}$/.test(raw)) throw tableError("must be a positive integer in wei", "FAUCET_CLAIM_WEI");
+  return BigInt(raw);
+}
+
+function loadFaucetEnv(env: Record<string, string | undefined>, network: TelcoinConfig["network"], table: TableEnvConfig | null): FaucetEnvConfig | null {
+  const key = env.FAUCET_PRIVATE_KEY?.trim();
+  if (!key) return null;
+  if (network.chainId !== Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID)) {
+    throw tableError(`the faucet is for the Adiri testnet only, not for chain ${network.chainId}`, "FAUCET_PRIVATE_KEY");
+  }
+  const faucet = keyAddress(key, "FAUCET_PRIVATE_KEY");
+  if (table !== null && faucet === keyAddress(table.relayerKey, "RELAYER_PRIVATE_KEY")) {
+    throw tableError("must not be the relayer's key: the faucet needs a key and nonce line of its own", "FAUCET_PRIVATE_KEY");
+  }
+  return {
+    key: key as Hex,
+    claimWei: faucetClaimWei(env),
+    dailyClaims: count(env, "FAUCET_DAILY_CLAIMS", DEFAULT_FAUCET_DAILY_CLAIMS),
+    ipDailyClaims: count(env, "FAUCET_IP_DAILY_CLAIMS", DEFAULT_FAUCET_IP_DAILY_CLAIMS),
+    rpcUrl: env.TABLE_RPC_URL?.trim() || (network.rpcUrls[0] as string),
+    receiptTimeoutMs: seconds(env, "FAUCET_RECEIPT_TIMEOUT_SECONDS", DEFAULT_FAUCET_RECEIPT_TIMEOUT_SECONDS * MS_PER_SECOND),
   };
 }
 
@@ -272,5 +359,6 @@ export function loadConfig(env: Record<string, string | undefined>): ServerConfi
     port: v.PORT,
     telcoin,
     table,
+    faucet: loadFaucetEnv(env, telcoin.network, table),
   };
 }

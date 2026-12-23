@@ -103,6 +103,10 @@ export interface ServerEnv {
   handGapSeconds: number;
   /** Default "pglite:memory". The open table passes pglite:<dir> so profiles survive a restart. */
   databaseUrl?: string;
+  /** More server settings (several tables, the faucet, the house bots); they replace the ones above. */
+  extra?: Record<string, string>;
+  /** Further keys named in `extra`, removed from the output the run keeps. */
+  secrets?: readonly Hex[];
 }
 
 /** The relayer key goes to the server through its environment only; it is never printed. */
@@ -124,13 +128,19 @@ export function startServer(env: ServerEnv): Child {
     PUBLIC_WS_URL: WS_URL,
     TABLE_STDIN_STOP: "1",
     ...(env.rpcUrl !== undefined ? { TABLE_RPC_URL: env.rpcUrl } : {}),
+    ...env.extra,
   };
-  return startServerWith(extra, [env.relayerKey]);
+  return startServerWith(extra, [env.relayerKey, ...(env.secrets ?? [])]);
 }
 
 /** Starts the server with exactly these settings on top of the parent's environment; `secrets` are removed from the output it keeps. */
 export function startServerWith(settings: Record<string, string>, secrets: readonly Hex[]): Child {
   return spawnNode("server", SERVER_DIR, ["--import", "tsx", "src/main.ts"], settings, secrets, "pipe");
+}
+
+/** Starts the house-bot process with exactly these settings; `secrets` (the bots' keys) are removed from the output it keeps. */
+export function startHouseBots(settings: Record<string, string>, secrets: readonly Hex[]): Child {
+  return spawnNode("house bots", SERVER_DIR, ["--import", "tsx", "src/bot/main.ts"], settings, secrets);
 }
 
 /** Polls a URL until it answers, the child exits, or the time runs out. */

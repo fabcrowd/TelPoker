@@ -74,8 +74,8 @@ describe("the result moment on the stage", () => {
     handId: "4", voided: false, board, rake: "0", uncalled: "0",
     pots: [{ amount: w(3), winners: [{ seat: 1, amount: w(3) }] }],
     seats: [
-      { seat: 0, username: "alice", folded: false, hole: [14, 28], committed: w(1), payout: "0" },
-      { seat: 1, username: "bob", folded: false, hole: [24, 27], committed: w(2), payout: w(3) },
+      { seat: 0, bot: false, username: "alice", folded: false, hole: [14, 28], committed: w(1), payout: "0" },
+      { seat: 1, bot: false, username: "bob", folded: false, hole: [24, 27], committed: w(2), payout: w(3) },
     ],
   };
   const hole = { handId: "4", seat: 0, cards: [14, 28] as [number, number], salt: "0x00" as const };
@@ -213,7 +213,7 @@ describe("chips and sound follow the big blind", () => {
     forceReducedMotion(false);
     const pot = vi.spyOn(sound, "pot");
     const { rerender, append } = setup({ tracker: base, result: null });
-    const result: HandResultView = { handId: "1", voided: false, board: [], rake: "0", uncalled: "0", seats: [{ seat: 0, username: "a", folded: false, hole: null, committed: "0", payout: (100n * bb).toString() }] };
+    const result: HandResultView = { handId: "1", voided: false, board: [], rake: "0", uncalled: "0", seats: [{ seat: 0, bot: false, username: "a", folded: false, hole: null, committed: "0", payout: (100n * bb).toString() }] };
     act(() => rerender({ tracker: base, result }));
     expect(pot).toHaveBeenCalledWith(true, 0);
     expect(append).toHaveBeenCalledTimes(6);

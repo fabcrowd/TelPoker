@@ -1,5 +1,5 @@
 import { parseWeiString, type TableRulesView, type TurnView } from "@telcoinpoker/shared";
-import { telText } from "./amounts";
+import { exactLabel } from "./amounts";
 
 /** There is no top-up at the table: a player leaves (the stack returns to the lobby balance) and buys in again. */
 export const STACK_UNDER_FEE_TEXT = "Your stack cannot cover the hand fee. Leave the table, then buy in again to be dealt in.";
@@ -15,7 +15,7 @@ export function handFeeOf(rules: Pick<TableRulesView, "handFee"> | null | undefi
 /** "Hand fee 0.00001 TEL per hand" with the exact amount (never rounded to 0), or null when there is no fee. */
 export function feeText(rules: Pick<TableRulesView, "handFee"> | null | undefined): string | null {
   const fee = handFeeOf(rules);
-  return fee > 0n ? `Hand fee ${telText(fee)} TEL per hand` : null;
+  return fee > 0n ? `Hand fee ${exactLabel(fee)} per hand` : null;
 }
 
 /** A stack at or under the fee is not dealt in. */

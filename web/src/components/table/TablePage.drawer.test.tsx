@@ -24,7 +24,7 @@ const seated: WalletSession = {
   networkName: "Telcoin Adiri Testnet", wallets: [], chooseWallet: () => undefined, signIn: noop, ensureChain: async () => true, switchChain: noop, refresh: noop,
 };
 const unseated: WalletSession = { ...seated, me: { ...seated.me!, profile: { ...seated.me!.profile!, username: "carol" } } };
-const result: HandResultView = { handId: "4", voided: false, board: [], rake: "0", uncalled: "0", seats: [{ seat: 0, username: "alice", folded: false, hole: null, committed: "0", payout: "0" }] };
+const result: HandResultView = { handId: "4", voided: false, board: [], rake: "0", uncalled: "0", seats: [{ seat: 0, bot: false, username: "alice", folded: false, hole: null, committed: "0", payout: "0" }] };
 
 function socketOf(state: PublicTableState | null, extra: Partial<TableSocket> = {}): TableSocket {
   return { connected: true, attempts: 0, authed: true, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: vi.fn(() => true), reconnect: vi.fn(), ...extra };

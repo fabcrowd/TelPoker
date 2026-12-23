@@ -15,6 +15,7 @@ import { useCommitmentCheck } from "../../lib/table/useCommitmentCheck";
 import { useHeldTable } from "../../lib/table/useHeldTable";
 import { renewSessionKey } from "../../lib/table/renewKey";
 import { needsRenewal } from "../../lib/table/sessionKey";
+import { unitName } from "../../lib/unit";
 import { useTableSettings } from "../../lib/table/settings";
 import type { Signer } from "../../lib/table/signing";
 import { viewProbes } from "../../lib/table/txGuard";
@@ -32,10 +33,11 @@ import { Drawer, type DrawerTab } from "./Drawer";
 import { LiveExits } from "./Exits";
 import { ActionLog } from "./ActionLog";
 import { MuteButton, useMuted } from "./MuteButton";
+import { NoSuchTable } from "./NoSuchTable";
 import { SessionKeyPrompt } from "./SessionKeyPrompt";
 import { ResultPanel } from "./ResultPanel";
 import { SettingsPanel } from "./SettingsPanel";
-import { SitPanel } from "./SitPanel";
+import { KEY_WAIT_TEXT, SitPanel } from "./SitPanel";
 import { Stage } from "./Stage";
 import styles from "./Table.module.css";
 import { Ticker } from "./Ticker";
@@ -306,7 +308,15 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
       </button>
     ) : null;
 
-  const hint = !session.me ? "You are watching. Sign in with your wallet to take a seat." : mySeat !== null ? "Waiting for your turn." : "Pick an empty seat to sit.";
+  const botsWait = state !== null && state.houseBots > 0 && mySeat === null;
+  // The service refuses a buy-in until it has accepted the session key, so Sit waits for that.
+  const keyPending = ready && username !== null && mySeat === null && !socket.authed;
+  const hint = keyPending ? KEY_WAIT_TEXT : !session.me
+    ? botsWait ? "Sign in to take a seat. Bots join when you sit." : "You are watching. Sign in with your wallet to take a seat."
+    : mySeat !== null ? "Waiting for your turn." : botsWait ? "Pick an empty seat. Bots join when you sit." : "Pick an empty seat to sit.";
+  // The service says so itself, or its own table list already shows it. A remembered list may be old, so it does not count.
+  const unlisted = !remembered && config !== null && config.tables.length > 0 && !config.tables.some((t) => t.table === tableId);
+  const noTable = rawState === null && (unlisted || socket.noticeCode === "UNKNOWN_TABLE");
 
   const connectionText = `${socket.connected ? "Connected to the table." : "Connecting to the table..."} ${account ? `Wallet connected${socket.authed ? " and session key proven" : ""}.` : "Watching as a spectator."}`;
   const barStatus = { me: session.me, lobby: session.lobby, decision: session.decision, keyExpiry: session.keyExpiry ?? null, onRenewKey: askForKey };
@@ -344,7 +354,9 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
       </Ticker>
       <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`}>
         <div className={styles.roomWrap} data-testid={state ? "table-view" : undefined} data-status={state?.status}>
-          {state ? (
+          {noTable ? (
+            <NoSuchTable tableId={tableId} />
+          ) : state ? (
             <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
               {(nowMs) => (
                 <Stage
@@ -363,6 +375,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
                   showReceiptChip={!drawerOpen || drawerTab !== "receipt"}
                   onOpenReceipt={openReceipt}
                   sitting={sitting}
+                  keyPending={keyPending}
                   leaving={leaving}
                 />
               )}
@@ -372,12 +385,12 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
               Loading the table...
             </p>
           )}
-          <ConnectionCard phase={phase} seated={mySeat !== null} configError={configError} onRetry={configError !== null ? reloadConfig : socket.reconnect} />
+          {noTable ? null : <ConnectionCard phase={phase} seated={mySeat !== null} configError={configError} onRetry={configError !== null ? reloadConfig : socket.reconnect} />}
           {halted ? (
             <p className={`${styles.notice} ${styles.noticeWarn}`} role="alert" data-testid="table-halted">
               This table is halted{state?.haltReason ? `: ${state.haltReason}` : ""}. You can still leave from your wallet or void a stalled hand. {walletLeave}
             </p>
-          ) : notice ? (
+          ) : notice && !noTable ? (
             <p className={styles.notice} role="alert" data-testid="table-notice">
               {notice} {walletLeave}
               {socketShown !== null && notice === socketShown && socket.noticeCode === "NO_PROFILE" ? (
@@ -388,7 +401,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
               {socketShown !== null && notice === socketShown && (socket.noticeCode === "NOT_AUTHENTICATED" || socket.noticeCode === "AUTH_FAILED") ? (
                 session.decision !== null && session.decision !== "ready" ? (
                   <button type="button" className="tp-btn small primary" onClick={askForKey} data-testid="notice-renew-key">
-                    {needsRenewal(session.decision) ? "Renew session key" : "Add TEL to start"}
+                    {needsRenewal(session.decision) ? "Renew session key" : `Add ${unitName()} to start`}
                   </button>
                 ) : (
                   <button type="button" className="tp-btn small primary" onClick={socket.reconnect} data-testid="notice-reprove">
@@ -398,7 +411,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
               ) : null}
             </p>
           ) : null}
-          {keyDecision !== null && keyDecision !== "ready" ? (
+          {!noTable && keyDecision !== null && keyDecision !== "ready" ? (
             <SessionKeyPrompt
               decision={keyDecision}
               onRenew={() => (chain && account ? void renewSessionKey(txs, chain, account, notify) : notify("Connect your wallet first."))}
@@ -407,7 +420,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
               hidden={cashierOpen}
             />
           ) : null}
-          {!walletOnly && (!session.me || !session.me.profile || !session.chainOk) ? (
+          {!noTable && !walletOnly && (!session.me || !session.me.profile || !session.chainOk) ? (
             <div className={`tp-panel-raised ${styles.prompt}`}>
               {!session.me && remembered ? (
                 <>
@@ -495,7 +508,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         }}
       />
       {state && sitSeat !== null && mySeat === null ? (
-        <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} onConfirm={onConfirmSit} onCancel={closeSit} />
+        <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} keyPending={keyPending} onConfirm={onConfirmSit} onCancel={closeSit} />
       ) : null}
     </>
   );

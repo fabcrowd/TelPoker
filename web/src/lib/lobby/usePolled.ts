@@ -18,9 +18,9 @@ function withTimeout<T>(work: Promise<T>): Promise<T> {
   });
 }
 
-/** Loads now and then every `intervalMs` after each answer, only while the tab is visible. */
-export function usePolled<T>(load: () => Promise<T>, options: { initial: T; intervalMs: number; enabled?: boolean }): Polled<T> {
-  const { initial, intervalMs, enabled = true } = options;
+/** Loads now and then every `intervalMs` after each answer, only while the tab is visible. A new `round` loads again at once. */
+export function usePolled<T>(load: () => Promise<T>, options: { initial: T; intervalMs: number; enabled?: boolean; round?: number }): Polled<T> {
+  const { initial, intervalMs, enabled = true, round = 0 } = options;
   const [state, setState] = useState<Polled<T>>({ value: initial, lost: false });
   const loadRef = useRef(load);
   loadRef.current = load;
@@ -57,7 +57,7 @@ export function usePolled<T>(load: () => Promise<T>, options: { initial: T; inte
       stop();
       document.removeEventListener("visibilitychange", follow);
     };
-  }, [enabled, intervalMs]);
+  }, [enabled, intervalMs, round]);
 
   return state;
 }

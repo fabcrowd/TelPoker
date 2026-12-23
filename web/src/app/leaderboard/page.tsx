@@ -5,12 +5,14 @@ import { LeaderboardTable } from "../../components/leaderboard/LeaderboardTable"
 import { SidePanels } from "../../components/leaderboard/SidePanels";
 import { SampleDataBanner } from "../../components/SampleDataBanner";
 import { PERIOD_LABELS, PeriodTabs, Tabs } from "../../components/Tabs";
+import { loadDisplayUnit } from "../../lib/network";
 import { parseMetric, parsePeriod } from "../../lib/params";
+import { unitName } from "../../lib/unit";
 import { getMe, serverApi } from "../../lib/server-api";
 
 export const dynamic = "force-dynamic";
 
-const METRIC_LABELS: Record<LeaderboardMetric, string> = { net: "Winnings in TEL", bb100: "Big blinds per 100 hands", hands: "Hands played" };
+const metricLabels = (): Record<LeaderboardMetric, string> => ({ net: `Winnings in ${unitName()}`, bb100: "Big blinds per 100 hands", hands: "Hands played" });
 const METRICS: LeaderboardMetric[] = ["net", "bb100", "hands"];
 const SHOWN_PLAYERS = 50;
 
@@ -21,7 +23,9 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
   const [result, me] = await Promise.all([
     serverApi<LeaderboardEntry[]>(`/leaderboard?metric=${metric}&period=${period}&limit=${SHOWN_PLAYERS}`),
     getMe(),
+    loadDisplayUnit(),
   ]);
+  const labels = metricLabels();
   const entries = result.data;
   const href = (m: LeaderboardMetric, p: string) => `/leaderboard?metric=${m}&period=${p}`;
   return (
@@ -38,7 +42,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
         </div>
         <div className={styles.control}>
           <span className={styles.label} aria-hidden="true">Rank by</span>
-          <Tabs label="Rank by" items={METRICS.map((m) => ({ label: METRIC_LABELS[m], href: href(m, period), active: m === metric }))} />
+          <Tabs label="Rank by" items={METRICS.map((m) => ({ label: labels[m], href: href(m, period), active: m === metric }))} />
         </div>
       </div>
       <div className={styles.layout}>
@@ -58,7 +62,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
           <LeaderboardTable
             entries={entries}
             metric={metric}
-            caption={`${METRIC_LABELS[metric]}, ${PERIOD_LABELS[period]}`}
+            caption={`${labels[metric]}, ${PERIOD_LABELS[period]}`}
             total={result.meta?.total ?? entries.length}
             you={result.meta?.you ?? null}
           />

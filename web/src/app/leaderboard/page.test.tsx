@@ -16,7 +16,7 @@ afterEach(() => {
 
 const TEL = 10n ** 18n;
 const entry = (rank: number, username: string, over: Partial<LeaderboardEntry> = {}): LeaderboardEntry => ({
-  rank, username, country: "NL", hands: 3412, netWei: (48_200n * TEL).toString(), bb100: 14.1, ...over,
+  rank, username, country: "NL", hands: 3412, netWei: (48_200n * TEL).toString(), bb100: 14.1, bot: false, ...over,
 });
 const ROWS = [
   entry(1, "Okonkwo"),
@@ -26,7 +26,7 @@ const ROWS = [
 ];
 const account = (username: string, showOnLeaderboards = true): MyAccount => ({
   address: "0x0000000000000000000000000000000000000001",
-  profile: { username, country: "NL", memberSince: "2026-12-20T00:00:00.000Z", showOnLeaderboards },
+  profile: { username, country: "NL", memberSince: "2026-12-20T00:00:00.000Z", showOnLeaderboards, bot: false },
 });
 
 async function show(data: LeaderboardEntry[], meta: ApiMeta & { you?: LeaderboardEntry | null }, me: MyAccount | null = null, query: Record<string, string> = {}) {

@@ -1,0 +1,46 @@
+// What a run against an already-running site knows: only what the site, its API and the real chain say.
+import { parseWeiString, type FaucetView, type LobbyTableView, type TableServiceConfig } from "@telcoinpoker/shared";
+import type { Address, PublicClient } from "viem";
+import { ADIRI } from "../../../network.js";
+import { loadAllArtifacts } from "../../artifacts.js";
+import type { Deployment, TableConfigInput } from "../../deploy.js";
+import type { TableInfo } from "./context.js";
+
+/** The hosted mode neither knows nor needs these; the chain reads of the steps use the ledger and the vault only. */
+const UNKNOWN: Address = `0x${"0".repeat(40)}`;
+
+async function getData<T>(api: string, path: string): Promise<T> {
+  const response = await fetch(`${api}${path}`, { signal: AbortSignal.timeout(20_000) });
+  const body = (await response.json()) as { success?: boolean; data?: T };
+  if (!response.ok || body.success !== true || body.data === undefined) throw new Error(`${path} answered ${response.status}`);
+  return body.data;
+}
+
+/** The claim the site's faucet would send now. */
+export async function hostedClaim(api: string): Promise<bigint> {
+  const faucet = await getData<FaucetView>(api, "/api/faucet");
+  if (!faucet.enabled || !faucet.available) throw new Error("the site's faucet would not send a claim now");
+  return parseWeiString(faucet.amountWei);
+}
+
+/** The site's tables, each with its contracts: all a recovery needs, whatever state the faucet is in. */
+export async function hostedTables(api: string, client: PublicClient): Promise<TableInfo[]> {
+  const [service, listed] = await Promise.all([
+    getData<TableServiceConfig>(api, "/api/table/config"),
+    getData<LobbyTableView[]>(api, "/api/tables"),
+  ]);
+  if (service.chainId !== ADIRI.chainId) throw new Error(`the site plays on chain ${service.chainId}, this run on Adiri only`);
+  const { handLedger: ledger, playerVault: vault, complianceRegistry: registry } = service.contracts;
+  // The newcomer is fresh, so every log of its own is from here on.
+  const deploymentBlock = await client.getBlockNumber({ cacheTime: 0 });
+  const abi = loadAllArtifacts().HandLedger.abi;
+  const tables = await Promise.all(listed.map(async (t): Promise<TableInfo> => {
+    const config = (await client.readContract({ address: ledger, abi, functionName: "tableConfig", args: [t.id] })) as TableConfigInput;
+    const deployment: Deployment = { registry, vault, ledger, treasury: UNKNOWN, relayer: config.relayer, operator: UNKNOWN, table: t.id, deploymentBlock, config, txHashes: [] };
+    return {
+      id: t.id, smallBlind: parseWeiString(t.smallBlind), bigBlind: parseWeiString(t.bigBlind), minBuyIn: parseWeiString(t.minBuyIn), maxBuyIn: parseWeiString(t.maxBuyIn),
+      houseBots: t.houseBots, maxSeats: t.maxSeats, reader: { client, deployment },
+    };
+  }));
+  return tables;
+}

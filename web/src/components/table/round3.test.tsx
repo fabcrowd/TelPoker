@@ -115,7 +115,7 @@ describe("compact log placement", () => {
 });
 
 describe("stage during the result", () => {
-  const result: HandResultView = { handId: "4", voided: false, board: [], rake: "0", uncalled: "0", seats: [{ seat: 0, username: "alice", folded: false, hole: [3, 30], committed: "0", payout: w(2) }] };
+  const result: HandResultView = { handId: "4", voided: false, board: [], rake: "0", uncalled: "0", seats: [{ seat: 0, bot: false, username: "alice", folded: false, hole: [3, 30], committed: "0", payout: w(2) }] };
   const props = { mySeat: 0, hole: { handId: "4", seat: 0, cards: [3, 30] as [number, number], salt: "0x00" as const }, commitment: null, canSit: false, settings: DEFAULT_SETTINGS, layoutName: "land" as const, nowMs: Date.now(), onSit: vi.fn(), tracker: emptyTracker() };
   const base = tableState();
 

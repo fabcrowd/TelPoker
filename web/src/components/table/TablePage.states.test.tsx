@@ -27,7 +27,7 @@ const session: WalletSession = {
 const E = 10n ** 18n;
 const wei = (n: bigint): string => (n * E).toString();
 const seat = (n: number, over: Partial<PublicSeatView> = {}): PublicSeatView => ({
-  seat: n, username: n === 0 ? "alice" : `p${n}`, country: "NL", stack: wei(100n), leaving: false, inHand: true, folded: false, allIn: false, streetBet: "0", committed: "0", ...over,
+  seat: n, username: n === 0 ? "alice" : `p${n}`, country: "NL", stack: wei(100n), leaving: false, inHand: true, folded: false, allIn: false, streetBet: "0", committed: "0", bot: false, ...over,
 });
 
 const turns: (TurnView["legal"] | null)[] = [

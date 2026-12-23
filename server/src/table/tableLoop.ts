@@ -74,6 +74,8 @@ export interface TableLoopDeps {
   logger?: LoopLogger;
   /** Told about every settled hand, for the statistics. */
   recorder?: SettledHandSink;
+  /** Lower-case addresses of this table's house bots. Read by the public state only. */
+  houseBots?: ReadonlySet<string>;
 }
 
 interface PendingItem extends PendingView {
@@ -138,6 +140,7 @@ export class TableLoop {
   readonly #timings: TxTimings | undefined;
   readonly #log: LoopLogger | undefined;
   readonly #recorder: SettledHandSink | undefined;
+  readonly #houseBots: ReadonlySet<string>;
 
   #config: OnChainTableConfig | null = null;
   #seats = new Map<number, ChainSeat>();
@@ -179,6 +182,7 @@ export class TableLoop {
     this.#timings = deps.timings;
     this.#log = deps.logger;
     this.#recorder = deps.recorder;
+    this.#houseBots = deps.houseBots ?? new Set();
   }
 
   // ------------------------------------------------------------------ lifecycle
@@ -264,6 +268,7 @@ export class TableLoop {
           allIn: o?.allIn ?? false,
           streetBet: (o?.streetBet ?? 0n).toString(),
           committed: (o?.committed ?? 0n).toString(),
+          bot: this.isBot(s.owner),
         };
       });
     return {
@@ -271,12 +276,18 @@ export class TableLoop {
       status: this.#status,
       haltReason: this.#haltReason,
       rules: this.rules(),
+      houseBots: this.#houseBots.size,
       seats,
       pending: this.#pending.map(({ owner: _owner, ...view }) => view),
       hand: this.#play?.publicView() ?? null,
       lastResult: this.#lastResult,
       handsPlayed: this.#handsPlayed,
     };
+  }
+
+  /** Whether this address is one of this table's house bots. */
+  isBot(owner: Address): boolean {
+    return this.#houseBots.has(lower(owner));
   }
 
   /** What a connection needs on connect or reconnect: the public state, plus its own hole cards and open seed request. */
@@ -401,8 +412,8 @@ export class TableLoop {
     return run;
   }
 
-  #addPending(input: Omit<PendingItem, "id">): PendingItem {
-    const item: PendingItem = { id: String(this.#nextPendingId++), ...input };
+  #addPending(input: Omit<PendingItem, "id" | "bot">): PendingItem {
+    const item: PendingItem = { id: String(this.#nextPendingId++), ...input, bot: this.isBot(input.owner) };
     this.#pending.push(item);
     this.#publish();
     return item;
@@ -602,6 +613,7 @@ export class TableLoop {
       now: this.#now,
       isLeaving: (seat) => this.#seats.get(seat)?.leaving ?? false,
       displayName: (owner, seat) => this.#names.get(lower(owner))?.username ?? `Seat ${seat}`,
+      isBot: (owner) => this.isBot(owner),
       changed: () => this.#publish(),
       warn: (obj, msg) => this.#log?.warn({ table: this.table, ...obj }, msg),
       guardOpen: (open) =>

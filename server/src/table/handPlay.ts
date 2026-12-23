@@ -55,6 +55,7 @@ export interface HandContext {
   now(): number;
   isLeaving(seat: number): boolean;
   displayName(owner: Address, seat: number): string;
+  isBot(owner: Address): boolean;
   /** The public state changed; publish it. */
   changed(): void;
   warn?(obj: object, msg: string): void;
@@ -703,6 +704,7 @@ export class HandPlay {
         return {
           seat,
           username: this.ctx.displayName(snap.owners[pos] as Address, seat),
+          bot: this.ctx.isBot(snap.owners[pos] as Address),
           folded: engine.folded[pos] as boolean,
           hole: hole === undefined ? null : [hole[0], hole[1]],
           committed: voided ? "0" : (engine.committed[pos] as bigint).toString(),

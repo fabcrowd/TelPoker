@@ -2,7 +2,8 @@ import type { LobbyTableView } from "@telcoinpoker/shared";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { EMPTY_VALUE, formatCount } from "../../lib/format";
-import { avgPotText, isFull, isOpen, mySeat, shortTel } from "../../lib/lobby/tables";
+import { avgPotText, botsJoinText, isFull, isOpen, mySeat, shortAmount } from "../../lib/lobby/tables";
+import { unitName } from "../../lib/unit";
 import styles from "./Lobby.module.css";
 import { TablePreview } from "./TablePreview";
 
@@ -13,14 +14,14 @@ export interface TableListProps {
   username: string | null;
 }
 
-const COLUMNS = ["Table", "Blinds (TEL)", "Buy-in (TEL)", "Seats", "Avg pot", "Hands, last hour"];
+const columns = (): string[] => ["Table", `Blinds (${unitName()})`, `Buy-in (${unitName()})`, "Seats", "Avg pot", "Hands, last hour"];
 
 /** The tables: a row each on a wide screen, a card each on a phone with the selected table's preview inside its card. */
 export function TableList({ tables, selected, onSelect, username }: TableListProps) {
   return (
     <section className={`${styles.panel} ${styles.list}`} aria-label="Cash game tables">
       <div className={styles.head} aria-hidden="true">
-        {COLUMNS.map((name) => (
+        {columns().map((name) => (
           <span key={name} className={styles.label}>
             {name}
           </span>
@@ -40,12 +41,13 @@ export function TableList({ tables, selected, onSelect, username }: TableListPro
                 ) : (
                   table.name
                 )}
+                {table.houseBots > 0 ? <span className={styles.bots}>{botsJoinText(table.houseBots)}</span> : null}
               </span>
-              <Cell area="blinds" label="Blinds (TEL)" testId="lobby-blinds">
-                {shortTel(table.smallBlind)} / {shortTel(table.bigBlind)}
+              <Cell area="blinds" label={`Blinds (${unitName()})`} testId="lobby-blinds">
+                {shortAmount(table.smallBlind)} / {shortAmount(table.bigBlind)}
               </Cell>
-              <Cell area="buyin" label="Buy-in (TEL)" testId="lobby-buyin">
-                {shortTel(table.minBuyIn)} – {shortTel(table.maxBuyIn)}
+              <Cell area="buyin" label={`Buy-in (${unitName()})`} testId="lobby-buyin">
+                {shortAmount(table.minBuyIn)} – {shortAmount(table.maxBuyIn)}
               </Cell>
               <Cell area="seats" label="Seats" testId="lobby-seats">
                 <span className={styles.marks} aria-hidden="true">

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { cleanup, render, screen, fireEvent } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emptyTracker, trackState } from "../../lib/table/actionLog";
@@ -20,6 +21,32 @@ describe("SeatView feedback", () => {
     expect(screen.getByTestId("seat-0-plate")).toBeTruthy();
   });
 
+
+  it("tags a house bot by its name, and nobody else", () => {
+    const { rerender } = render(<SeatView {...base} seat={{ ...seat!, bot: true }} />);
+    expect(screen.getByTestId("seat-0-bot").textContent).toBe("BOT");
+    rerender(<SeatView {...base} />);
+    expect(screen.queryByTestId("seat-0-bot")).toBeNull();
+  });
+
+  it("on a phone moves the tag to the avatar, so a bot's name has the whole row", () => {
+    render(<SeatView {...base} seat={{ ...seat!, username: "bot_ada", bot: true }} />);
+    const badge = screen.getByTestId("seat-0-bot-badge");
+    const nameRow = screen.getByTitle("bot_ada").closest(".name")!;
+    expect(badge.textContent).toBe("BOT");
+    expect(nameRow.contains(badge)).toBe(false);
+    expect(badge.closest(".tp-avatar")).not.toBeNull();
+    // jsdom applies no stylesheet, so the two rules that pick one of the tags by width are read from the file.
+    const css = readFileSync("src/components/table/Table.module.css", "utf8");
+    expect(css).toMatch(/^\.botBadge \{ display: none; \}/m);
+    expect(css).toMatch(/\.tp-stage\.portrait\) \.botBadge \{[^}]*display: block/);
+    expect(css).toMatch(/\.tp-stage\.portrait\) \.botRowTag \{ display: none; \}/);
+  });
+
+  it("has no badge for a visitor", () => {
+    render(<SeatView {...base} />);
+    expect(screen.queryByTestId("seat-0-bot-badge")).toBeNull();
+  });
 
   it("shows the seat's last action with its amount", () => {
     render(<SeatView {...base} action={{ kind: "raise", text: "Raise to 6.00" }} />);

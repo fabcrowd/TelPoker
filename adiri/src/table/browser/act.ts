@@ -1,5 +1,5 @@
-import { formatEther, parseEther } from "viem";
 import { allInRaiseTo, handChainView, handIsOver, turnTimedOut, type ChainReader } from "./chainView.js";
+import { typedAmount, weiOfPageText } from "./display.js";
 import { press } from "./phone.js";
 import { sleep, waitUntil, type Player } from "./player.js";
 import type { Decision } from "./policy.js";
@@ -18,11 +18,12 @@ const HAND_ENDED = "the hand had already ended";
 const WAIT_RAN_OUT = "the wait ran out";
 const TIMED_OUT_FIRST = "the turn was timed out first";
 
-/** "0.0030 to 0.0200" as the raise box shows it (4 decimals, truncated). */
+/** "100 to 10,000" as the raise box shows it, in the display unit (2 decimals at most, truncated). */
 export function parseRaiseHint(hint: string | null): { min: bigint; max: bigint } | null {
   const match = /^([0-9.,]+) to ([0-9.,]+)$/.exec(hint ?? "");
   if (match === null) return null;
-  return { min: parseEther((match[1] as string).replace(/,/g, "")), max: parseEther((match[2] as string).replace(/,/g, "")) };
+  const [min, max] = [weiOfPageText(match[1] as string), weiOfPageText(match[2] as string)];
+  return min === null || max === null ? null : { min, max };
 }
 
 export interface ActEnv {
@@ -70,7 +71,7 @@ async function raise(p: Player, snap: PageSnap, size: "allIn" | "min" | "small",
   let to = size === "allIn" ? await allInRaiseTo(env.reader, env.handId, env.seat) : hint.min + (size === "small" ? env.bigBlind * (1n + BigInt(Math.floor(env.rng() * Number(SMALL_RAISE_STEPS)))) : 0n);
   if (size === "small" && to > hint.max) to = hint.max;
   for (let attempt = 0; attempt <= MAX_BUMPS; attempt++) {
-    await p.page.getByTestId("act-raise-amount").fill(formatEther(to));
+    await p.page.getByTestId("act-raise-amount").fill(typedAmount(to));
     if (!(await pressAction(p, "act-raise", "the Raise button", over))) return false;
     await sleep(ERROR_WAIT_MS);
     if ((await snapshotOf(p.page)).actError === null) return true;

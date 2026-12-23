@@ -47,8 +47,8 @@ describe("hand fee on the page", () => {
     const result: HandResultView = {
       handId: "4", voided: false, board: [], rake: "0", uncalled: "0", handFeeTotal: "20000000000000",
       seats: [
-        { seat: 0, username: "alice", folded: false, hole: null, committed: "1", payout: "2", handFee: FEE },
-        { seat: 1, username: "bob", folded: true, hole: null, committed: "1", payout: "0", handFee: FEE },
+        { seat: 0, bot: false, username: "alice", folded: false, hole: null, committed: "1", payout: "2", handFee: FEE },
+        { seat: 1, bot: false, username: "bob", folded: true, hole: null, committed: "1", payout: "0", handFee: FEE },
       ],
     };
     const { unmount } = render(<ResultPanel result={result} onVerify={null} />);

@@ -1,4 +1,5 @@
-import { formatTel, parseWeiString, TEL_DECIMALS } from "@telcoinpoker/shared";
+import { formatTel, formatUnitAmount, parseWeiString, TEL_DECIMALS } from "@telcoinpoker/shared";
+import { displayUnit, showsChips, unitName } from "./unit";
 
 export const EMPTY_VALUE = "–";
 const MINUS = "−"; // U+2212
@@ -8,7 +9,7 @@ const MINUS = "−"; // U+2212
  * Below 1 TEL it keeps up to six decimals like the leaderboard, so a real win at small stakes never reads "0.00 TEL".
  */
 export function formatNet(netWei: string): string {
-  return `${formatWinnings(netWei)} TEL`;
+  return `${formatWinnings(netWei)} ${unitName()}`;
 }
 
 const ONE_TEL = 10n ** BigInt(TEL_DECIMALS);
@@ -17,9 +18,11 @@ const SMALL_AMOUNT_DIGITS = 6;
 /** Signed TEL amount without the unit, for a column that names it. Below 1 TEL it keeps up to six decimals, because table stakes can be thousandths of a TEL. */
 export function formatWinnings(netWei: string): string {
   const wei = parseWeiString(netWei);
-  if (wei === 0n) return formatTel(wei);
+  const chips = showsChips();
+  if (wei === 0n) return chips ? "0" : formatTel(wei);
   const abs = wei < 0n ? -wei : wei;
-  const text = abs >= ONE_TEL ? formatTel(abs) : formatTel(abs, SMALL_AMOUNT_DIGITS).replace(/0{1,4}$/, "");
+  const tel = (): string => (abs >= ONE_TEL ? formatTel(abs) : formatTel(abs, SMALL_AMOUNT_DIGITS).replace(/0{1,4}$/, ""));
+  const text = chips ? formatUnitAmount(abs, displayUnit()) : tel();
   return `${wei < 0n ? MINUS : "+"}${text}`;
 }
 

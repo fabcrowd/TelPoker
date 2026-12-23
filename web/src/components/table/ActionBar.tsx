@@ -1,12 +1,13 @@
 "use client";
 
-import { formatTel, parseWeiString, type LegalView } from "@telcoinpoker/shared";
+import { parseWeiString, type LegalView } from "@telcoinpoker/shared";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { telText, toDecimal } from "../../lib/table/amounts";
+import { balanceText, exactText, toDecimal, unitText } from "../../lib/table/amounts";
 import { checkRaise, visibleActions } from "../../lib/table/actionBar";
 import { isAllIn, isOpenBet, raisePotPercent } from "../../lib/table/betMath";
 import { amountToSlider, presetAmount, presetLabel, presetsFor, sliderScale, sliderToAmount, type PresetKind } from "../../lib/table/sizing";
-import { parseTel } from "../../lib/parseTel";
+import { parseAmount } from "../../lib/parseTel";
+import { showsChips, unitName } from "../../lib/unit";
 
 export interface ActionBarProps {
   legal: LegalView;
@@ -80,7 +81,7 @@ export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet
     return () => clearTimeout(timer);
   }, [confirm]);
 
-  const parsed = parseTel(raiseText);
+  const parsed = parseAmount(raiseText);
   const amount = parsed.ok ? parsed.wei : null;
   const scale = sliderScale(min, max, smallBlind);
   const ctx = { myStreetBet, betToMatch, pot, min, max };
@@ -99,16 +100,16 @@ export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet
 
   function checkOrCall(): void {
     if (shown.includes("check")) send(1, 0n, `Check${SENT}`);
-    else if (legal.call !== null) send(2, 0n, `Call ${telText(parseWeiString(legal.call))}${SENT}`);
+    else if (legal.call !== null) send(2, 0n, `Call ${unitText(parseWeiString(legal.call))}${SENT}`);
   }
 
   function raise(): void {
     if (busy) return;
-    const check = checkRaise(raiseText, legal, (w) => formatTel(w, 4), !isOpenBet(betToMatch));
+    const check = checkRaise(raiseText, legal, showsChips() ? exactText : balanceText, !isOpenBet(betToMatch));
     if (!check.ok) return setError(check.message);
     setError(null);
     if (isAllIn(check.amount, max) && confirm !== "allin") return setConfirm("allin");
-    send(3, check.amount, `${raiseWord} ${telText(check.amount)}${SENT}`);
+    send(3, check.amount, `${raiseWord} ${unitText(check.amount)}${SENT}`);
   }
 
   const setAmount = (wei: bigint, kind: PresetKind | null = null): void => {
@@ -211,14 +212,14 @@ export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet
             -
           </button>
           <label className="sr-only" htmlFor={RAISE_FIELD_ID}>
-            {raiseWord} (TEL)
+            {raiseWord} ({unitName()})
           </label>
           <input
             id={RAISE_FIELD_ID}
             className="tp-input t-num tp-raise"
             inputMode="decimal"
             autoComplete="off"
-            placeholder={legal.raiseMin !== null && legal.raiseMax !== null ? `${telText(parseWeiString(legal.raiseMin))} to ${telText(parseWeiString(legal.raiseMax))}` : ""}
+            placeholder={legal.raiseMin !== null && legal.raiseMax !== null ? `${exactText(legal.raiseMin)} to ${exactText(legal.raiseMax)}` : ""}
             value={raiseText}
             onChange={(e) => {
               setRaiseText(e.target.value);
@@ -248,7 +249,7 @@ export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet
           </button>
         ) : legal.call !== null ? (
           <button type="button" className="tp-action call" onClick={checkOrCall} disabled={busy} data-testid="act-call">
-            Call <small>{telText(parseWeiString(legal.call))}</small>
+            Call <small>{unitText(parseWeiString(legal.call))}</small>
             <span className="tp-key" aria-hidden="true">C</span>
           </button>
         ) : (
@@ -258,7 +259,7 @@ export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet
           <button type="button" className={`tp-action raise ${confirm === "allin" ? "confirm" : ""}`} onClick={raise} disabled={busy} data-confirm={confirm === "allin" ? "true" : undefined} data-testid="act-raise">
             {confirm === "allin" ? "Confirm all-in" : raiseWord}
             <small>
-              {amount === null ? "" : telText(amount)}
+              {amount === null ? "" : unitText(amount)}
               {share === null ? "" : ` · ${share}% of pot`}
             </small>
             <span className="tp-key" aria-hidden="true">R</span>

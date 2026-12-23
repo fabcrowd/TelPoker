@@ -1,8 +1,10 @@
 import "@fontsource-variable/archivo/wdth.css";
 import type { ReactNode } from "react";
+import { DisplayChain } from "../components/DisplayChain";
 import { getTableChainId } from "../lib/network";
 import { getMe } from "../lib/server-api";
 import { siteMetadata } from "../lib/site";
+import { setDisplayChain } from "../lib/unit";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
 import { HideAtTable } from "./HideAtTable";
@@ -15,9 +17,12 @@ export const dynamic = "force-dynamic";
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const [me, chainId] = await Promise.all([getMe(), getTableChainId()]);
+  // The server has two module graphs: this sets the one server components read, DisplayChain the one client components read.
+  if (chainId !== null) setDisplayChain(chainId);
   return (
     <html lang="en">
       <body>
+        <DisplayChain chainId={chainId}>
         <HideAtTable>
           <Header me={me} />
         </HideAtTable>
@@ -25,6 +30,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <HideAtTable>
           <Footer chainId={chainId} />
         </HideAtTable>
+        </DisplayChain>
       </body>
     </html>
   );

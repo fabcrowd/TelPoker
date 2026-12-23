@@ -37,7 +37,7 @@ describe("bestFive", () => {
   });
 });
 
-const seat = (n: number, over: Partial<HandResultView["seats"][number]> = {}): HandResultView["seats"][number] => ({ seat: n, username: `p${n}`, folded: false, hole: null, committed: "0", payout: "0", ...over });
+const seat = (n: number, over: Partial<HandResultView["seats"][number]> = {}): HandResultView["seats"][number] => ({ seat: n, username: `p${n}`, folded: false, hole: null, committed: "0", payout: "0", bot: false, ...over });
 const result = (over: Partial<HandResultView>): HandResultView => ({ handId: "9", voided: false, board: [], rake: "0", uncalled: "0", seats: [], ...over });
 
 describe("winningCards", () => {

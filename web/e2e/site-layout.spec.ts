@@ -1,7 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { lobbyTable, TEL } from "../src/lib/lobby/fixtures";
+import { installWallet } from "./wallet";
 
 const SEEDED_NAME = "river_rat";
+// The pages that show the steps from no wallet to a seat.
+const STEPS_PAGES = ["/", "/login"];
 const PAGES = ["/", "/leaderboard", "/leaderboard?metric=hands", "/login", "/about", "/terms", `/players/${SEEDED_NAME}`];
 const MIN_TEXT_PX = 11;
 const MIN_HIT_PX = 44;
@@ -125,6 +128,15 @@ for (const { name, viewport, hasTouch, minHit } of SCREENS) {
         const response = await page.goto(path);
         expect(response?.status()).toBe(200);
         await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        if (STEPS_PAGES.includes(path)) await expect(page.getByTestId("step-wallet").getByRole("link", { name: "Install MetaMask" })).toBeVisible();
+        await expectLayoutRules(page, minHit);
+      });
+    }
+    for (const path of STEPS_PAGES) {
+      test(`${path} with a wallet`, async ({ page }) => {
+        await installWallet(page);
+        await page.goto(path);
+        await expect(page.getByTestId("step-wallet")).toHaveAttribute("data-state", "done");
         await expectLayoutRules(page, minHit);
       });
     }
@@ -145,7 +157,13 @@ const LOBBY_TABLES = [
     stats: BUSY_HOUR,
   }),
   lobbyTable(2, 6, { stats: BUSY_HOUR }),
+  lobbyTable(3, 0, { houseBots: 2, stats: BUSY_HOUR }),
 ];
+const [longTable] = LOBBY_TABLES;
+if (longTable) {
+  longTable.houseBots = 2;
+  longTable.seats = longTable.seats.map((s) => ({ ...s, bot: s.seat < 2 }));
+}
 
 // 901 and 1241 are the tightest widths of the table layout: one pixel above the breakpoints of Lobby.module.css.
 for (const width of [PHONE_WIDTH, 761, 901, 1081, 1241, 1440]) {
@@ -160,6 +178,9 @@ for (const width of [PHONE_WIDTH, 761, 901, 1081, 1241, 1440]) {
       await expect(row.getByRole("link", { name: `Sit at ${LONG_NAME}` })).toBeVisible();
       await expect(row.getByTestId("lobby-buyin")).toContainText("80,000 – 200,000");
       await expect(page.getByTestId("lobby-row-2").getByText("Table full")).toBeVisible();
+
+      await expect(page.getByTestId("lobby-row-3").getByText("2 bots join when you sit")).toBeVisible();
+      await expect(page.getByTestId("get-started")).toBeVisible();
 
       await expectLayoutRules(page, isPhone ? MIN_HIT_PX : 0);
       const cut = await page.getByRole("region", { name: "Cash game tables" }).evaluate(cutInList);

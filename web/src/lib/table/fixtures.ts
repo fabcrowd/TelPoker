@@ -47,11 +47,12 @@ export function tableState(overrides: Partial<PublicTableState> = {}): PublicTab
   return {
     table: 1,
     status: "running",
+    houseBots: 0,
     haltReason: null,
     rules: { smallBlind: "1000000000000000000", bigBlind: "2000000000000000000", minBuyIn: "40000000000000000000", maxBuyIn: "200000000000000000000", maxSeats: 3, rakeBps: 0, rakeCap: "0", actionSeconds: 30 },
     seats: [
-      { seat: 0, username: "alice", country: "NL", stack: "100000000000000000000", leaving: false, inHand: true, folded: false, allIn: false, streetBet: "0", committed: "1000000000000000000" },
-      { seat: 1, username: "bob", country: "US", stack: "90000000000000000000", leaving: false, inHand: true, folded: false, allIn: false, streetBet: "0", committed: "2000000000000000000" },
+      { seat: 0, username: "alice", country: "NL", stack: "100000000000000000000", leaving: false, inHand: true, folded: false, allIn: false, streetBet: "0", committed: "1000000000000000000", bot: false },
+      { seat: 1, username: "bob", country: "US", stack: "90000000000000000000", leaving: false, inHand: true, folded: false, allIn: false, streetBet: "0", committed: "2000000000000000000", bot: false },
     ],
     pending: [],
     hand: null,
