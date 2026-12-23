@@ -238,7 +238,9 @@ describe("amounts in big blinds", () => {
     expect(screen.getByTestId("compact-log").textContent).toContain("Big blind 1 BB");
   });
   it("keeps what is pressed in TEL and only the odds line in big blinds", () => {
-    render(area({ ...state, hand: handOf({ pot: w(30), turn: turnOf(0) }) }, { units: "bb" }));
+    // "To win" is added up from the seats, so they must hold the chips the pot says.
+    const seats = state.seats.map((x) => ({ ...x, committed: w(15) }));
+    render(area({ ...state, seats, hand: handOf({ pot: w(30), turn: turnOf(0) }) }, { units: "bb" }));
     expect(screen.getByTestId("to-call").textContent).toBe("0.5 BB to win 15 BB");
     expect(screen.getByTestId("to-call").title).toBe("1.00 TEL to win 30.00 TEL");
     expect(screen.getByTestId("act-call").textContent).toContain("1.00");

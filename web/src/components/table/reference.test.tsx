@@ -47,7 +47,9 @@ describe("reference helpers", () => {
 
 describe("Your hand block", () => {
   const legal = { fold: true, check: false, call: w(4), raiseMin: null, raiseMax: null };
-  const turnState = (seat: number) => ({ ...tableState(), hand: { handId: "9", stage: "betting" as const, buttonSeat: 0, street: 1, board: [], pot: w(18), betToMatch: w(4), turn: { seat, seq: 2, legal, deadlineMs: Date.now() + 30000 } } });
+  // "To win" is added up from the seats, so they hold the 18 the pot says.
+  const seats = tableState().seats.map((x, i) => ({ ...x, committed: w(i === 0 ? 7 : 11) }));
+  const turnState = (seat: number) => ({ ...tableState(), seats, hand: { handId: "9", stage: "betting" as const, buttonSeat: 0, street: 1, board: [], pot: w(18), betToMatch: w(4), turn: { seat, seq: 2, legal, deadlineMs: Date.now() + 30000 } } });
 
   it("shows the hand name, what to call to win what, and the pot odds on my turn with a call", () => {
     render(<ActionArea state={turnState(0)} mySeat={0} nowMs={Date.now()} hint="" ownHandName="Pair of kings" onAct={vi.fn()} />);
