@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({ session: null as unknown, socket: null as unkn
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => undefined }) }));
 vi.mock("next/link", () => ({ default: (p: { href: string; children: unknown }) => <a href={p.href}>{p.children as never}</a> }));
 vi.mock("../../lib/api", () => ({ apiRequest: mocks.api, ApiError: class extends Error {} }));
+// The chat asks the API too, and these tests count the calls for the table config.
+vi.mock("../../lib/chat/useChat", () => ({ useChat: () => ({ phase: "off", messages: [] }) }));
 // LiveTable calls this hook exactly once per render, so it doubles as the render counter.
 vi.mock("../../lib/table/useWalletSession", () => ({ useWalletSession: () => (mocks.liveRenders++, mocks.session) }));
 vi.mock("../../lib/table/useTableSocket", () => ({ useTableSocket: () => mocks.socket }));

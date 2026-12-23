@@ -3,10 +3,11 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import styles from "./Table.module.css";
 
-export type DrawerTab = "cashier" | "receipt" | "settings" | "help";
+export type DrawerTab = "cashier" | "chat" | "receipt" | "settings" | "help";
 
 const TABS: readonly { id: DrawerTab; label: string }[] = [
   { id: "cashier", label: "Cashier" },
+  { id: "chat", label: "Chat" },
   { id: "receipt", label: "Receipt" },
   { id: "settings", label: "Settings" },
   { id: "help", label: "Help" },
@@ -15,11 +16,11 @@ const TABS: readonly { id: DrawerTab; label: string }[] = [
 const tabId = (id: DrawerTab): string => `drawer-tab-${id}`;
 const panelId = (id: DrawerTab): string => `drawer-panel-${id}`;
 
-function nextIndex(key: string, at: number): number | null {
-  if (key === "ArrowRight") return (at + 1) % TABS.length;
-  if (key === "ArrowLeft") return (at - 1 + TABS.length) % TABS.length;
+function nextIndex(key: string, at: number, count: number): number | null {
+  if (key === "ArrowRight") return (at + 1) % count;
+  if (key === "ArrowLeft") return (at - 1 + count) % count;
   if (key === "Home") return 0;
-  if (key === "End") return TABS.length - 1;
+  if (key === "End") return count - 1;
   return null;
 }
 
@@ -30,13 +31,15 @@ export interface DrawerProps {
   onClose: () => void;
   /** Shown above the tabs: what a narrow top bar has no room for. */
   status?: ReactNode;
-  panels: Record<DrawerTab, ReactNode>;
+  /** A server without a chat gives no chat panel, and then there is no tab for it. */
+  panels: Record<Exclude<DrawerTab, "chat">, ReactNode> & { chat?: ReactNode };
 }
 
 /** The side drawer: docked beside the room on a wide window, a sheet from the bottom on a narrow one. Every panel stays mounted, so a typed amount or a deck verdict survives a tab change. */
 export function Drawer({ open, tab, onTab, onClose, status = null, panels }: DrawerProps) {
+  const tabs = TABS.filter((t) => t.id !== "chat" || panels.chat !== undefined);
   function onTabKey(event: KeyboardEvent<HTMLDivElement>): void {
-    const next = TABS[nextIndex(event.key, TABS.findIndex((t) => t.id === tab)) ?? -1];
+    const next = tabs[nextIndex(event.key, tabs.findIndex((t) => t.id === tab), tabs.length) ?? -1];
     if (next === undefined) return;
     event.preventDefault();
     onTab(next.id);
@@ -46,7 +49,7 @@ export function Drawer({ open, tab, onTab, onClose, status = null, panels }: Dra
     <aside
       id="table-drawer"
       className={`${styles.drawer} ${open ? "" : styles.drawerClosed}`}
-      aria-label="Cashier, receipt, settings and help"
+      aria-label="Cashier, chat, receipt, settings and help"
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
@@ -58,8 +61,8 @@ export function Drawer({ open, tab, onTab, onClose, status = null, panels }: Dra
         {status ? <div className={styles.drawerStatus}>{status}</div> : null}
         <div className={styles.drawerTabs}>
           <div className="tp-tabs" role="tablist" aria-label="Table drawer" onKeyDown={onTabKey}>
-            {TABS.map((t) => (
-              <button key={t.id} id={tabId(t.id)} type="button" role="tab" className={t.id === tab ? "on" : ""} aria-selected={t.id === tab} aria-controls={panelId(t.id)} tabIndex={t.id === tab ? 0 : -1} onClick={() => onTab(t.id)} data-testid={tabId(t.id)}>
+            {tabs.map((t) => (
+              <button key={t.id} id={tabId(t.id)} type="button" role="tab" className={t.id === tab ? "on" : ""} aria-selected={t.id === tab} aria-controls={panelId(t.id)} tabIndex={t.id === tab ? 0 : -1} data-hotkeys={t.id === "chat" ? "off" : undefined} onClick={() => onTab(t.id)} data-testid={tabId(t.id)}>
                 {t.label}
               </button>
             ))}
@@ -72,7 +75,7 @@ export function Drawer({ open, tab, onTab, onClose, status = null, panels }: Dra
         </div>
       </div>
       <div className={styles.drawerBody}>
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <div key={t.id} id={panelId(t.id)} role="tabpanel" aria-labelledby={tabId(t.id)} className={styles.drawerPanel} hidden={t.id !== tab} data-testid={panelId(t.id)}>
             {panels[t.id]}
           </div>

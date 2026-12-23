@@ -34,6 +34,9 @@
 .barUser { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 .topRight { display: flex; align-items: center; gap: 10px; flex: none; position: static; }
 .topRight > * { flex: none; position: static; margin: 0; }
+/* A dot for unread chat messages; the button's label says how many. */
+.topRight > .chatBtn, .topRight > .menuBtn { position: relative; }
+.unread { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--brass-400); }
 .sep { width: 1px; height: 28px; background: var(--line); margin: 0 6px; }
 .roomWrap { position: relative; min-height: 0; display: grid; }
 .room { position: relative; overflow: hidden; min-height: 0; }
@@ -142,7 +145,7 @@
 .drawerHead { flex: none; padding: 0 14px; border-bottom: 1px solid var(--line); }
 .drawerStatus { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-top: 8px; }
 .drawerTabs { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.drawerTabs > :global(.tp-tabs) { gap: 18px; border-bottom: 0; }
+.drawerTabs > :global(.tp-tabs) { gap: 14px; border-bottom: 0; }
 .drawerTabs > :global(.tp-tabs) > * { font-size: 14px; font-weight: 650; white-space: nowrap; }
 .drawerTabs > :global(.tp-tabs) > *:not(:global(.on)) { color: var(--text-3); }
 .drawerTabs > :global(.tp-tabs) > *:focus-visible, .drawerClose:focus-visible { outline: 2px solid var(--brass-300); outline-offset: -2px; }

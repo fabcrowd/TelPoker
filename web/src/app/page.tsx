@@ -1,4 +1,5 @@
 import { ADIRI_PRESET_ENV, type LobbyTableView, type TableServiceConfig } from "@telcoinpoker/shared";
+import { LobbyChat } from "../components/chat/LobbyChat";
 import { Landing } from "../components/landing/Landing";
 import { Lobby } from "../components/lobby/Lobby";
 import { ApiError } from "../lib/api";
@@ -38,6 +39,7 @@ export default async function LobbyPage() {
         chainId={chainId}
         networkName={chainId === null ? null : (networkForChain(chainId)?.chainName ?? null)}
         titleLevel={showLanding ? 2 : 1}
+        chat={<LobbyChat me={me} />}
       />
     </>
   );

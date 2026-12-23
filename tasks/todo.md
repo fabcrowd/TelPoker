@@ -2,6 +2,13 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Goal (owner, 2026-12-22): a chat room for all live players
+
+- [x] Server: messages, posting limits, text rule, moderation, 30-day retention, send-only `/ws/chat`
+- [x] Web: chat under the lobby's tables, Chat tab and unread mark at every table, hide a player
+- [x] Tests: shared, server, web, and `web/e2e/chat.spec.ts` (two players and a visitor)
+- [ ] Hosted: update the server image on the API host (`docs/LAUNCH.md` section 9), set `CHAT_MODERATORS`. Until then the site shows no chat, because the API answers 404
+
 ## Goal (owner, 2026-12-22): ready to launch on telcoinpoker.com on the Adiri testnet
 
 Owner's words: "prepare for launching on telcoinpoker.com via adiri. be fully ready to launch", then "we will use netlify to deploy via github", "i own telcoinpoker", the Spaceship DNS panel, GitHub and Netlify are open in the owner's Chrome ("go ahead and do whatever you need to do"), repository https://github.com/fabcrowd/TelPoker (public).

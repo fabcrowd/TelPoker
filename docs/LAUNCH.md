@@ -258,6 +258,8 @@ dc start server
 
 The script refuses while the server runs. The old database stays under another name, which the script prints, until you drop it.
 
+**The player chat.** Set `CHAT_MODERATORS` in `infra/.env` to the wallet addresses that may moderate, comma-separated, and run `dc up -d server`. Signed in with such a wallet, the "..." beside a message offers "Remove message" and "Mute for 24 hours"; the mute also removes everything that player wrote. While the value is empty nobody can remove a message from the site. Messages are deleted from the database after 30 days; the dumps keep them until the dump itself is gone.
+
 **Update to a new version.**
 
 1. Find the newest commit that has an image, with CI green on that commit (section 6). Take a backup.
