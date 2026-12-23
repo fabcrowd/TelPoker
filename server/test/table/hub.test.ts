@@ -130,6 +130,23 @@ describe("TableHub", () => {
     expect(c.errors().at(-1)).toBe("UNKNOWN_TABLE");
   });
 
+  it("says once per window that a client sends too many messages, and drops the rest", async () => {
+    const { ledger, loop } = build();
+    let now = 1_000;
+    const hub = new TableHub({ chain: ledger, loops: new Map([[1, loop]]), identity: async () => null, now: () => now });
+    const c = new Client(hub);
+    const flood = async (): Promise<void> => {
+      // The 40 messages the window allows, then 100 over the limit.
+      for (let i = 0; i < 140; i++) await c.send({ type: "ping" });
+    };
+    await flood();
+    expect(c.errors()).toEqual(["RATE_LIMITED"]);
+    now += 5_001;
+    await flood();
+    expect(c.errors()).toEqual(["RATE_LIMITED", "RATE_LIMITED"]);
+    expect(c.inbox.filter((m) => m.type === "pong")).toHaveLength(80);
+  });
+
   it("sends hole cards and seed requests only to the owner; spectators see public state", async () => {
     const { hub, loop, a, b } = build();
     await loop.start();

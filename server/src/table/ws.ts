@@ -1,7 +1,7 @@
 // Fastify routes of the table service: the WebSocket game channel and GET /api/table/config.
 import { TABLE_WS_PATH, type ApiResponse, type TableServiceConfig } from "@telcoinpoker/shared";
 import type { FastifyInstance } from "fastify";
-import { requireWebOrigin, socketGate, type WsLimits } from "../http/sockets";
+import { requireWebOrigin, sendJson, socketGate, type WsLimits } from "../http/sockets";
 import type { TableHub } from "./hub";
 import { registerLobbyRoute } from "./lobbyRoute";
 import type { TableLoop } from "./tableLoop";
@@ -42,9 +42,7 @@ export function registerTableRoutes(app: FastifyInstance, deps: TableRoutesDeps,
     (socket, req) => {
       if (!admit(socket, req)) return;
       const handle = hub.connect({
-        send: (message) => {
-          if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(message));
-        },
+        send: (message) => sendJson(socket, message),
         close: () => socket.close(POLICY_VIOLATION),
       });
       socket.on("message", (data) => {
