@@ -107,6 +107,33 @@ describe("the real transport", () => {
     expect(node.requests.slice(from).filter((r) => r[0] === "eth_getBlockByNumber")).toHaveLength(1);
   });
 
+  /** The real transport against the fake node, with the read client's backoff shortened. */
+  const quick = async (): Promise<{ node: FakeRpc } & ReturnType<typeof createViemTransport>> => {
+    const node = (rpc = await new FakeRpc().start());
+    const chain = chainFor({ chainId: 2017, chainName: "fake" } as never, node.url);
+    return { node, ...createViemTransport({ chain, rpcUrl: node.url, privateKey: generatePrivateKey(), readRetryDelayMs: 10 }) };
+  };
+
+  it("retries a read through an outage longer than viem's default retries", async () => {
+    const { node, publicClient } = await quick();
+    let failures = 6;
+    node.override = () => (failures-- > 0 ? { http: 503 } : undefined);
+    await expect(publicClient.getChainId()).resolves.toBe(2017);
+    expect(node.count("eth_chainId")).toBe(7);
+  });
+
+  it("gives up on a read after six retries, and never retries a send or a revert", async () => {
+    const { node, publicClient, transport } = await quick();
+    node.override = () => ({ http: 503 });
+    await expect(publicClient.getChainId()).rejects.toThrow();
+    expect(node.count("eth_chainId")).toBe(7);
+    await expect(transport.send("0x01")).rejects.toThrow();
+    expect(node.count("eth_sendRawTransaction")).toBe(1);
+    node.override = () => ({ error: { code: 3, message: "execution reverted" } });
+    await expect(publicClient.call({ to: TO, data: "0x01" })).rejects.toThrow();
+    expect(node.count("eth_call")).toBe(1);
+  });
+
   it("reads the latest and the pending nonce of its own key", async () => {
     const node = (rpc = await new FakeRpc().start());
     const key = generatePrivateKey();

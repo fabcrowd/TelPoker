@@ -16,6 +16,13 @@ import type { RelayerTransport, TxFields, TxReceipt } from "./relayer";
 
 export const DEFAULT_RECEIPT_POLL_MS = 250;
 const HTTP_TIMEOUT_MS = 30_000;
+/**
+ * A read that got no answer (dropped connection, 429, 5xx, timeout) is tried again, so that a short RPC outage halts no
+ * table. viem waits delay * 2^n before retry n (0 to 5): 63 s of waiting in all, plus what the 7 tries take, up to
+ * HTTP_TIMEOUT_MS each. A Retry-After header replaces that wait. A revert sent as code 3 or -32000 with HTTP 200 is not retried.
+ */
+const READ_RETRY_COUNT = 6;
+const READ_RETRY_DELAY_MS = 1_000;
 const KEY_HEX_DIGITS = 64;
 
 export class SignerError extends Error {
@@ -51,8 +58,9 @@ export interface ViemTransportBundle {
   transport: RelayerTransport;
 }
 
-export function createViemTransport(input: { chain: Chain; rpcUrl: string; privateKey: Hex; pollMs?: number }): ViemTransportBundle {
+export function createViemTransport(input: { chain: Chain; rpcUrl: string; privateKey: Hex; pollMs?: number; readRetryDelayMs?: number }): ViemTransportBundle {
   const { chain, rpcUrl, privateKey } = input;
+  const retryDelay = input.readRetryDelayMs ?? READ_RETRY_DELAY_MS;
   const pollMs = input.pollMs ?? DEFAULT_RECEIPT_POLL_MS;
   const account = privateKeyToAccount(privateKey);
   const guard = async <T>(fn: () => Promise<T>): Promise<T> => {
@@ -62,7 +70,7 @@ export function createViemTransport(input: { chain: Chain; rpcUrl: string; priva
       throw sanitizeError(error, privateKey);
     }
   };
-  const publicClient = createPublicClient({ chain, transport: http(rpcUrl, { timeout: HTTP_TIMEOUT_MS }) });
+  const publicClient = createPublicClient({ chain, transport: http(rpcUrl, { retryCount: READ_RETRY_COUNT, retryDelay, timeout: HTTP_TIMEOUT_MS }) });
   // A retry of eth_sendRawTransaction after a lost response would read as "already known", so sends never retry.
   // Receipt polls do not retry either: pollReceipt has its own pace.
   const once = createPublicClient({ chain, transport: http(rpcUrl, { retryCount: 0, timeout: HTTP_TIMEOUT_MS }) });
