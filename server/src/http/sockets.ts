@@ -5,6 +5,8 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 const HEARTBEAT_MS = 30_000;
 const POLICY_VIOLATION = 1008;
 const TRY_AGAIN_LATER = 1013;
+/** Unsent bytes a connection may hold: many times the largest message of a channel, so only a client that stopped reading gets there. */
+const MAX_BUFFERED_BYTES = 1024 * 1024;
 
 export interface WsLimits {
   maxConnections: number;
@@ -18,6 +20,13 @@ export const requireWebOrigin = (webOrigin: string) => async (req: FastifyReques
   if (req.headers.origin === webOrigin) return undefined;
   return reply.code(403).send({ success: false, error: { code: "FORBIDDEN", message: "Origin not allowed." } });
 };
+
+/** Sends to an open socket, and cuts off one that is not read: whatever is queued for it, a close frame too, stays in memory. */
+export function sendJson(socket: WebSocket, message: unknown): void {
+  if (socket.readyState !== socket.OPEN) return;
+  if (socket.bufferedAmount > MAX_BUFFERED_BYTES) return socket.terminate();
+  socket.send(JSON.stringify(message));
+}
 
 /** Counts the connections of one channel. The returned function admits a socket and watches it, or closes it and answers false. */
 export function socketGate(limits: WsLimits): (socket: WebSocket, req: FastifyRequest) => boolean {

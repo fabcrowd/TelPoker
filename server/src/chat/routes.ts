@@ -3,7 +3,7 @@
 import { CHAT_MODERATIONS, CHAT_WS_PATH, type ApiResponse, type ChatMessageView, type ChatView } from "@telcoinpoker/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { requireWebOrigin, socketGate, type WsLimits } from "../http/sockets";
+import { requireWebOrigin, sendJson, socketGate, type WsLimits } from "../http/sockets";
 import type { ChatService } from "./service";
 
 /** Per client address, because new accounts cost nothing. The service also limits each player. */
@@ -51,9 +51,7 @@ export function registerChatRoutes(app: FastifyInstance, deps: ChatRouteDeps): v
   const admit = socketGate(deps.limits);
   app.get(CHAT_WS_PATH, { websocket: true, onRequest: requireWebOrigin(webOrigin) }, (socket, req) => {
     if (!admit(socket, req)) return;
-    const stop = chat.listen((event) => {
-      if (socket.readyState === socket.OPEN) socket.send(JSON.stringify(event));
-    });
+    const stop = chat.listen((event) => sendJson(socket, event));
     // Our page never sends anything here.
     socket.on("message", () => socket.close(POLICY_VIOLATION, "This channel only sends"));
     socket.on("close", stop);

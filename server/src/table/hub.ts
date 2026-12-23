@@ -134,7 +134,11 @@ export class TableHub implements TableSink {
   }
 
   async #receive(state: ConnState, raw: string): Promise<void> {
-    if (this.#limited(state)) return this.#error(state, "RATE_LIMITED", "Too many messages.");
+    if (this.#limited(state)) {
+      // One notice per window: an answer to every message would queue without end for a client that does not read.
+      if (state.count === RATE_MAX_MESSAGES + 1) this.#error(state, "RATE_LIMITED", "Too many messages.");
+      return;
+    }
     if (raw.length > MAX_CLIENT_FRAME_BYTES) return this.#error(state, "BAD_MESSAGE", "Message too large.");
     let json: unknown;
     try {
