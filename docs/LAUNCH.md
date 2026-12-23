@@ -311,8 +311,8 @@ A contract change needs a new deployment: new contracts, a new relayer and so a 
 
 7. `dc stop server admin`. The last lines of `dc logs server` must not say `stopped with the hand still open`; if they do, start the server again, let it end or void the hand, and stop it.
 8. `npm run launch:sweep -- --server-stopped`. Proves: rake is in the treasury and hand fees are in the relayer. It normally finds nothing, because the server sweeps as it stops.
-9. `npm run launch:drain -- --return-to <your address> --server-stopped --bots-stopped --admin-stopped --dry-run`, then the same without `--dry-run`. Proves: the faucet, gift wallet and bots hold dust only. Add `--keys faucet,gifts,bots,relayer` to take the old relayer's gas too.
-10. `npm run launch:status`. Note the old `PlayerVault` address (also `contracts.vault` in `infra/launch/deployment.adiri.json`).
+9. `npm run launch:drain -- --return-to <your address> --server-stopped --bots-stopped --admin-stopped --dry-run`, then the same without `--dry-run`. Proves: the faucet, gift wallet and bots hold dust only. Leave the relayer and the operator out here.
+10. `npm run launch:status`. Note the old `PlayerVault` address (also `contracts.vault` in `infra/launch/deployment.adiri.json`). Then decide whether the old server will ever be started again, for example for a seat somebody still holds: start it with `dc start server` now, because it removes an offline player after 60 s, then repeat steps 7 and 8. Only when the answer is no, take the old relayer's and operator's test TEL: `npm run launch:drain -- --return-to <your address> --server-stopped --bots-stopped --keys relayer,operator`. Do it before step 11: after step 14 the command cannot reach the old keys. A server started later has no gas to remove anyone until `npm run launch:fund-operator` and `npm run launch:fund-relayer -- --amount <TEL>` have paid it, with the old keys and the old record still in place. The old compliance signer's gas and the treasury's rake stay in the kept keys; no command returns them.
 
 **Deploy**
 
@@ -335,8 +335,8 @@ A contract change needs a new deployment: new contracts, a new relayer and so a 
 - Usernames, statistics and chat stay: the database is the same.
 - Lobby balances start at zero. In the table page's cashier, "Balance in an earlier vault" offers Withdraw for what a wallet left in the old vault. Only the owner can take it.
 - The first deposit or buy-in asks the wallet to authorize a session key again.
-- An account that already claimed test TEL cannot claim again, because the claim is remembered in the database.
-- A seat left on the old `HandLedger` is not shown anywhere. Its owner can still call `requestLeaveDirect(table)` on the old ledger from their own wallet, with a block explorer or a script, and then withdraw from the old vault. There is no page for that call. Before step 14 you can instead start the old server again (`dc start server`); it removes an offline player after 60 s.
+- An account that already claimed test TEL cannot claim again, because the claim is remembered in the database, unless the claim amount (`FAUCET_CLAIM_WEI`) is raised: then it can claim the difference.
+- A seat left on the old `HandLedger` is not shown anywhere. Its owner can still call `requestLeaveDirect(table)` on the old ledger from their own wallet, with a block explorer or a script, and then withdraw from the old vault. There is no page for that call, and no operator tool: this is a known gap. Avoid it by going on from step 6 only when `npm run launch:status` shows `every seat is empty` for every table.
 
 ## 10. When something goes wrong
 
