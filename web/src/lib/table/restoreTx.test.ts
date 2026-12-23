@@ -131,6 +131,38 @@ describe("a sent transaction across a page reload", () => {
     expect(second.result.current.txs).toMatchObject([{ label: "Withdraw", amount: 3_000_000_000_000_000_000n, sentAt: expect.any(Number) }]);
   });
 
+  const good = (over: object = {}) => entry({ hash: `0x${"cd".repeat(32)}`, ...over });
+
+  it.each<[string, unknown]>([
+    ["not an object", 5],
+    ["null", null],
+    ["a hash that is not a string", entry({ hash: { toString: 1 } })],
+    ["a hash that is not a transaction hash", entry({ hash: "0x12" })],
+    ["a label that is not a string", entry({ label: 7 })],
+    ["a chain id as text", entry({ chainId: String(CHAIN_ID) })],
+    ["an account that is not a string", entry({ account: { toString: 1 } })],
+    ["a time as text", entry({ sentAt: "1" })],
+    ["a time days ahead", entry({ sentAt: Date.parse("2999-01-01") })],
+    ["a nonce as text", entry({ nonce: "5" })],
+    ["a negative nonce", entry({ nonce: -1 })],
+    ["an amount that cannot become a string", entry({ label: "Withdraw", amount: { toString: 1, valueOf: 1 } })],
+    ["an amount that is a number", entry({ label: "Withdraw", amount: 5 })],
+    ["an amount with a fraction", entry({ label: "Withdraw", amount: "1.5" })],
+  ])("drops a stored record with %s, and keeps the good one beside it", async (_name, bad) => {
+    localStorage.setItem(KEY, JSON.stringify([bad, good()]));
+    const { result } = mount(wallet({ now: null }));
+    await wait(0);
+    expect(result.current.txs.map((t) => t.hash)).toEqual([good().hash]);
+  });
+
+  it("takes a huge amount as an amount", async () => {
+    const amount = "9".repeat(5000);
+    localStorage.setItem(KEY, JSON.stringify([entry({ label: "Withdraw", amount })]));
+    const { result } = mount(wallet({ now: null }));
+    await wait(0);
+    expect(result.current.txs[0]?.amount).toBe(BigInt(amount));
+  });
+
   it("shows as failed when the chain rejected it", async () => {
     localStorage.setItem(KEY, JSON.stringify([entry()]));
     const { result } = mount(wallet({ now: { status: "0x0" } }));

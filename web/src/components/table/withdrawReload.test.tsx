@@ -142,6 +142,33 @@ describe("a withdrawal across a reload", () => {
     await expectFree(chain);
   });
 
+  it.each(["sent here", "restored"])("does not lock again on the next reload once found replaced (%s)", async (from) => {
+    const { chain, wallet } = fake();
+    if (from === "restored") stored();
+    const first = render(<Page wallet={wallet} />);
+    await wait(0);
+    if (from === "sent here") await press("1");
+    chain.replaced = true;
+    // Past the "still pending" report too, which must not store the record again.
+    await wait(3 * MINUTE);
+    first.unmount();
+    render(<Page wallet={wallet} />);
+    await wait(0);
+    expect(button("add-tel-button").disabled).toBe(false);
+    await expectFree(chain);
+  });
+
+  it("counts the 3 minutes from the reload when the clock was set back since it was sent", async () => {
+    const { chain, wallet } = fake();
+    stored({ sentAt: Date.now() + 10 * MINUTE });
+    render(<Page wallet={wallet} />);
+    await wait(0);
+    expect(button("add-tel-button").disabled).toBe(true);
+    await wait(3 * MINUTE);
+    await expectLocked(chain);
+    expect(button("add-tel-button").disabled).toBe(false);
+  });
+
   it("is free again when the page stops watching it", async () => {
     const { chain, wallet } = fake();
     stored({ sentAt: Date.now() - 19 * MINUTE });

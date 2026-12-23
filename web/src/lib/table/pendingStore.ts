@@ -21,14 +21,18 @@ function read(chainId: number, account: string): PendingTx[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(storageKey(chainId, account)) ?? "[]");
     if (!Array.isArray(parsed)) return [];
+    // Anything can be in storage: a malformed record is left out, and checking it never turns a value into a string.
     return (parsed as Partial<PendingTx>[]).filter(
       (t): t is PendingTx =>
         typeof t?.hash === "string" &&
+        /^0x[0-9a-fA-F]{64}$/.test(t.hash) &&
         typeof t.label === "string" &&
-        typeof t.sentAt === "number" &&
+        Number.isFinite(t.sentAt) &&
         t.chainId === chainId &&
         typeof t.account === "string" &&
-        t.account.toLowerCase() === account.toLowerCase(),
+        t.account.toLowerCase() === account.toLowerCase() &&
+        (t.nonce === undefined || (Number.isSafeInteger(t.nonce) && t.nonce >= 0)) &&
+        (t.amount === undefined || (typeof t.amount === "string" && /^\d+$/.test(t.amount))),
     );
   } catch {
     return [];
@@ -58,10 +62,14 @@ export function forgetPending(chainId: number, account: string, hash: Hex): void
   write(chainId, account, read(chainId, account).filter((t) => t.hash !== hash));
 }
 
+/** A time further ahead than this is no clock correction: the record is not believed. */
+const MAX_AHEAD_MS = 24 * 60 * 60 * 1000;
+
 /** The records still within `maxAgeMs`, newest first. Older ones are deleted. */
 export function loadPending(chainId: number, account: string, maxAgeMs: number, nowMs: number = Date.now()): PendingTx[] {
   const stored = read(chainId, account);
-  const fresh = stored.filter((t) => nowMs - t.sentAt < maxAgeMs);
-  if (fresh.length !== stored.length) write(chainId, account, fresh);
+  // A time ahead of now means the clock was set back: the record counts from now, once, or its locks would last as long as the jump.
+  const fresh = stored.filter((t) => nowMs - t.sentAt < maxAgeMs && t.sentAt - nowMs <= MAX_AHEAD_MS).map((t) => (t.sentAt > nowMs ? { ...t, sentAt: nowMs } : t));
+  if (fresh.length !== stored.length || stored.some((t) => t.sentAt > nowMs)) write(chainId, account, fresh);
   return fresh.sort((a, b) => b.sentAt - a.sentAt);
 }

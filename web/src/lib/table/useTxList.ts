@@ -52,13 +52,17 @@ export function useTxList(
     if (found.length === 0) return;
     setTxs((list) => [
       ...list,
-      ...found.map(({ id, label, hash, sentAt, amount }): TxRecord => ({ id, label, hash, sentAt, status: "sent", message: null, account: account.toLowerCase(), ...(/^\d+$/.test(amount ?? "") ? { amount: BigInt(amount!) } : {}) })),
+      ...found.map(({ id, label, hash, sentAt, amount }): TxRecord => ({ id, label, hash, sentAt, status: "sent", message: null, account: account.toLowerCase(), ...(amount === undefined ? {} : { amount: BigInt(amount) }) })),
     ]);
     for (const { id, label, hash, sentAt, nonce } of found) {
       watched.current.add(hash);
       void watchReceipt(
         hash,
-        (update) => setTxs((list) => list.map((t) => (t.id === id ? { ...t, ...update } : t))),
+        (update) => {
+          // Unwatched means replaced, or the end of the watch: forgotten now, so that the next reload does not lock again.
+          if (update.unwatched) forgetPending(expectedChainId, account, hash);
+          setTxs((list) => list.map((t) => (t.id === id ? { ...t, ...update } : t)));
+        },
         undefined,
         { request: (read) => (readerRef.current ?? provider).request(read) },
         Date.now() - sentAt,
@@ -92,11 +96,13 @@ export function useTxList(
         account,
         call,
         (update) => {
-          if (update.hash !== null && update.status === "sent") {
+          // Once only: a later report must not store again what was forgotten.
+          if (update.hash !== null && update.status === "sent" && sent === null) {
             sent = update.hash;
             watched.current.add(sent);
             if (keptOn !== null) rememberPending({ hash: sent, label, chainId: keptOn, account: from, sentAt: Date.now(), amount: amount?.toString() });
           }
+          if (update.unwatched && keptOn !== null && sent !== null) forgetPending(keptOn, account, sent);
           setTxs((list) => list.map((t) => (t.id === id ? { ...t, ...update } : t)));
         },
         undefined,
