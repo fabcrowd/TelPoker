@@ -62,6 +62,17 @@ Owner's words: "the dealer should flip each card, ensure the graphics do that", 
 - [x] Deploy: web live on merge; the host runs server image `be63c4a`
 - [ ] Watch one real all-in and one real Show on telcoinpoker.com
 
+## Goal (owner, 2026-12-23): a player takes a bot's seat
+
+Owner's words: "if a player wants to join a hand that a bot is in, the bot is auto kicked to allow the player in". PLAN §3.12 "Taking a bot's seat".
+
+- [x] Server: `claimSeat`, the claim step between hands, the hold for the claimant; cold review and its fixes
+- [x] Page: "Take this seat" on a bot's plate, the waiting line, the automatic buy-in; lobby text; cold review and its fixes
+- [x] Browser proof on the fork (step 8b of `npm run adiri:newcomer:fork`) with the layout check
+- [ ] On the host: a server image with the claims (the page shows nothing until then)
+- [ ] Netlify builds production again (skipped since 2026-12-23 08:32 UTC)
+- [ ] Look at a full six-seat table with a bot in a browser; only the heads-up table was measured
+
 ## Goal (owner, 2026-12-23): votes at the table
 
 Owner's words: "make it so if i right click on a bot i can vote to remove it. also make a section where i can start a vote to increase blinds. this is votes for live users only".
