@@ -410,7 +410,7 @@ The hi-fi design of the player app is specified in `docs/UI-DESIGN.md` (art dire
 contracts/   Foundry: PlayerVault, TableVault, HandLedger, HandEvaluator, ComplianceRegistry, TournamentVault, Rakeback; tests and deploy scripts
 server/      TypeScript: engine (pure; mirrors HandEvaluator and betting rules), dealer, relayer, ws, risk. Built: Fastify API, SIWE auth, profiles, stats, leaderboards (§3.11)
 web/         Next.js player app. Built: login, welcome, account, player profiles, leaderboards (§3.11)
-admin/       Next.js back office for phase 5 (KYC queue, risk alerts). Built so far: the read-only operator dashboard in server/src/admin/, a separate process with no key and no public address (docs/LAUNCH.md section 9)
+admin/       Next.js back office for phase 5 (KYC queue, risk alerts). Built so far: the read-only operator dashboard in server/src/admin/, a separate process with no key, at /admin behind a password (docs/LAUNCH.md section 9)
 packages/shared/  types, EIP-712 schemas, deck derivation (shared by browser, server and tests), chain config from env
 infra/       docker-compose: postgres, redis, tn observer node, server
 docs/        PLAN.md, wireframes/

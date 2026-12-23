@@ -1,4 +1,4 @@
-// Settings of the admin dashboard process. It takes no key and no secret besides the database address.
+// Settings of the admin dashboard process. Its secrets are the database address and the password; it takes no key.
 import { z } from "zod";
 
 export interface AdminEnv {
@@ -8,21 +8,25 @@ export interface AdminEnv {
   serverUrl: string;
   host: string;
   port: number;
+  password: string;
   /** Lower-case addresses of the house bots. A label only. */
   houseBots: ReadonlySet<string>;
 }
 
 const DEFAULT_PORT = 4300;
+/** The page is on the internet and has no lockout, so the password itself must be beyond guessing. */
+const MIN_PASSWORD = 20;
 
 const schema = z.object({
   DATABASE_URL: z.string().regex(/^(postgres(ql)?:\/\/|pglite:.+)/),
   ADMIN_SERVER_URL: z.url({ protocol: /^https?$/ }).default("http://127.0.0.1:4000"),
   ADMIN_HOST: z.string().min(1).default("127.0.0.1"),
   ADMIN_PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_PORT),
+  ADMIN_PASSWORD: z.string().min(MIN_PASSWORD),
   HOUSE_BOTS: z.string().default(""),
 });
 
-/** Names the bad key and never its value: DATABASE_URL holds a password. */
+/** Names the bad key and never its value: some are secrets. */
 export function loadAdminEnv(env: Record<string, string | undefined>): AdminEnv {
   const parsed = schema.safeParse(env);
   if (!parsed.success) throw new Error(`Invalid config key ${String(parsed.error.issues[0]?.path[0] ?? "env")}`);
@@ -32,6 +36,7 @@ export function loadAdminEnv(env: Record<string, string | undefined>): AdminEnv 
     serverUrl: v.ADMIN_SERVER_URL.replace(/\/$/, ""),
     host: v.ADMIN_HOST,
     port: v.ADMIN_PORT,
+    password: v.ADMIN_PASSWORD,
     houseBots: new Set((v.HOUSE_BOTS.match(/0x[0-9a-fA-F]{40}/g) ?? []).map((a) => a.toLowerCase())),
   };
 }
