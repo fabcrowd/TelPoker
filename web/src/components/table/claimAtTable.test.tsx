@@ -153,6 +153,22 @@ describe("the free claim at a table", () => {
     expect(screen.queryByTestId("prompt-renew-fee")).toBeNull();
   });
 
+  it("an ended key and an empty wallet whose claim is used: the prompt links to the public faucet and keeps the renewal", async () => {
+    faucet = { enabled: true, amountWei: CLAIM.amountWei, available: true, claim: CLAIM };
+    await show(390, { decision: "missing", lobby: 100n * TEL });
+    expect(claimIn("prompt-claim")).toBeNull();
+    expect(within(screen.getByTestId("prompt-claim")).getByRole("link", { name: "Get test TEL at the Adiri faucet" })).toBeTruthy();
+    expect(screen.getByTestId("prompt-renew-key")).toBeTruthy();
+  });
+
+  it("an ended key: once the claim is sent, the prompt no longer calls the wallet empty while the balance catches up", async () => {
+    await show(390, { decision: "missing", lobby: 100n * TEL });
+    fireEvent.click(claimIn("prompt-claim")!);
+    await settle();
+    expect(screen.getByTestId("prompt-claim").textContent).toContain("Sent 500.00 TEL");
+    expect(screen.queryByTestId("prompt-renew-fee")).toBeNull();
+  });
+
   it("a pending claim outlives the prompt it was pressed in, and the cashier shows it too", async () => {
     let answer = (): unknown => Promise.reject(new (ApiError as unknown as new (code: string) => Error)("FAUCET_PENDING"));
     mocks.api.mockImplementation(async (path: string) => (path === "/api/faucet/claim" ? answer() : { data: path === "/api/faucet" ? faucet : { ...CONFIG, chainId: 2017 } }));

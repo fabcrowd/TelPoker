@@ -54,7 +54,8 @@ export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, 
           {claim !== null && walletEmpty ? (
             <>
               <TableClaim claim={claim} short testId="prompt-claim" />
-              <p data-testid="prompt-renew-fee">Renewing costs a small network fee, and your wallet is empty.</p>
+              {/* Once the claim is sent the balance shown may still be the old one. */}
+              {claim.sent ? null : <p data-testid="prompt-renew-fee">Renewing costs a small network fee, and your wallet is empty. Get test TEL first.</p>}
             </>
           ) : null}
           <p>

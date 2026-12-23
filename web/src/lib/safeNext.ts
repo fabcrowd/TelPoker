@@ -9,7 +9,8 @@ export function safeNextPath(raw: string | null | undefined, fallback: string): 
   if (/[\u0000-\u001f\u007f]/.test(raw)) return fallback;
   try {
     const parsed = new URL(raw, "http://same-origin.invalid");
-    if (parsed.origin !== "http://same-origin.invalid") return fallback;
+    // Dot segments can leave a path such as "//host", which reads as another site once it is used by itself.
+    if (parsed.origin !== "http://same-origin.invalid" || parsed.pathname.startsWith("//")) return fallback;
   } catch {
     return fallback;
   }

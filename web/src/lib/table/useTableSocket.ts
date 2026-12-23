@@ -44,6 +44,11 @@ export function helloMatches(hello: { chainId: number; handLedger: string }, exp
   return hello.chainId === expected.chainId && hello.handLedger.toLowerCase() === expected.handLedger.toLowerCase();
 }
 
+/** A network change or a sleeping phone can kill a connection without any close event, so the page asks whether the server is still there. */
+const PING_INTERVAL_MS = 10_000;
+/** The shorter wait after the page wakes or the network returns, when a dead connection is likely and the player is looking. */
+const WAKE_REPLY_MS = 5_000;
+
 /** Opens the game channel: watches the table, and proves the session key when one is given. */
 export function useTableSocket(input: {
   wsUrl: string | null;
@@ -92,31 +97,85 @@ export function useTableSocket(input: {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let failures = 0;
+    let beat: ReturnType<typeof setInterval> | undefined;
+    let wakeCheck: ReturnType<typeof setTimeout> | undefined;
+    // A ping went out and nothing has come in since.
+    let unanswered = false;
 
     const connect = (): void => {
       const socket = new WebSocket(wsUrl);
       socketRef.current = socket;
       socket.onopen = () => {
-        if (stopped) return;
+        if (stopped || socket !== socketRef.current) return;
         failures = 0;
         setAttempts(0);
         setConnected(true);
+        unanswered = false;
+        startBeat(socket);
       };
       socket.onclose = () => {
         // A replaced socket can close after the new one opened: it must not mark the new connection as lost.
-        if (stopped) return;
-        failures += 1;
-        setAttempts(failures);
-        setConnected(false);
-        setAuthed(false);
-        timer = setTimeout(connect, reconnectDelayMs(failures));
+        if (stopped || socket !== socketRef.current) return;
+        lost();
       };
       socket.onmessage = (event) => {
+        if (socket !== socketRef.current) return;
+        unanswered = false;
         const message = JSON.parse(String(event.data)) as ServerMessage;
         handle(socket, message).catch(() => {
           report("Could not process a message from the table.", null);
         });
       };
+    };
+
+    const stopBeat = (): void => {
+      clearInterval(beat);
+      clearTimeout(wakeCheck);
+    };
+
+    const lost = (): void => {
+      stopBeat();
+      failures += 1;
+      setAttempts(failures);
+      setConnected(false);
+      setAuthed(false);
+      timer = setTimeout(connect, reconnectDelayMs(failures));
+    };
+
+    // Its close event may come late or never, so the socket stops being the current one before it is closed.
+    const abandon = (socket: WebSocket): void => {
+      socketRef.current = null;
+      socket.close();
+      lost();
+    };
+
+    const ping = (socket: WebSocket): void => {
+      unanswered = true;
+      socket.send(JSON.stringify({ type: "ping" }));
+    };
+
+    // A background tab's slowed timers give no false alarm: they only lengthen the wait for the pong, which arrives as an event.
+    const startBeat = (socket: WebSocket): void => {
+      stopBeat();
+      beat = setInterval(() => {
+        if (socket.readyState !== WebSocket.OPEN) return;
+        if (unanswered) abandon(socket);
+        else ping(socket);
+      }, PING_INTERVAL_MS);
+    };
+
+    const checkNow = (): void => {
+      const socket = socketRef.current;
+      if (!socket || socket.readyState !== WebSocket.OPEN) return;
+      // The interval starts over, so that a tick already due cannot cut the wait short.
+      startBeat(socket);
+      ping(socket);
+      wakeCheck = setTimeout(() => {
+        if (unanswered) abandon(socket);
+      }, WAKE_REPLY_MS);
+    };
+    const onVisibility = (): void => {
+      if (document.visibilityState === "visible") checkNow();
     };
 
     const handle = async (socket: WebSocket, message: ServerMessage): Promise<void> => {
@@ -169,9 +228,14 @@ export function useTableSocket(input: {
     };
 
     connect();
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("online", checkNow);
     return () => {
       stopped = true;
       if (timer) clearTimeout(timer);
+      stopBeat();
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("online", checkNow);
       socketRef.current?.close();
       socketRef.current = null;
       setAttempts(0);
