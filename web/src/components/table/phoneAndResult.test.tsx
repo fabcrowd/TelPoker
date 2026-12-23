@@ -4,12 +4,13 @@ import type { HandResultView, PublicTableState } from "@telcoinpoker/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyTracker, trackState } from "../../lib/table/actionLog";
 import { tableState } from "../../lib/table/fixtures";
-import { seatOutcome } from "../../lib/table/heldResult";
+import { potWinners, seatOutcome } from "../../lib/table/heldResult";
 import { LAYOUTS, PORTRAIT_BAND, PORTRAIT_MAX_PX } from "../../lib/table/layout";
 import { forceReducedMotion } from "../../lib/table/motion";
-import { handSummary } from "../../lib/table/resultLines";
+import { handSummary, resultLines } from "../../lib/table/resultLines";
 import { DEFAULT_SETTINGS } from "../../lib/table/settings";
 import { ActionArea } from "./ActionArea";
+import { ResultPanel } from "./ResultPanel";
 import { Stage, type StageProps } from "./Stage";
 
 const NOW = 1_700_000_000_000;
@@ -65,14 +66,45 @@ describe("won and returned chips", () => {
     expect(seatOutcome(resultOf({ seats, pots: [{ amount: w(4), winners: [{ seat: 0, amount: w(4) }] }] }), 0)).toEqual({ kind: "won", amount: 4n * E });
   });
 
-  it("shows Won at the winner only, and a grey Returned at the other seat", () => {
+  it("shows Won at the winner only, and a grey Uncalled at the other seat", () => {
     render(<Stage {...stageProps} state={live({ seats: seatsOf({ allIn: true }, {}) })} result={resultOf()} />);
     expect(screen.getByTestId("seat-1").querySelector(".tp-act.win")?.textContent).toBe("Won 4.00");
     expect(screen.getByTestId("seat-1").className).toContain("is-winner");
-    expect(screen.getByTestId("seat-0").querySelector(".tp-act.returned")?.textContent).toBe("Returned 3.00");
+    expect(screen.getByTestId("seat-0").querySelector(".tp-act.returned")?.textContent).toBe("Uncalled bet returned 3.00");
+    expect(screen.getByTestId("seat-0").querySelector(".tp-act.returned")?.getAttribute("title")).toMatch(/^Uncalled bet returned: 3/);
     expect(screen.getByTestId("seat-0").className).not.toContain("is-winner");
     expect(screen.getByTestId("seat-0").textContent).toContain("All in");
     expect(screen.getByTestId("seat-0").querySelector(".tp-act.allin")).toBeNull();
+  });
+
+  it("names only the pot winner when the server sends no pots", () => {
+    const old = resultOf({ pots: undefined, uncalled: w(3) });
+    expect(potWinners(old)).toEqual([{ seat: 1, amount: 4n * E }]);
+    expect(resultLines(old, null)).toEqual(["bob wins 4.00"]);
+  });
+
+  it("keeps the tag's text in one element, so it wraps on the narrow stage", () => {
+    render(<Stage {...stageProps} state={live()} result={resultOf()} />);
+    expect(screen.getByTestId("seat-0").querySelector(".tp-act.returned")?.childNodes.length).toBe(1);
+  });
+
+  it("the receipt keeps an uncalled bet out of the payouts, for a loser and for a winner, and names it on its own line", () => {
+    const { unmount } = render(<ResultPanel result={resultOf({ uncalled: w(3) })} onVerify={null} />);
+    expect(screen.getByTestId("result-payout-0").textContent).toBe("0.00");
+    expect(screen.getByTestId("result-payout-1").textContent).toBe("4.00");
+    expect(screen.getByTestId("result-uncalled").textContent).toContain("Uncalled bet returned to alice: 3.00");
+    unmount();
+    const [alice, bob] = resultOf().seats;
+    render(<ResultPanel result={resultOf({ uncalled: w(3), seats: [{ ...alice!, payout: w(7) }, { ...bob!, payout: "0" }], pots: [{ amount: w(4), winners: [{ seat: 0, amount: w(4) }] }] })} onVerify={null} />);
+    expect(screen.getByTestId("result-payout-0").textContent).toBe("4.00");
+    expect(screen.getByTestId("result-uncalled").textContent).toContain("alice: 3.00");
+  });
+
+  it("the receipt has no uncalled line when every chip was matched or the hand was voided", () => {
+    const { rerender } = render(<ResultPanel result={resultOf()} onVerify={null} />);
+    expect(screen.queryByTestId("result-uncalled")).toBeNull();
+    rerender(<ResultPanel result={resultOf({ voided: true, uncalled: w(3) })} onVerify={null} />);
+    expect(screen.queryByTestId("result-uncalled")).toBeNull();
   });
 });
 
