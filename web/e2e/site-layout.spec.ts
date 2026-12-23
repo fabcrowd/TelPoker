@@ -135,7 +135,7 @@ for (const { name, viewport, hasTouch, minHit } of SCREENS) {
     test("/ with every common question open", async ({ page }, testInfo) => {
       await page.goto("/");
       const faq = page.getByRole("region", { name: "Common questions" });
-      await faq.getByText("How do I get chips to play?").click();
+      await faq.getByText("Do I need a faucet?").click();
       await expect(faq.getByRole("link", { name: "public Adiri faucet" })).toBeVisible();
       await faq.screenshot({ path: testInfo.outputPath("faq.png") });
       await faq.locator("details").evaluateAll((all) => all.forEach((one) => one.setAttribute("open", "")));

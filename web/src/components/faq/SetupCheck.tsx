@@ -114,10 +114,10 @@ function Fix({ found, onboarding, network, me, chainId }: SetupCheckProps & Shar
           {say(onboarding.claiming.sent ? "Your claim was sent. This check reads your balance again by itself." : `You do not have enough ${unitName()} for the smallest open buy-in and a little for gas.`)}
           {onboarding.faucet?.claim && !onboarding.claiming.sent ? (
             <>
-              <p>This account has used its claim. The public faucet can send you more.</p>
+              <p>This account has used its one claim from this site. Telcoin&apos;s public Adiri faucet, a separate site, can send you more test TEL.</p>
               <div className={steps.actions}>
                 <a className="btn" href={ADIRI_FAUCET_URL} target="_blank" rel="noopener noreferrer">
-                  Open the Adiri faucet
+                  Open the public Adiri faucet
                 </a>
               </div>
             </>

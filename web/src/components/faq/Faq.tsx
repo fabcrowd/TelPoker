@@ -27,17 +27,23 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
               <li>
                 Look at <a href="#setup-check-title">Your setup</a> above. It checks your wallet, network, sign-in and balances, and has the button for the next step, up to choosing a username.
               </li>
-              <li>
-                Press the claim button when it appears. Each account can claim once, and each network a few times a day. If there is no claim button, use the{" "}
-                <a href={ADIRI_FAUCET_URL} target="_blank" rel="noopener noreferrer">
-                  public Adiri faucet
-                </a>
-                .
-              </li>
+              <li>Press the claim button when it appears. This site sends the chips to your wallet, so you need no TEL of your own and no faucet. Each account can claim once, and each network a few times a day.</li>
               <li>Open a table, then the Cashier, and press Add chips. That moves them from your wallet to your lobby balance.</li>
               <li>Press Sit here at a free seat and choose your buy-in.</li>
             </ol>
           </>
+        ),
+      },
+      {
+        q: "Do I need a faucet?",
+        a: (
+          <p>
+            No. This site holds test TEL and sends some to your wallet when you press the claim button. Telcoin&apos;s{" "}
+            <a href={ADIRI_FAUCET_URL} target="_blank" rel="noopener noreferrer">
+              public Adiri faucet
+            </a>{" "}
+            is a separate site. It is a second source of test TEL if you have used your claim here and run out of chips.
+          </p>
         ),
       },
       {

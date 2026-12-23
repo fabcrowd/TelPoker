@@ -103,7 +103,8 @@ describe("the setup check", () => {
   it("sends an account that has used its claim to the public faucet", async () => {
     faucet = { ...OFFER, claim: CLAIM };
     await show();
-    expect(check().getByRole("link", { name: "Open the Adiri faucet" }).getAttribute("href")).toBe(ADIRI_FAUCET_URL);
+    expect(check().getByText("This account has used its one claim from this site. Telcoin's public Adiri faucet, a separate site, can send you more test TEL.")).toBeTruthy();
+    expect(check().getByRole("link", { name: "Open the public Adiri faucet" }).getAttribute("href")).toBe(ADIRI_FAUCET_URL);
   });
 
   it("stays when the get-started steps are gone, and shows both balances", async () => {
@@ -128,6 +129,29 @@ describe("the common questions", () => {
       expect(one.querySelector("summary")?.textContent).toMatch(/\?$/);
       expect(one.querySelector("div")?.textContent).toBeTruthy();
     }
+  });
+
+  const answer = (question: string): HTMLElement => screen.getByText(question).closest("details") as HTMLElement;
+
+  it("say that this site sends the chips, with no outside faucet in the steps", async () => {
+    await show(null);
+    const chips = answer("How do I get chips to play?");
+    expect(chips.textContent).toContain("Press the claim button when it appears. This site sends the chips to your wallet, so you need no TEL of your own and no faucet. Each account can claim once, and each network a few times a day.");
+    expect(within(chips).queryByRole("link", { name: /faucet/i, hidden: true })).toBeNull();
+  });
+
+  it("answer whether a faucet is needed, and name the public one as a second source", async () => {
+    await show(null);
+    const next = answer("How do I get chips to play?").nextElementSibling;
+    const need = answer("Do I need a faucet?");
+    expect(next).toBe(need);
+    expect(need.querySelector("div")?.textContent).toBe(
+      "No. This site holds test TEL and sends some to your wallet when you press the claim button. Telcoin's public Adiri faucet is a separate site. It is a second source of test TEL if you have used your claim here and run out of chips.",
+    );
+    const link = within(need).getByRole("link", { name: "public Adiri faucet", hidden: true });
+    expect(link.getAttribute("href")).toBe(ADIRI_FAUCET_URL);
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
   it("link only to parts of the page that exist", async () => {
