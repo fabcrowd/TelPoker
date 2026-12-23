@@ -111,6 +111,12 @@ function streetEntries(from: number, to: number, board: readonly number[]): LogE
   return Array.from({ length: Math.max(0, to - from) }, (_, k) => ({ type: "street", street: from + k + 1, board: board.slice(0, from + k + 3) }));
 }
 
+/** The tracker without the streets its last state brought: while run-out cards still lie face down, no text may name them. */
+export function withoutFreshStreets(tracker: ActionTracker): ActionTracker {
+  const hidden = new Set<LogEntry>(tracker.fresh.filter((e) => e.type === "street"));
+  return hidden.size === 0 ? tracker : { ...tracker, entries: tracker.entries.filter((e) => !hidden.has(e)), fresh: tracker.fresh.filter((e) => !hidden.has(e)) };
+}
+
 function trackActions(tracker: ActionTracker, next: PublicTableState, acts: ServerAction[], base: ActionTracker): ActionTracker {
   const names = new Map(next.seats.map((x) => [x.seat, who(x)]));
   const hand = next.hand!;

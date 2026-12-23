@@ -51,6 +51,8 @@ export interface StageProps {
   actions?: Record<number, ActionTag>;
   /** What the last confirmed states added: the motion layer plays it. */
   tracker?: ActionTracker;
+  /** What the log may already tell; it lags `tracker` while run-out cards lie face down. */
+  logTracker?: ActionTracker;
   /** A small Receipt chip near the result line while the drawer is closed. */
   showReceiptChip?: boolean;
   onOpenReceipt?: () => void;
@@ -323,7 +325,7 @@ export function Stage(props: StageProps) {
         })}
         {layoutName === "land" && props.tracker ? (
           <div style={{ position: "absolute", left: compactLogBox(L).x, top: compactLogBox(L).y, width: compactLogBox(L).w, height: compactLogBox(L).h }} className={styles.compactDock}>
-            <CompactLog tracker={props.tracker} amounts={amounts} />
+            <CompactLog tracker={props.logTracker ?? props.tracker} amounts={amounts} />
           </div>
         ) : null}
         {ownHole ? (

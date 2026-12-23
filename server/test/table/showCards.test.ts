@@ -179,3 +179,13 @@ describe("the showdown order", () => {
     expect(allInRunOut(sidePot.engine)).toBe(false);
   });
 });
+
+describe("a blind that puts a player all in", () => {
+  it("says that the cards are dealt before the board runs out, and tables both hands with it", async () => {
+    const s = await play([{ seat: 0, stack: 5n, strategy: callStation }, { seat: 1, stack: 5n, strategy: callStation }]);
+    const live = states(s).filter((x) => x.hand !== null);
+    const ranOut = live.findIndex((x) => x.hand?.board.length === 5);
+    expect(live[ranOut]?.seats.map((x) => x.hole?.length)).toEqual([2, 2]);
+    expect(live.slice(0, ranOut).some((x) => x.hand?.board.length === 0 && (x.hand.actions?.length ?? 0) >= 2)).toBe(true);
+  });
+});

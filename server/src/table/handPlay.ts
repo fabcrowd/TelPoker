@@ -480,7 +480,8 @@ export class HandPlay {
 
   /**
    * Tables the live hands of an all-in hand. Only in AwaitSettle: no bet can come any more and the board is on the chain. Not earlier,
-   * for the reason the board waits in #dealStreets: a player who saw that the hand is lost could void a stalled deal.
+   * for the reason the board waits in #dealStreets: a player who saw that the hand is lost could void a stalled deal. If the settle
+   * itself stalls past settleTimeout, a void is still possible (PLAN 3.12 "Show and muck").
    */
   #tableHands(): void {
     const engine = this.#engine as HandState;

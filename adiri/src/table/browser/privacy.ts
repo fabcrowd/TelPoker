@@ -12,7 +12,8 @@ const ADDRESS = /0x[0-9a-fA-F]{40}/;
  * (`receivedResults`; by default the hand of the result panel it shows) and that hand is not the hand in play.
  *
  * One exception (PLAN 3.12 "Show and muck"): in an all-in hand that nobody can bet in any more the live hands are tabled before the
- * settle. The page must show what makes that true: the whole board, a seat that is all in, and no turn.
+ * settle. The page must show what makes that true: the whole board, no turn, no folded seat among the tabled ones, and at
+ * most one player of the tabled hands (and the page's own) who is not all in.
  *
  * The page holds a finished hand on the felt while its result sequence plays, so its hand number can name a hand the chain
  * has already settled. `openOnChain` is the hand the chain had open when it was read AFTER the snapshot was taken: a hand
@@ -26,7 +27,10 @@ export function privacyViolations(
   if (stray.length > 0) out.push(`${label}: ${stray.length} card(s) outside the board, own hole, result panel and revealed hands`);
   const shown = snap.hand !== null && snap.hand !== "none" ? snap.hand : null;
   const running = shown !== null && (openOnChain === undefined || openOnChain === shown) ? shown : null;
-  const tabled = !snap.turnSeat && snap.seats.some((s) => s.allIn) && snap.cards.filter((c) => c.area === "board").length === BOARD_CARDS;
+  const atSeats = new Set(snap.cards.filter((c) => c.area === "revealed" && c.revealedHand === shown).map((c) => c.seat));
+  const live = snap.seats.filter((s) => atSeats.has(s.n) || (s.mine && !s.folded && snap.cards.some((c) => c.area === "own")));
+  const closed = live.length > 1 && live.every((s) => !s.folded) && live.filter((s) => !s.allIn).length <= 1;
+  const tabled = !snap.turnSeat && closed && snap.cards.filter((c) => c.area === "board").length === BOARD_CARDS;
   for (const c of snap.cards.filter((card) => card.area === "revealed")) {
     if (tabled && c.revealedHand !== null && c.revealedHand === shown) continue;
     if (c.revealedHand === null) out.push(`${label}: a card at a seat is shown without a revealed-hand id`);

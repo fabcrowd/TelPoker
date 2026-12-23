@@ -22,6 +22,8 @@ export const isMucked = (row: HandResultSeat): boolean => !row.folded && row.hol
 
 /** Whether the hole cards have been dealt: the blinds are posted in the same burst, so the first confirmed step says so. */
 export function holeDealt(hand: PublicHandView | null): boolean {
-  if (hand === null || hand.stage === "opening" || hand.stage === "seeds" || hand.stage === "dealing") return false;
-  return hand.actions === undefined || hand.actions.length > 0;
+  if (hand === null || hand.stage === "opening" || hand.stage === "seeds") return false;
+  if (hand.board.length > 0) return true;
+  // Confirmed blinds count in the stage "dealing" too: a hand whose blinds put a player all in never gets to a betting turn.
+  return hand.actions === undefined ? hand.stage !== "dealing" : hand.actions.length > 0;
 }

@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { eventAnnouncements, announcement } from "../../lib/table/announce";
 import { publicChain } from "../../lib/table/readClient";
-import { emptyTracker, trackState } from "../../lib/table/actionLog";
+import { emptyTracker, trackState, withoutFreshStreets } from "../../lib/table/actionLog";
 import { resultLines } from "../../lib/table/resultLines";
 import { handTitle } from "../../lib/table/handName";
 import { isStickyNotice, NOTICE_MS, useAuthResolved, useExpiringNotice, useLocalNotice, useRemovalResolved } from "../../lib/table/notices";
@@ -143,6 +143,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     if (state) trackerRef.current = trackState(trackerRef.current, state);
     return trackerRef.current;
   }, [state]);
+  const spoken = useMemo(() => (held.runout ? withoutFreshStreets(tracker) : tracker), [tracker, held.runout]);
   const hole = held.hole;
 
   const commitment = useCommitmentCheck(chain, hole);
@@ -186,7 +187,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const onVoid = useCallback((openHand: bigint | null) => void actRef.current.voidStalled(openHand), []);
   const onForceExit = useCallback(() => void actRef.current.forceExit(), []);
 
-  const onShowCards = useCallback((handId: string, cards: [boolean, boolean]): void => actRef.current.showCards(handId, cards), []);
+  const onShowCards = useCallback((handId: string, cards: [boolean, boolean]): boolean => actRef.current.showCards(handId, cards), []);
 
   // While an all-in hand's last cards still turn over, its result waits and the one before it stays.
   const lastShownResult = useRef<HandResultView | null>(null);
@@ -311,11 +312,11 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   }, [sitting]);
 
   const shownHand = state?.hand ?? null;
-  const ownHandTitle = useMemo(() => (hole && shownHand && hole.handId === shownHand.handId ? handTitle([...hole.cards, ...shownHand.board]) : null), [hole, shownHand]);
+  const ownHandTitle = useMemo(() => (hole && shownHand && !held.runout && hole.handId === shownHand.handId ? handTitle([...hole.cards, ...shownHand.board]) : null), [hole, shownHand, held.runout]);
   const resultText = useMemo(() => (result ? resultLines(result, mySeat).join(" ") : ""), [result, mySeat]);
   const bigBlind = state?.rules.bigBlind;
   const logAmounts = useMemo(() => (bigBlind === undefined ? undefined : { units: settings.units, bigBlind }), [settings.units, bigBlind]);
-  const log = useCallback((roomy: boolean) => <ActionLog key={roomy ? "column" : "strip"} tracker={tracker} defaultOpen={roomy && !portrait} amounts={logAmounts} />, [tracker, portrait, logAmounts]);
+  const log = useCallback((roomy: boolean) => <ActionLog key={roomy ? "column" : "strip"} tracker={spoken} defaultOpen={roomy && !portrait} amounts={logAmounts} />, [spoken, portrait, logAmounts]);
   // Only a running turn clock needs the fast tick.
   const turnRunning = shownHand?.turn != null;
   const walletLeave =
@@ -390,6 +391,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
                   onSit={setSitSeat}
                   actions={tracker.tags}
                   tracker={tracker}
+                  logTracker={spoken}
                   showReceiptChip={!drawerOpen || drawerTab !== "receipt"}
                   onOpenReceipt={openReceipt}
                   sitting={sitting}
@@ -481,7 +483,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
           {state ? announcement(state, mySeat) : ""}
         </div>
         <div className="sr-only" aria-live="polite" data-testid="event-region">
-          {[eventAnnouncements(tracker.fresh), resultText].filter((x) => x !== "").join(" ")}
+          {[eventAnnouncements(spoken.fresh), resultText].filter((x) => x !== "").join(" ")}
         </div>
       </div>
       <Drawer

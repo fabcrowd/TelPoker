@@ -102,8 +102,10 @@ export function tableActions(i: TableActionsInput) {
     });
 
   /** Turns my cards of the finished hand face up for the table. Nothing is signed: it moves no chips. */
-  const showCards = (handId: string, cards: [boolean, boolean]): void => {
-    if (send({ type: "showCards", table: tableId, handId, cards } satisfies ClientShowCardsMessage) === false) notify(NOT_CONNECTED);
+  const showCards = (handId: string, cards: [boolean, boolean]): boolean => {
+    if (send({ type: "showCards", table: tableId, handId, cards } satisfies ClientShowCardsMessage) !== false) return true;
+    notify(NOT_CONNECTED);
+    return false;
   };
 
   return { showCards, act, sit, leave, leaveDirect, forceExit, voidStalled };

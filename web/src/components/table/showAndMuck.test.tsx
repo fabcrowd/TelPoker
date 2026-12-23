@@ -1,13 +1,14 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import type { HandResultView, PublicTableState } from "@telcoinpoker/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { emptyTracker, trackState } from "../../lib/table/actionLog";
+import { emptyTracker, trackState, withoutFreshStreets } from "../../lib/table/actionLog";
 import { winningCards } from "../../lib/table/bestFive";
 import { tableState } from "../../lib/table/fixtures";
 import { forceReducedMotion, setMotionMode } from "../../lib/table/motion";
 import { resultLines } from "../../lib/table/resultLines";
 import { runoutPlan } from "../../lib/table/runout";
 import { DEFAULT_SETTINGS } from "../../lib/table/settings";
+import { holeDealt } from "../../lib/table/shownCards";
 import { sound } from "../../lib/table/sound";
 import { useHeldTable } from "../../lib/table/useHeldTable";
 import { ResultPanel } from "./ResultPanel";
@@ -82,6 +83,17 @@ describe("the hands at the seats", () => {
     rerender(<Stage {...stageProps} state={tableState({ hand: handOf() })} result={null} />);
     expect(backsAt(1)).toBe(2);
   });
+
+  it("include my own when the blinds put a player all in, though the hand never had a betting turn", () => {
+    const hole = { handId: "4", seat: 0, cards: ALICE, salt: "0x00" as const };
+    render(<Stage {...stageProps} mySeat={0} hole={hole} state={tableState({ hand: handOf({ stage: "dealing", board: BOARD, street: 3, actions: [] }), seats: allInSeats(true) })} result={null} />);
+    expect(document.querySelectorAll('[data-testid="own-hole"] [data-card]')).toHaveLength(2);
+    expect(openCards(1)).toEqual(BOB);
+    // The confirmed blinds say that the cards are dealt, one state before the board.
+    const blind = { seq: -2, seat: 1, kind: "smallBlind" as const, amount: w(1), to: w(1), street: 0 };
+    expect(holeDealt(handOf({ stage: "dealing", actions: [blind] }))).toBe(true);
+    expect(holeDealt(handOf({ stage: "dealing", actions: [] }))).toBe(false);
+  });
 });
 
 describe("a mucked winner", () => {
@@ -143,6 +155,14 @@ describe("my choice after a hand", () => {
     expect(onShow.mock.calls).toEqual([["4", [true, true]]]);
     rerender({ r: { ...mucked, handId: "5", seats: mucked.seats.map((s) => ({ ...s, folded: true })) }, on: true });
     expect(onShow).toHaveBeenCalledTimes(1);
+  });
+
+  it("tries Always show again when the message could not be sent", () => {
+    const onShow = vi.fn(() => false);
+    const mucked = resultOf([false, false]);
+    const { rerender } = renderHook(({ r }) => useAutoShow(r, 0, true, onShow), { initialProps: { r: mucked } });
+    rerender({ r: { ...mucked } });
+    expect(onShow).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -222,7 +242,11 @@ describe("a run-out and its result", () => {
 
   it("lists every street it brought in the hand log", () => {
     const preflop = trackState(emptyTracker(), tableState({ hand: handOf(), seats: allInSeats(false) }));
-    const entries = trackState(preflop, ranOut).fresh.filter((e) => e.type === "street");
+    const after = trackState(preflop, ranOut);
+    const entries = after.fresh.filter((e) => e.type === "street");
+    // Until the cards have turned, neither the log nor the announcements name them.
+    expect(withoutFreshStreets(after).entries).toEqual(preflop.entries);
+    expect(withoutFreshStreets(after).fresh).toEqual([]);
     expect(entries).toEqual([1, 2, 3].map((street) => ({ type: "street", street, board: BOARD.slice(0, street + 2) })));
   });
 });
