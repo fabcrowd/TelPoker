@@ -23,6 +23,12 @@ describe("table-play arguments", () => {
     expect(() => parsePlayArgs(["--minutes", "-1"])).toThrow(/minutes/);
   });
 
+  it("--earlier-seat is fork only and does not go with --earlier", () => {
+    expect(parsePlayArgs(["--earlier-seat"])).toMatchObject({ earlierSeat: true });
+    expect(() => parsePlayArgs(["real", "--earlier-seat"])).toThrow(/fork only/);
+    expect(() => parsePlayArgs(["--earlier-seat", "--earlier", "x"], () => "0x00000000000000000000000000000000000000c1")).toThrow(/not both/);
+  });
+
   it("gives a human at least 45 seconds to act on the real chain: the contract's act timeout is the clock", () => {
     expect(ACT_TIMEOUT_SECONDS.real).toBeGreaterThanOrEqual(45);
   });

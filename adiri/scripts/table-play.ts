@@ -27,6 +27,7 @@ import { allRecords, auditFromChain, claimedFeesFromChain, claimLeftoverFees, ex
 import { Film, FILM_VIEWPORT } from "../src/table/browser/film.js";
 import { layoutFails } from "../src/table/browser/layoutGeometry.js";
 import { Chatter } from "../src/table/browser/chatter.js";
+import { proveEarlierSeat, stageEarlierSeat, type EarlierStage } from "../src/table/browser/earlierSeat.js";
 import { FakeOutsider, guestRemoval, type GuestAbsence } from "../src/table/browser/guest.js";
 import { PHONE_BOT_INDEX, PHONE_SPECTATOR, press } from "../src/table/browser/phone.js";
 import type { Player } from "../src/table/browser/player.js";
@@ -115,7 +116,19 @@ async function main(): Promise<number> {
       return (prepared = resumed);
     };
     print("building");
-    const [chain] = await together([readyChain(), buildShared().then(() => buildWeb(earlierVaults))]);
+    // With --earlier-seat the earlier contracts must exist before the web build, which inlines their vault's address.
+    let stage: EarlierStage | undefined;
+    const staged = readyChain().then(async (chain) => {
+      if (opts.earlierSeat === true) {
+        stage = await stageEarlierSeat(chain.deployment.config, print);
+        earlierVaults.push(stage.deployment.vault);
+      }
+      return chain;
+    });
+    const [chain] = await together([staged, buildShared().then(async () => {
+      if (opts.earlierSeat === true) await staged;
+      return buildWeb(earlierVaults);
+    })]);
     const { deployment, keys } = chain;
     const client = chain.operator.signer.publicClient;
     const reader = { client, deployment };
@@ -138,6 +151,8 @@ async function main(): Promise<number> {
       film = new Film(mode, sessionId, (browsers.players[0] as Player).page, browsers.spectator.page, print, RESULTS_ROOT, opts.film, phones);
       film.start();
     }
+    // Before any bot sits, so that no act clock runs while this takes its time. A fork run always has a film.
+    if (stage !== undefined && film !== undefined) await proveEarlierSeat({ stage, client, headed: opts.headed, layoutProblems: film.layoutProblems, violations: stats.violations, print });
     await Promise.all(browsers.players.map((p, i) => signInAndClaim(p, PLAYER_COUNTRIES[i] as string)));
     // Each bot sends from its own wallet, so the bots deposit at the same time.
     await together(browsers.players.map(async (p) => {

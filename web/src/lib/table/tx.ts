@@ -39,6 +39,21 @@ export async function gasLimitFor(reader: Eip1193Provider, from: string, call: C
 /** Deposits and key requests, by the labels the cashier and renewKey.ts give them. */
 export const isMoneyIn = (label: string): boolean => label.startsWith("Add ") || label === "Renew session key";
 
+export const EARLIER_WITHDRAW_LABEL = "Withdraw from earlier vault";
+/** The transactions of a seat at an earlier deployment. The panel adds which seat, so that a record restored after a reload is matched to it. */
+export const EARLIER_SEAT_LABELS = {
+  leave: "Leave seat at earlier table",
+  timeout: "Time out turn at earlier table",
+  void: "Void hand at earlier table",
+  force: "Force exit from earlier table",
+} as const;
+/**
+ * Exits and money out that are watched for being canceled or replaced in the wallet: each locks its button while it is pending, and such a
+ * transaction never gets a receipt. The watch goes on, and marks the record `unwatched`, which frees the button.
+ */
+export const isWatchedExit = (label: string): boolean =>
+  label === "Withdraw" || label === EARLIER_WITHDRAW_LABEL || Object.values(EARLIER_SEAT_LABELS).some((base) => label.startsWith(base));
+
 /** What it takes to tell that a transaction was canceled or replaced in the wallet, and so will never get a receipt. */
 export interface ReplacementWatch {
   owner: Address;

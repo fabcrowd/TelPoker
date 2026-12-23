@@ -73,7 +73,9 @@ Owner's words: "make a plan to build all of these leftovers ... build to full co
 - [x] `launch:drain` returns the test TEL of the faucet, gift and bot keys; the fork rehearsal drains and then moves to a second deployment; runbook `docs/LAUNCH.md` section 9a
 - [ ] On the real chain: the move to a deployment whose `HandLedger` has `setBlindLevel` (the owner's step; section 9a), and `launch:drain` sending for the first time
 - [ ] On the host: a server image with these (the page's part works against an older server and shows nothing new until then)
-- [ ] Not built: a way out for a player still seated on the old contracts after a move (no page and no operator tool; the runbook says to wait until every seat is empty)
+- [x] A way out for a player still seated on the old contracts after a move: the page's "Leave this seat" in the earlier-vault panel, and the operator's `launch:clear-seats` (PLAN §3.12 "Operator tooling"; `docs/LAUNCH.md` section 9a)
+- [ ] Unexplained from the day's proof runs: one new-player run where two bots did not sit within 30 s (a bot now logs "funding before sitting", so a repeat shows where it stopped), and process aborts with Windows exit code 3221226505 at the start of three runs (Windows logged no crash report and no low-memory event)
+- [ ] The owner's: Netlify has skipped every production build since 2026-12-23 08:32 UTC. Netlify bills 15 credits for each production deploy and none for a preview; the site made 48 production deploys in about 12 hours before the skipping began. Look at Team > Usage & billing
 
 ## Goal (owner, 2026-12-23): a player takes a bot's seat
 

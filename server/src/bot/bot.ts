@@ -251,6 +251,8 @@ class Bot implements HouseBot {
     if (rules === undefined) return;
     this.#notBeforeMs = Date.now() + REQUEST_GAP_MS;
     const range = { minBuyIn: BigInt(rules.minBuyIn), maxBuyIn: BigInt(rules.maxBuyIn) };
+    // Funding sends the bot's own transactions and can take many blocks; without this line a bot that is slow to sit looks idle.
+    this.#log.info({}, "funding before sitting");
     const amount = buyInAmount(await this.#fund(range), range.minBuyIn, range.maxBuyIn);
     if (amount === null) {
       this.#notBeforeMs = Date.now() + UNFUNDED_PAUSE_MS;

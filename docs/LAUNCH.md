@@ -293,26 +293,26 @@ Netlify deploys the web app from the same push by itself. When the web app needs
 
 A contract change needs a new deployment: new contracts, a new relayer and so a new set of keys. Nothing is copied from the old contracts. Money left in the old `PlayerVault` stays there until its owner withdraws it. Votes to double the blinds are one reason to move: the contracts deployed on Adiri before 2026-12-23 have no `setBlindLevel`.
 
-`npm` commands run on your own machine. `dc` commands run on the host. `npm run launch:rehearse:fork` rehearses the drain, the second deployment with `--again` and a withdrawal from the first vault afterwards. It does not rehearse the host, Netlify or the players' part.
+`npm` commands run on your own machine. `dc` commands run on the host. `npm run launch:rehearse:fork` rehearses the drain, the second deployment with `--again`, the clearing of seats still held on the first deployment with a hand open, and the withdrawals from the first vault afterwards. It does not rehearse the host, Netlify or the players' part.
 
 **Before the day**
 
 1. Put a server image that matches the new contracts on the host first (section 9, "Update to a new version").
 2. Tell players the time, and ask them to leave their seats by then. There is no tool for an announcement: post it in the player chat.
 
-**Empty the seats.** Do this while the server still runs. A graceful stop finishes or abandons the running hand and sweeps, and it removes nobody from a seat. The page's earlier-vault panel offers lobby balances only, so a stack left in a seat is hard to reach after the move.
+**Empty the seats.** Do this while the server still runs. A graceful stop finishes or abandons the running hand and sweeps, and it removes nobody from a seat. A stack left in a seat stays with the old contracts. After step 19 its owner can free it from the new site's cashier, and you can free every seat in step 10.
 
 3. `npm run launch:pause`. Proves: no deposit, no buy-in and no new hand. Players see that money cannot come in; leaving and withdrawing work.
 4. `dc --profile bots stop bots`. Each bot leaves its table through the running server.
 5. Wait for players to leave. The server removes a player who has been offline for 60 s to the lobby balance, while no hand can open. To remove the ones who keep the page open, run `dc stop caddy`, wait two minutes, then `dc start caddy`; the site's API is down meanwhile, and a page that reconnects before the server stops keeps any seat it still has.
-6. `npm run launch:status`. Go on only when every table says `every seat is empty`. There is no operator tool that removes one seat.
+6. `npm run launch:status`. Wait until every table says `every seat is empty`, as far as your players let you. A seat that is still held when the server is stopped is freed in step 10.
 
 **Stop and take the old money back**
 
 7. `dc stop server admin`. The last lines of `dc logs server` must not say `stopped with the hand still open`; if they do, start the server again, let it end or void the hand, and stop it.
 8. `npm run launch:sweep -- --server-stopped`. Proves: rake is in the treasury and hand fees are in the relayer. It normally finds nothing, because the server sweeps as it stops.
 9. `npm run launch:drain -- --return-to <your address> --server-stopped --bots-stopped --admin-stopped --dry-run`, then the same without `--dry-run`. Proves: the faucet, gift wallet and bots hold dust only. Leave the relayer and the operator out here.
-10. `npm run launch:status`. Note the old `PlayerVault` address (also `contracts.vault` in `infra/launch/deployment.adiri.json`). Then decide whether the old server will ever be started again, for example for a seat somebody still holds: start it with `dc start server` now, because it removes an offline player after 60 s, then repeat steps 7 and 8. Only when the answer is no, take the old relayer's and operator's test TEL: `npm run launch:drain -- --return-to <your address> --server-stopped --bots-stopped --keys relayer,operator`. Do it before step 11: after step 14 the command cannot reach the old keys. A server started later has no gas to remove anyone until `npm run launch:fund-operator` and `npm run launch:fund-relayer -- --amount <TEL>` have paid it, with the old keys and the old record still in place. The old compliance signer's gas and the treasury's rake stay in the kept keys; no command returns them.
+10. `npm run launch:status`. Note the old `PlayerVault` address (also `contracts.vault` in `infra/launch/deployment.adiri.json`). If a table does not say `every seat is empty`, run `npm run launch:clear-seats -- --server-stopped --dry-run`, then the same without `--dry-run`, and check the status again. It ends an open hand by the contract's own timeouts and frees every seat; each stack goes to its owner's lobby balance in the old vault. It signs with the relayer key, sends no TEL to anyone, and names `launch:fund-relayer` if the relayer cannot pay the gas. If it stops at `--max-wait-minutes` (default 20), run it again. Then decide whether the old server will ever be started again, for example for a seat somebody still holds. If yes, start it with `dc start server` now, because it removes an offline player after 60 s, then repeat steps 7 and 8. Only if no, take the old relayer's and operator's test TEL: `npm run launch:drain -- --return-to <your address> --server-stopped --bots-stopped --keys relayer,operator`. Do it before step 11: after step 14 the command cannot reach the old keys. A server started later has no gas to remove anyone until `npm run launch:fund-operator` and `npm run launch:fund-relayer -- --amount <TEL>` have paid it, with the old keys and the old record still in place. The old compliance signer's gas and the treasury's rake stay in the kept keys; no command returns them.
 
 **Deploy**
 
@@ -336,7 +336,9 @@ A contract change needs a new deployment: new contracts, a new relayer and so a 
 - Lobby balances start at zero. In the table page's cashier, "Balance in an earlier vault" offers Withdraw for what a wallet left in the old vault. Only the owner can take it.
 - The first deposit or buy-in asks the wallet to authorize a session key again.
 - An account that already claimed test TEL cannot claim again, because the claim is remembered in the database, unless the claim amount (`FAUCET_CLAIM_WEI`) is raised: then it can claim the difference.
-- A seat left on the old `HandLedger` is not shown anywhere. Its owner can still call `requestLeaveDirect(table)` on the old ledger from their own wallet, with a block explorer or a script, and then withdraw from the old vault. There is no page for that call, and no operator tool: this is a known gap. Avoid it by going on from step 6 only when `npm run launch:status` shows `every seat is empty` for every table.
+- A player whose seat was cleared in step 10 finds the stack in the old vault and takes it with Withdraw under "Balance in an earlier vault".
+- A player who is still seated on the old contracts sees "Seat at table N of an earlier deployment" in the cashier, once step 19 has named the old vault. "Leave this seat" moves the stack to the old vault, and Withdraw then sends it to the wallet. For a stalled hand the same row offers the timed exits when the contract permits them. This needs no operator key: it works from the player's own wallet, also when the old relayer has no gas.
+- You can do it for everyone. A seat on the old `HandLedger` can still be cleared after step 14 while the old relayer holds gas: `npm run launch:clear-seats -- --server-stopped --record infra/launch/deployment.adiri.<block>.json --dir <home>/.telcoinpoker/launch/adiri-old`, with `--dry-run` first. If that relayer was drained, send test TEL to its address first: `launch:fund-relayer` pays only the relayer of the current record.
 
 ## 10. When something goes wrong
 

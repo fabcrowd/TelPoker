@@ -8,15 +8,17 @@ import { loadRecord } from "../src/launch/record.js";
 import { forgeBuild } from "../src/table/anvil.js";
 
 // The operator commands of a deployed launch: launch-ops.ts <command> [flags]. Real chain unless --fork <folder> is given.
-const COMMANDS = ["status", "env", "add-tables", "fund-operator", "fund-relayer", "fund-faucet", "fund-gifts", "fund-bots", "pause", "unpause", "flag", "sweep", "drain"] as const;
+const COMMANDS = ["status", "env", "add-tables", "fund-operator", "fund-relayer", "fund-faucet", "fund-gifts", "fund-bots", "pause", "unpause", "flag", "sweep", "drain", "clear-seats"] as const;
 type Command = (typeof COMMANDS)[number];
 const VALUE_FLAGS: Record<Command, readonly string[]> = {
   status: [], env: ["--out", "--bots-out", "--api-origin", "--web-origin"], "add-tables": [], "fund-operator": ["--amount"], "fund-relayer": ["--amount"],
   "fund-faucet": ["--amount"], "fund-gifts": ["--amount"], "fund-bots": ["--amount"], pause: [], unpause: [], flag: ["--address", "--flags"], sweep: [], drain: ["--return-to", "--keys"],
+  "clear-seats": ["--record", "--max-wait-minutes"],
 };
 const BARE_FLAGS: Partial<Record<Command, readonly string[]>> = {
   "add-tables": ["--dry-run"], sweep: ["--server-stopped"],
   drain: ["--server-stopped", "--bots-stopped", "--admin-stopped", "--dry-run", "--help"],
+  "clear-seats": ["--server-stopped", "--dry-run", "--help"],
 };
 const ARTIFACT = fileURLToPath(new URL("../../contracts/out/HandLedger.sol/HandLedger.json", import.meta.url));
 
@@ -33,6 +35,17 @@ async function main(): Promise<number> {
   const command = COMMANDS.find((c) => c === name);
   if (command === undefined) throw new Error(`usage: launch-ops.ts ${COMMANDS.join("|")}`);
   const flags = parseFlags(rest, [...TARGET_FLAGS, ...VALUE_FLAGS[command]], BARE_FLAGS[command] ?? []);
+  // Before targetOf: this command also takes --dir on a fork.
+  if (command === "clear-seats") {
+    const { CLEAR_SEATS_HELP, clearSeatsOptions } = await import("../src/launch/clearSeatsPlan.js");
+    for (const line of CLEAR_SEATS_HELP) print(line);
+    if (flags.has("--help")) return 0;
+    const options = clearSeatsOptions(flags);
+    if (!existsSync(ARTIFACT)) await forgeBuild();
+    const { clearSeats } = await import("../src/launch/clearSeats.js");
+    const targetArgs = TARGET_FLAGS.filter((f) => flags.has(f)).map((f) => `${f} ${flags.get(f)}`).join(" ");
+    return (await clearSeats(options, targetArgs, print)) ? 0 : 1;
+  }
   const target = targetOf(flags);
   if (command === "drain") {
     const { DRAIN_HELP, drainOptions } = await import("../src/launch/drainPlan.js");

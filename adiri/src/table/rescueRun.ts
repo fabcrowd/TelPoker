@@ -19,7 +19,7 @@ const MAX_REFUSALS = 6;
 const POLL_MS = 1_500;
 /** A real-chain wait sleeps at most this long at a time, so the state is read again and the overall limit is checked. */
 const MAX_SLEEP_SECONDS = 30;
-const GAS_VOID = 800_000n;
+export const GAS_VOID = 800_000n;
 
 const artifacts = loadAllArtifacts();
 const ledgerAbi: Abi = artifacts.HandLedger.abi;
@@ -49,7 +49,8 @@ export interface RescueOutcome {
   lines: string[];
 }
 
-async function readState(r: ChainReader, labels: readonly { label: string; address: Address }[], mode: Mode): Promise<RescueState> {
+/** Exported for launch:clear-seats, which reads with no run keys: every seat is then an outside one. */
+export async function readState(r: ChainReader, labels: readonly { label: string; address: Address }[], mode: Mode): Promise<RescueState> {
   const { client, deployment } = r;
   const handId = await openHandId(r);
   const [cfg, unswept, unclaimedFees, nowSeconds] = await Promise.all([
