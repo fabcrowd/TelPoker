@@ -8,7 +8,7 @@ import { GAS } from "../../config.js";
 import { sweepBack } from "../../fund.js";
 import type { RunKeys } from "../../keys.js";
 import { lobbyOf, seatedAt, seatLeaving } from "../chainView.js";
-import { sleep, waitUntil } from "../player.js";
+import { waitUntil } from "../player.js";
 import type { TableInfo } from "./context.js";
 
 export type RecoveryStep =
@@ -19,6 +19,8 @@ export type RecoveryStep =
 /** Each step's own limit. A seat is paid only when the open hand ends, so leaving waits the longest. */
 export const STEP_LIMIT_MS: Record<RecoveryStep["kind"], number> = { leave: 180_000, withdraw: 120_000, send: 120_000 };
 const PENDING_MS = 60_000;
+/** The seat wait ends this long before its step's limit, so the failure reported is the one that names the seat. */
+const SEAT_WAIT_MARGIN_MS = 5_000;
 
 /** `wallets` are indexes into the run's player keys. All seats are left first, so the withdrawal takes their stacks too. */
 export function recoveryPlan(wallets: readonly number[], tables: readonly number[]): RecoveryStep[] {
@@ -97,14 +99,15 @@ function executor(input: RecoveryInput, actors: ReadonlyMap<number, Actor>): (st
     const owner = actor.signer.address;
     if (step.kind === "leave") {
       const { reader } = tables.find((t) => t.id === step.table) as TableInfo;
+      const deadline = Date.now() + STEP_LIMIT_MS.leave - SEAT_WAIT_MARGIN_MS;
       const seat = await seatedAt(reader, owner);
       if (!seat.seated) return;
       print(`recovery: wallet ${step.wallet} leaves table ${step.table}`);
       if (!(await seatLeaving(reader, seat.seat))) {
         await send(actor, log, { kind: "requestLeaveDirect", to: reader.deployment.ledger, abi: artifacts.HandLedger.abi as Abi, functionName: "requestLeaveDirect", args: [step.table], gas: GAS.requestLeave });
       }
-      // The outer limit reports a seat that stays; this wait ends with it.
-      while ((await seatedAt(reader, owner)).seated) await sleep(1_000);
+      // The outer limit cannot stop a running step: a wait with no end would keep the command alive after its report.
+      await waitUntil(`seat ${seat.seat} of table ${step.table} to be freed`, Math.max(0, deadline - Date.now()), async () => ((await seatedAt(reader, owner)).seated ? undefined : true), 1_000);
     } else if (step.kind === "withdraw") {
       const reader = (tables[0] as TableInfo).reader;
       const amount = await lobbyOf(reader, owner);

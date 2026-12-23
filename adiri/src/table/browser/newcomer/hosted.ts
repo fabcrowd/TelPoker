@@ -1,5 +1,5 @@
 // What a run against an already-running site knows: only what the site, its API and the real chain say.
-import { parseWeiString, type FaucetView, type LobbyTableView, type TableServiceConfig } from "@telcoinpoker/shared";
+import { parseWeiString, TEL_DECIMALS, type FaucetView, type LobbyTableView, type TableServiceConfig } from "@telcoinpoker/shared";
 import type { Address, PublicClient } from "viem";
 import { loadLaunchConfig } from "../../../launch/config.js";
 import { LAUNCH_CONFIG_FILE } from "../../../launch/paths.js";
@@ -18,9 +18,25 @@ async function getData<T>(api: string, path: string): Promise<T> {
   return body.data;
 }
 
-/** The claim the site's faucet would send now. */
+/**
+ * The most a walk funds when the launch config names no claim amount: twice the hosted claim of 1 test TEL. The bound
+ * exists so a wrong answer of the site cannot empty the test wallet.
+ */
+const MAX_FUNDING_UNCONFIGURED_WEI = 2n * 10n ** BigInt(TEL_DECIMALS);
+
+const configuredClaim = (): bigint | undefined => loadLaunchConfig(LAUNCH_CONFIG_FILE).funding.faucetClaimWei;
+
+/** The site names the amount and the test wallet may have to send it, so an amount far above the configured one is refused. */
+function bounded(wei: bigint): bigint {
+  const configured = configuredClaim();
+  const max = configured === undefined ? MAX_FUNDING_UNCONFIGURED_WEI : 2n * configured;
+  if (wei > max) throw new Error(`the site names a claim of ${wei} wei, more than the ${max} wei this run would fund from the test wallet`);
+  return wei;
+}
+
+/** The claim the site's faucet would send now. A refused claim is funded from the test wallet, so it is bounded too. */
 export async function hostedClaim(api: string): Promise<bigint> {
-  return claimToExpect(await getData<FaucetView>(api, "/api/faucet"));
+  return bounded(claimToExpect(await getData<FaucetView>(api, "/api/faucet")));
 }
 
 /**
@@ -29,8 +45,8 @@ export async function hostedClaim(api: string): Promise<bigint> {
  */
 export async function hostedFunding(api: string): Promise<{ wei: bigint; fromSite: boolean }> {
   const site = await getData<FaucetView>(api, "/api/faucet").then((f) => parseWeiString(f.amountWei)).catch(() => 0n);
-  if (site > 0n) return { wei: site, fromSite: true };
-  const wei = loadLaunchConfig(LAUNCH_CONFIG_FILE).funding.faucetClaimWei;
+  if (site > 0n) return { wei: bounded(site), fromSite: true };
+  const wei = configuredClaim();
   if (wei === undefined) throw new Error("neither the site's faucet nor the launch config names a claim amount");
   return { wei, fromSite: false };
 }
