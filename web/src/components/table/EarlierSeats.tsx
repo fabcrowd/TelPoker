@@ -67,16 +67,17 @@ function SeatRow({ seat, i, owner, reader, txs, press, setPress, release, refres
   const [refusal, setRefusal] = useState<string | null>(null);
   const handOpen = facts.handOpen ?? seat.handOpen;
   const leaving = facts.leaving ?? seat.leaving;
-  // Names the seat in a transaction's label: a record restored after a reload has no call, only its label.
+  // Names the seat in a transaction's label. The label is all that ties a record to its row once the row's own press is gone: after a
+  // reload, or after the panel remounted for another account and back. The list is the account's own.
   const which = `: table ${seat.table}, vault ${shortAddress(seat.vault)}`;
   // This seat's transaction waiting for a block. One canceled or replaced in the wallet (`unwatched`) gets no receipt and does not count.
-  const waiting = txs.txs.find((t) => t.status === "sent" && t.hash !== null && !t.unwatched && (t.call === undefined ? t.label.endsWith(which) : t.call === press?.call));
+  const waiting = txs.txs.find((t) => t.status === "sent" && t.hash !== null && !t.unwatched && t.label.endsWith(which));
   const onChain = waiting !== undefined;
   // The withdrawal's rule: locked while it waits for a block or is being read back, and for a while on a wallet prompt that never answers.
   const isPending = (p: Press | undefined): boolean =>
     onChain || (p !== undefined && !txs.txs.some((t) => t.call === p.call && t.unwatched) && (p.ended || requestBusy(p.since, Date.now())));
-  const restored = waiting?.call === undefined ? ACTIONS.find((a) => waiting?.label.startsWith(EARLIER_SEAT_LABELS[a])) : undefined;
-  const busy = isPending(press) ? (restored ?? press?.action ?? null) : null;
+  const sent = ACTIONS.find((a) => waiting?.label.startsWith(EARLIER_SEAT_LABELS[a]));
+  const busy = isPending(press) ? (sent ?? press?.action ?? null) : null;
   const inFlight = useRef(press);
   inFlight.current = press;
 
@@ -98,8 +99,12 @@ function SeatRow({ seat, i, owner, reader, txs, press, setPress, release, refres
       const outcome = await txs.runOutcome(`${EARLIER_SEAT_LABELS[action]}${which}`, call);
       // A replaced transaction ends only when its watch does, by which time a later press may own the seat.
       if (inFlight.current?.since !== mine.since) return;
-      if (outcome === "rejected") setRefusal(REJECTED_MESSAGE);
-      if (outcome === "failed") setRefusal("That did not go through. Try again.");
+      // Nothing was sent or the chain refused it: unlock at once. A read may never answer, and the seat is as it was.
+      if (outcome === "rejected" || outcome === "failed") {
+        setRefusal(outcome === "rejected" ? REJECTED_MESSAGE : "That did not go through. Try again.");
+        void Promise.all([refresh(), readNow()]);
+        return;
+      }
       hold({ ...mine, ended: true });
       // Unlock only on a reading made after the receipt.
       await Promise.all([refresh(), readNow()]);
@@ -130,6 +135,11 @@ function SeatRow({ seat, i, owner, reader, txs, press, setPress, release, refres
         {unitName()}
       </dd>
       <dd className="t-small c-3">Leaving moves this stack to your balance in that earlier vault, where Withdraw sends it to your wallet.</dd>
+      {seat.stale ? (
+        <dd className="t-small c-amber" data-testid={`earlier-seat-stale-${i}`}>
+          Not updated: the last read failed.
+        </dd>
+      ) : null}
       {handOpen !== false ? (
         <dd className="t-small c-2" data-testid={`earlier-seat-hand-${i}`}>
           {handText()}

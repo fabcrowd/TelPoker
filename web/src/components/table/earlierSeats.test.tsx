@@ -104,8 +104,11 @@ function fakeChain(chains: Partial<Record<Address, Deployment>>) {
   const sends: unknown[] = [];
   /** The account's mined transaction count: past the sent one's nonce (1), and with no receipt, it was replaced. */
   const wallet = { mined: 1 };
+  /** From when this is set, no contract read ever answers. */
+  const node = { hung: false };
   const reader = {
     request: async ({ method, params }: { method: string; params?: unknown[] | object }): Promise<unknown> => {
+      if (method === "eth_call" && node.hung) return new Promise(() => undefined);
       if (method === "eth_getBlockByNumber") return { timestamp: `0x${clock.now.toString(16)}` };
       if (method === "eth_chainId") return `0x${CHAIN_ID.toString(16)}`;
       if (method === "eth_getCode") return "0x60";
@@ -129,18 +132,18 @@ function fakeChain(chains: Partial<Record<Address, Deployment>>) {
       throw new Error(`No contract at ${to}`);
     },
   };
-  return { reader, clock, sends, wallet };
+  return { reader, clock, sends, wallet, node };
 }
 
 function setup(chains: Partial<Record<Address, Deployment>> = { [VAULT]: deployment(LEDGER) }, vaults: Address[] = VAULTS, listed: TxRecord[] = []) {
   const chain = fakeChain(chains);
   let finish: (outcome: TxOutcome) => void = () => undefined;
   const run = vi.fn((_label: string, _call: CallData) => new Promise<TxOutcome>((resolve) => (finish = resolve)));
-  const at = (txs: TxRecord[]) => (
-    <EarlierVaults owner={OWNER} reader={chain.reader} vaults={vaults} txs={{ txs, run: async (label, call) => (await run(label, call)) === "included", runOutcome: run }} />
+  const at = (txs: TxRecord[], owner: Address = OWNER) => (
+    <EarlierVaults owner={owner} reader={chain.reader} vaults={vaults} txs={{ txs, run: async (label, call) => (await run(label, call)) === "included", runOutcome: run }} />
   );
   const { rerender } = render(at(listed));
-  return { ...chain, run, show: (txs: TxRecord[]) => rerender(at(txs)), finish: (outcome: TxOutcome = "included") => act(async () => finish(outcome)) };
+  return { ...chain, run, show: (txs: TxRecord[], owner?: Address) => rerender(at(txs, owner)), finish: (outcome: TxOutcome = "included") => act(async () => finish(outcome)) };
 }
 
 /** The panel with the page's own transaction list, so that sending and watching are the real ones. */
@@ -330,6 +333,56 @@ describe("a seat at a table of an earlier deployment", () => {
     expect(text("earlier-seat-leave-0")).toBe("Waiting for the chain");
     t.show([{ ...record(2), unwatched: true }]);
     expect(button("earlier-seat-leave-0").disabled).toBe(false);
+  });
+
+  it("stays locked by its pending leave after the wallet switched to another account and back", async () => {
+    const t = setup();
+    await found();
+    await press("earlier-seat-leave-0");
+    const [label, call] = t.run.mock.calls[0]!;
+    const record: TxRecord = { id: 1, label, hash: HASH, status: "sent", message: null, call };
+    t.show([record]);
+    // The list is per account: the other account's holds no record.
+    t.show([], "0x00000000000000000000000000000000000000c9");
+    await found();
+    t.show([record]);
+    await found();
+    expect(button("earlier-seat-leave-0").disabled).toBe(true);
+    expect(text("earlier-seat-leave-0")).toBe("Waiting for the chain");
+  });
+
+  it.each(["rejected", "failed"] as const)("unlocks at once after a %s transaction, even when the chain then never answers", async (outcome) => {
+    const t = setup();
+    await found();
+    await press("earlier-seat-leave-0");
+    t.node.hung = true;
+    await t.finish(outcome);
+    await wait(0);
+    expect(screen.getByTestId("earlier-seat-result-0")).toBeTruthy();
+    expect(button("earlier-seat-leave-0").disabled).toBe(false);
+  });
+
+  it("says a row kept through a failed read is not updated, until a read works again", async () => {
+    const d = deployment(LEDGER);
+    setup({ [VAULT]: d });
+    await found();
+    gone("earlier-seat-stale-0");
+    d.broken = true;
+    await wait(10_000);
+    expect(text("earlier-seat-stale-0")).toBe("Not updated: the last read failed.");
+    d.broken = false;
+    await wait(10_000);
+    gone("earlier-seat-stale-0");
+  });
+
+  it("locks an earlier vault's Withdraw for a pending withdrawal that this panel did not send", async () => {
+    const record: TxRecord = { id: 1, label: "Withdraw from earlier vault", hash: HASH, status: "sent", message: null };
+    const t = setup({ [VAULT]: deployment(LEDGER, { table: 0, balance: ONE }) }, VAULTS, [record]);
+    await found();
+    expect(button("earlier-vault-withdraw-0").disabled).toBe(true);
+    expect(text("earlier-vault-pending-0")).toContain("A withdrawal from an earlier vault is pending.");
+    t.show([{ ...record, unwatched: true }]);
+    expect(button("earlier-vault-withdraw-0").disabled).toBe(false);
   });
 
   it("shows a seat for each earlier vault that has one", async () => {

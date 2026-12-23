@@ -64,9 +64,11 @@ export function EarlierVaults({ owner, reader, vaults, txs }: EarlierVaultsProps
   // A withdrawal is pending while its transaction waits for a block, however long. Before it has a hash it only waits for the wallet
   // prompt, and a prompt that never answers stops counting after a while (the cashier's rule), so it cannot lock the balance in.
   const onChain = txs.txs.some((t) => t.label === EARLIER_WITHDRAW_LABEL && t.status === "sent" && t.hash !== null && !t.unwatched);
-  // One canceled or replaced in the wallet gets no receipt: it no longer counts, however recent the press.
+  // A waiting one locks with or without this panel's own press, which a reload or a change of account and back loses. Its record does not
+  // say which vault it is from, so it locks every earlier vault's Withdraw until it lands. One canceled or replaced in the wallet gets
+  // no receipt: it no longer counts, however recent the press.
   const isPending = (vault: Address, since: number | undefined): boolean =>
-    since !== undefined && !txs.txs.some((t) => t.call === calls.current[vault] && t.unwatched) && (onChain || requestBusy(since, Date.now()));
+    onChain || (since !== undefined && !txs.txs.some((t) => t.call === calls.current[vault] && t.unwatched) && requestBusy(since, Date.now()));
 
   async function withdraw(vault: Address, balance: bigint): Promise<void> {
     if (isPending(vault, inFlight.current[vault])) return;
@@ -110,7 +112,8 @@ export function EarlierVaults({ owner, reader, vaults, txs }: EarlierVaultsProps
           {pending ? (
             <span className="t-small c-2" role="status" data-testid={`earlier-vault-pending-${i}`}>
               {" "}
-              Pending: {withWalletNote(balance)} to your wallet. It is not sent twice while it is pending.
+              {started[vault] === undefined ? "A withdrawal from an earlier vault is pending." : `Pending: ${withWalletNote(balance)} to your wallet.`} It is not sent twice
+              while it is pending.
             </span>
           ) : null}
         </div>

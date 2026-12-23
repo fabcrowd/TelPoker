@@ -15,6 +15,8 @@ export interface EarlierSeat {
   leaving: boolean;
   /** Null when it could not be read. */
   handOpen: boolean | null;
+  /** Set on a row kept from an earlier reading because the last one failed. */
+  stale?: boolean;
 }
 
 export interface SeatScan {
@@ -70,6 +72,6 @@ export async function earlierSeatsAt(reader: Eip1193Provider, vault: Address, ow
 /** The seats to show after a scan: what it read, and the last known row of whatever it could not read. */
 export function keepUnread(scan: SeatScan, known: readonly EarlierSeat[]): EarlierSeat[] {
   const { unread } = scan;
-  const kept = known.filter((s) => s.vault === scan.vault && (unread === "all" || unread.includes(s.table)));
+  const kept = known.filter((s) => s.vault === scan.vault && (unread === "all" || unread.includes(s.table))).map((s) => ({ ...s, stale: true }));
   return [...scan.seats, ...kept].sort((a, b) => a.table - b.table);
 }
