@@ -66,6 +66,11 @@ describe("the hands at the seats", () => {
     expect(screen.getByTestId("seat-1-mucked").textContent).toBe("Mucked");
   });
 
+  it("lie next to the final board, also when the last street arrived together with the result", () => {
+    render(<Stage {...stageProps} state={tableState({ hand: handOf({ board: [] }) })} result={resultOf([true, true], [true, true])} />);
+    expect(screen.getByTestId("board").querySelectorAll("[data-card]")).toHaveLength(5);
+  });
+
   it("show one card and keep the other face down", () => {
     render(<Stage {...stageProps} state={tableState({ hand: handOf({ board: BOARD }) })} result={resultOf([true, true], [false, true])} />);
     expect(openCards(1)).toEqual([BOB[1]]);

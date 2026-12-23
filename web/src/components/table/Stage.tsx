@@ -126,7 +126,8 @@ export function Stage(props: StageProps) {
   // The exact TEL value, when the text is in big blinds.
   const exact = (wei: string | bigint): string | undefined => (settings.units === "bb" ? amountText(wei, amounts).title : undefined);
   const slot = (seat: number): number => slotOf(seat, mySeat, count);
-  const board = hand ? hand.board : (result?.board ?? []);
+  // The result carries the final board. It counts for its own hand too: when the last street and the result arrive together, the held picture misses that street.
+  const board = hand && result?.handId !== hand.handId ? hand.board : (result?.board ?? []);
   // The hand just settled: shown until the next hand opens (a new hand id clears the winner badges and the final board).
   const settled = result !== null && (hand === null || hand.handId === result.handId) ? result : null;
   const dealt = holeDealt(hand);
@@ -347,7 +348,7 @@ export function Stage(props: StageProps) {
           if (!said || !props.onOpenChat) return null;
           const at = slots.seats[slot(s.seat)] ?? L.pot;
           const side = slots.side[slot(s.seat)] ?? "c";
-          if (revealOf(settled, s.seat, mySeat, null) !== null && bubbleOverRevealed(L, at, side, settings.cards, textScale)) return null;
+          if (revealOf(state, settled, s.seat, mySeat, null) !== null && bubbleOverRevealed(L, at, side, settings.cards, textScale)) return null;
           return <SpeechBubble key={`speech${said.id}`} message={said} layout={L} at={at} side={side} isHero={mySeat === s.seat} seatNo={s.seat} fit={textScale} onOpen={props.onOpenChat} />;
         })}
         {ownHole ? (
