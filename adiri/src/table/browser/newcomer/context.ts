@@ -31,6 +31,8 @@ export interface Ctx {
   browser: Browser;
   tables: TableInfo[];
   claimWei: bigint;
+  /** False on a running site without `--claim`: the newcomer gets `claimWei` from the test wallet instead. */
+  makeClaim: boolean;
   newcomer: Player;
   chains: WalletChains;
   layout: LayoutLog;

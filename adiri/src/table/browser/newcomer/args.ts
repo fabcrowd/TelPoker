@@ -2,7 +2,7 @@ import { getAddress, isAddress, type Address } from "viem";
 
 export type NewcomerArgs =
   | { mode: "fork"; headed: boolean; failAfterSit: boolean }
-  | { mode: "hosted"; headed: boolean; site: string; api: string; returnTo: Address }
+  | { mode: "hosted"; headed: boolean; claim: boolean; site: string; api: string; returnTo: Address }
   | { mode: "recover"; runId: string; api: string; returnTo: Address };
 
 const VALUE_FLAGS = ["--site", "--api", "--return-to", "--recover"] as const;
@@ -29,7 +29,7 @@ function split(argv: readonly string[]): Raw {
   const raw: Raw = { values: new Map(), switches: new Set() };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
-    if (arg === "--fork" || arg === "--headed" || arg === "--fail-after-sit") raw.switches.add(arg);
+    if (arg === "--fork" || arg === "--headed" || arg === "--fail-after-sit" || arg === "--claim") raw.switches.add(arg);
     else if ((VALUE_FLAGS as readonly string[]).includes(arg)) {
       const value = argv[++i];
       if (value === undefined || value.startsWith("--")) throw new Error(`${arg} needs a value`);
@@ -39,14 +39,20 @@ function split(argv: readonly string[]): Raw {
   return raw;
 }
 
+/** A fork is its own site. A running site caps claims per network per day, so a walk there spends one only when told to. */
+export const claimsOnSite = (args: NewcomerArgs): boolean => args.mode === "fork" || (args.mode === "hosted" && args.claim);
+
 /**
- * `--fork` for the local run; `--site`, `--api` and `--return-to` together for a running site on the real chain;
- * `--recover <runId>` with `--api` and `--return-to` only gets a crashed hosted run's TEL back.
+ * `--fork` for the local run; `--site`, `--api` and `--return-to` together for a running site on the real chain
+ * (`--claim` also makes the site's claim there); `--recover <runId>` with `--api` and `--return-to` only gets a crashed
+ * hosted run's TEL back.
  */
 export function parseNewcomerArgs(argv: readonly string[]): NewcomerArgs {
   const { values, switches } = split(argv);
   const headed = switches.has("--headed");
   const failAfterSit = switches.has("--fail-after-sit");
+  const claim = switches.has("--claim");
+  if (claim && (switches.has("--fork") || values.has("--recover"))) throw new Error("--claim is for a running site only");
   if (switches.has("--fork")) {
     if (values.size > 0) throw new Error("--fork takes no --site, --api, --return-to or --recover");
     return { mode: "fork", headed, failAfterSit };
@@ -60,5 +66,5 @@ export function parseNewcomerArgs(argv: readonly string[]): NewcomerArgs {
   }
   if (site === undefined || api === undefined || returnTo === undefined) throw new Error("use --fork, or --site <origin> --api <origin> --return-to <address>");
   const to = returnAddress(returnTo);
-  return { mode: "hosted", headed, site: originOf("--site", site), api: originOf("--api", api), returnTo: to };
+  return { mode: "hosted", headed, claim, site: originOf("--site", site), api: originOf("--api", api), returnTo: to };
 }

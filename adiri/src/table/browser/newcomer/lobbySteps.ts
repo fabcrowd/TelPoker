@@ -168,27 +168,39 @@ async function claimAnswer(ctx: Ctx, amount: string): Promise<"sent" | "cap"> {
   });
 }
 
-/** The site keeps its cap: check the refusal, then give the newcomer the claim's amount from the test wallet. */
-async function fundAfterRefusal(ctx: Ctx, amount: string): Promise<void> {
+/** Gives the newcomer the claim's amount from the test wallet and waits for the step to be done. */
+async function fundFromTestWallet(ctx: Ctx, amount: string): Promise<void> {
   const { page, address } = ctx.newcomer;
-  const answer = await faucetCall(ctx, "POST", "/api/faucet/claim");
-  if (answer.status !== 429 || !answer.text.includes("RATE_LIMITED")) throw new Error(`the refused claim answered ${answer.status} ${answer.text}`);
-  const balance = await ctx.client.getBalance({ address });
-  if (balance !== 0n) throw new Error(`the claim was refused, yet the newcomer holds ${balance} wei`);
   const operator = await makeActor("operator", loadTestKey(), ctx.mode);
   await send(operator, ctx.log, { kind: "fund", to: address, abi: [], functionName: "", args: [], gas: GAS.transfer, value: ctx.claimWei });
   await waitText(page, "tel", `Your wallet holds ${amount} chips`);
   await waitStep(page, "tel", "done");
   await ctx.shot("06-test-tel-from-test-wallet", page);
+}
+
+/** The site keeps its cap: check the refusal, then give the newcomer the claim's amount from the test wallet. */
+async function fundAfterRefusal(ctx: Ctx, amount: string): Promise<void> {
+  const { address } = ctx.newcomer;
+  const answer = await faucetCall(ctx, "POST", "/api/faucet/claim");
+  if (answer.status !== 429 || !answer.text.includes("RATE_LIMITED")) throw new Error(`the refused claim answered ${answer.status} ${answer.text}`);
+  const balance = await ctx.client.getBalance({ address });
+  if (balance !== 0n) throw new Error(`the claim was refused, yet the newcomer holds ${balance} wei`);
+  await fundFromTestWallet(ctx, amount);
   ctx.notChecked.push("step 4: the claim transfer, the second claim and the claim after a reload (the day's claims of this network are used up)");
   ctx.ok(`4. claim: refused for the day's cap of this network (429 RATE_LIMITED, nothing sent); the newcomer got the same ${ctx.claimWei} wei (${amount} chips) from the test wallet instead and the step is done; the claim transfer itself was not checked in this run`);
 }
 
-/** Step 4: a zero balance, one claim of test TEL, and no second one. Null when a running site refused the claim for the day's cap. */
+/** Step 4: a zero balance, one claim of test TEL, and no second one. Null when there is no claim transaction: none was made, or a running site refused it for the day's cap. */
 export async function claim(ctx: Ctx): Promise<{ faucet: Address; hash: Hex } | null> {
   const { page } = ctx.newcomer;
   const amount = shown(ctx.claimWei);
   await waitText(page, "tel", `Your wallet holds ${shown(0n)} chip`);
+  if (!ctx.makeClaim) {
+    await fundFromTestWallet(ctx, amount);
+    ctx.notChecked.push("step 4: the claim (not made: a hosted walk does not spend the site's claims; pass --claim to make it)");
+    ctx.ok(`4. no claim made: the newcomer was funded from the test wallet with ${ctx.claimWei} wei (${amount} chips) and the step is done; pass --claim to make the site's claim`);
+    return null;
+  }
   const button = step(page, "tel").getByRole("button", { name: /^Claim / });
   // A server that knows the network's cap is reached offers no button and says so in the step.
   if ((await waitUntil("the claim button or the day's cap", STEP_MS, async () => ((await button.count()) > 0 ? "button" : claimOutcome(ctx.mode, await textOf(page, "tel"), amount) === "cap" ? "cap" : undefined))) === "cap") {

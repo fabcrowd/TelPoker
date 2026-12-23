@@ -1,6 +1,8 @@
 // What a run against an already-running site knows: only what the site, its API and the real chain say.
 import { parseWeiString, type FaucetView, type LobbyTableView, type TableServiceConfig } from "@telcoinpoker/shared";
 import type { Address, PublicClient } from "viem";
+import { loadLaunchConfig } from "../../../launch/config.js";
+import { LAUNCH_CONFIG_FILE } from "../../../launch/paths.js";
 import { ADIRI } from "../../../network.js";
 import { loadAllArtifacts } from "../../artifacts.js";
 import type { Deployment, TableConfigInput } from "../../deploy.js";
@@ -19,6 +21,18 @@ async function getData<T>(api: string, path: string): Promise<T> {
 /** The claim the site's faucet would send now. */
 export async function hostedClaim(api: string): Promise<bigint> {
   return claimToExpect(await getData<FaucetView>(api, "/api/faucet"));
+}
+
+/**
+ * What a walk that makes no claim funds the newcomer with: the site's claim amount, whatever state its faucet is in. A
+ * faucet that is off names no amount, so the launch config the site is deployed from supplies it.
+ */
+export async function hostedFunding(api: string): Promise<{ wei: bigint; fromSite: boolean }> {
+  const site = await getData<FaucetView>(api, "/api/faucet").then((f) => parseWeiString(f.amountWei)).catch(() => 0n);
+  if (site > 0n) return { wei: site, fromSite: true };
+  const wei = loadLaunchConfig(LAUNCH_CONFIG_FILE).funding.faucetClaimWei;
+  if (wei === undefined) throw new Error("neither the site's faucet nor the launch config names a claim amount");
+  return { wei, fromSite: false };
 }
 
 /** A network that used up its claims of the day is no reason to stop: step 4 checks the refusal and carries on. */
