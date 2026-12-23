@@ -1,6 +1,6 @@
 // The first thing that keeps a visitor from a seat. Pure, so every case can be tested without a wallet or a server.
 import { parseWeiString, type LobbyTableView, type MyAccount } from "@telcoinpoker/shared";
-import { hasFreeSeat, isOpen } from "../lobby/tables";
+import { botSeatsToTake, hasFreeSeat, isOpen } from "../lobby/tables";
 import { GAS_MARGIN_WEI } from "./steps";
 import type { Onboarding } from "./useOnboarding";
 
@@ -9,14 +9,16 @@ export type Diagnosis =
   | { kind: "seated"; tableId: number }
   /** Enough in the wallet, too little in the lobby balance. */
   | { kind: "deposit"; tableId: number }
-  | { kind: "ready"; tableId: number };
+  /** `botSeat`: the table is full and the seat to be had is a house bot's. */
+  | { kind: "ready"; tableId: number; botSeat?: true };
 
 const minBuyIn = (table: LobbyTableView): bigint => parseWeiString(table.minBuyIn);
 
-/** The open table with the smallest buy-in, among those with a free seat if there are any. */
+/** The open table with the smallest buy-in, among those with a free seat if there are any, else those with a bot seat to take. */
 export function cheapestTable(tables: readonly LobbyTableView[]): LobbyTableView | null {
   const free = tables.filter(hasFreeSeat);
-  return (free.length > 0 ? free : tables.filter(isOpen)).reduce<LobbyTableView | null>((best, t) => (best === null || minBuyIn(t) < minBuyIn(best) ? t : best), null);
+  const takeable = tables.filter((t) => botSeatsToTake(t) > 0);
+  return (free.length > 0 ? free : takeable.length > 0 ? takeable : tables.filter(isOpen)).reduce<LobbyTableView | null>((best, t) => (best === null || minBuyIn(t) < minBuyIn(best) ? t : best), null);
 }
 
 type Facts = Pick<Onboarding, "states" | "wallet" | "network" | "balances" | "seatedAt" | "settled" | "walletAccount">;
@@ -35,5 +37,6 @@ export function diagnose({ states, wallet, network, balances, seatedAt, settled,
   if (balances === null) return { kind: "unreadable" };
   const short = minBuyIn(table) - balances.lobby;
   if (short > 0n) return balances.wallet >= short + GAS_MARGIN_WEI ? { kind: "deposit", tableId: table.id } : { kind: "getTel" };
-  return hasFreeSeat(table) ? { kind: "ready", tableId: table.id } : { kind: "noSeat" };
+  if (hasFreeSeat(table)) return { kind: "ready", tableId: table.id };
+  return botSeatsToTake(table) > 0 ? { kind: "ready", tableId: table.id, botSeat: true } : { kind: "noSeat" };
 }

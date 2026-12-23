@@ -146,7 +146,7 @@ function Fix({ found, onboarding, network, me, chainId }: SetupCheckProps & Shar
       );
     case "ready":
       return say(
-        "Everything is ready. Pick a free seat and choose your buy-in.",
+        found.botSeat ? "Everything is ready. Every seat is taken, but you can take a bot's seat." : "Everything is ready. Pick a free seat and choose your buy-in.",
         <Link href={`/table/${found.tableId}`} className="btn">
           Go to table {found.tableId}
         </Link>,

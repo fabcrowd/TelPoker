@@ -15,9 +15,18 @@ export const isFull = (table: LobbyTableView): boolean => table.seats.length >= 
 
 export const hasFreeSeat = (table: LobbyTableView): boolean => isOpen(table) && !isFull(table);
 
+/** House bot seats at a full table that a player can still ask for; none on a table service that takes no claims. */
+export function botSeatsToTake(table: LobbyTableView): number {
+  const { claims } = table;
+  if (claims === undefined || !isOpen(table) || !isFull(table)) return 0;
+  return table.seats.filter((s) => s.bot && !claims.includes(s.seat)).length;
+}
+
+export const botSeatsText = (n: number): string => `Full · ${n} bot ${n === 1 ? "seat" : "seats"} you can take`;
+
 export function filterTables(tables: readonly LobbyTableView[], { hideFull, search }: LobbyFilter): LobbyTableView[] {
   const wanted = search.trim().toLowerCase();
-  return tables.filter((t) => !(hideFull && isFull(t)) && t.name.toLowerCase().includes(wanted));
+  return tables.filter((t) => !(hideFull && isFull(t) && botSeatsToTake(t) === 0) && t.name.toLowerCase().includes(wanted));
 }
 
 export function mySeat(table: LobbyTableView, username: string | null): LobbySeatView | null {
@@ -30,10 +39,11 @@ const companyRank = (table: LobbyTableView): number => (table.seats.some((s) => 
 /**
  * A table with a free seat that the player can buy in at: where people sit first, then where bots join, so a hand can start; then in list order. One where the player already sits is passed over: a player holds
  * one seat per table. `reachWei` is what the player could buy in with; while it is unknown (null) every table counts as affordable.
+ * A full table with a bot seat to take comes after every table with a free seat.
  */
 export function quickSeat(tables: readonly LobbyTableView[], username: string | null, reachWei: bigint | null = null): LobbyTableView | null {
-  const open = tables.filter((t) => hasFreeSeat(t) && mySeat(t, username) === null && (reachWei === null || parseWeiString(t.minBuyIn) <= reachWei));
-  return open.sort((a, b) => companyRank(a) - companyRank(b))[0] ?? null;
+  const open = tables.filter((t) => (hasFreeSeat(t) || botSeatsToTake(t) > 0) && mySeat(t, username) === null && (reachWei === null || parseWeiString(t.minBuyIn) <= reachWei));
+  return open.sort((a, b) => Number(isFull(a)) - Number(isFull(b)) || companyRank(a) - companyRank(b))[0] ?? null;
 }
 
 export function stackAtTables(tables: readonly LobbyTableView[], username: string | null): bigint {

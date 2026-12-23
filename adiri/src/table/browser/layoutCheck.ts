@@ -111,6 +111,8 @@ const COLLECT_JS = `(() => {
     const plate = q('seat-' + n + '-plate');
     if (plate) {
       add(plate, 'seat-' + n + '-plate', ['seat-plate'], Object.assign({ seat: n }, withScroll(plate)));
+      const take = plate.querySelector('[data-testid="take-seat-button"]');
+      if (take) add(take, 'seat-' + n + '-take-seat', ['seat-plate'], Object.assign({ seat: n }, withScroll(take)));
       for (const cls of ['name', 'stack']) { const t = plate.querySelector('.' + cls); if (t) add(t, 'seat-' + n + '-' + cls, ['plate-text'], Object.assign({ seat: n }, withScroll(t))); }
     }
     // Every tag hangs at its seat. Only the last action has a test id; Fold, All in, Won and Leaving are named by their kind.
@@ -147,6 +149,11 @@ const COLLECT_JS = `(() => {
   const potEl = q('pot');
   const pile = potEl && potEl.parentElement ? potEl.parentElement.querySelector('.tp-chipstack') : null;
   if (pile) add(pile, 'pot-pile', ['pot']);
+  // Neither the pot's caption nor the dealer chip has a test id.
+  const potLabel = potEl && potEl.closest('.tp-pot') ? potEl.closest('.tp-pot').querySelector('.label') : null;
+  if (potLabel) add(potLabel, 'pot-label', ['pot-label']);
+  const dealerChip = stageEl ? stageEl.querySelector('.tp-dealer') : null;
+  if (dealerChip) add(dealerChip, 'dealer-chip', ['dealer']);
   one('pot-split', ['pot']);
   one('pot-chips', ['pot']);
   one('deck', ['deck']);

@@ -167,6 +167,11 @@ describe("the common questions", () => {
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
   });
 
+  it("say that a bot's seat at a full table can be taken, where the page offers it", async () => {
+    await show(null);
+    expect(answer("Am I playing against bots?").textContent).toContain("Where a full table shows Take this seat on a bot, you can take that seat: the bot leaves when the current hand ends and you join the next one.");
+  });
+
   it("link only to parts of the page that exist", async () => {
     await show(null);
     const inPage = [...document.querySelectorAll<HTMLAnchorElement>('#faq a[href^="#"]')];

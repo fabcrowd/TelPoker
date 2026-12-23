@@ -171,6 +171,17 @@ describe("TableHub", () => {
     expect(loop.state().holds).toEqual([]);
   });
 
+  it("hands a claim on a seat to the table, from a proven session key only", async () => {
+    const { loop, a } = build();
+    await loop.start();
+    await a.send({ type: "claimSeat", table: 1, seat: 1 });
+    expect(a.errors()).toEqual(["NOT_AUTHENTICATED"]);
+    await a.auth();
+    await a.send({ type: "claimSeat", table: 1, seat: 1 });
+    // The table's own answer: the message reached the loop.
+    expect(a.inbox.at(-1)).toEqual({ type: "error", code: "REJECTED", message: "You already have a seat or a request at this table." });
+  });
+
   it("replays state to a reconnecting owner and counts it online again", async () => {
     const { hub, loop, a } = build();
     await loop.start();

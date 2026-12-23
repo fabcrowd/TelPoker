@@ -121,9 +121,19 @@ describe("GET /api/tables", () => {
         handInPlay: false,
         pot: null,
         stats: { handsSettled: 0, handsPerHour: null, avgPotBb: null },
+        claims: [],
       },
     ]);
     expect(raw).not.toMatch(/0x/);
+  });
+
+  it("names the claimed seats by their number only", async () => {
+    const { s, read } = await start([{ seat: 2, stack: 1_000n }]);
+    const state = s.loop.state.bind(s.loop);
+    s.loop.state = () => ({ ...state(), claims: [{ seat: 2, username: "dave" }] });
+    const { raw, tables } = await read();
+    expect(tables[0]?.claims).toEqual([2]);
+    expect(raw).not.toContain("dave");
   });
 
   it("passes a seat's portrait through", async () => {

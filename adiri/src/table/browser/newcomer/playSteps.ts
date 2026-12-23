@@ -4,7 +4,7 @@ import { fetchRunLogs } from "../../auditFetch.js";
 import { perform } from "../act.js";
 import { ensureDrawerOpen } from "../drawer.js";
 import { addTel, leaveTable, renewSessionKeyIfAsked, settleKeyDecision, sitDown, withdrawAll } from "../onboard.js";
-import { sleep, waitUntil } from "../player.js";
+import { sleep, waitUntil, type Player } from "../player.js";
 import { decide } from "../policy.js";
 import { snapshotOf } from "../snapshot.js";
 import { bigBlindOf, startBlindsVote, startBotVoteByRightClick, waitForBar } from "../voteSteps.js";
@@ -39,20 +39,19 @@ export async function shootResult(ctx: Ctx, name: string): Promise<void> {
   await ctx.shot(name, page);
 }
 
-export async function openTableAt(ctx: Ctx, table: TableInfo): Promise<void> {
-  const p = ctx.newcomer;
+export async function openTableAt(ctx: Ctx, table: TableInfo, p: Player = ctx.newcomer): Promise<void> {
   await p.page.goto(`${ctx.site}/table/${table.id}`);
   await waitUntil(`table ${table.id} to be up`, STEP_MS, async () => {
     const { state } = await snapshotOf(p.page);
     return state === "ready" || state === "needs-session-key" ? true : undefined;
   });
   await settleKeyDecision(p);
-  if ((await snapshotOf(p.page)).state === "ready") await waitProven(ctx, table);
+  if ((await snapshotOf(p.page)).state === "ready") await waitProven(p, table);
 }
 
 /** "ready" says the key is active on chain; the game channel proves it a moment later, and refuses a seat until then. */
-async function waitProven(ctx: Ctx, table: TableInfo): Promise<void> {
-  const state = ctx.newcomer.page.getByTestId("connection-state");
+export async function waitProven(p: Player, table: TableInfo): Promise<void> {
+  const state = p.page.getByTestId("connection-state");
   await waitUntil(`table ${table.id}: the game channel to prove the session key`, STEP_MS, async () => ((await state.getAttribute("title"))?.includes("session key proven") ? true : undefined), 100);
 }
 
@@ -86,7 +85,7 @@ export async function quietTable(ctx: Ctx, table: TableInfo, depositWei: bigint)
   ctx.ok(`6. table ${table.id} (no bots): deposited ${shown(depositWei)} chips, sat with ${shown(table.minBuyIn)}, no bot and no hand for 20 s, left and the stack is back in the lobby balance`);
 }
 
-async function sitWithBots(ctx: Ctx, table: TableInfo): Promise<number> {
+export async function sitWithBots(ctx: Ctx, table: TableInfo): Promise<number> {
   const p = ctx.newcomer;
   const started = Date.now();
   const seat = await sitDown(p, table.minBuyIn, 0, table.reader);
@@ -152,7 +151,7 @@ async function playHands(ctx: Ctx, table: TableInfo, wanted: number, measure: bo
  * Seconds until the bots left. Null on a live site when another player is seated: the bots stay for that player, so their leaving cannot
  * be seen in this run. A fork has no other player, so there the bots must leave.
  */
-async function botsGone(ctx: Ctx, table: TableInfo): Promise<number | null> {
+export async function botsGone(ctx: Ctx, table: TableInfo): Promise<number | null> {
   const started = Date.now();
   const { page } = ctx.newcomer;
   const outcome = await waitUntil(`table ${table.id}: the bots to leave`, BOTS_LEAVE_MS, async () => {

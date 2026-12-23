@@ -43,4 +43,6 @@ export interface LobbyTableView {
   /** The pot of the hand in play, or null between hands. */
   pot: string | null;
   stats: LobbyTableStats;
+  /** Seat numbers of the bot seats somebody has claimed. Absent only from an older table service. */
+  claims?: number[];
 }

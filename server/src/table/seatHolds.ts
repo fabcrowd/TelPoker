@@ -1,5 +1,5 @@
-// A seat that ran out of chips is kept for its player for a moment (PLAN 3.12). The contract has already freed it, so the hold
-// is only the table service's promise: every buy-in goes through its relayer. Memory only; nothing here blocks a hand or an exit.
+// A seat that ran out of chips, or was claimed from a house bot, is kept for its player for a moment (PLAN 3.12). The contract has
+// already freed it, so the hold is only the table service's promise: every buy-in goes through its relayer. Memory only; nothing here blocks a hand or an exit.
 import type { SeatHoldView } from "@telcoinpoker/shared";
 import type { Address } from "viem";
 
@@ -16,19 +16,23 @@ export class SeatHolds {
     private readonly options: { ms: number; now: () => number; changed: () => void },
   ) {}
 
-  add(seat: number, owner: Address, username: string): void {
+  add(seat: number, owner: Address, username: string, claim = false): void {
     const who = owner.toLowerCase();
     this.#drop(who);
     const timer = setTimeout(() => {
       this.#holds.delete(who);
       this.options.changed();
     }, this.options.ms);
-    this.#holds.set(who, { seat, username, owner: who, untilMs: this.options.now() + this.options.ms, timer });
+    this.#holds.set(who, { seat, username, owner: who, untilMs: this.options.now() + this.options.ms, timer, ...(claim ? { claim } : {}) });
   }
 
   /** True while the seat is held for somebody other than `owner`. */
   blocks(seat: number, owner: Address): boolean {
     return this.#live().some((h) => h.seat === seat && h.owner !== owner.toLowerCase());
+  }
+
+  has(owner: Address): boolean {
+    return this.#live().some((h) => h.owner === owner.toLowerCase());
   }
 
   release(owner: Address): void {
@@ -40,7 +44,7 @@ export class SeatHolds {
   }
 
   view(): SeatHoldView[] {
-    return this.#live().map(({ seat, username, untilMs }) => ({ seat, username, untilMs }));
+    return this.#live().map(({ seat, username, untilMs, claim }) => ({ seat, username, untilMs, ...(claim === undefined ? {} : { claim }) }));
   }
 
   #live(): Hold[] {

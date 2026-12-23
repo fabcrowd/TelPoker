@@ -43,6 +43,36 @@ describe("SeatView feedback", () => {
     expect(css).toMatch(/\.tp-stage\.portrait\) \.botRowTag \{ display: none; \}/);
   });
 
+  // The plate grows by the button and the seat is centred on its spot: at the top of the phone's felt the BOT tag left it.
+  it("on a phone makes room at a top seat with the Take button, so its BOT tag stays on the felt", () => {
+    const css = readFileSync("src/components/table/Table.module.css", "utf8");
+    expect(css).toMatch(/^:global\(\.tp-stage\.portrait \.tp-seat\[data-side="t"\]\):has\(\.takeSeat\) \{ translate: 0 \d+px; \}/m);
+  });
+
+  // Every seat, tag, bet and dealer position is tuned to the plate without the button.
+  it("gives the Take button the room of the stack line, so the plate keeps its height", () => {
+    render(<SeatView {...base} seat={{ ...seat!, bot: true }} take />);
+    // The figure stays in the page, unseen: the browser run reads a seat's stack to know that it is occupied.
+    expect(screen.getByTestId("seat-0-plate").contains(screen.getByTestId("seat-0-stack"))).toBe(true);
+    const css = readFileSync("src/components/table/Table.module.css", "utf8");
+    expect(css).toMatch(/^:global\(\.tp-plate\):has\(\.takeSeat\) :global\(\.stack\) \{ display: none; \}/m);
+    const lamp = readFileSync("src/app/table/lamplight.css", "utf8");
+    const size = /^\.tp-stage \.tp-plate \.stack \{ font-size: (.+); \}/m.exec(lamp)?.[1];
+    expect(size).toBeDefined();
+    expect(css).toContain(`:global(.tp-stage:not(.portrait)) .takeSeat { min-height: 0; height: calc(1.15 * ${size}); vertical-align: top; }`);
+  });
+
+  it("names the Take button by its seat, as two bot seats offer two", () => {
+    render(<SeatView {...base} seatNo={2} seat={{ ...seat!, bot: true }} take />);
+    expect(screen.getByRole("button", { name: "Take this seat, seat 3" }).textContent).toBe("Take this seat");
+  });
+
+  it("draws the Take button above the bot's cards, which lie over its edge on a phone", () => {
+    const css = readFileSync("src/components/table/Table.module.css", "utf8");
+    const cards = Number(/^\.cardsBox \{[^}]*z-index: (\d+)/m.exec(css)?.[1]);
+    expect(Number(/^\.takeSeat \{[^}]*z-index: (\d+)/m.exec(css)?.[1])).toBeGreaterThan(cards);
+  });
+
   it("has no badge for a visitor", () => {
     render(<SeatView {...base} />);
     expect(screen.queryByTestId("seat-0-bot-badge")).toBeNull();

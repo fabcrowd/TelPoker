@@ -163,6 +163,12 @@ export type PlayerCall = BuyInCall | LeaveCall | ActCall;
 
 export type ActResult = ({ applied: true; event: ActedEvent } & BlockTime) | { applied: false };
 
+/** Why the chain would not let a player buy in once a claimed seat is free. */
+export type ClaimBlocker = "staff" | "paused" | "flagged" | "balance" | "sessionKey";
+
+/** A claim needs a session key that lasts at least this long: the hand, the removal and the buy-in come first. */
+export const CLAIM_KEY_MARGIN_SECONDS = 600;
+
 /**
  * Everything the table loop does on the chain. A write queues its transaction at once, in call order, and resolves
  * when the transaction is included. Any revert, failed send or timeout halts the relayer behind it: the promise
@@ -210,6 +216,8 @@ export interface ChainAdapter {
   halt(reason: string): void;
   /** The owner's session key when it is set and unexpired at the latest block, else null. */
   activeSessionKey(owner: Address): Promise<Address | null>;
+  /** Reads only. Null when the player could buy in for `minBuyIn` and sign for it a while yet. */
+  claimBlocker(player: Address, minBuyIn: bigint): Promise<ClaimBlocker | null>;
   /** Relayer-only leave of a seat: paid at once between hands, at hand end otherwise. Rejects with CallRevertedError, without halting, when the chain refuses it. */
   removeSeat(table: number, seat: number): Promise<Included>;
   /** Relayer-only, between hands: the blinds of creation times 2^level. Null, with nothing sent, when the chain would refuse it. */

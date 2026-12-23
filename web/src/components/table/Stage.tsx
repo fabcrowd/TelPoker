@@ -51,6 +51,8 @@ export interface StageProps {
   commitment: CommitmentCheck | null;
   result: HandResultView | null;
   canSit: boolean;
+  /** Bot seats at a full table that the viewer may take now. */
+  takeSeats?: number[];
   /** Free seats the table service keeps for other players. */
   heldSeats?: number[];
   /** The Sit buttons are shown but wait for the table service to accept the session key. */
@@ -319,6 +321,7 @@ export function Stage(props: StageProps) {
               seconds={remaining === null ? null : Math.ceil(remaining / 1000)}
               pendingLeave={seat ? state.pending.some((p) => p.kind === "leave" && p.username === seat.username) || (props.leaving === true && mySeat === seatNo) : false}
               canSit={props.canSit}
+              take={props.takeSeats?.includes(seatNo)}
               held={props.heldSeats?.includes(seatNo)}
               keyPending={props.keyPending}
               minBuyIn={state.rules.minBuyIn}
