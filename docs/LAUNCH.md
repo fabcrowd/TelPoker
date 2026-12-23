@@ -160,7 +160,7 @@ On 2026-12-22 the package could be pulled without a login, so the VPS needs no t
    ```
    cp infra/.env.example infra/.env
    chmod 600 infra/.env
-   openssl rand -hex 32    # once for POSTGRES_PASSWORD, once for SSR_SHARED_SECRET
+   openssl rand -hex 32    # once each for POSTGRES_PASSWORD, SSR_SHARED_SECRET and ADMIN_PASSWORD
    nano infra/.env
    ```
 
@@ -216,6 +216,7 @@ If the certificate does not arrive, read `dc logs caddy`. The usual causes are a
 - Netlify forwards `/admin` to the API host (`netlify.toml`), and Caddy forwards it to the `admin` service.
 - It is read-only: it has no route that writes, and it opens every database transaction read-only. It holds no key, so pausing, flagging and funding stay with the `launch:` commands. It shows wallets beside usernames, which the public site never does: keep screenshots private.
 - There is no lockout after wrong passwords, so keep a long random one: `openssl rand -hex 32`. To change it, edit `infra/.env` and run `dc up -d --no-deps admin`.
+- First start on a host that ran without it: `git pull`, add `ADMIN_PASSWORD` to `infra/.env`, start it with the command below, then `dc restart caddy` (open game channels drop and the pages connect again).
 - An update of the dashboard alone, without touching the running tables: `SERVER_IMAGE=ghcr.io/fabcrowd/telcoinpoker-server:<SHA> docker compose -f infra/docker-compose.yml up -d --no-deps admin`. A later plain `dc up -d` puts it back on the image that `infra/.env` names.
 - No answer: `dc ps admin` and `dc logs admin`.
 

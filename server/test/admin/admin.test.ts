@@ -223,6 +223,11 @@ describe("settings", () => {
       expect(() => loadAdminEnv({ DATABASE_URL: "postgres://u:p@h/d", ADMIN_PASSWORD })).toThrow(/^Invalid config key ADMIN_PASSWORD$/);
     }
   });
+  it("refuses the value of the public example file", () => {
+    const line = /^ADMIN_PASSWORD=(.*?)\r?$/m.exec(readFileSync(fileURLToPath(new URL("../../../infra/.env.example", import.meta.url)), "utf8"));
+    expect(line).not.toBeNull();
+    expect(() => loadAdminEnv({ DATABASE_URL: "postgres://u:p@h/d", ADMIN_PASSWORD: line?.[1] })).toThrow("ADMIN_PASSWORD");
+  });
   it("asks Postgres for read-only transactions", () => {
     expect(new URL(loadAdminEnv({ DATABASE_URL: "postgres://u:p@h:5432/d", ADMIN_PASSWORD: PASSWORD }).databaseUrl).searchParams.get("options")).toBe("-c default_transaction_read_only=on");
   });
