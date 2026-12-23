@@ -214,7 +214,7 @@ describe("the form", () => {
   const authorization = `Basic ${Buffer.from(`admin:${PASSWORD}`).toString("base64")}`;
   const app = (on = true) =>
     buildAdminApp({
-      db, password: PASSWORD, serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => ({ ready: null, tables: [] }),
+      db, password: PASSWORD, serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => ({ ready: null, tables: [], claimWei: null }),
       balances: async () => held, ...(on ? { gifting: { gifts, webOrigin: ORIGIN } } : {}),
     });
   const url = `/admin/gift?to=${ALICE}`;

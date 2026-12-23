@@ -84,7 +84,7 @@ describe("the setup check", () => {
     vi.mocked(loadBalances).mockReturnValue(new Promise(() => undefined));
     fireEvent.click(check().getByRole("button", { name: /^Claim / }));
     await settle();
-    const sending = screen.getAllByRole<HTMLButtonElement>("button", { name: "Sending your test TEL…" });
+    const sending = screen.getAllByRole<HTMLButtonElement>("button", { name: "Sending your TEL…" });
     expect(sending.map((b) => b.disabled)).toEqual([true, true]);
     answer({ data: CLAIM, meta: undefined } as never);
     await settle();

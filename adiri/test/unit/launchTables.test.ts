@@ -187,7 +187,7 @@ describe("the env files", () => {
     expect(server).toEqual({
       TELCOIN_NETWORK: "adiri", TABLE_IDS: "1,2,3,4", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), COMPLIANCE_REGISTRY_ADDRESS: addr(1),
       RELAYER_PRIVATE_KEY: key("relayer"), TABLE_RPC_URL: rpcUrlFor("real"), RELAYER_MIN_BALANCE_WEI: String(low),
-      FAUCET_PRIVATE_KEY: key("faucet"), FAUCET_CLAIM_WEI: "5000000000000000", HOUSE_BOTS: `2:${botAddress(1)},${botAddress(2)};3:${botAddress(3)}`,
+      FAUCET_PRIVATE_KEY: key("faucet"), FAUCET_CLAIM_WEI: "1000000000000000000", HOUSE_BOTS: `2:${botAddress(1)},${botAddress(2)};3:${botAddress(3)}`,
     });
     expect(parseEnvFile(readFileSync(botsOut, "utf8"))).toEqual({
       TELCOIN_NETWORK: "adiri", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), TABLE_RPC_URL: rpcUrlFor("real"),
@@ -224,7 +224,7 @@ describe("the env files", () => {
 
 describe("the faucet's claim amount", () => {
   it("is optional in the config, and without it the server keeps its own default", () => {
-    expect(config.funding.faucetClaimWei).toBe(5_000_000_000_000_000n);
+    expect(config.funding.faucetClaimWei).toBe(1_000_000_000_000_000_000n);
     const raw = JSON.parse(readFileSync(LAUNCH_CONFIG_FILE, "utf8")) as { funding: Record<string, unknown> };
     delete raw.funding.faucetClaimWei;
     expect(parseLaunchConfig(JSON.stringify(raw)).funding.faucetClaimWei).toBeUndefined();

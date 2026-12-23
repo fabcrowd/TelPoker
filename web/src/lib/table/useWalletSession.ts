@@ -180,11 +180,11 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
     };
   }, [refresh, provider]);
 
-  const ensureChain = useCallback(async (): Promise<boolean> => {
-    if (!provider || !config) return false;
+  const moveToTableChain = useCallback(async (from: Eip1193Provider | null): Promise<boolean> => {
+    if (!from || !config) return false;
     try {
-      if (network) await ensureTelcoinNetwork(provider as EIP1193Provider, network);
-      else await provider.request({ method: "wallet_switchEthereumChain", params: [{ chainId: `0x${config.chainId.toString(16)}` }] });
+      if (network) await ensureTelcoinNetwork(from as EIP1193Provider, network);
+      else await from.request({ method: "wallet_switchEthereumChain", params: [{ chainId: `0x${config.chainId.toString(16)}` }] });
       setChainOk(true);
       wasOnChain.current = true;
       return true;
@@ -196,30 +196,34 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
       );
       return false;
     }
-  }, [provider, config, network, networkName]);
+  }, [config, network, networkName]);
+  const ensureChain = useCallback((): Promise<boolean> => moveToTableChain(provider), [moveToTableChain, provider]);
 
   const switchChain = useCallback(async (): Promise<void> => {
     if (await ensureChain()) await refresh();
   }, [ensureChain, refresh]);
 
   const signIn = useCallback(async (): Promise<void> => {
-    if (!provider) return setError("Install a wallet such as MetaMask or the Telcoin wallet");
+    // A press right after the page loaded comes before the search for wallets has ended: wait for its result instead of saying there is none.
+    const found = provider ?? (await resolveWallet()).provider;
+    if (!found) return setError("Install a wallet such as MetaMask or the Telcoin wallet");
     try {
       // MetaMask refuses a network switch from a site that is not connected yet, so connect first.
-      await provider.request({ method: "eth_requestAccounts" });
+      await found.request({ method: "eth_requestAccounts" });
     } catch (cause) {
       return setError(isUserRejection(cause) ? REJECTED_MESSAGE : "Your wallet did not share an account.");
     }
     // The service cannot sign anyone in now: the connected account is enough for the exits and the withdrawals, on whichever network the wallet is.
     if (walletOnly) return refresh();
-    if (!(await ensureChain())) return;
+    // Signing in needs no network of its own, so it does not wait for the table's settings.
+    if (config && !(await moveToTableChain(found))) return;
     try {
-      setMe(await signInWithWallet(provider));
+      setMe(await signInWithWallet(found));
       setError(null);
     } catch (cause) {
       setError(walletErrorText(cause, "Sign-in failed. Please try again."));
     }
-  }, [provider, ensureChain, walletOnly, refresh]);
+  }, [provider, config, moveToTableChain, walletOnly, refresh]);
 
   return { provider, me, meLoaded: true, account, chainOk, wallet, lobby, decision, keyExpiry, sessionKey, chain, error, networkName, wallets, chooseWallet, signIn, ensureChain, switchChain, refresh };
 }

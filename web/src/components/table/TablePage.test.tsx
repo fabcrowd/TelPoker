@@ -136,7 +136,7 @@ describe("TablePage", () => {
 
 describe("Cashier defaults and stage text", () => {
   it("starts the Add TEL field at twice the table's largest buy-in and states the range", async () => {
-    setup(seated, tableState());
+    setup({ ...seated, wallet: 10n ** 21n }, tableState());
     render(<TablePage tableId={1} />);
     await vi.waitFor(() => expect((screen.getByTestId("add-tel-amount") as HTMLInputElement).value).toBe("400"));
     expect(screen.getByTestId("buy-in-range").textContent).toContain("40.00 to 200.00 TEL");

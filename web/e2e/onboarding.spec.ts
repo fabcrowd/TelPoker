@@ -38,7 +38,7 @@ test("with a wallet, the lobby names it, signs the visitor in and keeps the unfi
   await page.waitForURL("**/welcome");
   await page.goto("/");
   await expect(step(page, "signIn")).toHaveAttribute("data-state", "done");
-  await expect(step(page, "play").getByRole("link", { name: "Pick a table" })).toHaveAttribute("href", "#tables");
+  await expect(step(page, "play").getByRole("link", { name: "Pick a table" })).toHaveAttribute("href", "#table-list");
   await expect(faucetLink(page)).toBeVisible();
 });
 

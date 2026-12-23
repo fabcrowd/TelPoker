@@ -19,7 +19,9 @@ export interface ForkAuditArgs {
   chain: ForkChain;
   newcomer: Address;
   faucet: Address;
-  claimHash: Hex;
+  claimHashes: readonly Hex[];
+  /** Further players of the run besides the newcomer. */
+  others: readonly Address[];
   /** Distinct hand numbers the pages showed, over all tables. */
   handsSeen: number;
 }
@@ -45,7 +47,7 @@ export async function auditFork(args: ForkAuditArgs): Promise<ForkAudit> {
   const first = chain.deployments[0];
   if (first === undefined) throw new Error("the run has no table");
   const bots = chain.roles.bots.map(addressOf);
-  const players = [args.newcomer, ...bots];
+  const players = [args.newcomer, ...args.others, ...bots];
   const head = await auditHead(client, first.relayer, chain.log.txs.map((t) => BigInt(t.record.blockNumber)));
   const tables = await readings(chain, players, head);
   const stacks = await Promise.all(chain.deployments.map((d) => seatsByOwner({ client, deployment: d }, players, head)));
@@ -60,7 +62,7 @@ export async function auditFork(args: ForkAuditArgs): Promise<ForkAudit> {
     treasuryAfter: await client.getBalance({ address: chain.treasury, blockNumber: head }),
   };
   const fetched = await fetchAuditInput({
-    client, deployment: first, players, runHashes: [...chain.log.hashes(), args.claimHash], snapshots: [], balances,
+    client, deployment: first, players, runHashes: [...chain.log.hashes(), ...args.claimHashes], snapshots: [], balances,
     expected: { hands: 0, txCounts: {}, voidedHands: [], handFee: 0n }, expectedChainId: ADIRI.chainId, scanFrom: chain.startBlock, toBlock: head,
   });
   // The bot process and the faucet send transactions the runner did not log itself.

@@ -1,16 +1,15 @@
 "use client";
 
-import { ensureTelcoinNetwork, type FaucetClaimView, type FaucetView, type LobbyTableView, type MyAccount, type TelcoinNetwork } from "@telcoinpoker/shared";
+import { ensureTelcoinNetwork, type FaucetView, type LobbyTableView, type MyAccount, type TelcoinNetwork } from "@telcoinpoker/shared";
 import type { EIP1193Provider } from "viem";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { loadBalances, type Balances } from "../lobby/load";
 import { mySeat } from "../lobby/tables";
 import { walletChainId } from "../table/chain";
 import { watchWalletEvents } from "../table/pickProvider";
 import { isUserRejection, resolveWallet, type Eip1193Provider } from "../wallet";
-import { loadFaucet } from "./claim";
-import { useClaim, type Claiming } from "./useClaim";
 import { neededWei, stepStates, type NetworkFact, type StepId, type StepState, type WalletFact } from "./steps";
+import { useFaucet, type Faucet } from "./useFaucet";
 
 const CHAIN_MS = 4_000;
 const BALANCES_MS = 15_000;
@@ -23,8 +22,12 @@ export interface Onboarding {
   networkError: string | null;
   addNetwork: () => Promise<void>;
   balances: Balances | null;
+  /** The first read of the balances is still on its way. */
+  balancesPending: boolean;
+  /** What the server offers this account; the same as in `claiming`. */
   faucet: FaucetView | null;
-  claiming: Claiming;
+  /** The free claim, shared by every place that shows it. */
+  claiming: Faucet;
   /** The account the wallet has active, or null when it does not say (locked, or not connected to this site). */
   walletAccount: string | null;
   /** The seated table's id, or null. */
@@ -131,36 +134,15 @@ function useBalances(owner: MyAccount["address"] | null): { value: Balances | nu
 }
 
 export function useOnboarding(network: TelcoinNetwork, me: MyAccount | null, tables: readonly LobbyTableView[], onClaimed?: () => void): Onboarding {
-  // Held in a ref so `claimed` stays the same function: the watch for a pending claim restarts when it changes.
-  const notifyRef = useRef(onClaimed);
-  notifyRef.current = onClaimed;
   const { wallet, chain, chainRead, account, error, addNetwork } = useWalletChain(network);
   // With no table listed there is no buy-in to measure a balance against.
   const balances = useBalances(tables.length > 0 ? (me?.address ?? null) : null);
-  const [faucet, setFaucet] = useState<FaucetView | null>(null);
-  const [asked, setAsked] = useState(0);
-  const address = me?.address ?? null;
-
-  useEffect(() => {
-    let live = true;
-    void loadFaucet().then((view) => live && setFaucet(view));
-    return () => {
-      live = false;
-    };
-  }, [address, asked]);
-
-  const reread = balances.reread;
-  const claimed = useCallback(
-    (claim: FaucetClaimView): void => {
-      setFaucet((view) => (view === null ? view : { ...view, claim }));
-      reread();
-      notifyRef.current?.();
-    },
-    [reread],
-  );
-  const reloadFaucet = useCallback(() => setAsked((n) => n + 1), []);
-
-  const claiming = useClaim(claimed, reloadFaucet);
+  const afterClaim = (): void => {
+    balances.reread();
+    onClaimed?.();
+  };
+  const claiming = useFaucet(me?.address ?? null, { onClaimed: afterClaim });
+  const { faucet } = claiming;
 
   const username = me?.profile?.username ?? null;
   const seatedAt = tables.find((t) => mySeat(t, username) !== null)?.id ?? null;
@@ -177,5 +159,5 @@ export function useOnboarding(network: TelcoinNetwork, me: MyAccount | null, tab
   });
   const settled = wallet.kind !== "checking" && balances.value !== undefined && (wallet.kind === "none" || chainRead) && faucet !== null;
 
-  return { states, wallet, network: chain, networkError: error, addNetwork, balances: balances.value ?? null, faucet, claiming, walletAccount: account, seatedAt, settled };
+  return { states, wallet, network: chain, networkError: error, addNetwork, balances: balances.value ?? null, balancesPending: balances.value === undefined, faucet, claiming, walletAccount: account, seatedAt, settled };
 }

@@ -37,6 +37,14 @@ const chips = (wei: string): string => formatUnitAmount(BigInt(wei), ADIRI_DISPL
 const count = (n: number): string => n.toLocaleString("en-US");
 const when = (at: Date | null): string => (at === null ? "never" : at.toISOString().slice(0, 16).replace("T", " "));
 
+const FEW_CLAIMS = 20;
+
+/** How many more test-TEL claims the faucet can pay; null while its balance or the claim's size is not known. */
+function claimsLeft({ ready, claimWei }: Snapshot["server"]): number | null {
+  if (!ready?.faucetBalanceWei || claimWei === null || BigInt(claimWei) <= 0n) return null;
+  return Number(BigInt(ready.faucetBalanceWei) / BigInt(claimWei));
+}
+
 /** What needs the operator's attention, worst first. */
 export function alertsOf({ at, server, data, gifts }: Pick<Snapshot, "at" | "server" | "data" | "gifts">): { level: Level; text: string }[] {
   const bad: string[] = [];
@@ -54,6 +62,8 @@ export function alertsOf({ at, server, data, gifts }: Pick<Snapshot, "at" | "ser
     if (ready.faucetAddress && ready.faucetBalanceWei === null) warn.push("The faucet's balance could not be read.");
     if (ready.faucetBalanceWei === "0") bad.push("The faucet is empty: npm run launch:fund-faucet -- --amount <TEL>.");
   }
+  const left = claimsLeft(server);
+  if (left !== null && left < FEW_CLAIMS && ready?.faucetBalanceWei !== "0") warn.push(`The faucet can pay only ${left} more claims: npm run launch:fund-faucet -- --amount <TEL>.`);
   // A server without the table service has no such route and lists no tables on /readyz.
   if (tables === null && ready?.tables.length !== 0) bad.push("The game server gave no usable answer on /api/tables.");
   if (gifts?.rows?.some((g) => g.state === "sent" && at.getTime() - g.created_at.getTime() > SLOW_GIFT_MS)) warn.push("A gift of chips is still on its way after 10 minutes. No other gift can be sent before it lands.");
@@ -76,7 +86,9 @@ const alertList = (s: Snapshot): Html => {
 const tile = (label: string, value: string, note: string): Html =>
   html`<div><dt>${label}</dt><dd class="value">${value}</dd><dd class="muted">${note}</dd></div>`;
 
-function tiles({ server: { ready, tables }, data, gifts }: Snapshot): Html {
+function tiles({ server, data, gifts }: Snapshot): Html {
+  const { ready, tables } = server;
+  const left = claimsLeft(server);
   const seats = tables?.flatMap((t) => t.seats) ?? null;
   const people = seats?.filter((s) => !s.bot).length ?? 0;
   const t = data?.totals;
@@ -87,7 +99,7 @@ function tiles({ server: { ready, tables }, data, gifts }: Snapshot): Html {
     ${tile("Players", t ? count(t.players) : "–", t ? `${count(t.newPlayers7d)} new in 7 days` : "no answer")}
     ${tile("Relayer gas", ready?.relayerBalanceWei ? tel(ready.relayerBalanceWei) : "–", ready?.relayerAddress ?? "off or no answer")}
     ${gifts !== null && tile("Gift wallet", gifts.balanceWei === null ? "–" : tel(gifts.balanceWei.toString()), gifts.address)}
-    ${tile("Faucet", ready?.faucetBalanceWei ? tel(ready.faucetBalanceWei) : "–", t ? `${count(t.claims)} claims so far` : "no answer")}
+    ${tile("Faucet", ready?.faucetBalanceWei ? tel(ready.faucetBalanceWei) : "–", [left === null ? "" : `enough for ${count(left)} claims, `, t ? `${count(t.claims)} so far` : "no answer"].join(""))}
   </dl>`;
 }
 

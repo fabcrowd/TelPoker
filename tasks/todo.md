@@ -23,6 +23,21 @@ Owner's words: "make it so if i right click on a bot i can vote to remove it. al
 - [ ] On the host: a server image with the votes
 - [ ] On Adiri: a new `HandLedger` deployment, for votes on blinds
 
+## Goal (owner, 2026-12-23): a new player gets chips and a seat without help
+
+Owner's words: "asthraa is having a hard time figuring out how to add chips", "raise the claim to 10m chips", "ensuring that the process from someone joining for the first time to joining a game is seamless and intuitive".
+
+Evidence: Asthraa signed in, went from the lobby to a table within seconds three times, never saw the claim (it was only in the lobby's steps) and asked in the chat. Quick seat led to table 1, whose smallest buy-in the old claim did not cover.
+
+- [x] Claim raised to 10,000,000 chips (1 TEL) on the host and in `infra/launch/adiri.json`; claim wallet refilled with 200 test TEL
+- [x] The six players who had claimed the old 50,000 chips got the difference (0.995 TEL each, from the Adiri test wallet; hashes in `~/.telcoinpoker/launch/claim-top-up-2026-12-23.json`)
+- [x] The claim at the table (first prompt and cashier), an Add amount the wallet can send, what is missing in words, and the seats shown once the chips are in
+- [x] Quick seat: a table with company that the player can pay for, or the way to the claim
+- [x] Sign-in and the username form lead to the lobby; the steps show the claim at once
+- [x] The table's sign-in button waits for the search for wallets instead of saying "Install a wallet"
+- [x] Admin page: claims left, with a warning under 20
+- [x] `npm run adiri:newcomer:fork` walks a second newcomer on a phone straight to a table (step 5b)
+
 ## Goal (owner, 2026-12-22): a chat room for all live players
 
 - [x] Server: messages, posting limits, text rule, moderation, 30-day retention, send-only `/ws/chat`
@@ -125,7 +140,8 @@ The owner: "top up the wallet, standardize chip balances so everyone gets 10m ma
 - [x] Claim wallet topped up (another session; about 223 test TEL on 2026-12-23)
 - [x] Every recorded claim checked against the chain (9 of 9 match)
 - [x] Server rule: an account below the current claim amount may claim the difference; never more than the amount in total
-- [ ] Deployed on the host and seen on the live site
+- [x] Merged (pull request 30, `a9f143d`); the new statements run on real Postgres 18
+- [ ] Host runs an image at or after `a9f143d`, and an early account sees the difference on the live site
 
 ## Goal done: UI/UX design from the poker-room research (2026-12-20)
 

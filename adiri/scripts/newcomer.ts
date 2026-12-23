@@ -107,12 +107,12 @@ async function context(run: Run, site: Site, headed: boolean, failAfterSit: bool
   const actor = await makeActor("newcomer", site.newcomerKey, site.mode);
   const newcomer = await openNewcomer(browser, site.mode, `new_${Date.now().toString(36).slice(-4)}`, { actor, account, chains }, run.log);
   run.newcomer = newcomer;
-  const probe = async () => {
+  const probe = async ({ phone = false }: { phone?: boolean } = {}) => {
     const probeChains = new WalletChains(OTHER_CHAIN_ID);
     const wallet = { actor: await makeActor("probe", site.probeKey, site.mode), account: privateKeyToAccount(site.probeKey), chains: probeChains };
-    const second = await openNewcomer(browser, site.mode, "unused", wallet, run.log);
+    const second = await openNewcomer(browser, site.mode, `via_${Date.now().toString(36).slice(-4)}`, wallet, run.log, phone);
     watchPage(second.page);
-    return { page: second.page, chains: probeChains };
+    return { page: second.page, chains: probeChains, player: second };
   };
   const ok = (line: string): void => {
     run.oks.push(line);
@@ -142,9 +142,9 @@ async function auditStep(run: Run, ctx: Ctx, proof: Awaited<ReturnType<typeof ru
   stopChild(run.stack.bots);
   if (run.stack.server !== undefined) await stopAtClose(run.stack.server, "open", "fork", print);
   await waitForRelayerIdle(chain.relayer);
-  const failures = await settleWallets([ctx.newcomer.wallet]);
+  const failures = await settleWallets([ctx.newcomer.wallet, ...(proof.straight === null ? [] : [proof.straight.player.wallet])]);
   if (failures.length > 0) throw new Error(failures.join("; "));
-  const { report, input } = await auditFork({ chain, newcomer: ctx.newcomer.address, faucet: proof.faucet, claimHash: proof.claimHash, handsSeen: seen.size });
+  const { report, input } = await auditFork({ chain, newcomer: ctx.newcomer.address, faucet: proof.faucet, claimHashes: [proof.claimHash, ...(proof.straight === null ? [] : [proof.straight.claimHash])], others: proof.straight === null ? [] : [proof.straight.address], handsSeen: seen.size });
   run.records = allRecords(input, chain.log);
   run.auditProblems = report.problems.length;
   const perTable = Object.entries(report.settledByTable).map(([id, n]) => `table ${id}: ${n}`).join(", ");

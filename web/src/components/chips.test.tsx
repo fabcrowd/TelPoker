@@ -142,7 +142,7 @@ describe("the cashier in chips", () => {
 describe("table inputs in chips", () => {
   it("sends the typed buy-in as exact wei and never truncates it", () => {
     const onConfirm = vi.fn();
-    render(<SitPanel seat={0} rules={rules} lobby={10_000n * CHIP} onConfirm={onConfirm} onCancel={vi.fn()} />);
+    render(<SitPanel seat={0} rules={rules} lobby={10_000n * CHIP} onConfirm={onConfirm} onCancel={vi.fn()} onOpenCashier={vi.fn()} />);
     expect((screen.getByTestId("sit-amount") as HTMLInputElement).value).toBe("2000");
     type("sit-amount", "1999.99999999999");
     fireEvent.click(screen.getByTestId("sit-confirm"));
@@ -185,7 +185,7 @@ describe("limits with a fraction finer than two decimals", () => {
 
   it("are quoted in full in the buy-in sheet, the cashier and the lobby list", async () => {
     const fine = { ...rules, minBuyIn: limit.toString() };
-    const sit = render(<SitPanel seat={0} rules={fine} lobby={0n} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    const sit = render(<SitPanel seat={0} rules={fine} lobby={0n} onConfirm={vi.fn()} onCancel={vi.fn()} onOpenCashier={vi.fn()} />);
     expect(sit.container.textContent).toContain("Buy-in (chips, 100.005 to 10,000)");
     expect(sit.container.textContent).toContain("Your lobby balance is 100.005 chips short.");
     type("sit-amount", "100");

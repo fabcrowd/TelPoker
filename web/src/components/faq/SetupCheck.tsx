@@ -122,7 +122,7 @@ function Fix({ found, onboarding, network, me, chainId }: SetupCheckProps & Shar
               </div>
             </>
           ) : (
-            <ClaimTel onboarding={onboarding} signedIn={me !== null} network={network} />
+            <ClaimTel {...onboarding.claiming} stuck={onboarding.states.tel === "attention"} signedIn={me !== null} network={network} />
           )}
         </>
       );
