@@ -1,8 +1,39 @@
 import { describe, expect, it } from "vitest";
-import { rememberWalletChoice, resolveWallet, type Eip1193Provider } from "./wallet";
+import { REJECTED_MESSAGE, rememberWalletChoice, resolveWallet, walletErrorText, type Eip1193Provider } from "./wallet";
 import { WALLET_CHOICE_KEY } from "./table/pickProvider";
 
 const provider = (name: string): Eip1193Provider => ({ request: async () => name });
+
+describe("walletErrorText, what the page says when a wallet refuses", () => {
+  const FALLBACK = "Sign-in failed. Please try again.";
+
+  it("says the player declined for code 4001, whatever shape the error has", () => {
+    expect(walletErrorText({ code: 4001, message: "User rejected the request." }, FALLBACK)).toBe(REJECTED_MESSAGE);
+    expect(walletErrorText(Object.assign(new Error("rejected"), { code: 4001 }), FALLBACK)).toBe(REJECTED_MESSAGE);
+  });
+
+  it("shows the wallet's own reason and code when the error is a plain object, as MetaMask's are", () => {
+    expect(walletErrorText({ code: -32002, message: "Request of type 'personal_sign' already pending." }, FALLBACK)).toBe(
+      "Your wallet refused: Request of type 'personal_sign' already pending. (code -32002)",
+    );
+  });
+
+  it("shows the wallet's reason without a code when it gives none", () => {
+    expect(walletErrorText({ message: "Unsupported" }, FALLBACK)).toBe("Your wallet refused: Unsupported");
+  });
+
+  it("keeps an ordinary error's message, and falls back when there is nothing to show", () => {
+    expect(walletErrorText(new Error("Your wallet did not share an account."), FALLBACK)).toBe("Your wallet did not share an account.");
+    expect(walletErrorText({ code: -32603 }, FALLBACK)).toBe(`${FALLBACK} (code -32603)`);
+    expect(walletErrorText("boom", FALLBACK)).toBe(FALLBACK);
+    expect(walletErrorText(null, FALLBACK)).toBe(FALLBACK);
+  });
+
+  it("cuts a very long reason", () => {
+    const text = walletErrorText({ message: "x".repeat(500) }, FALLBACK);
+    expect(text.length).toBeLessThanOrEqual(240);
+  });
+});
 
 /** A browser window where each wallet announces itself over EIP-6963 when asked; `ethereum` is whoever won the race. */
 function fakeWindow(announced: Record<string, Eip1193Provider>, ethereum?: Eip1193Provider) {

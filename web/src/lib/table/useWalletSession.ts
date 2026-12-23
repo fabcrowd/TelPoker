@@ -5,7 +5,7 @@ import { ensureTelcoinNetwork } from "@telcoinpoker/shared";
 import { getAddress, type Address, type EIP1193Provider, type Hex } from "viem";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "../api";
-import { isUserRejection, REJECTED_MESSAGE, rememberWalletChoice, resolveWallet, signInWithWallet, type Eip1193Provider } from "../wallet";
+import { isUserRejection, REJECTED_MESSAGE, rememberWalletChoice, resolveWallet, signInWithWallet, walletErrorText, type Eip1193Provider } from "../wallet";
 import { lobbyBalance, sessionKeyOf, walletBalance, walletChainId, type ChainContext } from "./chain";
 import { watchWalletEvents } from "./pickProvider";
 import { chooseReader, networkForChain, watchPublicContracts } from "./readClient";
@@ -215,7 +215,7 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
       setMe(await signInWithWallet(provider));
       setError(null);
     } catch (cause) {
-      setError(isUserRejection(cause) ? REJECTED_MESSAGE : cause instanceof Error ? cause.message : "Sign-in failed. Please try again.");
+      setError(walletErrorText(cause, "Sign-in failed. Please try again."));
     }
   }, [provider, ensureChain, walletOnly, refresh]);
 

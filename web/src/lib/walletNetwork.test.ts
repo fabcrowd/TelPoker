@@ -40,6 +40,23 @@ describe("signInWithWallet and the table's network", () => {
     expect(w.calls.at(-1)).toBe("personal_sign");
   });
 
+  it("asks the wallet to sign the message as hex-encoded UTF-8, the form every wallet accepts, and sends the server the text", async () => {
+    const seen: unknown[][] = [];
+    const base = wallet();
+    const w = {
+      request: async (args: { method: string; params?: unknown[] }) => {
+        if (args.method === "personal_sign") seen.push(args.params ?? []);
+        return base.request(args);
+      },
+    };
+    await signInWithWallet(w, null);
+    // "sign me" as UTF-8 bytes.
+    expect(seen).toEqual([["0x7369676e206d65", ADDRESS]]);
+    const verify = vi.mocked(fetch).mock.calls.at(-1)!;
+    expect(String(verify[0])).toContain("/api/auth/verify");
+    expect(JSON.parse(String((verify[1] as RequestInit).body))).toEqual({ message: "sign me", signature: "0xsigned" });
+  });
+
   it("asks for no network when the chain is unknown", async () => {
     for (const chainId of [undefined, null]) {
       const w = wallet();
