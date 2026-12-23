@@ -2,17 +2,17 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Address } from "viem";
-import { lobbyBalanceAt, withdrawCallAt } from "../../lib/table/chain";
+import { lobbyBalanceAt, withdrawCallAt, type CallData } from "../../lib/table/chain";
 import { exactLabel, balanceText, shortAddress, walletNote, withWalletNote } from "../../lib/table/amounts";
 import { unitName } from "../../lib/unit";
 import { requestBusy } from "../../lib/table/renewKey";
+import { EARLIER_WITHDRAW_LABEL } from "../../lib/table/tx";
 import type { TxList } from "../../lib/table/useTxList";
 import type { Eip1193Provider } from "../../lib/wallet";
 import { EarlierSeats } from "./EarlierSeats";
 import styles from "./Table.module.css";
 
 const REFRESH_MS = 10_000;
-const TX_LABEL = "Withdraw from earlier vault";
 
 export interface EarlierVaultsProps {
   owner: Address;
@@ -32,6 +32,8 @@ export function EarlierVaults({ owner, reader, vaults, txs }: EarlierVaultsProps
   // When each vault's withdrawal in flight started. The ref stops a second click before the next render; the state draws it.
   const inFlight = useRef<Record<string, number>>({});
   const [started, setStarted] = useState<Record<string, number>>({});
+  // Each vault's own call, to tell its record in the list from another vault's.
+  const calls = useRef<Record<string, CallData>>({});
   // Re-read after a transaction ends (its status changes) and on a slow timer.
   const settled = txs.txs.map((t) => t.status).join(",");
   const read = useCallback(async (): Promise<Record<string, bigint>> => {
@@ -61,16 +63,20 @@ export function EarlierVaults({ owner, reader, vaults, txs }: EarlierVaultsProps
 
   // A withdrawal is pending while its transaction waits for a block, however long. Before it has a hash it only waits for the wallet
   // prompt, and a prompt that never answers stops counting after a while (the cashier's rule), so it cannot lock the balance in.
-  const onChain = txs.txs.some((t) => t.label === TX_LABEL && t.status === "sent" && t.hash !== null);
-  const isPending = (since: number | undefined): boolean => since !== undefined && (onChain || requestBusy(since, Date.now()));
+  const onChain = txs.txs.some((t) => t.label === EARLIER_WITHDRAW_LABEL && t.status === "sent" && t.hash !== null && !t.unwatched);
+  // One canceled or replaced in the wallet gets no receipt: it no longer counts, however recent the press.
+  const isPending = (vault: Address, since: number | undefined): boolean =>
+    since !== undefined && !txs.txs.some((t) => t.call === calls.current[vault] && t.unwatched) && (onChain || requestBusy(since, Date.now()));
 
   async function withdraw(vault: Address, balance: bigint): Promise<void> {
-    if (isPending(inFlight.current[vault])) return;
+    if (isPending(vault, inFlight.current[vault])) return;
     const since = Date.now();
     inFlight.current = { ...inFlight.current, [vault]: since };
     setStarted(inFlight.current);
     try {
-      await txs.run(TX_LABEL, withdrawCallAt(vault, balance));
+      const call = withdrawCallAt(vault, balance);
+      calls.current[vault] = call;
+      await txs.run(EARLIER_WITHDRAW_LABEL, call);
       // Unlock only on a balance read after the receipt, or the old amount could be sent again.
       setBalances(await read());
     } finally {
@@ -84,7 +90,7 @@ export function EarlierVaults({ owner, reader, vaults, txs }: EarlierVaultsProps
 
   const rereadBalances = async (): Promise<void> => setBalances(await read());
 
-  const rows = vaults.map((vault, i) => ({ vault, i, balance: balances[vault] ?? 0n, pending: isPending(started[vault]) })).filter((r) => r.balance > 0n);
+  const rows = vaults.map((vault, i) => ({ vault, i, balance: balances[vault] ?? 0n, pending: isPending(vault, started[vault]) })).filter((r) => r.balance > 0n);
   const vaultRows = rows.length === 0 ? null : (
     <div className={styles.balances} data-testid="earlier-vaults">
       {rows.map(({ vault, i, balance, pending }) => (
@@ -114,7 +120,8 @@ export function EarlierVaults({ owner, reader, vaults, txs }: EarlierVaultsProps
   return (
     <>
       {vaultRows}
-      <EarlierSeats owner={owner} reader={reader} vaults={vaults} txs={txs} refreshMs={REFRESH_MS} onChanged={rereadBalances} />
+      {/* Keyed by the owner: rows kept through a failed read must never carry over to another account. */}
+      <EarlierSeats key={owner} owner={owner} reader={reader} vaults={vaults} txs={txs} refreshMs={REFRESH_MS} onChanged={rereadBalances} />
     </>
   );
 }

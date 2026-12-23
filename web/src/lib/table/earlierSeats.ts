@@ -13,7 +13,15 @@ export interface EarlierSeat {
   table: number;
   stack: bigint;
   leaving: boolean;
-  handOpen: boolean;
+  /** Null when it could not be read. */
+  handOpen: boolean | null;
+}
+
+export interface SeatScan {
+  vault: Address;
+  seats: EarlierSeat[];
+  /** The tables whose seat could not be read, or "all" when the tables could not be listed. A failed read says nothing about a seat. */
+  unread: number[] | "all";
 }
 
 /**
@@ -29,23 +37,39 @@ async function seatAt(at: ChainContext, vault: Address, table: number, owner: Ad
   if (seat === null) return null;
   const ledger = at.config.contracts.handLedger;
   const data = encodeFunctionData({ abi: handLedgerAbi, functionName: "seatOf", args: [table, seat] });
-  const [out, handId] = await Promise.all([ethCall(at.reader, ledger, data), openHandOf(at, table)]);
+  // The open hand is extra: without it the seat still shows, with its leave request.
+  const [out, handId] = await Promise.all([ethCall(at.reader, ledger, data), openHandOf(at, table).catch(() => null)]);
   const [, stack, leaving] = decodeFunctionResult({ abi: handLedgerAbi, functionName: "seatOf", data: out });
-  return { vault, ledger, table, stack, leaving, handOpen: handId !== 0n };
+  return { vault, ledger, table, stack, leaving, handOpen: handId === null ? null : handId !== 0n };
 }
 
-/** The owner's seats at the tables behind `vault`. A read that fails leaves its seat out until the next reading; it never throws. */
-export async function earlierSeatsAt(reader: Eip1193Provider, vault: Address, owner: Address): Promise<EarlierSeat[]> {
+/** The owner's seats at the tables behind `vault`, and which of them could not be read. It never throws. */
+export async function earlierSeatsAt(reader: Eip1193Provider, vault: Address, owner: Address): Promise<SeatScan> {
   try {
     const tableVault = encodeFunctionData({ abi: playerVaultAbi, functionName: "tableVault" });
     const ledger = decodeFunctionResult({ abi: playerVaultAbi, functionName: "tableVault", data: await ethCall(reader, vault, tableVault) });
-    if (ledger === zeroAddress) return [];
+    if (ledger === zeroAddress) return { vault, seats: [], unread: [] };
     const at = ledgerContext(reader, ledger, owner);
     const counted = await ethCall(reader, ledger, encodeFunctionData({ abi: handLedgerAbi, functionName: "tableCount" }));
     const count = Math.min(Number(decodeFunctionResult({ abi: handLedgerAbi, functionName: "tableCount", data: counted })), MAX_EARLIER_TABLES);
-    const seats = await Promise.all(Array.from({ length: count }, (_, i) => seatAt(at, vault, i + 1, owner).catch(() => null)));
-    return seats.filter((s) => s !== null);
+    const unread: number[] = [];
+    const seats = await Promise.all(
+      Array.from({ length: count }, (_, i) =>
+        seatAt(at, vault, i + 1, owner).catch(() => {
+          unread.push(i + 1);
+          return null;
+        }),
+      ),
+    );
+    return { vault, seats: seats.filter((s) => s !== null), unread };
   } catch {
-    return [];
+    return { vault, seats: [], unread: "all" };
   }
+}
+
+/** The seats to show after a scan: what it read, and the last known row of whatever it could not read. */
+export function keepUnread(scan: SeatScan, known: readonly EarlierSeat[]): EarlierSeat[] {
+  const { unread } = scan;
+  const kept = known.filter((s) => s.vault === scan.vault && (unread === "all" || unread.includes(s.table)));
+  return [...scan.seats, ...kept].sort((a, b) => a.table - b.table);
 }

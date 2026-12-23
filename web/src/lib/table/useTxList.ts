@@ -5,7 +5,7 @@ import type { Address, Hex } from "viem";
 import type { Eip1193Provider } from "../wallet";
 import type { CallData } from "./chain";
 import { forgetPending, loadPending, rememberNonce, rememberPending } from "./pendingStore";
-import { gasLimitFor, isMoneyIn, sendAndTrack, TRACK_MS, watchReceipt, type TxOutcome, type TxRecord } from "./tx";
+import { gasLimitFor, isMoneyIn, isWatchedExit, sendAndTrack, TRACK_MS, watchReceipt, type TxOutcome, type TxRecord } from "./tx";
 import { offerNetworkUpdate } from "./readClient";
 import { targetProblem, type ViewProbes } from "./txGuard";
 
@@ -66,7 +66,7 @@ export function useTxList(
         undefined,
         { request: (read) => (readerRef.current ?? provider).request(read) },
         Date.now() - sentAt,
-        isMoneyIn(label) || label === "Withdraw"
+        isMoneyIn(label) || isWatchedExit(label)
           ? { owner: account as Address, nonce: nonce ?? null, onNonce: (n) => rememberNonce(expectedChainId, account, hash, n), wallet: provider, keepWatching: !isMoneyIn(label) }
           : undefined,
       ).then(() => {
@@ -111,7 +111,7 @@ export function useTxList(
         },
         undefined,
         { request: (read) => (readerRef.current ?? provider).request(read) },
-        isMoneyIn(label) || label === "Withdraw"
+        isMoneyIn(label) || isWatchedExit(label)
           ? (nonce) => {
               if (keptOn !== null && sent !== null) rememberNonce(keptOn, account, sent, nonce);
             }

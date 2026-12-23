@@ -2,26 +2,23 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Address } from "viem";
-import { exactLabel, balanceText } from "../../lib/table/amounts";
+import { exactLabel, balanceText, shortAddress } from "../../lib/table/amounts";
 import { forceExitCall, requestLeaveDirectCall, turnTimeoutCall, voidHandCall, type CallData, type ChainContext } from "../../lib/table/chain";
-import { earlierSeatsAt, ledgerContext, type EarlierSeat } from "../../lib/table/earlierSeats";
+import { earlierSeatsAt, keepUnread, ledgerContext, type EarlierSeat } from "../../lib/table/earlierSeats";
 import { chainNowSec, exitStatus, turnTimeoutStatus } from "../../lib/table/exits";
 import { forceExitRefusal } from "../../lib/table/forceExit";
 import { requestBusy } from "../../lib/table/renewKey";
 import { useExitFacts, type ChainExitFacts } from "../../lib/table/useExitFacts";
+import { EARLIER_SEAT_LABELS } from "../../lib/table/tx";
 import type { TxList } from "../../lib/table/useTxList";
 import { unitName } from "../../lib/unit";
-import type { Eip1193Provider } from "../../lib/wallet";
+import { REJECTED_MESSAGE, type Eip1193Provider } from "../../lib/wallet";
 import styles from "./Table.module.css";
 
 type Action = "leave" | "timeout" | "void" | "force";
 
-const BUTTONS: Record<Action, { text: string; label: string }> = {
-  leave: { text: "Leave this seat", label: "Leave seat at earlier table" },
-  timeout: { text: "Time out this turn", label: "Time out turn at earlier table" },
-  void: { text: "Void stalled hand", label: "Void hand at earlier table" },
-  force: { text: "Force exit", label: "Force exit from earlier table" },
-};
+const BUTTONS: Record<Action, string> = { leave: "Leave this seat", timeout: "Time out this turn", void: "Void stalled hand", force: "Force exit" };
+const ACTIONS = Object.keys(BUTTONS) as Action[];
 
 /** The press in flight for one seat. */
 interface Press {
@@ -70,10 +67,16 @@ function SeatRow({ seat, i, owner, reader, txs, press, setPress, release, refres
   const [refusal, setRefusal] = useState<string | null>(null);
   const handOpen = facts.handOpen ?? seat.handOpen;
   const leaving = facts.leaving ?? seat.leaving;
-  const onChain = press?.call != null && txs.txs.some((t) => t.call === press.call && t.status === "sent" && t.hash !== null);
+  // Names the seat in a transaction's label: a record restored after a reload has no call, only its label.
+  const which = `: table ${seat.table}, vault ${shortAddress(seat.vault)}`;
+  // This seat's transaction waiting for a block. One canceled or replaced in the wallet (`unwatched`) gets no receipt and does not count.
+  const waiting = txs.txs.find((t) => t.status === "sent" && t.hash !== null && !t.unwatched && (t.call === undefined ? t.label.endsWith(which) : t.call === press?.call));
+  const onChain = waiting !== undefined;
   // The withdrawal's rule: locked while it waits for a block or is being read back, and for a while on a wallet prompt that never answers.
-  const isPending = (p: Press | undefined): boolean => p !== undefined && (p.ended || onChain || requestBusy(p.since, Date.now()));
-  const pending = press !== undefined && isPending(press) ? press : null;
+  const isPending = (p: Press | undefined): boolean =>
+    onChain || (p !== undefined && !txs.txs.some((t) => t.call === p.call && t.unwatched) && (p.ended || requestBusy(p.since, Date.now())));
+  const restored = waiting?.call === undefined ? ACTIONS.find((a) => waiting?.label.startsWith(EARLIER_SEAT_LABELS[a])) : undefined;
+  const busy = isPending(press) ? (restored ?? press?.action ?? null) : null;
   const inFlight = useRef(press);
   inFlight.current = press;
 
@@ -92,7 +95,11 @@ function SeatRow({ seat, i, owner, reader, txs, press, setPress, release, refres
       const call = action === "leave" ? requestLeaveDirectCall(at, seat.table) : timedCall(action, at, seat.table, await readNow());
       if (typeof call === "string") return setRefusal(call);
       hold({ ...mine, call });
-      await txs.run(BUTTONS[action].label, call);
+      const outcome = await txs.runOutcome(`${EARLIER_SEAT_LABELS[action]}${which}`, call);
+      // A replaced transaction ends only when its watch does, by which time a later press may own the seat.
+      if (inFlight.current?.since !== mine.since) return;
+      if (outcome === "rejected") setRefusal(REJECTED_MESSAGE);
+      if (outcome === "failed") setRefusal("That did not go through. Try again.");
       hold({ ...mine, ended: true });
       // Unlock only on a reading made after the receipt.
       await Promise.all([refresh(), readNow()]);
@@ -104,6 +111,15 @@ function SeatRow({ seat, i, owner, reader, txs, press, setPress, release, refres
 
   const timed = timedExits(facts);
   const actions: Action[] = leaving ? timed : ["leave", ...timed];
+  // Without the table's waits (a deployment whose config this page cannot decode) no timed exit ever shows, so none is promised.
+  const waitsKnown = facts.phase !== null && facts.actTimeout !== null && facts.seedTimeout !== null && facts.settleTimeout !== null;
+  const handText = (): string => {
+    const asked = leaving ? "You asked to leave. " : "";
+    if (handOpen === null) return `${asked}The page cannot read whether a hand is open at this table.${leaving ? "" : " Leaving marks your seat, or frees it at once if you are not in a hand."}`;
+    const freed = leaving ? "Your seat is freed when the hand ends." : "A hand is open at this table. If you are in it, your seat is freed when the hand ends.";
+    if (timed.length > 0) return `${asked}${freed} The hand has stopped moving, so you can end it from your own wallet.`;
+    return `${asked}${freed} ${waitsKnown ? "If the hand stops moving, a button to end it shows here once the contract's wait is over." : "The page cannot read this table's waits, so it offers no button to end the hand."}`;
+  };
   return (
     <div data-testid={`earlier-seat-row-${i}`}>
       <dt className="t-micro">Seat at table {seat.table} of an earlier deployment</dt>
@@ -114,20 +130,19 @@ function SeatRow({ seat, i, owner, reader, txs, press, setPress, release, refres
         {unitName()}
       </dd>
       <dd className="t-small c-3">Leaving moves this stack to your balance in that earlier vault, where Withdraw sends it to your wallet.</dd>
-      {handOpen ? (
+      {handOpen !== false ? (
         <dd className="t-small c-2" data-testid={`earlier-seat-hand-${i}`}>
-          {leaving ? "You asked to leave. Your seat is freed when the hand ends." : "A hand is open at this table. If you are in it, your seat is freed when the hand ends."}{" "}
-          {timed.length > 0 ? "The hand has stopped moving, so you can end it from your own wallet." : "If the hand stops moving, a button to end it shows here once the contract's wait is over."}
+          {handText()}
         </dd>
       ) : null}
       <div className={styles.inline}>
         {actions.map((action) => (
-          <button key={action} type="button" className="tp-btn small" onClick={() => void send(action)} disabled={pending !== null} aria-busy={pending?.action === action} data-testid={`earlier-seat-${action}-${i}`}>
-            {pending?.action !== action ? BUTTONS[action].text : onChain ? "Waiting for the chain" : pending.call === null || pending.ended ? "Reading the chain" : "Confirm in your wallet"}
+          <button key={action} type="button" className="tp-btn small" onClick={() => void send(action)} disabled={busy !== null} aria-busy={busy === action} data-testid={`earlier-seat-${action}-${i}`}>
+            {busy !== action ? BUTTONS[action] : onChain ? "Waiting for the chain" : press?.call === null || press?.ended ? "Reading the chain" : "Confirm in your wallet"}
           </button>
         ))}
       </div>
-      {pending ? (
+      {busy !== null ? (
         <span className="t-small c-2" role="status" data-testid={`earlier-seat-pending-${i}`}>
           Pending. It is not sent twice while it is pending.
         </span>
@@ -161,10 +176,11 @@ export function EarlierSeats({ owner, reader, vaults, txs, refreshMs, onChanged 
   const settled = txs.txs.map((t) => t.status).join(",");
   const read = useCallback(async (): Promise<void> => {
     const mine = ++order.current.started;
-    const next = (await Promise.all(vaults.map((vault) => earlierSeatsAt(reader, vault, owner)))).flat();
+    const scans = await Promise.all(vaults.map((vault) => earlierSeatsAt(reader, vault, owner)));
     if (mine < order.current.kept) return;
     order.current.kept = mine;
-    setSeats(next);
+    // Only a successful read removes a row: whatever could not be read keeps what was last known.
+    setSeats((known) => scans.flatMap((scan) => keepUnread(scan, known)));
   }, [vaults, reader, owner]);
   useEffect(() => {
     void read();
