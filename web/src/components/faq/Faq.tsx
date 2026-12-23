@@ -28,7 +28,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
                 Look at <a href="#setup-check-title">Your setup</a> above. It checks your wallet, network, sign-in and balances, and has the button for the next step, up to choosing a username.
               </li>
               <li>
-                Press the claim button when it appears. Each account can claim once. If there is no claim button, use the{" "}
+                Press the claim button when it appears. Each account can claim once, and each network a few times a day. If there is no claim button, use the{" "}
                 <a href={ADIRI_FAUCET_URL} target="_blank" rel="noopener noreferrer">
                   public Adiri faucet
                 </a>
