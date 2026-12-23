@@ -29,6 +29,14 @@ describe("a send while the wallet already has a request open", () => {
     expect(reports).toEqual([{ hash: null, status: "failed", message: OPEN }]);
     expect(outcome).toBe("failed");
   });
+
+  it("does not claim that nothing was sent for another -32002", async () => {
+    const reports: Pick<TxRecord, "hash" | "status" | "message">[] = [];
+    const provider: Eip1193Provider = { request: () => Promise.reject({ code: -32002, message: "Resource unavailable." }) };
+    const outcome = await sendAndTrack(provider, ADDRESS, { to: ADDRESS, data: "0x" }, (u) => reports.push(u));
+    expect(reports).toEqual([{ hash: null, status: "sent", message: "The wallet did not confirm. Check your wallet's activity." }]);
+    expect(outcome).toBe("unknown");
+  });
 });
 
 /** A wallet on another network that answers one method with "already pending". */

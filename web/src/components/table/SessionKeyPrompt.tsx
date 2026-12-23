@@ -17,6 +17,8 @@ export interface SessionKeyPromptProps {
   /** The renewal's wallet request is open; `slow` once it has been open long enough that the prompt may be out of sight. */
   waiting?: boolean;
   slow?: boolean;
+  /** A renewal has been sent and the chain has not answered it yet. */
+  onItsWay?: boolean;
   onOpenCashier: () => void;
   onDismiss: () => void;
   claim?: TableClaimState | null;
@@ -29,7 +31,7 @@ export interface SessionKeyPromptProps {
 }
 
 /** Opens by itself when the session key is not usable. It never sends anything on its own. */
-export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, claim = null, missing = 0n, walletEmpty = false, hidden = false, waiting = false, slow = false }: SessionKeyPromptProps) {
+export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, claim = null, missing = 0n, walletEmpty = false, hidden = false, waiting = false, slow = false, onItsWay = false }: SessionKeyPromptProps) {
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!hidden) dialog.current?.focus();
@@ -66,8 +68,8 @@ export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, 
             Your session key signs your table actions without a wallet pop-up. It needs renewing before you can sit or act. Renewing is one wallet transaction that you
             confirm.
           </p>
-          <button type="button" className="tp-btn primary" onClick={onRenew} disabled={waiting} aria-busy={waiting} data-testid="prompt-renew-key">
-            {waiting ? WAITING_LABEL : "Renew session key"}
+          <button type="button" className="tp-btn primary" onClick={onRenew} disabled={waiting || onItsWay} aria-busy={waiting || onItsWay} data-testid="prompt-renew-key">
+            {onItsWay ? "Waiting for the chain" : waiting ? WAITING_LABEL : "Renew session key"}
           </button>
           {slow ? (
             <p className="t-small c-2" role="status">

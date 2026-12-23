@@ -8,6 +8,8 @@ export interface PendingTx {
   account: string;
   /** When the wallet returned the hash, ms. */
   sentAt: number;
+  /** Kept once the node has told it, because a node that dropped a replaced transaction cannot tell it to the reloaded page. */
+  nonce?: number;
 }
 
 const storageKey = (chainId: number, account: string): string => `tp-pending-tx:${chainId}:${account.toLowerCase()}`;
@@ -44,6 +46,10 @@ function write(chainId: number, account: string, list: PendingTx[]): void {
 export function rememberPending(tx: PendingTx): void {
   const list = read(tx.chainId, tx.account);
   if (!list.some((t) => t.hash === tx.hash)) write(tx.chainId, tx.account, [...list, tx]);
+}
+
+export function rememberNonce(chainId: number, account: string, hash: Hex, nonce: number): void {
+  write(chainId, account, read(chainId, account).map((t) => (t.hash === hash ? { ...t, nonce } : t)));
 }
 
 export function forgetPending(chainId: number, account: string, hash: Hex): void {

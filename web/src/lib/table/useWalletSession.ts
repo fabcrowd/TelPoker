@@ -32,10 +32,11 @@ export interface WalletSession {
   networkName: string;
   wallets: DiscoveredWallet[];
   chooseWallet: (rdns: string) => void;
-  signIn: () => Promise<void>;
+  /** `onWallet` says when the wallet is being waited for, as opposed to the server or the chain (as in signInWithWallet). */
+  signIn: (onWallet?: (waiting: boolean) => void) => Promise<void>;
   /** Adds or switches the wallet to the table chain. False, with `error` set, when the wallet refused. */
   ensureChain: () => Promise<boolean>;
-  switchChain: () => Promise<void>;
+  switchChain: (onWallet?: (waiting: boolean) => void) => Promise<void>;
   refresh: () => Promise<void>;
 }
 
@@ -202,11 +203,13 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
   }, [config, network, networkName]);
   const ensureChain = useCallback((): Promise<boolean> => moveToTableChain(provider), [moveToTableChain, provider]);
 
-  const switchChain = useCallback(async (): Promise<void> => {
-    if (await ensureChain()) await refresh();
+  const switchChain = useCallback(async (onWallet?: (waiting: boolean) => void): Promise<void> => {
+    const switched = await ensureChain();
+    onWallet?.(false);
+    if (switched) await refresh();
   }, [ensureChain, refresh]);
 
-  const signIn = useCallback(async (): Promise<void> => {
+  const signIn = useCallback(async (onWallet?: (waiting: boolean) => void): Promise<void> => {
     // A press right after the page loaded comes before the search for wallets has ended: wait for its result instead of saying there is none.
     const found = provider ?? (await resolveWallet()).provider;
     if (!found) return setError("Install a wallet such as MetaMask or the Telcoin wallet");
@@ -217,11 +220,14 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
       return setError(isRequestPending(cause) ? WALLET_PENDING_TEXT : isUserRejection(cause) ? REJECTED_MESSAGE : "Your wallet did not share an account.");
     }
     // The service cannot sign anyone in now: the connected account is enough for the exits and the withdrawals, on whichever network the wallet is.
-    if (walletOnly) return refresh();
+    if (walletOnly) {
+      onWallet?.(false);
+      return refresh();
+    }
     // Signing in needs no network of its own, so it does not wait for the table's settings.
     if (config && !(await moveToTableChain(found))) return;
     try {
-      setMe(await signInWithWallet(found));
+      setMe(await signInWithWallet(found, null, onWallet));
       setError(null);
     } catch (cause) {
       setError(isRequestPending(cause) ? WALLET_PENDING_TEXT : walletErrorText(cause, "Sign-in failed. Please try again."));

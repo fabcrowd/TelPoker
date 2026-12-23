@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Hex } from "viem";
+import type { Address, Hex } from "viem";
 import type { Eip1193Provider } from "../wallet";
 import type { CallData } from "./chain";
-import { forgetPending, loadPending, rememberPending } from "./pendingStore";
-import { sendAndTrack, TRACK_MS, watchReceipt, type TxOutcome, type TxRecord } from "./tx";
+import { forgetPending, loadPending, rememberNonce, rememberPending } from "./pendingStore";
+import { isMoneyIn, sendAndTrack, TRACK_MS, watchReceipt, type TxOutcome, type TxRecord } from "./tx";
 import { offerNetworkUpdate } from "./readClient";
 import { targetProblem, type ViewProbes } from "./txGuard";
 
@@ -50,8 +50,8 @@ export function useTxList(
       .filter((t) => !watched.current.has(t.hash))
       .map((t) => ({ ...t, id: nextId.current++ }));
     if (found.length === 0) return;
-    setTxs((list) => [...list, ...found.map(({ id, label, hash }): TxRecord => ({ id, label, hash, status: "sent", message: null }))]);
-    for (const { id, hash, sentAt } of found) {
+    setTxs((list) => [...list, ...found.map(({ id, label, hash }): TxRecord => ({ id, label, hash, status: "sent", message: null, account: account.toLowerCase() }))]);
+    for (const { id, label, hash, sentAt, nonce } of found) {
       watched.current.add(hash);
       void watchReceipt(
         hash,
@@ -59,6 +59,7 @@ export function useTxList(
         undefined,
         { request: (read) => (readerRef.current ?? provider).request(read) },
         Date.now() - sentAt,
+        isMoneyIn(label) ? { owner: account as Address, nonce: nonce ?? null, onNonce: (n) => rememberNonce(expectedChainId, account, hash, n) } : undefined,
       ).then(() => {
         forgetPending(expectedChainId, account, hash);
         settledRef.current();
@@ -72,12 +73,13 @@ export function useTxList(
       // The wallet must be on the table chain before it is asked to sign anything.
       if (!(await ensureChain())) return "failed";
       const id = nextId.current++;
+      const from = account.toLowerCase();
       const problem = await targetProblem(provider, expectedChainId, call.to, probes, readerRef.current, expectedChainId === null ? null : () => offerNetworkUpdate(provider, expectedChainId));
       if (problem !== null) {
-        setTxs((list) => [{ id, label, hash: null, status: "failed", message: problem }, ...list]);
+        setTxs((list) => [{ id, label, hash: null, status: "failed", message: problem, account: from }, ...list]);
         return "failed";
       }
-      setTxs((list) => [{ id, label, hash: null, status: "sent", message: null, call }, ...list]);
+      setTxs((list) => [{ id, label, hash: null, status: "sent", message: null, call, account: from }, ...list]);
       const keptOn = remember ? expectedChainId : null;
       let sent: Hex | null = null;
       const outcome = await sendAndTrack(
@@ -88,12 +90,17 @@ export function useTxList(
           if (update.hash !== null && update.status === "sent") {
             sent = update.hash;
             watched.current.add(sent);
-            if (keptOn !== null) rememberPending({ hash: sent, label, chainId: keptOn, account: account.toLowerCase(), sentAt: Date.now() });
+            if (keptOn !== null) rememberPending({ hash: sent, label, chainId: keptOn, account: from, sentAt: Date.now() });
           }
           setTxs((list) => list.map((t) => (t.id === id ? { ...t, ...update } : t)));
         },
         undefined,
         { request: (read) => (readerRef.current ?? provider).request(read) },
+        isMoneyIn(label)
+          ? (nonce) => {
+              if (keptOn !== null && sent !== null) rememberNonce(keptOn, account, sent, nonce);
+            }
+          : undefined,
       );
       // Settled, or given up on after the full tracking time: either way there is nothing left to restore.
       if (keptOn !== null && sent !== null) forgetPending(keptOn, account, sent);
@@ -105,5 +112,9 @@ export function useTxList(
 
   const run = useCallback(async (label: string, call: CallData): Promise<boolean> => (await runOutcome(label, call)) === "included", [runOutcome]);
 
-  return useMemo(() => ({ txs, run, runOutcome }), [txs, run, runOutcome]);
+  // The wallet may move to another account on the same page: its list holds none of the earlier one's, which stay here for its return.
+  const own = account?.toLowerCase();
+  const shown = useMemo(() => txs.filter((t) => t.account === own), [txs, own]);
+
+  return useMemo(() => ({ txs: shown, run, runOutcome }), [shown, run, runOutcome]);
 }

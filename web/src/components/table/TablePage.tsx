@@ -84,28 +84,34 @@ function useMounted(): boolean {
 /** One button's wallet request: numbered while it is open, so that a second press sends nothing and each request is timed afresh. */
 function useButtonRequest() {
   const [request, setRequest] = useState(0);
+  // The wait on the wallet itself, 0 while the request is with the server: only the wallet's silence points to the wallet app.
+  const [asked, setAsked] = useState(0);
   const open = useRef(0);
   const count = useRef(0);
   /** The wallet has answered, although what follows the answer may still be running. */
   const done = useCallback((): void => {
     open.current = 0;
     setRequest(0);
+    setAsked(0);
   }, []);
   const run = useCallback(
-    async (ask: () => unknown): Promise<void> => {
+    async (ask: (onWallet: (waiting: boolean) => void) => unknown): Promise<void> => {
       if (open.current !== 0) return;
       const mine = ++count.current;
       open.current = mine;
       setRequest(mine);
+      setAsked(mine);
       try {
-        await ask();
+        await ask((waiting) => {
+          if (open.current === mine) setAsked(waiting ? ++count.current : 0);
+        });
       } finally {
         if (open.current === mine) done();
       }
     },
     [done],
   );
-  return { waiting: request !== 0, slow: useSilentWallet(request), run, done };
+  return { waiting: request !== 0, slow: useSilentWallet(asked), run, done };
 }
 
 export function TablePage({ tableId, initialMe = null }: { tableId: number; initialMe?: MyAccount | null }) {
@@ -152,6 +158,8 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   // The renewal's own record has its hash once the wallet has answered; the wait for a block is not a wait for the wallet.
   const renewAfter = useRef(0);
   const renewSent = renewing.waiting && txs.txs.some((t) => t.id > renewAfter.current && t.label === "Renew session key" && t.hash !== null);
+  // A renewal the chain has not answered yet, also one restored after a reload: a press would send it again.
+  const renewalOnItsWay = txs.txs.some((t) => t.label === "Renew session key" && t.status === "sent" && t.hash !== null && !t.unwatched);
   const { done: renewAnswered } = renewing;
   useEffect(() => {
     if (renewSent) renewAnswered();
@@ -443,7 +451,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   // On the wide stage the corner belongs to the chat, so what the player must do first is asked where the action buttons are.
   const promptInBand = !portrait && state !== null && !remembered;
   // A button that opens a wallet request shows that it is waiting, and takes no second press meanwhile.
-  const walletButton = (wait: ReturnType<typeof useButtonRequest>, request: () => unknown, testId: string, className: string, idle: string) => (
+  const walletButton = (wait: ReturnType<typeof useButtonRequest>, request: Parameters<typeof wait.run>[0], testId: string, className: string, idle: string) => (
     <>
       <button type="button" className={className} onClick={() => void wait.run(request)} disabled={wait.waiting} aria-busy={wait.waiting} data-testid={testId}>
         {wait.waiting ? WAITING_LABEL : idle}
@@ -456,7 +464,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     </>
   );
   const signInButton = (idle: string) => walletButton(signingIn, session.signIn, "connect-button", "tp-btn primary", idle);
-  const switchButton = () => walletButton(switching, session.switchChain, "switch-network", "tp-btn chain", "Switch network");
+  const switchButton = () => walletButton(switching, () => session.switchChain(switching.done), "switch-network", "tp-btn chain", "Switch network");
   const stepPrompt = !session.me ? (
     <span className={styles.pickBar}>
       {signInButton("Sign in with your wallet")}
@@ -602,6 +610,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
                 void renewing.run(() => renewSessionKey(txs, chain, account, notify));
               }}
               waiting={renewing.waiting}
+              onItsWay={renewalOnItsWay}
               slow={renewing.slow}
               onOpenCashier={openCashier}
               onDismiss={dismissKeyPrompt}

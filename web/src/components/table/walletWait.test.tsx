@@ -98,11 +98,22 @@ describe("the table page while its wallet request is open", () => {
     expect(ensureChain).toHaveBeenCalledTimes(1);
   });
 
-  it("stops saying so on the renew button once the wallet has sent the transaction", async () => {
+  function expectWaitingForChain(): void {
+    expect(button("prompt-renew-key").textContent).toBe("Waiting for the chain");
+    expect(button("prompt-renew-key").disabled).toBe(true);
+    expect(screen.queryByText(HINT)).toBeNull();
+  }
+
+  it("waits for the chain on the renew button once the wallet has sent the transaction", async () => {
     await open({ decision: "missing" });
     fireEvent.click(button("prompt-renew-key"));
-    await wait(1000);
-    expect(button("prompt-renew-key").textContent).toBe("Renew session key");
-    expect(button("prompt-renew-key").disabled).toBe(false);
+    await wait(10_000);
+    expectWaitingForChain();
+  });
+
+  it("waits for the chain on the renew button for a renewal restored after a reload", async () => {
+    localStorage.setItem(`tp-pending-tx:${CONFIG.chainId}:${ADDRESS}`, JSON.stringify([{ hash: HASH, label: "Renew session key", chainId: CONFIG.chainId, account: ADDRESS, sentAt: Date.now() }]));
+    await open({ decision: "missing" });
+    expectWaitingForChain();
   });
 });

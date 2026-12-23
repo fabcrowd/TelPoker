@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIG } from "../../lib/table/fixtures";
 import { useTxList } from "../../lib/table/useTxList";
 import type { WalletSession } from "../../lib/table/useWalletSession";
+import type { Eip1193Provider } from "../../lib/wallet";
 import { Cashier } from "./Cashier";
+import { TxList } from "./TxList";
 
 const TEL = 10n ** 18n;
 const MINUTE = 60_000;
@@ -25,10 +27,87 @@ const session = {
   chain: { provider, reader: provider, config: CONFIG, owner: ADDRESS },
 } as unknown as WalletSession;
 
-function Page() {
-  const txs = useTxList(provider, ADDRESS, () => undefined, undefined, CONFIG.chainId, undefined, null, true);
-  return <Cashier session={session} txs={txs} config={CONFIG} atTable={null} />;
+const OTHER = "0x00000000000000000000000000000000000000e5";
+const REPLACED = "Add TEL: Your transaction was canceled or replaced in your wallet.";
+
+function Page({ wallet = provider, account = ADDRESS }: { wallet?: Eip1193Provider; account?: string }) {
+  const txs = useTxList(wallet, account, () => undefined, undefined, CONFIG.chainId, undefined, null, true);
+  return (
+    <>
+      <Cashier session={{ ...session, account: account as `0x${string}` }} txs={txs} config={CONFIG} atTable={null} />
+      <TxList txs={txs.txs} explorerUrl={null} />
+    </>
+  );
 }
+
+/** A chain where the owner's nonce can move past the deposit's, and the node then forgets the deposit's hash. */
+function replaceable() {
+  const chain = { replaced: false };
+  const wallet: Eip1193Provider = {
+    request: async (args) => {
+      if (args.method === "eth_getTransactionByHash") return chain.replaced ? null : { nonce: "0x5" };
+      if (args.method === "eth_getTransactionCount") return chain.replaced ? "0x6" : "0x5";
+      return provider.request(args);
+    },
+  };
+  return { chain, wallet };
+}
+
+const sendThree = (): void => {
+  fireEvent.change(screen.getByTestId("add-tel-amount"), { target: { value: "3" } });
+  fireEvent.click(addButton());
+};
+const stored = (): string | null => localStorage.getItem(`tp-pending-tx:${CONFIG.chainId}:${ADDRESS}`);
+
+describe("a deposit the wallet canceled or replaced", () => {
+  function expectReleased(): void {
+    expect(addButton().disabled).toBe(false);
+    expect(screen.getByTestId("add-tx-message").textContent).toBe(REPLACED);
+    expect(stored()).toBeNull();
+  }
+
+  it("frees Add within a detection cycle when this page sent it", async () => {
+    const { chain, wallet } = replaceable();
+    render(<Page wallet={wallet} />);
+    sendThree();
+    await wait(MINUTE);
+    expect(addButton().disabled).toBe(true);
+    chain.replaced = true;
+    await wait(35_000);
+    expectReleased();
+  });
+
+  it("frees Add within a detection cycle when it was restored after a reload", async () => {
+    const { chain, wallet } = replaceable();
+    const first = render(<Page wallet={wallet} />);
+    sendThree();
+    await wait(1000);
+    const kept = stored()!;
+    first.unmount();
+    cleanup();
+    // The reloaded page: the node no longer knows the hash, so only the stored record can tell its nonce.
+    chain.replaced = true;
+    localStorage.setItem(`tp-pending-tx:${CONFIG.chainId}:${ADDRESS}`, kept);
+    render(<Page wallet={{ request: wallet.request }} />);
+    await wait(20_000);
+    expectReleased();
+  });
+});
+
+describe("another account on the same page", () => {
+  it("sees neither the first account's deposit nor its lock, and the first gets both back", async () => {
+    const page = render(<Page />);
+    sendThree();
+    await wait(1000);
+    expect(addButton().disabled).toBe(true);
+    page.rerender(<Page account={OTHER} />);
+    expect(screen.queryAllByTestId("tx-row")).toEqual([]);
+    expect(addButton().disabled).toBe(false);
+    page.rerender(<Page />);
+    expect(screen.getAllByTestId("tx-row")).toHaveLength(1);
+    expect(addButton().disabled).toBe(true);
+  });
+});
 
 beforeEach(() => {
   vi.useFakeTimers();
