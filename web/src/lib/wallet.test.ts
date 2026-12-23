@@ -1,8 +1,50 @@
-import { describe, expect, it } from "vitest";
-import { REJECTED_MESSAGE, rememberWalletChoice, resolveWallet, walletErrorText, type Eip1193Provider } from "./wallet";
+import { describe, expect, it, vi } from "vitest";
+import { isWalletReconnecting, RECONNECT_GRACE_MS, reconnectWallet, REJECTED_MESSAGE, rememberWalletChoice, resolveWallet, walletErrorText, type Eip1193Provider } from "./wallet";
 import { WALLET_CHOICE_KEY } from "./table/pickProvider";
 
 const provider = (name: string): Eip1193Provider => ({ request: async () => name });
+
+describe("reconnectWallet", () => {
+  it("is marked as reconnecting only while the site is disconnected, so the table does not take the empty account list for a sign-out", async () => {
+    const seen: Record<string, boolean> = {};
+    const wallet: Eip1193Provider = {
+      request: async ({ method }) => {
+        seen[method] = isWalletReconnecting(wallet);
+        return method === "eth_requestAccounts" ? ["0xabc"] : method === "eth_chainId" ? "0x7e1" : null;
+      },
+    };
+    const { accounts } = await reconnectWallet(wallet);
+    expect(accounts).toEqual(["0xabc"]);
+    expect(seen).toEqual({ eth_chainId: false, wallet_revokePermissions: true, eth_requestAccounts: true });
+    expect(isWalletReconnecting(wallet)).toBe(false);
+  });
+
+  it("stops counting as reconnecting when the connection prompt is left unanswered", async () => {
+    let began = 0;
+    const wallet: Eip1193Provider = {
+      request: ({ method }) => {
+        if (method !== "eth_requestAccounts") return Promise.resolve(null);
+        began = Date.now();
+        return new Promise(() => undefined);
+      },
+    };
+    void reconnectWallet(wallet);
+    await vi.waitFor(() => expect(began).toBeGreaterThan(0));
+    expect(isWalletReconnecting(wallet, began + RECONNECT_GRACE_MS - 1000)).toBe(true);
+    expect(isWalletReconnecting(wallet, began + RECONNECT_GRACE_MS + 1000)).toBe(false);
+  });
+
+  it("is no longer marked after the player refuses the connection", async () => {
+    const wallet: Eip1193Provider = {
+      request: async ({ method }) => {
+        if (method === "eth_requestAccounts") throw { code: 4001, message: "User rejected the request." };
+        return null;
+      },
+    };
+    await expect(reconnectWallet(wallet)).rejects.toMatchObject({ code: 4001 });
+    expect(isWalletReconnecting(wallet)).toBe(false);
+  });
+});
 
 describe("walletErrorText, what the page says when a wallet refuses", () => {
   const FALLBACK = "Sign-in failed. Please try again.";

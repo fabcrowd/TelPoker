@@ -1,6 +1,6 @@
 import { numberToHex, toFunctionSelector } from "viem";
 import { describe, expect, it, vi } from "vitest";
-import type { Eip1193Provider } from "../wallet";
+import { UNPERMITTED_MESSAGE, WRONG_NETWORK_MESSAGE, type Eip1193Provider } from "../wallet";
 import { forceExitCall, requestLeaveDirectCall, turnTimeoutCall, voidHandCall, type CallData, type ChainContext } from "./chain";
 import { CONFIG } from "./fixtures";
 import { sendAndTrack, sendFailureOutcome } from "./tx";
@@ -17,6 +17,75 @@ function provider(receipt: () => unknown, send: () => unknown = () => HASH): Eip
     }),
   } as unknown as Eip1193Provider;
 }
+
+describe("sendAndTrack and a wallet that has not permitted the account on this network (MetaMask mobile 8.18 and later)", () => {
+  const REFUSAL = { code: -32602, message: "Invalid parameters: must provide an Ethereum address." };
+  const FROM = "0x00000000000000000000000000000000000000d4";
+
+  /** A new connection starts on Ethereum (0x1); `comesBack: false` is a wallet that will not switch back to the table's network. */
+  function unpermitted(accountAfter: string, healed = true, comesBack = true) {
+    const calls: string[] = [];
+    let ok = false;
+    let chain = "0x7e1";
+    const request = vi.fn(async ({ method }: { method: string }) => {
+      calls.push(method);
+      if (method === "eth_chainId") return chain;
+      if (method === "wallet_revokePermissions") {
+        chain = "0x1";
+        return null;
+      }
+      if (method === "wallet_switchEthereumChain") {
+        if (!comesBack) throw { code: 4902, message: "Unrecognized chain ID" };
+        chain = "0x7e1";
+        return null;
+      }
+      if (method === "eth_requestAccounts") {
+        ok = healed;
+        return [accountAfter];
+      }
+      if (method === "eth_sendTransaction") {
+        if (!ok) throw REFUSAL;
+        expect(chain).toBe("0x7e1");
+        return HASH;
+      }
+      return { status: "0x1" };
+    });
+    return { calls, provider: { request } as unknown as Eip1193Provider };
+  }
+
+  it("reconnects the site once and sends the same transaction again", async () => {
+    const w = unpermitted(FROM.toUpperCase().replace("0X", "0x"));
+    const reports: unknown[] = [];
+    expect(await sendAndTrack(w.provider, FROM, call, (u) => reports.push(u), noSleep)).toBe("included");
+    expect(w.calls.filter((m) => m === "eth_sendTransaction")).toHaveLength(2);
+    expect(w.calls.filter((m) => m === "wallet_revokePermissions")).toHaveLength(1);
+    expect(reports).toEqual([{ hash: HASH, status: "sent", message: null }, { hash: HASH, status: "included", message: null }]);
+  });
+
+  it("fails with the steps to take when the player reconnected another account, and sends nothing from it", async () => {
+    const w = unpermitted("0x00000000000000000000000000000000000000e5");
+    const reports: { message: string | null }[] = [];
+    expect(await sendAndTrack(w.provider, FROM, call, (u) => reports.push(u), noSleep)).toBe("failed");
+    expect(w.calls.filter((m) => m === "eth_sendTransaction")).toHaveLength(1);
+    expect(reports.at(-1)?.message).toBe(UNPERMITTED_MESSAGE);
+  });
+
+  it("sends nothing when the wallet is not back on the table's network after reconnecting", async () => {
+    const w = unpermitted(FROM, true, false);
+    const reports: { message: string | null }[] = [];
+    expect(await sendAndTrack(w.provider, FROM, call, (u) => reports.push(u), noSleep)).toBe("failed");
+    expect(w.calls.filter((m) => m === "eth_sendTransaction")).toHaveLength(1);
+    expect(reports.at(-1)?.message).toBe(WRONG_NETWORK_MESSAGE);
+  });
+
+  it("fails with the steps to take when reconnecting did not help", async () => {
+    const w = unpermitted(FROM, false);
+    const reports: { message: string | null }[] = [];
+    expect(await sendAndTrack(w.provider, FROM, call, (u) => reports.push(u), noSleep)).toBe("failed");
+    expect(w.calls.filter((m) => m === "eth_sendTransaction")).toHaveLength(2);
+    expect(reports.at(-1)?.message).toBe(UNPERMITTED_MESSAGE);
+  });
+});
 
 describe("sendAndTrack outcomes", () => {
   it("reports included for a status 1 receipt and failed for status 0", async () => {

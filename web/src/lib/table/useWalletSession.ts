@@ -5,7 +5,7 @@ import { ensureTelcoinNetwork } from "@telcoinpoker/shared";
 import { getAddress, type Address, type EIP1193Provider, type Hex } from "viem";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiRequest } from "../api";
-import { isUserRejection, REJECTED_MESSAGE, rememberWalletChoice, resolveWallet, signInWithWallet, walletErrorText, type Eip1193Provider } from "../wallet";
+import { isUserRejection, isWalletReconnecting, REJECTED_MESSAGE, rememberWalletChoice, resolveWallet, signInWithWallet, walletErrorText, type Eip1193Provider } from "../wallet";
 import { lobbyBalance, sessionKeyOf, walletBalance, walletChainId, type ChainContext } from "./chain";
 import { watchWalletEvents } from "./pickProvider";
 import { chooseReader, networkForChain, watchPublicContracts } from "./readClient";
@@ -123,6 +123,8 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
   const readFailures = useRef(0);
   const refresh = useCallback(async (): Promise<void> => {
     if (!provider || !config || (!me && !walletOnly)) return;
+    // A reconnection empties the account list for a moment; signing the player out for it would undo what the reconnection is for.
+    if (isWalletReconnecting(provider)) return;
     try {
       const accounts = (await provider.request({ method: "eth_accounts" })) as string[];
       if (me && accounts[0]?.toLowerCase() !== me.address.toLowerCase()) {

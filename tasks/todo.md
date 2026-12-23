@@ -74,7 +74,16 @@ The owner: "enhance the landing page and enhance the branding package of the sit
 - [x] B. Landing section for a signed-out visitor at the top of `/`, above the lobby
 - [x] C. `/login`, `/welcome`, `/account`, `/players/[username]`
 - [x] D. `/about`, `/terms`, not-found and error pages
-- [ ] Main session: look at every page at both sizes, `npm run check`, `npm run e2e`, a cold review, pull request, CI, merge, check the live site
+- [x] Main session: look at every page at both sizes, `npm run check`, `npm run e2e`, a cold review, pull request, CI, merge, check the live site (pull request 12, merged as `60783a3`; `/`, `/login`, `/about`, `/terms`, `/leaderboard`, `/table/2` answer 200 and an unknown path 404)
+
+## Fix: sign-in from the MetaMask phone app (owner report, 2026-12-22)
+
+Two visitors could not sign in on the live site. The wallet refused `personal_sign` with -32602 "must provide an Ethereum address".
+
+- [x] Show the wallet's own reason instead of "Sign-in failed" and send the message as hex (pull request 13)
+- [x] Cause found: MetaMask mobile 8.18 and later permits a network the site added with no account on it (MetaMask/metamask-mobile issue 40127, open)
+- [x] Reconnect the wallet once on that refusal and retry, for sign-in and for transactions (pull request 14)
+- [ ] A sign-in from the MetaMask phone app on the live site, seen by the owner or a player (no phone here to test on)
 
 ## Goal done: UI/UX design from the poker-room research (2026-12-20)
 
