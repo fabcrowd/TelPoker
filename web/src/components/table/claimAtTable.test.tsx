@@ -142,6 +142,17 @@ describe("the free claim at a table", () => {
     expect(screen.getAllByTestId("renew-session-key")).toHaveLength(1);
   });
 
+  it("an ended session key with an empty wallet: the prompt offers the claim beside the renewal, and only the renewal once there are chips", async () => {
+    const again = await show(390, { decision: "missing", lobby: 100n * TEL });
+    expect(claimIn("prompt-claim")).not.toBeNull();
+    expect(screen.getByTestId("prompt-renew-fee")).toBeTruthy();
+    expect(screen.getByTestId("prompt-renew-key")).toBeTruthy();
+    mocks.session = newcomer({ decision: "missing", lobby: 100n * TEL, wallet: 500n * TEL });
+    await again();
+    expect(screen.queryByTestId("prompt-claim")).toBeNull();
+    expect(screen.queryByTestId("prompt-renew-fee")).toBeNull();
+  });
+
   it("a pending claim outlives the prompt it was pressed in, and the cashier shows it too", async () => {
     let answer = (): unknown => Promise.reject(new (ApiError as unknown as new (code: string) => Error)("FAUCET_PENDING"));
     mocks.api.mockImplementation(async (path: string) => (path === "/api/faucet/claim" ? answer() : { data: path === "/api/faucet" ? faucet : { ...CONFIG, chainId: 2017 } }));
