@@ -61,7 +61,9 @@ export class FaucetService {
   async view(caller: Address | null, clientKey: string | null = null): Promise<FaucetView> {
     const { claimWei, repo } = this.#deps;
     // Before the counts: a row that is released here no longer counts.
-    const { claim, amountWei } = caller ? await this.#ownStanding(caller) : { claim: null, amountWei: claimWei };
+    const { claim, amountWei, failed } = caller ? await this.#ownStanding(caller) : { claim: null, amountWei: claimWei, failed: false };
+    // A claim would be refused for good, so none is offered, whatever the caps and the balance say.
+    if (failed) return { enabled: true, amountWei: amountWei.toString(), available: false, claim: null, failed: true };
     const available = (await this.#claimsLeftToday()) && (await this.#funded(amountWei));
     const view: FaucetView = { enabled: true, amountWei: amountWei.toString(), available, claim };
     if (!available || claim || clientKey === null || !(await this.#networkUsedUp(clientKey, this.#deps.now()))) return view;
@@ -131,7 +133,7 @@ export class FaucetService {
    * For the view, after settling a row in flight: what a claim would give, or, when the account can have no more, all it
    * received with its last confirmed transfer. A chain that cannot be read leaves the row as it is.
    */
-  async #ownStanding(address: Address): Promise<{ claim: FaucetClaimView | null; amountWei: bigint }> {
+  async #ownStanding(address: Address): Promise<{ claim: FaucetClaimView | null; amountWei: bigint; failed?: true }> {
     const { repo, claimWei, log } = this.#deps;
     const full = { claim: null, amountWei: claimWei };
     let row = await repo.find(address);
@@ -145,8 +147,8 @@ export class FaucetService {
     const confirmed = row?.confirmedAt ? row : null;
     const unfinished = row !== null && confirmed === null;
     const { owed, received, latest } = await this.#standing(address, confirmed);
-    // A first claim that failed or is in flight: the claim itself says which.
-    if (unfinished && !latest) return full;
+    // A first claim that failed or is in flight.
+    if (unfinished && !latest) return row?.failedAt ? { ...full, failed: true } : full;
     // A failed top-up is final, so nothing is offered for it.
     if (!(unfinished && row?.failedAt) && owed > 0n) return { claim: null, amountWei: owed };
     const shown = confirmed ?? latest;

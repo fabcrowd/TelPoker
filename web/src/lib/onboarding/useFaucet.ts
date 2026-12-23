@@ -50,7 +50,8 @@ export function useFaucet(address: string | null, { enabled = true, onClaimed }:
     setSent(true);
     notify.current?.();
   }, []);
-  const { watch, start, stop } = useClaimWatch(arrived);
+  // `setFaucet` keeps one identity, as the watch needs.
+  const { watch, start, stop } = useClaimWatch(arrived, setFaucet);
 
   // Another account: nothing of the last one's claim is its own.
   useEffect(() => {

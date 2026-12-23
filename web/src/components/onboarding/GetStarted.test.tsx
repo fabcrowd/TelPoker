@@ -288,6 +288,27 @@ describe("GetStarted test TEL", () => {
     secondSource();
   });
 
+  const FAILED_LINE = "The transfer of test TEL to this wallet failed and will not be tried again.";
+  const FAILED: FaucetView = { ...OFFER, available: false, failed: true };
+
+  it.each([
+    ["is short of a buy-in", 0n, "attention"],
+    ["has enough without it", TEL, "done"],
+  ])("says that the claim failed, and offers no button, on every load, to a player who %s", async (_name, wallet, state) => {
+    faucet = FAILED;
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet });
+    for (let load = 0; load < 2; load++) {
+      cleanup();
+      await show();
+      expect(step("tel").getByRole("status").textContent).toBe(FAILED_LINE);
+      expect(screen.queryByRole("button", { name: /Claim/ })).toBeNull();
+      expect(step("tel").queryByText(/out of test TEL/)).toBeNull();
+      expect(step("tel").queryByText(SENDS)).toBeNull();
+      secondSource();
+      expect(stateOf("tel")).toBe(state);
+    }
+  });
+
   it("promises no claim to a visitor when the server offers none", async () => {
     faucet = { enabled: false, amountWei: "0", available: false, claim: null };
     await show(null);
@@ -441,6 +462,18 @@ describe("a claim that is on its way", () => {
       await turn("visible");
       expect(reads()).toBe(before + 1);
     });
+  });
+
+  it("says so and stops checking once the server reports that the transfer failed", async () => {
+    await pressClaim();
+    faucet = { ...OFFER, available: false, failed: true };
+    await later(5_000);
+    expect(screen.getByText("The transfer of test TEL to this wallet failed and will not be tried again.")).toBeTruthy();
+    expect(screen.queryByText(PENDING_LINE)).toBeNull();
+    expect(claimButton()).toBeNull();
+    const after = reads();
+    await later(120_000);
+    expect(reads()).toBe(after);
   });
 
   it.each([
