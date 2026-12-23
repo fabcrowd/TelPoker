@@ -27,6 +27,7 @@ const bytes32String = z
 const tableId = z.number().int().min(1).max(0xffff_ffff);
 const seatNumber = z.number().int().min(0).max(8);
 const deadlineSeconds = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
+const claimIdString = z.string().regex(/^[A-Za-z0-9-]{1,64}$/);
 
 // ---------------------------------------------------------------- client to server
 
@@ -90,9 +91,10 @@ export const castVoteMessageSchema = z.object({ type: z.literal("castVote"), tab
 export const releaseSeatMessageSchema = z.object({ type: z.literal("releaseSeat"), table: tableId });
 /**
  * Asks for the seat of a house bot at a full table: the table removes the bot between two hands and holds the seat for the sender's
- * ordinary buy-in. It moves no chips of the sender, so it is not signed. `releaseSeat` takes it back.
+ * ordinary buy-in. It moves no chips of the sender, so it is not signed. `releaseSeat` takes it back. `claimId` is the sender's own
+ * name for this claim, shown again with it, so a page can tell it from another tab's claim. No rule of the table depends on it.
  */
-export const claimSeatMessageSchema = z.object({ type: z.literal("claimSeat"), table: tableId, seat: seatNumber });
+export const claimSeatMessageSchema = z.object({ type: z.literal("claimSeat"), table: tableId, seat: seatNumber, claimId: claimIdString.optional() });
 export const pingMessageSchema = z.object({ type: z.literal("ping") });
 
 export const clientMessageSchema = z.discriminatedUnion("type", [
@@ -261,12 +263,16 @@ export interface SeatHoldView {
   untilMs: number;
   /** The seat was claimed from a house bot, not run out of chips in. */
   claim?: true;
+  /** The `claimId` of the claim this hold came from, when it had one. */
+  claimId?: string;
 }
 
 /** A house bot's seat somebody has asked for, until the table has removed the bot or dropped the claim. */
 export interface SeatClaimView {
   seat: number;
   username: string | null;
+  /** As the claimant sent it; absent when it sent none. */
+  claimId?: string;
 }
 
 export interface HandResultSeat {

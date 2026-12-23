@@ -56,8 +56,10 @@ const human = (seat: number, over: Partial<PlayerSpec> = {}): PlayerSpec => ({ s
 const HEADS_UP = [human(0), human(1)];
 const THREE = [human(0), human(1), human(2)];
 
-const claim = (s: Table, who: TestPlayer | Address, seat: number) =>
-  s.loop.requestClaim(typeof who === "string" ? who : who.address, { type: "claimSeat", table: 1, seat });
+const claim = (s: Table, who: TestPlayer | Address, seat: number, claimId?: string) =>
+  s.loop.requestClaim(typeof who === "string" ? who : who.address, { type: "claimSeat", table: 1, seat, ...(claimId === undefined ? {} : { claimId }) });
+/** The claim ids the state shows, by seat: the claims' first, then the holds'. */
+const ids = (s: Table) => [s.loop.state().claims?.map((c) => [c.seat, c.claimId]), s.loop.state().holds?.map((h) => [h.seat, h.claimId])];
 const buyIn = (s: Table, owner: Address, seat: number) =>
   s.loop.requestBuyIn(owner, { type: "buyIn", table: 1, seat, amount: "200", nonce: "7", deadline: Math.floor(Date.now() / 1000) + 3600, signature: `0x${"11".repeat(65)}` });
 
@@ -315,6 +317,49 @@ describe("a claim carried out", () => {
     await until(() => holds(s).length === 0, "the hold to end");
     expect(seated(s, 1)).toBe(false);
     expect(await buyIn(s, s.newcomer("erin").address, 1)).toEqual({ ok: true });
+  });
+});
+
+describe("the claim id of the page", () => {
+  it("is shown with the claim and then on its hold, when the bot is removed for it", async () => {
+    const s = table(HEADS_UP, [1]);
+    const dave = s.newcomer("dave");
+    await s.loop.start();
+    await inHand(s);
+    const release = s.ledger.holdWrites();
+    expect(await claim(s, dave, 1, "id-of-dave")).toEqual({ ok: true });
+    expect(ids(s)).toEqual([[[1, "id-of-dave"]], []]);
+    release();
+    await until(() => holds(s).length === 1, "the hold");
+    expect(sent(s, "removeSeat")).toBe(1);
+    expect(ids(s)).toEqual([[], [[1, "id-of-dave"]]]);
+  });
+
+  it("is on the hold of another seat that came free", async () => {
+    const s = table([human(0), human(1), human(2), human(3)], [1]);
+    const erin = s.newcomer("erin");
+    await s.loop.start();
+    await inHand(s);
+    const release = s.ledger.holdWrites();
+    expect(await claim(s, erin, 1, "id-of-erin")).toEqual({ ok: true });
+    s.ledger.externalLeave(3);
+    release();
+    await until(() => holds(s).length === 1, "the hold");
+    expect(sent(s, "removeSeat")).toBe(0);
+    expect(ids(s)).toEqual([[], [[3, "id-of-erin"]]]);
+  });
+
+  it("is left out, not sent empty, when the claim came without one", async () => {
+    const s = table(HEADS_UP, [1]);
+    const dave = s.newcomer("dave");
+    await s.loop.start();
+    await inHand(s);
+    const release = s.ledger.holdWrites();
+    expect(await claim(s, dave, 1)).toEqual({ ok: true });
+    expect(Object.keys(s.loop.state().claims?.[0] ?? {})).toEqual(["seat", "username"]);
+    release();
+    await until(() => holds(s).length === 1, "the hold");
+    expect(Object.keys(s.loop.state().holds?.[0] ?? {})).not.toContain("claimId");
   });
 });
 

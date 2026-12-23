@@ -476,7 +476,7 @@ export class TableLoop {
       if (why !== null) return refuse("REJECTED", why);
       const closedMeanwhile = this.#closedReply();
       if (closedMeanwhile !== null) return closedMeanwhile;
-      if (this.#claims.add(msg.seat, owner, identity.username, epoch) !== null) {
+      if (this.#claims.add(msg.seat, owner, identity.username, epoch, msg.claimId) !== null) {
         this.#publish();
         this.#poke();
       }
@@ -539,7 +539,7 @@ export class TableLoop {
     const gone = (): boolean => this.#stopping || this.#halted() || !this.#claims.has(claim);
     if (gone()) return;
     await this.#reload();
-    const { seat, owner, username } = claim;
+    const { seat, owner, username, claimId } = claim;
     const mine = this.#seats.get(seat);
     if (mine !== undefined && lower(mine.owner) === lower(owner)) {
       this.#claims.drop(claim);
@@ -566,7 +566,7 @@ export class TableLoop {
     }
     // The hold exists before anything publishes the seat as free.
     this.#claims.drop(claim);
-    this.#seatHolds.add(target, owner, username, true);
+    this.#seatHolds.add(target, owner, username, true, claimId);
     await this.#reload();
   }
 
