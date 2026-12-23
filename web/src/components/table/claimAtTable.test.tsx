@@ -84,45 +84,23 @@ describe("the free claim at a table", () => {
     expect(mocks.deposit).not.toHaveBeenCalled();
   });
 
-  it("after the chips are added on a phone, shows the seats and says what to do", async () => {
-    await show(390, { wallet: 500n * TEL, decision: "ready" });
-    fireEvent.click(screen.getByTestId("toggle-drawer"));
-    fireEvent.click(screen.getByTestId("add-tel-button"));
-    await settle();
-    expect(mocks.deposit).toHaveBeenCalledOnce();
-    expect(screen.getByTestId("table-drawer").dataset.open).not.toBe("true");
-    expect(screen.getByTestId("table-notice").textContent).toContain("Pick an empty seat to sit.");
-  });
-
-  it("a top-up with an ended session key leads to renewing it, not to seats that cannot be pressed", async () => {
-    await show(390, { wallet: 500n * TEL, decision: "missing" });
-    fireEvent.click(screen.getByTestId("toggle-drawer"));
-    fireEvent.click(screen.getByTestId("add-tel-button"));
-    await settle();
-    expect(screen.getByTestId("table-notice").textContent).toContain("Renew your session key to sit.");
-    expect(screen.getByTestId("prompt-renew-key")).toBeTruthy();
-  });
-
   it("a player who has used the claim still finds the public faucet in the cashier", async () => {
     faucet = { enabled: true, amountWei: CLAIM.amountWei, available: true, claim: CLAIM };
     await show(1280, { lobby: 100n * TEL });
     expect(screen.getByRole("link", { name: "Open the faucet" })).toBeTruthy();
   });
 
-  it("the advice to pick a seat goes away once the player sits", async () => {
-    const again = await show(390, { wallet: 500n * TEL, decision: "ready" });
-    fireEvent.click(screen.getByTestId("toggle-drawer"));
-    fireEvent.click(screen.getByTestId("add-tel-button"));
+  it("on a phone, the bar that stays after the prompt is dismissed leads to the claim first, and to the deposit once there are chips", async () => {
+    const again = await show(390);
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.getByTestId("first-deposit-button").textContent).toBe("Get TEL");
+    fireEvent.click(screen.getByTestId("first-deposit-button"));
     await settle();
-    expect(screen.getByTestId("table-notice").textContent).toContain("Pick an empty seat to sit.");
-    const empty = socket.state!;
-    socket.state = { ...empty, seats: [{ ...empty.seats[0]!, seat: 5, username: "carol" }] };
-    try {
-      await again();
-      expect(screen.queryByText(/Your TEL are in/)).toBeNull();
-    } finally {
-      socket.state = empty;
-    }
+    expect(screen.getByTestId("table-drawer").dataset.open).toBe("true");
+    expect(claimIn("cashier-claim")).not.toBeNull();
+    mocks.session = newcomer({ wallet: 500n * TEL });
+    await again();
+    expect(screen.getByTestId("first-deposit-button").textContent).toBe("Add TEL");
   });
 
   it("a pending claim outlives the prompt it was pressed in, and the cashier shows it too", async () => {
@@ -157,21 +135,6 @@ describe("the free claim at a table", () => {
     faucet = view;
     await act(async () => void (await vi.advanceTimersByTimeAsync(11_000)));
     expect(claimIn("cashier-claim")).not.toBeNull();
-  });
-
-  it("keeps the cashier open and says nothing about seats when the deposit is too small or failed", async () => {
-    await show(390, { wallet: 500n * TEL, decision: "ready" });
-    fireEvent.click(screen.getByTestId("toggle-drawer"));
-    fireEvent.change(screen.getByTestId("add-tel-amount"), { target: { value: "1" } });
-    fireEvent.click(screen.getByTestId("add-tel-button"));
-    await settle();
-    mocks.deposit.mockResolvedValue(false);
-    fireEvent.change(screen.getByTestId("add-tel-amount"), { target: { value: "300" } });
-    fireEvent.click(screen.getByTestId("add-tel-button"));
-    await settle();
-    expect(mocks.deposit).toHaveBeenCalledTimes(2);
-    expect(screen.getByTestId("table-drawer").dataset.open).toBe("true");
-    expect(screen.queryByText(/Your TEL are in/)).toBeNull();
   });
 
   it("a balance that arrives later does not replace what the player typed", async () => {

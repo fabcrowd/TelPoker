@@ -72,8 +72,10 @@ async function walk(ctx: Ctx, table: TableInfo, p: Player): Promise<StraightProo
   await ctx.shot("08c-phone-cashier", page);
   await ctx.layout.page({ name: "straight-phone-390x844", page }, "cashier before the deposit");
   await press(page, at("add-tel-button"));
-  await shows("the page to point at the seats", "table-notice", "Pick an empty seat to sit.");
-  if ((await at("table-drawer").getAttribute("data-open")) === "true") throw new Error("the cashier still covers the seats after the deposit");
+  await shows("the cashier to confirm the chips", "add-confirmed", "added to your lobby balance");
+  await ctx.shot("08c-phone-chips-added", page);
+  await clickWhenEnabled(p, "pick-seat-button", "the cashier's way back to the seats");
+  await waitUntil("the seats to be in view", STEP_MS, async () => ((await at("table-drawer").getAttribute("data-open")) === "true" ? undefined : true));
   await ctx.shot("08d-phone-pick-a-seat", page);
   await ctx.layout.page({ name: "straight-phone-390x844", page }, "chips added");
 

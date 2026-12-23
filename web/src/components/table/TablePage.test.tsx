@@ -193,7 +193,8 @@ describe("prompts that open by themselves", () => {
     setup({ ...seated, decision: "first-time", sessionKey: null }, tableState());
     render(<TablePage tableId={1} />);
     const prompt = await screen.findByTestId("session-key-prompt");
-    expect(prompt.textContent).toContain("Add TEL to start; that also authorizes your session key.");
+    expect(prompt.textContent).toContain("Press Add TEL, then confirm in your wallet.");
+    expect(screen.getByTestId("prompt-open-cashier").textContent).toBe("Add TEL");
     expect(screen.queryByTestId("prompt-renew-key")).toBeNull();
   });
 

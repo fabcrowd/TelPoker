@@ -59,9 +59,9 @@ export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, 
           {claim !== null ? <TableClaim claim={claim} short={short} testId="prompt-claim" /> : null}
           {claimFirst ? null : (
             <>
-              <p>Add {unitName()} to start; that also authorizes your session key.</p>
+              <p>To take a seat, first move {unitName()} from your wallet to your lobby balance. Press Add {unitName()}, then confirm in your wallet.</p>
               <button type="button" className="tp-btn primary" onClick={onOpenCashier} data-testid="prompt-open-cashier">
-                Open the cashier
+                Add {unitName()}
               </button>
             </>
           )}
