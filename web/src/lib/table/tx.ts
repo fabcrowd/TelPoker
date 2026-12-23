@@ -7,6 +7,10 @@ import { CHECK_MS, REPLACED_CHECKS } from "./useEndedWithdrawals";
 import { isRequestPending, WALLET_PENDING_TEXT } from "../walletWait";
 
 export const TX_REPLACED = "Your transaction was canceled or replaced in your wallet.";
+/** For money coming in: a sped-up transaction is a replacement that does move the money, so sending again could pay twice. */
+export const TX_REPLACED_MONEY_IN = `${TX_REPLACED} Check your lobby balance before you send it again.`;
+/** A wallet asked for a nonce may never answer, and the receipt polling waits on the question. */
+const WALLET_NONCE_WAIT_MS = 4000;
 
 /** Deposits and key requests, by the labels the cashier and renewKey.ts give them. */
 export const isMoneyIn = (label: string): boolean => label.startsWith("Add ") || label === "Renew session key";
@@ -17,6 +21,21 @@ export interface ReplacementWatch {
   /** Null until the node has told it; it cannot any more once it has dropped the transaction. */
   nonce: number | null;
   onNonce: (nonce: number) => void;
+  /** Asked for the nonce when the reader's node does not serve the transaction: a wallet knows the one it sent. */
+  wallet: Eip1193Provider;
+}
+
+/** The nonce from the reader, or else from the wallet; null when neither tells it. */
+async function nonceOf(reader: Eip1193Provider, wallet: Eip1193Provider, hash: Hex): Promise<number | null> {
+  const read = await transactionNonce(reader, hash).catch(() => null);
+  if (read !== null) return read;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const late = new Promise<null>((done) => void (timer = setTimeout(() => done(null), WALLET_NONCE_WAIT_MS)));
+    return await Promise.race([transactionNonce(wallet, hash), late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export type TxStatus = "sent" | "included" | "failed";
@@ -76,11 +95,11 @@ export async function sendAndTrack(
   } catch (cause) {
     const outcome = sendFailureOutcome(cause);
     if (outcome === "unknown") report({ hash: null, status: "sent", message: UNCONFIRMED_MESSAGE });
-    else report({ hash: null, status: "failed", message: outcome === "rejected" ? REJECTED_MESSAGE : isOpenInWallet(cause) ? WALLET_PENDING_TEXT :isTooEarlyRevert(cause) ? TOO_EARLY_MESSAGE : isBadPhaseRevert(cause) ? TURN_OVER_MESSAGE : describeFailure(cause) });
+    else report({ hash: null, status: "failed", message: outcome === "rejected" ? REJECTED_MESSAGE : isOpenInWallet(cause) ? WALLET_PENDING_TEXT : isTooEarlyRevert(cause) ? TOO_EARLY_MESSAGE : isBadPhaseRevert(cause) ? TURN_OVER_MESSAGE : describeFailure(cause) });
     return outcome;
   }
   report({ hash, status: "sent", message: null });
-  return watchReceipt(hash, report, sleep, reader, 0, onNonce && { owner: from as Address, nonce: null, onNonce });
+  return watchReceipt(hash, report, sleep, reader, 0, onNonce && { owner: from as Address, nonce: null, onNonce, wallet: provider });
 }
 
 /** The second half of `sendAndTrack`, also used for a transaction restored after a reload: `waitedMs` is how long ago that one was sent. */
@@ -113,7 +132,7 @@ export async function watchReceipt(
       checkAt = waited + CHECK_MS;
       try {
         if (nonce === null) {
-          nonce = await transactionNonce(reader, hash);
+          nonce = await nonceOf(reader, watch.wallet, hash);
           if (nonce !== null) watch.onNonce(nonce);
         }
         replacedChecks = nonce !== null && (await wasReplaced(reader, watch.owner, hash, nonce)) ? replacedChecks + 1 : 0;
@@ -121,7 +140,8 @@ export async function watchReceipt(
         // A read that failed settles nothing: the next check asks again.
       }
       if (replacedChecks >= REPLACED_CHECKS) {
-        report({ hash, status: "sent", message: TX_REPLACED, unwatched: true });
+        // Only money coming in is watched for this (`watch`).
+        report({ hash, status: "sent", message: TX_REPLACED_MONEY_IN, unwatched: true });
         return "unknown";
       }
     }

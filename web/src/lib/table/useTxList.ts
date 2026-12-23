@@ -59,7 +59,7 @@ export function useTxList(
         undefined,
         { request: (read) => (readerRef.current ?? provider).request(read) },
         Date.now() - sentAt,
-        isMoneyIn(label) ? { owner: account as Address, nonce: nonce ?? null, onNonce: (n) => rememberNonce(expectedChainId, account, hash, n) } : undefined,
+        isMoneyIn(label) ? { owner: account as Address, nonce: nonce ?? null, onNonce: (n) => rememberNonce(expectedChainId, account, hash, n), wallet: provider } : undefined,
       ).then(() => {
         forgetPending(expectedChainId, account, hash);
         settledRef.current();
@@ -104,10 +104,11 @@ export function useTxList(
       );
       // Settled, or given up on after the full tracking time: either way there is nothing left to restore.
       if (keptOn !== null && sent !== null) forgetPending(keptOn, account, sent);
-      onSettled();
+      // The latest callback: the one from the send may belong to an account the page has since left.
+      settledRef.current();
       return outcome;
     },
-    [provider, account, onSettled, ensureChain, expectedChainId, probes, remember],
+    [provider, account, ensureChain, expectedChainId, probes, remember],
   );
 
   const run = useCallback(async (label: string, call: CallData): Promise<boolean> => (await runOutcome(label, call)) === "included", [runOutcome]);

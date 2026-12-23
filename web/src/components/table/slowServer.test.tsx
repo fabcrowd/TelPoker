@@ -63,6 +63,9 @@ describe("the table's wallet buttons with a slow server", () => {
     fireEvent.click(screen.getByTestId("connect-button"));
     await wait(60_000);
     expect(asked).toContain("wallet_switchEthereumChain");
+    // The sign-in got as far as the server and is still there: a sign-in that failed early would show no hint either.
+    expect(vi.mocked(apiRequest).mock.calls.map(([path]) => path)).toContain("/api/auth/challenge");
+    expect(screen.getByTestId("connect-button").textContent).toBe("Waiting for your wallet…");
     expect(screen.queryByText(SILENT)).toBeNull();
   });
 

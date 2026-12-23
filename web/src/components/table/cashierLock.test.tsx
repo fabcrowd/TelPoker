@@ -28,7 +28,7 @@ const session = {
 } as unknown as WalletSession;
 
 const OTHER = "0x00000000000000000000000000000000000000e5";
-const REPLACED = "Add TEL: Your transaction was canceled or replaced in your wallet.";
+const REPLACED = "Add TEL: Your transaction was canceled or replaced in your wallet. Check your lobby balance before you send it again.";
 
 function Page({ wallet = provider, account = ADDRESS }: { wallet?: Eip1193Provider; account?: string }) {
   const txs = useTxList(wallet, account, () => undefined, undefined, CONFIG.chainId, undefined, null, true);

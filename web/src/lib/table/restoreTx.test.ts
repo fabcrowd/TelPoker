@@ -39,6 +39,66 @@ const mount = (provider: Eip1193Provider, onSettled: () => void = () => undefine
 const wait = (ms: number): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const entry = (over: object = {}) => ({ hash: HASH, label: "Add TEL", chainId: CHAIN_ID, account: OWNER, sentAt: Date.now(), ...over });
 
+describe("the nonce of a transaction the site's reader does not serve", () => {
+  /** A reader that has no such transaction, on a chain whose owner nonce has passed 5 without a receipt. */
+  const blindReader = (byHash: () => Promise<unknown>): Eip1193Provider => ({
+    request: async ({ method }) => {
+      if (method === "eth_getTransactionByHash") return byHash();
+      return method === "eth_getTransactionCount" ? "0x6" : null;
+    },
+  });
+  const walletKnowing = (byHash: () => Promise<unknown>, receipt: { now: unknown } = { now: null }): Eip1193Provider => {
+    const plain = wallet(receipt);
+    return { request: (args) => (args.method === "eth_getTransactionByHash" ? byHash() : plain.request(args)) };
+  };
+  const send = (provider: Eip1193Provider, reader: Eip1193Provider) => {
+    const page = renderHook(() => useTxList(provider, OWNER, () => undefined, undefined, CHAIN_ID, undefined, reader, true));
+    act(() => void page.result.current.run("Add TEL", CALL));
+    return page;
+  };
+
+  it.each([
+    ["answers nothing", () => Promise.resolve(null)],
+    ["fails", () => Promise.reject(new Error("not served"))],
+  ])("is asked of the wallet when the reader %s", async (_name, byHash) => {
+    const { result } = send(walletKnowing(async () => ({ nonce: "0x5" })), blindReader(byHash));
+    await wait(1000);
+    expect(JSON.parse(localStorage.getItem(KEY) ?? "[]")).toMatchObject([{ hash: HASH, nonce: 5 }]);
+    await wait(35_000);
+    expect(result.current.txs[0]).toMatchObject({ unwatched: true });
+    expect(localStorage.getItem(KEY)).toBeNull();
+  });
+
+  it("does not stop the receipt polling when the wallet never answers", async () => {
+    const receipt = { now: null as unknown };
+    const provider = walletKnowing(() => new Promise(() => undefined), receipt);
+    // The receipt is read through the reader: give it the wallet's answer for it.
+    const blind = blindReader(async () => null);
+    const { result } = send(provider, { request: (args) => (args.method === "eth_getTransactionReceipt" ? Promise.resolve(receipt.now) : blind.request(args)) });
+    await wait(1000);
+    receipt.now = { status: "0x1" };
+    await wait(20_000);
+    expect(result.current.txs[0]).toMatchObject({ status: "included" });
+  });
+});
+
+describe("the callback run when a transaction settles", () => {
+  it("is the one of the latest render, not the one the transaction was sent with", async () => {
+    const receipt = { now: null as unknown };
+    const provider = wallet(receipt);
+    const whenSent = vi.fn();
+    const latest = vi.fn();
+    const page = renderHook(({ account, onSettled }) => useTxList(provider, account, onSettled, undefined, CHAIN_ID), { initialProps: { account: OWNER, onSettled: whenSent } });
+    act(() => void page.result.current.run("Add TEL", CALL));
+    await wait(1000);
+    page.rerender({ account: OTHER, onSettled: latest });
+    receipt.now = { status: "0x1" };
+    await wait(5000);
+    expect(latest).toHaveBeenCalledTimes(1);
+    expect(whenSent).not.toHaveBeenCalled();
+  });
+});
+
 describe("a sent transaction across a page reload", () => {
   it("is restored as pending, settles, refreshes the balances and leaves storage", async () => {
     const first = mount(wallet({ now: null }));
