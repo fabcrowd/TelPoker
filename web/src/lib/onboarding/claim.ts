@@ -23,6 +23,8 @@ export const sendClaim = async (): Promise<FaucetClaimView> => (await apiRequest
 /**
  * Null when the refusal is shown by the faucet's own state (off) and needs no line of its own. FAUCET_CLAIMED keeps the server's words:
  * the page shows the earlier transfer instead when there is one, and when there is none the claim failed and is not tried again.
+ * RATE_LIMITED keeps them too: only the server knows whether the wait is a moment (too many requests) or until tomorrow (the day's
+ * claims of this network are used up).
  */
 export function refusalText(error: unknown): string | null {
   if (!(error instanceof ApiError)) return "The claim failed. Please try again.";
@@ -31,8 +33,6 @@ export function refusalText(error: unknown): string | null {
       return null;
     case "FAUCET_UNAVAILABLE":
       return OUT_FOR_TODAY;
-    case "RATE_LIMITED":
-      return "Too many tries. Wait a little and try again.";
     case "UNAUTHENTICATED":
       return "Your sign-in ended. Sign in again, then claim.";
     default:
