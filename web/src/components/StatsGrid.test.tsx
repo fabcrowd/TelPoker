@@ -51,8 +51,28 @@ describe("StatsGrid", () => {
     expect(rule).toContain("white-space: nowrap");
   });
 
-  it("gives every stat a definition", () => {
+  it("shows a definition beside every stat, without hovering", () => {
     render(<StatsGrid stats={base} />);
-    expect(screen.getByTitle(/VPIP: share of hands where the player put money in preflop by choice/)).toBeTruthy();
+    expect(screen.getByText(/Share of hands where the player put money in preflop by choice/)).toBeTruthy();
+    for (const key of Object.keys(base)) expect(screen.getByTestId(`stat-${key}`).nextElementSibling?.textContent, key).toMatch(/\w+\.$|\)\.$/);
+  });
+
+  it("puts the result before how the player plays", () => {
+    render(<StatsGrid stats={base} />);
+    const order = [...screen.getByTestId("stats-grid").querySelectorAll("[data-testid^=stat-]")].map((el) => el.getAttribute("data-testid"));
+    expect(order.slice(0, 3)).toEqual(["stat-netWei", "stat-bb100", "stat-hands"]);
+    expect(order).toHaveLength(Object.keys(base).length);
+  });
+
+  it("says so when there are no hands, and only then", () => {
+    const { rerender } = render(<StatsGrid stats={base} />);
+    expect(screen.getByTestId("stats-empty").textContent).toContain("No hands in this period.");
+    rerender(<StatsGrid stats={{ ...base, hands: 1 }} />);
+    expect(screen.queryByTestId("stats-empty")).toBeNull();
+  });
+
+  it("writes a losing BB/100 with the same minus sign as the net", () => {
+    render(<StatsGrid stats={{ ...base, hands: 10, bb100: -2.31 }} />);
+    expect(text("bb100")).toBe("−2.31");
   });
 });

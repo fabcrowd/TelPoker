@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { TRUST_FACTS } from "../components/table/Banners";
 import { PROJECT_URL } from "../lib/site";
@@ -8,7 +8,29 @@ import TermsPage from "./terms/page";
 afterEach(cleanup);
 const text = (): string => document.body.textContent ?? "";
 
+describe.each([
+  ["/about", AboutPage],
+  ["/terms", TermsPage],
+])("%s", (_path, Page) => {
+  it("lists every section under On this page, and each entry leads to its heading", () => {
+    render(<Page />);
+    const entries = within(screen.getByRole("navigation", { name: "On this page" })).getAllByRole("link");
+    const headings = screen.getAllByRole("heading", { level: 2 });
+    expect(entries.map((entry) => entry.textContent)).toEqual(headings.map((heading) => heading.textContent));
+    expect(entries.map((entry) => entry.getAttribute("href"))).toEqual(headings.map((heading) => `#${heading.id}`));
+    expect(new Set(headings.map((heading) => heading.id)).size).toBe(headings.length);
+  });
+});
+
 describe("/about", () => {
+  it("tells a hand as a sequence, and what happens if the server stops", () => {
+    render(<AboutPage />);
+    const steps = screen.getAllByRole("listitem").filter((item) => item.parentElement?.tagName === "OL");
+    expect(steps.map((step) => within(step).getByRole("heading", { level: 3 }).textContent)).toEqual(["Buy in", "Open the hand", "Build the deck", "Bet", "Settle"]);
+    expect(text()).toContain("A player can void the hand after any open turns are timed out and a waiting time has passed. Every chip bet in it then goes back.");
+    expect(text()).toContain("10,000,000 chips = 1 test TEL");
+  });
+
   it("says it is a testnet room, that test TEL is worth nothing, and the trust facts word for word", () => {
     render(<AboutPage />);
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);

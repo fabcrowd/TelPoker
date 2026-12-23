@@ -1,5 +1,5 @@
 import type { MyProfile } from "@telcoinpoker/shared";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AccountSettings } from "./AccountSettings";
 
@@ -21,5 +21,15 @@ describe("AccountSettings", () => {
     expect(note).toContain("hides you from leaderboards only");
     expect(note).toContain("public profile page stays visible");
     expect(screen.getByTestId("show-on-leaderboards")).toBeTruthy();
+  });
+
+  it("labels each control and keeps Save off until the country changes", () => {
+    render(<AccountSettings profile={profile} />);
+    expect(screen.getByLabelText("Country")).toBe(screen.getByTestId("account-country-select"));
+    expect(screen.getByLabelText("Show me on leaderboards")).toBe(screen.getByTestId("show-on-leaderboards"));
+    const save = screen.getByTestId("account-country-save") as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(screen.getByTestId("account-country-select"), { target: { value: "US" } });
+    expect(save.disabled).toBe(false);
   });
 });

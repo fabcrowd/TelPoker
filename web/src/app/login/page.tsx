@@ -1,20 +1,45 @@
 import { redirect } from "next/navigation";
+import { FeltPanel } from "../../components/account/FeltPanel";
 import { LoginButton } from "../../components/LoginButton";
 import { GetStarted } from "../../components/onboarding/GetStarted";
 import { getTableChainId } from "../../lib/network";
 import { getMe } from "../../lib/server-api";
+import styles from "./Login.module.css";
 
 export default async function LoginPage() {
   const [me, chainId] = await Promise.all([getMe(), getTableChainId()]);
   if (me) redirect(me.profile ? "/account" : "/welcome");
   return (
-    <div className="stack card-narrow">
-      <div className="card">
-        <h1>Sign in</h1>
-        <p className="muted">One signature. No gas and no transaction.</p>
-        <LoginButton chainId={chainId} />
+    <div className="stack">
+      <FeltPanel>
+        <h1 className={styles.title}>Sign in</h1>
+        <p className={styles.lead}>One signature. No gas and no transaction.</p>
+        <div className={styles.action}>
+          <LoginButton chainId={chainId} />
+        </div>
+      </FeltPanel>
+      <div className={styles.columns}>
+        <GetStarted chainId={chainId} me={null} tables={[]} pickHref="/" signInHere={false} />
+        <section className={styles.about} aria-labelledby="about-sign-in">
+          <h2 id="about-sign-in" className={styles.aboutTitle}>
+            What signing in does
+          </h2>
+          <dl className={styles.facts}>
+            <div>
+              <dt>It proves the wallet is yours</dt>
+              <dd>Your wallet shows a short message and you sign it. There is no password.</dd>
+            </div>
+            <div>
+              <dt>It cannot move your TEL</dt>
+              <dd>The signature only opens your account on this site.</dd>
+            </div>
+            <div>
+              <dt>The first time, you pick a name</dt>
+              <dd>A username and a country, which other players see. Your profile page does not show your wallet address.</dd>
+            </div>
+          </dl>
+        </section>
       </div>
-      <GetStarted chainId={chainId} me={null} tables={[]} pickHref="/" signInHere={false} />
     </div>
   );
 }

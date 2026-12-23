@@ -1,0 +1,20 @@
+.heading {
+  margin: 0;
+  font-size: 44px;
+  line-height: 1.1;
+  font-weight: 800;
+  font-stretch: 118%;
+}
+.heading > span { gap: 16px; font-weight: inherit; }
+/* The flag is drawn for body text; beside a name of this size it grows with it. */
+.heading [data-country],
+.heading [data-country] svg { width: 42px; height: 28px; }
+.facts { margin: var(--space-3) 0 0; text-wrap: balance; }
+@media (max-width: 700px) {
+  .heading { font-size: 28px; }
+  /* Clear of the rail on the right. */
+  .heading, .facts { padding-right: var(--space-5); }
+  .heading > span { gap: 12px; }
+  .heading [data-country],
+  .heading [data-country] svg { width: 30px; height: 20px; }
+}

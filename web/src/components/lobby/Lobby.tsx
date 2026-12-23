@@ -26,10 +26,13 @@ export interface LobbyProps {
   /** The chain the tables play on, or null when it is not known. */
   networkName: string | null;
   chainId: number | null;
+  /** 2 when something above the lobby holds the page's h1. */
+  titleLevel?: 1 | 2;
 }
 
 /** The cash-games page: only what the server's tables really are, refreshed while the tab is visible. */
-export function Lobby({ initialTables, me, networkName, chainId }: LobbyProps) {
+export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 }: LobbyProps) {
+  const Title = titleLevel === 1 ? "h1" : "h2";
   const { value: tables, lost } = usePolled<LobbyTableView[] | null>(loadTables, { initial: initialTables, intervalMs: REFRESH_MS });
   const [filter, setFilter] = useState(NO_FILTER);
   const [selectedId, setSelectedId] = useState<number | null>(null);
@@ -50,7 +53,7 @@ export function Lobby({ initialTables, me, networkName, chainId }: LobbyProps) {
     <div className={styles.lobby}>
       <header className={styles.top}>
         <div>
-          <h1 className={styles.title}>Cash games</h1>
+          <Title className={styles.title}>Cash games</Title>
           <p className={styles.sub}>
             No-limit hold&apos;em{networkName === null ? "" : ` on ${networkName}`}. Average pot and the hand count cover the last hour and show a dash under ten settled hands.
           </p>

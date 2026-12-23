@@ -66,6 +66,16 @@ Slices:
 - [x] G. Go live (2026-12-22: tables 2 to 4 created in blocks 558656 to 558658, faucet 25 test TEL, bots 0.05 each, image 7613c32 on the host, bots service running, `ADIRI newcomer real: PASS`, `launch:status` clean): deploy the server image, add the tables, fund the faucet and the bots, start the bots; the same browser run against telcoinpoker.com; `launch:status` clean
 - [x] H. PLAN §3.12, `CLAUDE.md`, `docs/LAUNCH.md`, `/about` text and the handoff updated
 
+## Goal: brand and landing polish (owner, 2026-12-22)
+
+The owner: "enhance the landing page and enhance the branding package of the site. The table and lobby views look good, but the rest needs a more professional feel." Four designers in parallel on branch `brand-polish`, each with its own files; the table and lobby stay as they are.
+
+- [x] A. Brand package and shell: logo mark and lockup, favicon, app icons, share image, metadata, header, footer, brand tokens, `docs/design/brand/`
+- [x] B. Landing section for a signed-out visitor at the top of `/`, above the lobby
+- [x] C. `/login`, `/welcome`, `/account`, `/players/[username]`
+- [x] D. `/about`, `/terms`, not-found and error pages
+- [ ] Main session: look at every page at both sizes, `npm run check`, `npm run e2e`, a cold review, pull request, CI, merge, check the live site
+
 ## Goal done: UI/UX design from the poker-room research (2026-12-20)
 
 **End state:**

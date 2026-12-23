@@ -1,0 +1,53 @@
+/* The two lists of /about: the trust facts and the steps of a hand. */
+
+/* The most important sentences on the site, so they are the largest text under the page's title. */
+.facts {
+  margin: 0;
+  padding: 4px 24px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+  background: var(--ink-800);
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 650;
+  line-height: 1.4;
+  list-style: none;
+  text-wrap: pretty;
+}
+.facts li { padding: 18px 0; }
+.facts li + li { border-top: 1px solid var(--line); }
+
+.steps { margin: 0; padding: 0; list-style: none; }
+.steps li { position: relative; padding: 0 0 28px 32px; }
+.steps li:last-child { padding-bottom: 8px; }
+.steps h3, .aside h3 { margin: 0 0 4px; color: var(--text); font-size: 17px; font-weight: 650; line-height: 1.5; }
+/* A marker beside each title (11 px, centred on its 25.5 px line), and the line that joins it to the next. */
+.steps li::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 0;
+  box-sizing: border-box;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--brass-500);
+  border-radius: 50%;
+}
+.steps li:last-child::before { background: var(--brass-500); }
+.steps li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 24px;
+  bottom: -1px;
+  left: 5px;
+  width: 1px;
+  background: var(--line-strong);
+}
+
+.aside { padding-top: 20px; border-top: 1px solid var(--line); }
+
+@media (max-width: 700px) {
+  .facts { margin-top: 6px; padding: 2px 16px; font-size: 18px; }
+  .facts li { padding: 15px 0; }
+  .steps li { padding: 0 0 22px 28px; }
+}

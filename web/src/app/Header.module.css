@@ -1,63 +1,77 @@
 /* Lamplight header: quiet, flat and dark, so the table is the only bright thing on screen (UI-DESIGN 3). */
 .header {
-  display: flex;
-  gap: 8px 20px;
-  align-items: center;
-  min-height: 60px;
-  padding: 7px 24px;
   background: var(--ink-850);
   border-bottom: 1px solid var(--line);
   color: var(--text-2);
+}
+/* The same width and side padding as .page, so the brand starts above the content and the account ends with it. */
+.inner {
+  display: flex;
+  align-items: stretch;
+  max-width: 1336px;
+  min-height: 68px;
+  margin: 0 auto;
+  padding: 0 var(--space-6);
 }
 .brand {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 10px;
   min-height: 44px;
-  font-size: 19px;
-  font-weight: 800;
-  font-stretch: 118%;
-  letter-spacing: 0.01em;
-  color: var(--text);
+  margin-right: var(--space-6);
   text-decoration: none;
 }
-.brand:hover { color: var(--text); }
 .nav {
   display: flex;
   flex: none;
-  gap: 4px;
-  align-items: center;
+  gap: var(--space-2);
 }
 .account {
   display: flex;
+  align-items: center;
   min-width: 0;
   margin-left: auto;
 }
+.account .link { align-self: stretch; }
 .link {
+  position: relative;
   display: inline-flex;
   align-items: center;
   min-width: 0;
   min-height: 44px;
-  padding: 0 12px;
-  border-radius: var(--r-m);
+  padding: 0 var(--space-3);
   color: var(--text-2);
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 15px;
+  font-weight: 600;
   text-decoration: none;
+  transition: color var(--t-tap) linear;
 }
-.link:hover, .link[aria-current] {
-  background: var(--ink-700);
-  color: var(--text);
+.link:hover, .link[aria-current] { color: var(--text); }
+/* The brass inlay of the table's rail, on the header's own edge, marks the page you are on. */
+.link[aria-current]::after {
+  content: "";
+  position: absolute;
+  right: var(--space-3);
+  bottom: -1px;
+  left: var(--space-3);
+  height: var(--inlay);
+  background: var(--brass-500);
 }
+/* Inside the bar, where the ring is not cut by the window's edge. */
+.link:focus-visible { outline-offset: -3px; }
 /* A long username ends in an ellipsis before it pushes the bar wider than the window. */
 .account [data-username] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* The two pages take a row of their own under the brand and the account. */
 @media (max-width: 700px) {
-  .header { flex-wrap: wrap; justify-content: space-between; padding: 6px 16px; }
+  .inner { flex-wrap: wrap; padding: 0 var(--space-4); }
+  .brand { min-height: 60px; margin-right: var(--space-3); }
   /* What is left of the row beside the brand, so a long name shortens and never wraps the bar. */
   .account { flex: 1 1 0; justify-content: flex-end; }
-  .nav { order: 1; flex: 1 0 100%; }
+  .account .link { align-self: center; padding: 0; }
+  .account .link[aria-current]::after { right: 0; bottom: 0; left: 0; }
+  .nav { order: 1; flex: 1 0 100%; gap: 0; border-top: 1px solid var(--line); }
   .nav .link { flex: 1; justify-content: center; }
+  .nav .link[aria-current]::after { right: 0; left: 0; }
 }
+@media (prefers-reduced-motion: reduce) { .link { transition: none; } }

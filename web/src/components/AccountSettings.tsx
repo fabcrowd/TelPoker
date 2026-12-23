@@ -4,6 +4,7 @@ import { isCountryCode, listCountries, type MyAccount, type MyProfile } from "@t
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { apiRequest } from "../lib/api";
+import styles from "./AccountSettings.module.css";
 import { CountryFlag } from "./CountryFlag";
 
 export function AccountSettings({ profile }: { profile: MyProfile }) {
@@ -52,15 +53,23 @@ export function AccountSettings({ profile }: { profile: MyProfile }) {
 
   return (
     <div>
-      <div className="field">
-        <label htmlFor="account-country">Country</label>
-        <div className="row">
+      <div className={styles.row}>
+        <div>
+          <label htmlFor="account-country" className={styles.name}>
+            Country
+          </label>
+          <p id="account-country-help" className={styles.help}>
+            Shown next to your name. It is not used for any eligibility check.
+          </p>
+        </div>
+        <div className={`${styles.control} ${styles.countryControl}`}>
           <CountryFlag code={country} />
           <select
             id="account-country"
             className="select"
             value={country}
             onChange={(event) => setCountry(event.target.value)}
+            aria-describedby="account-country-help"
             data-testid="account-country-select"
           >
             {countries.map((entry) => (
@@ -79,32 +88,45 @@ export function AccountSettings({ profile }: { profile: MyProfile }) {
             Save country
           </button>
         </div>
-        <span className="muted">Shown next to your name. It is not used for any eligibility check.</span>
       </div>
 
-      <label className="checkbox">
-        <input
-          type="checkbox"
-          checked={showOnLeaderboards}
-          disabled={busy}
-          onChange={(event) => onToggle(event.target.checked)}
-          data-testid="show-on-leaderboards"
-        />
-        Show me on leaderboards
-      </label>
-      <p className="muted" data-testid="leaderboard-toggle-note">
-        Turning this off hides you from leaderboards only. Your public profile page stays visible to anyone with your username.
-      </p>
+      <div className={styles.row}>
+        <div>
+          <p className={styles.name}>Leaderboards</p>
+          <p id="account-leaderboard-help" className={styles.help} data-testid="leaderboard-toggle-note">
+            Turning this off hides you from leaderboards only. Your public profile page stays visible to anyone with your username.
+          </p>
+        </div>
+        <div className={styles.control}>
+          <label className="checkbox">
+            <input
+              type="checkbox"
+              checked={showOnLeaderboards}
+              disabled={busy}
+              onChange={(event) => onToggle(event.target.checked)}
+              aria-describedby="account-leaderboard-help"
+              data-testid="show-on-leaderboards"
+            />
+            Show me on leaderboards
+          </label>
+        </div>
+      </div>
 
-      <div aria-live="polite">
+      <div className={styles.message} aria-live="polite">
         {message ? <p className="status-ok" data-testid="account-message">{message}</p> : null}
         {error ? <p className="error" role="alert" data-testid="account-error">{error}</p> : null}
       </div>
 
-      <div className="row" style={{ marginTop: 16 }}>
-        <button type="button" className="btn btn-secondary" onClick={onSignOut} disabled={busy} data-testid="sign-out">
-          Sign out
-        </button>
+      <div className={styles.row}>
+        <div>
+          <p className={styles.name}>Session</p>
+          <p className={styles.help}>You are signed in with your wallet in this browser.</p>
+        </div>
+        <div className={styles.control}>
+          <button type="button" className={`btn btn-secondary ${styles.signOut}`} onClick={onSignOut} disabled={busy} data-testid="sign-out">
+            Sign out
+          </button>
+        </div>
       </div>
     </div>
   );

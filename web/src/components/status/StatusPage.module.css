@@ -1,0 +1,23 @@
+/* Not found and the two error pages: words on the left, one drawing on the right. */
+.status {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 480px);
+  gap: 32px 64px;
+  align-items: center;
+  padding: 72px 0;
+}
+.title { margin: 0 0 16px; font-size: 44px; line-height: 1.1; font-weight: 800; font-stretch: 118%; text-wrap: balance; }
+.text { max-width: 440px; margin: 0; color: var(--text-2); font-size: 18px; line-height: 1.55; text-wrap: pretty; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+.drawing { display: block; width: 100%; height: auto; }
+
+@media (max-width: 900px) {
+  .status { grid-template-columns: minmax(0, 480px); justify-content: center; padding: 16px 0 32px; }
+  .drawing { order: -1; max-width: 300px; margin: 0 auto; }
+  .title { font-size: 30px; line-height: 1.15; font-stretch: 112%; }
+  .text { font-size: 16px; }
+  .actions { margin-top: 24px; }
+}
+@media (max-width: 480px) {
+  .actions { flex-direction: column; }
+}

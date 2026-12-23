@@ -1,7 +1,8 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { OG_IMAGE, siteMetadata } from "../lib/site";
+import { GROUND_COLOR, OG_IMAGE, siteMetadata } from "../lib/site";
+import { MARK_LIGHT, MARK_SHADE } from "./BrandMark";
 import manifest from "./manifest";
 import robots from "./robots";
 import sitemap from "./sitemap";
@@ -9,6 +10,12 @@ import sitemap from "./sitemap";
 afterEach(() => vi.unstubAllEnvs());
 const ORIGIN = "https://site.example";
 const publicFile = (path: string): string => resolve(process.cwd(), "public", path.slice(1));
+
+/** The size a PNG states in its header, as the manifest writes sizes. */
+function pngSize(path: string): string {
+  const png = readFileSync(publicFile(path));
+  return `${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`;
+}
 
 describe("site metadata", () => {
   it("has a description and one image for Open Graph and Twitter, resolved against the site origin", () => {
@@ -30,8 +37,7 @@ describe("site metadata", () => {
   });
 
   it("names an image file of the stated size", () => {
-    const png = readFileSync(publicFile(OG_IMAGE.url));
-    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([OG_IMAGE.width, OG_IMAGE.height]);
+    expect(pngSize(OG_IMAGE.url)).toBe(`${OG_IMAGE.width}x${OG_IMAGE.height}`);
   });
 });
 
@@ -48,9 +54,26 @@ describe("robots, sitemap and manifest", () => {
     expect(sitemap()).toEqual([]);
   });
 
-  it("use the favicon that exists", () => {
-    const icon = manifest().icons?.[0]?.src ?? "";
-    expect(icon).toBe("/favicon.svg");
-    expect(existsSync(publicFile(icon))).toBe(true);
+  it("use icons that exist, at the sizes they state, with a maskable one", () => {
+    const [favicon, ...pngs] = manifest().icons ?? [];
+    expect(favicon?.src).toBe("/favicon.svg");
+    expect(pngs.length).toBeGreaterThan(0);
+    for (const { src, sizes } of pngs) expect(pngSize(src), src).toBe(sizes);
+    expect(pngs.some((icon) => icon.purpose === "maskable")).toBe(true);
+    expect(siteMetadata().icons).toMatchObject({ icon: "/favicon.svg", apple: { url: "/icons/apple-touch-icon.png", sizes: pngSize("/icons/apple-touch-icon.png") } });
+  });
+
+  it("draw the favicon and the logo files with the paths of the header's mark", () => {
+    const logo = (name: string): string => resolve(process.cwd(), "../docs/design/brand", name);
+    for (const file of [publicFile("/favicon.svg"), logo("mark-brass-on-ink.svg"), logo("lockup-horizontal-brass-on-ink.svg"), logo("lockup-stacked-brass-on-ink.svg")]) {
+      const svg = readFileSync(file, "utf8");
+      expect(svg, file).toContain(`d="${MARK_SHADE}"`);
+      expect(svg, file).toContain(`d="${MARK_LIGHT}"`);
+    }
+  });
+
+  it("take the page's ground as their colour", () => {
+    expect(readFileSync(resolve(process.cwd(), "src/app/globals.css"), "utf8")).toContain(`--ink-900: ${GROUND_COLOR};`);
+    expect(manifest()).toMatchObject({ background_color: GROUND_COLOR, theme_color: GROUND_COLOR });
   });
 });

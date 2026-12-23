@@ -1,0 +1,10 @@
+.section { margin-top: 12px; }
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 16px;
+}
+.head h2 { margin: 0; }

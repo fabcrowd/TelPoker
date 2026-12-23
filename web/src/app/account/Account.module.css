@@ -1,0 +1,18 @@
+.wallet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-4) var(--space-6);
+  margin-top: var(--space-5);
+}
+.address { margin: 0; min-width: 0; }
+.addressLabel {
+  display: block;
+  margin-bottom: var(--space-1);
+  font-size: 14px;
+}
+.settingsTitle { margin-bottom: var(--space-4); }
+@media (max-width: 700px) {
+  /* Clear of the rail on the right. */
+  .wallet { padding-right: var(--space-6); }
+}
