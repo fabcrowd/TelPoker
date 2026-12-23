@@ -493,7 +493,7 @@ Owner: "we need to explore tronbet where people can mine another token 'ante'. r
 - [x] Read-only operator dashboard (`server/src/admin/`) at telcoinpoker.com/admin behind a password (owner's choice, 2026-12-23; the SSH-only version of the day before is gone)
 - [x] Start the `admin` service on the API host (`docs/LAUNCH.md` section 9)
 - [x] Dashboard: every registered player with balances, and giving a player chips (`server/src/admin/gifts.ts`, owner's request, 2026-12-23)
-- [ ] Turn giving on at the API host: gift key, funding, `ADMIN_GIFT_KEY` (`docs/LAUNCH.md` section 9)
+- [x] Turn giving on at the API host: gift key, funding, `ADMIN_GIFT_KEY` (`docs/LAUNCH.md` section 9)
 - [ ] Geo-IP, KYC tiers, wallet screening, responsible-gambling limits, admin
 
 ## Phase 6: audit and launch
