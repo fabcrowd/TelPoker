@@ -8,6 +8,7 @@ import { unitName } from "../../lib/unit";
 import { requestBusy } from "../../lib/table/renewKey";
 import type { TxList } from "../../lib/table/useTxList";
 import type { Eip1193Provider } from "../../lib/wallet";
+import { EarlierSeats } from "./EarlierSeats";
 import styles from "./Table.module.css";
 
 const REFRESH_MS = 10_000;
@@ -23,7 +24,8 @@ export interface EarlierVaultsProps {
 
 /**
  * Balances the owner still has in an earlier PlayerVault (an earlier deployment of the slice). Only a row with a balance shows, and it
- * offers one thing: withdraw all of it to the owner's wallet. No deposit and no session key for an earlier vault.
+ * offers one thing: withdraw all of it to the owner's wallet. No deposit and no session key for an earlier vault. A seat still held at a
+ * table of that deployment shows below, with its way out (EarlierSeats).
  */
 export function EarlierVaults({ owner, reader, vaults, txs }: EarlierVaultsProps) {
   const [balances, setBalances] = useState<Record<string, bigint>>({});
@@ -80,9 +82,10 @@ export function EarlierVaults({ owner, reader, vaults, txs }: EarlierVaultsProps
     }
   }
 
+  const rereadBalances = async (): Promise<void> => setBalances(await read());
+
   const rows = vaults.map((vault, i) => ({ vault, i, balance: balances[vault] ?? 0n, pending: isPending(started[vault]) })).filter((r) => r.balance > 0n);
-  if (rows.length === 0) return null;
-  return (
+  const vaultRows = rows.length === 0 ? null : (
     <div className={styles.balances} data-testid="earlier-vaults">
       {rows.map(({ vault, i, balance, pending }) => (
         <div key={vault} data-testid={`earlier-vault-row-${i}`}>
@@ -107,5 +110,11 @@ export function EarlierVaults({ owner, reader, vaults, txs }: EarlierVaultsProps
         </div>
       ))}
     </div>
+  );
+  return (
+    <>
+      {vaultRows}
+      <EarlierSeats owner={owner} reader={reader} vaults={vaults} txs={txs} refreshMs={REFRESH_MS} onChanged={rereadBalances} />
+    </>
   );
 }
