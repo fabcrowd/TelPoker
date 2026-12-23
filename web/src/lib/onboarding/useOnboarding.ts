@@ -2,7 +2,7 @@
 
 import { ensureTelcoinNetwork, type FaucetClaimView, type FaucetView, type LobbyTableView, type MyAccount, type TelcoinNetwork } from "@telcoinpoker/shared";
 import type { EIP1193Provider } from "viem";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { loadBalances, type Balances } from "../lobby/load";
 import { mySeat } from "../lobby/tables";
 import { walletChainId } from "../table/chain";
@@ -124,7 +124,10 @@ function useBalances(owner: MyAccount["address"] | null): { value: Balances | nu
   return { value: owner === null ? null : value, reread };
 }
 
-export function useOnboarding(network: TelcoinNetwork, me: MyAccount | null, tables: readonly LobbyTableView[]): Onboarding {
+export function useOnboarding(network: TelcoinNetwork, me: MyAccount | null, tables: readonly LobbyTableView[], onClaimed?: () => void): Onboarding {
+  // Held in a ref so `claimed` stays the same function: the watch for a pending claim restarts when it changes.
+  const notifyRef = useRef(onClaimed);
+  notifyRef.current = onClaimed;
   const { wallet, chain, chainRead, error, addNetwork } = useWalletChain(network);
   // With no table listed there is no buy-in to measure a balance against.
   const balances = useBalances(tables.length > 0 ? (me?.address ?? null) : null);
@@ -145,6 +148,7 @@ export function useOnboarding(network: TelcoinNetwork, me: MyAccount | null, tab
     (claim: FaucetClaimView): void => {
       setFaucet((view) => (view === null ? view : { ...view, claim }));
       reread();
+      notifyRef.current?.();
     },
     [reread],
   );

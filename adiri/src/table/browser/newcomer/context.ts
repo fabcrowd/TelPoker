@@ -11,6 +11,7 @@ import type { Player } from "../player.js";
 import { PlayerWallet } from "../walletBridge.js";
 import type { TableFigures } from "./expect.js";
 import type { LayoutLog } from "./layoutLog.js";
+import type { Shoot } from "./shots.js";
 import type { WalletChains } from "./walletChain.js";
 
 export interface TableInfo extends TableFigures {
@@ -36,6 +37,9 @@ export interface Ctx {
   /** A second wallet with nothing in it that does not know Adiri: the sign-in path that adds the network. */
   probe: () => Promise<{ page: Page; chains: WalletChains }>;
   print: (line: string) => void;
+  shot: Shoot;
+  /** Fork only: fail on purpose once seated at the table without bots, to prove the recovery. */
+  failAfterSit: boolean;
   /** Records and prints one passed check. */
   ok: (line: string) => void;
 }

@@ -20,12 +20,14 @@ export async function loadFaucet(): Promise<FaucetView> {
 
 export const sendClaim = async (): Promise<FaucetClaimView> => (await apiRequest<FaucetClaimView>("/api/faucet/claim", { method: "POST" })).data;
 
-/** Null when the refusal is shown by the faucet's own state (off, or already claimed) and needs no line of its own. */
+/**
+ * Null when the refusal is shown by the faucet's own state (off) and needs no line of its own. FAUCET_CLAIMED keeps the server's words:
+ * the page shows the earlier transfer instead when there is one, and when there is none the claim failed and is not tried again.
+ */
 export function refusalText(error: unknown): string | null {
   if (!(error instanceof ApiError)) return "The claim failed. Please try again.";
   switch (error.code) {
     case "FAUCET_OFF":
-    case "FAUCET_CLAIMED":
       return null;
     case "FAUCET_UNAVAILABLE":
       return OUT_FOR_TODAY;

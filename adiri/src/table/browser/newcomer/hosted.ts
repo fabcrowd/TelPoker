@@ -16,14 +16,20 @@ async function getData<T>(api: string, path: string): Promise<T> {
   return body.data;
 }
 
-export async function hostedSite(api: string, client: PublicClient): Promise<{ tables: TableInfo[]; claimWei: bigint }> {
-  const [service, listed, faucet] = await Promise.all([
+/** The claim the site's faucet would send now. */
+export async function hostedClaim(api: string): Promise<bigint> {
+  const faucet = await getData<FaucetView>(api, "/api/faucet");
+  if (!faucet.enabled || !faucet.available) throw new Error("the site's faucet would not send a claim now");
+  return parseWeiString(faucet.amountWei);
+}
+
+/** The site's tables, each with its contracts: all a recovery needs, whatever state the faucet is in. */
+export async function hostedTables(api: string, client: PublicClient): Promise<TableInfo[]> {
+  const [service, listed] = await Promise.all([
     getData<TableServiceConfig>(api, "/api/table/config"),
     getData<LobbyTableView[]>(api, "/api/tables"),
-    getData<FaucetView>(api, "/api/faucet"),
   ]);
   if (service.chainId !== ADIRI.chainId) throw new Error(`the site plays on chain ${service.chainId}, this run on Adiri only`);
-  if (!faucet.enabled || !faucet.available) throw new Error("the site's faucet would not send a claim now");
   const { handLedger: ledger, playerVault: vault, complianceRegistry: registry } = service.contracts;
   // The newcomer is fresh, so every log of its own is from here on.
   const deploymentBlock = await client.getBlockNumber({ cacheTime: 0 });
@@ -36,5 +42,5 @@ export async function hostedSite(api: string, client: PublicClient): Promise<{ t
       houseBots: t.houseBots, maxSeats: t.maxSeats, reader: { client, deployment },
     };
   }));
-  return { tables, claimWei: parseWeiString(faucet.amountWei) };
+  return tables;
 }

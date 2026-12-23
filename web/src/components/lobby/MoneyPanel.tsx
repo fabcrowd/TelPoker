@@ -19,11 +19,13 @@ export interface MoneyPanelProps {
   tablesLost: boolean;
   /** The cashier is a drawer of the table page. */
   cashierTable: number;
+  /** Goes up when something is known to have moved the balances, so they are read again at once. */
+  round?: number;
 }
 
 /** The player's three balances, each under its own name (UI-DESIGN 9.1). A balance that cannot be read is a dash, never an old number. */
-export function MoneyPanel({ owner, username, tables, tablesLost, cashierTable }: MoneyPanelProps) {
-  const { value, lost } = usePolled<Balances | null>(() => loadBalances(owner), { initial: null, intervalMs: BALANCES_MS });
+export function MoneyPanel({ owner, username, tables, tablesLost, cashierTable, round = 0 }: MoneyPanelProps) {
+  const { value, lost } = usePolled<Balances | null>(() => loadBalances(owner), { initial: null, intervalMs: BALANCES_MS, round });
   const known = lost ? null : value;
   return (
     <section className={`${styles.panel} ${styles.money}`} aria-label="Your money" data-testid="lobby-money">

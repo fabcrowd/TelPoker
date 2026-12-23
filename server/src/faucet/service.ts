@@ -36,6 +36,9 @@ const unavailable = (): FaucetError => new FaucetError(503, "FAUCET_UNAVAILABLE"
 const claimed = (): FaucetError => new FaucetError(409, "FAUCET_CLAIMED", "This account has already claimed its test TEL.");
 const pending = (): FaucetError => new FaucetError(409, "FAUCET_PENDING", "Your test TEL is on its way. Please check again in a few minutes.");
 
+const failed = (): FaucetError =>
+  new FaucetError(409, "FAUCET_CLAIMED", "The transfer of test TEL to this wallet failed and will not be tried again. You can use the public faucet instead.");
+
 const claimView = (amountWei: bigint, txHash: Hex, createdAt: Date): FaucetClaimView => ({
   amountWei: amountWei.toString(),
   txHash,
@@ -72,7 +75,9 @@ export class FaucetService {
 
   async claim(address: Address, clientKey: string): Promise<FaucetClaimView> {
     // Before the queue: an account that has claimed need not wait for other people's transfers.
-    if ((await this.#deps.repo.find(address))?.confirmedAt) throw claimed();
+    const known = await this.#deps.repo.find(address);
+    if (known?.confirmedAt) throw claimed();
+    if (known?.failedAt) throw failed();
     const turn = this.#queue.then(() => this.#claimInTurn(address, clientKey));
     this.#queue = turn.catch(() => undefined);
     return turn;
@@ -100,7 +105,7 @@ export class FaucetService {
   /** The caller's confirmed claim, after settling a row in flight. A chain that cannot be read leaves the row as it is. */
   async #ownClaim(address: Address): Promise<FaucetClaimView | null> {
     const row = await this.#deps.repo.find(address);
-    if (row === null) return null;
+    if (row === null || row.failedAt) return null;
     if (row.confirmedAt && row.txHash) return claimView(row.amountWei, row.txHash, row.createdAt);
     const outcome = await this.#settle(address, row).catch((error: unknown) => {
       this.#deps.log.error({ reason: safeReason(error), to: address, txHash: row.txHash }, "faucet: the claim could not be checked");
@@ -115,11 +120,13 @@ export class FaucetService {
    */
   async #resolve(address: Address, row: FaucetClaimRow): Promise<FaucetClaimView | null> {
     if (row.confirmedAt) throw claimed();
+    if (row.failedAt) throw failed();
     const outcome = await this.#settle(address, row).catch((error: unknown) => {
       this.#deps.log.error({ reason: safeReason(error), to: address, txHash: row.txHash }, "faucet: the claim could not be checked");
       throw unavailable();
     });
     if (outcome === "inFlight") throw pending();
+    if (outcome === "failed") throw failed();
     return outcome === "released" ? null : outcome;
   }
 
@@ -127,7 +134,7 @@ export class FaucetService {
    * Judges an unconfirmed row by what the chain says, never by the age of a signed transfer: releasing one that can
    * still land would pay the account twice. Age counts only for a row with no transfer, of which nothing was broadcast.
    */
-  async #settle(address: Address, row: FaucetClaimRow): Promise<FaucetClaimView | "released" | "inFlight"> {
+  async #settle(address: Address, row: FaucetClaimRow): Promise<FaucetClaimView | "released" | "inFlight" | "failed"> {
     const { repo, wallet, receiptTimeoutMs, log, now } = this.#deps;
     const { txHash, nonce } = row;
     if (txHash === null || nonce === null) {
@@ -140,8 +147,18 @@ export class FaucetService {
         await repo.confirm(address, txHash, now());
         return claimView(row.amountWei, txHash, row.createdAt);
       }
-      if (status === null && mined <= nonce) {
+      if (status === "reverted") {
+        await this.#fail(address, txHash);
+        return "failed";
+      }
+      if (mined <= nonce) {
         await this.#rebroadcast(address, row);
+        return "inFlight";
+      }
+      // The nonce is used and no receipt shows. The node answering for receipts may lag the one counting, so one sight
+      // is only noted: release needs the same again a receipt timeout later.
+      if (row.replacedSeenAt === null || now().getTime() - row.replacedSeenAt.getTime() < receiptTimeoutMs) {
+        await repo.noteReplaced(address, txHash, now());
         return "inFlight";
       }
     }
@@ -191,15 +208,21 @@ export class FaucetService {
 
   /** Without a receipt the row stays as sent, and a later request settles it. */
   async #awaitReceipt(address: Address, txHash: Hex): Promise<void> {
-    const { repo, wallet, log } = this.#deps;
+    const { wallet, log } = this.#deps;
     const status = await wallet.receiptStatus(txHash).catch((error: unknown) => {
       log.error({ reason: safeReason(error), to: address, txHash }, "faucet: no receipt yet");
       throw pending();
     });
     if (status === "success") return;
+    await this.#fail(address, txHash);
+    throw failed();
+  }
+
+  /** A recipient that reverts gets no second attempt: each one costs the faucet gas. */
+  async #fail(address: Address, txHash: Hex): Promise<void> {
+    const { repo, log, now } = this.#deps;
     log.error({ to: address, txHash }, "faucet: the transfer reverted");
-    await repo.release(address, txHash);
-    throw unavailable();
+    await repo.markFailed(address, txHash, now());
   }
 
   async #claimsLeftToday(): Promise<boolean> {

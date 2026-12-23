@@ -3,7 +3,7 @@ import type { Address, Hex } from "viem";
 import { PHONE_CONTEXT } from "../phone.js";
 import { openPage, type Ctx, type TableInfo } from "./context.js";
 import { addNetwork, claim, listTables, noWallet, signIn, signInAddsNetwork } from "./lobbySteps.js";
-import { botTable, cashOut, quietTable } from "./playSteps.js";
+import { botTable, cashOut, quietTable, shootResult, type TableShots } from "./playSteps.js";
 
 /** Hands that must settle with the newcomer acting at the table with several bots, and heads-up. */
 const FULL_HANDS = 3;
@@ -45,7 +45,17 @@ async function openWatchers(ctx: Ctx, table: TableInfo): Promise<void> {
   ctx.layout.tablePages = [{ name: "newcomer-1440x900", page: ctx.newcomer.page }, { name: "spectator-1280x1100", page: spectator }, { name: "phone-390x844", page: phone }];
 }
 
-const NEEDED = ["lobby desktop", "lobby phone", "table newcomer-1440x900", "table spectator-1280x1100", "table phone-390x844"];
+const BOTS_SHOTS: TableShots = {
+  turn: async (ctx) => {
+    await ctx.shot("09-table2-bots-hand-desktop", ctx.newcomer.page);
+    const phone = ctx.layout.tablePages.find((p) => p.name.startsWith("phone"));
+    if (phone !== undefined) await ctx.shot("09-table2-bots-hand-phone", phone.page);
+  },
+  result: (ctx) => shootResult(ctx, "10-table2-hand-result"),
+};
+const HEADS_UP_SHOTS: TableShots = { turn: (ctx) => ctx.shot("11-table3-heads-up", ctx.newcomer.page) };
+
+const NEEDED =["lobby desktop", "lobby phone", "table newcomer-1440x900", "table spectator-1280x1100", "table phone-390x844"];
 
 export async function runSteps(ctx: Ctx): Promise<{ faucet: Address; claimHash: Hex }> {
   const picked = pickTables(ctx.tables);
@@ -57,8 +67,8 @@ export async function runSteps(ctx: Ctx): Promise<{ faucet: Address; claimHash: 
   await listTables(ctx);
   await quietTable(ctx, picked.quiet, depositFor(picked, ctx.claimWei));
   await openWatchers(ctx, picked.bots);
-  await botTable(ctx, picked.bots, FULL_HANDS, { number: 7, measure: true });
-  await botTable(ctx, picked.headsUp, HEADS_UP_HANDS, { number: 8, measure: false });
+  await botTable(ctx, picked.bots, FULL_HANDS, { number: 7, measure: true, shots: BOTS_SHOTS });
+  await botTable(ctx, picked.headsUp, HEADS_UP_HANDS, { number: 8, measure: false, shots: HEADS_UP_SHOTS });
   await cashOut(ctx, picked.bots);
   for (const line of ctx.layout.report()) ctx.print(line);
   const missed = NEEDED.filter((name) => !ctx.layout.measured.has(name));

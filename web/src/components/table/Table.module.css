@@ -98,6 +98,12 @@
 /* A bot's plate: the name gives way to the tag, never the other way round. */
 :global(.tp-plate) .botName { display: flex; justify-content: center; align-items: center; }
 .botNameText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.botRowTag { display: flex; flex: none; }
+/* Phone: the tag sits on the avatar's top corner, away from the flag below and from the cards, which lie on the other side. */
+.botBadge { display: none; }
+:global(.tp-stage.portrait) .botBadge { display: block; position: absolute; top: -6px; right: calc(100% - 16px); line-height: 0; z-index: 2; }
+:global(.tp-stage.portrait) [data-side="r"] .botBadge { right: auto; left: calc(100% - 16px); }
+:global(.tp-stage.portrait) .botRowTag { display: none; }
 /* No room for the word beside an enlarged stack; the table has one currency. */
 :global(.tp-stage.portrait) .unit, :global(.tp-stage[data-tight="true"]) .unit { display: none; }
 .notice { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 22; max-width: calc(100% - 24px); padding: 10px 14px; border-radius: var(--r-m); background: var(--ink-700); border: 1px solid var(--line-strong); font-size: 14px; box-shadow: var(--shadow-2); }

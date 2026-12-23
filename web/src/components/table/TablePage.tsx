@@ -37,7 +37,7 @@ import { NoSuchTable } from "./NoSuchTable";
 import { SessionKeyPrompt } from "./SessionKeyPrompt";
 import { ResultPanel } from "./ResultPanel";
 import { SettingsPanel } from "./SettingsPanel";
-import { SitPanel } from "./SitPanel";
+import { KEY_WAIT_TEXT, SitPanel } from "./SitPanel";
 import { Stage } from "./Stage";
 import styles from "./Table.module.css";
 import { Ticker } from "./Ticker";
@@ -309,7 +309,9 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     ) : null;
 
   const botsWait = state !== null && state.houseBots > 0 && mySeat === null;
-  const hint = !session.me
+  // The service refuses a buy-in until it has accepted the session key, so Sit waits for that.
+  const keyPending = ready && username !== null && mySeat === null && !socket.authed;
+  const hint = keyPending ? KEY_WAIT_TEXT : !session.me
     ? botsWait ? "Sign in to take a seat. Bots join when you sit." : "You are watching. Sign in with your wallet to take a seat."
     : mySeat !== null ? "Waiting for your turn." : botsWait ? "Pick an empty seat. Bots join when you sit." : "Pick an empty seat to sit.";
   // The service says so itself, or its own table list already shows it. A remembered list may be old, so it does not count.
@@ -373,6 +375,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
                   showReceiptChip={!drawerOpen || drawerTab !== "receipt"}
                   onOpenReceipt={openReceipt}
                   sitting={sitting}
+                  keyPending={keyPending}
                   leaving={leaving}
                 />
               )}
@@ -505,7 +508,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         }}
       />
       {state && sitSeat !== null && mySeat === null ? (
-        <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} onConfirm={onConfirmSit} onCancel={closeSit} />
+        <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} keyPending={keyPending} onConfirm={onConfirmSit} onCancel={closeSit} />
       ) : null}
     </>
   );

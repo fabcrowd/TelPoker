@@ -186,6 +186,17 @@ describe("GetStarted test TEL", () => {
     expect(claimButton()).toBeNull();
   });
 
+  it("shows the server's words when the claim is spent but no transfer arrived (it failed and is not tried again)", async () => {
+    const words = "The transfer of test TEL to this wallet failed and will not be tried again. You can use the public faucet instead.";
+    post = async () => {
+      throw new ApiError("FAUCET_CLAIMED", words, 409);
+    };
+    await show();
+    fireEvent.click(claimButton()!);
+    await settle();
+    expect(step("tel").getByText(words)).toBeTruthy();
+  });
+
   it.each([
     ["says it is off", { enabled: false, amountWei: "0", available: false, claim: null } satisfies FaucetView],
     ["refuses with FAUCET_OFF", OFFER],

@@ -16,12 +16,15 @@ export interface SitPanelProps {
   lobby: bigint | null;
   onConfirm: (seat: number, wei: bigint) => void;
   onCancel: () => void;
+  /** The table service has not accepted the session key yet: nothing can be sent. */
+  keyPending?: boolean;
 }
 
 const SIXTY_BB = 60n;
+export const KEY_WAIT_TEXT = "Connecting your session key…";
 
 /** The buy-in sheet over the dimmed table (UI-DESIGN 9.4). It needs no wallet pop-up: the session key signs it. */
-export function SitPanel({ seat, rules, lobby, onConfirm, onCancel }: SitPanelProps) {
+export function SitPanel({ seat, rules, lobby, onConfirm, onCancel, keyPending = false }: SitPanelProps) {
   const min = parseWeiString(rules.minBuyIn);
   const max = parseWeiString(rules.maxBuyIn);
   const bigBlind = parseWeiString(rules.bigBlind);
@@ -73,13 +76,18 @@ export function SitPanel({ seat, rules, lobby, onConfirm, onCancel }: SitPanelPr
           </p>
         ) : null}
         <div className={styles.inline}>
-          <button type="button" className="tp-btn primary" onClick={confirm} data-testid="sit-confirm">
+          <button type="button" className="tp-btn primary" onClick={confirm} disabled={keyPending} data-testid="sit-confirm">
             Sit here
           </button>
           <button type="button" className="tp-btn quiet" onClick={onCancel}>
             Cancel
           </button>
         </div>
+        {keyPending ? (
+          <p className="t-small c-2" role="status">
+            {KEY_WAIT_TEXT}
+          </p>
+        ) : null}
         {error ? (
           <p className="c-coral t-small" role="alert" data-testid="sit-error">
             {error}

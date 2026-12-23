@@ -39,6 +39,7 @@ export interface SeatViewProps {
   seconds?: number | null;
   pendingLeave: boolean;
   canSit: boolean;
+  keyPending?: boolean;
   minBuyIn: string;
   /** What the seat won in the hand just settled, as wei text, or null. */
   won: string | null;
@@ -166,12 +167,22 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
             <span className={styles.flagSlot}>
               <SeatFlag code={seat.country} />
             </span>
+            {seat.bot ? (
+              // The phone plate is too narrow for a name and the tag in one row; the stylesheet shows one of the two.
+              <span className={styles.botBadge} aria-hidden="true">
+                <BotTag testId={`seat-${p.seatNo}-bot-badge`} />
+              </span>
+            ) : null}
           </div>
           <div className="tp-plate" data-testid={`seat-${p.seatNo}-plate`}>
             <div className={seat.bot ? `name ${styles.botName}` : "name"}>
-              {seat.bot ? <span className={styles.botNameText}>{seat.username}</span> : seat.username}
+              {seat.bot ? <span className={styles.botNameText} title={seat.username}>{seat.username}</span> : seat.username}
               {p.isHero ? <span className="c-3"> · you</span> : null}
-              {seat.bot ? <BotTag testId={`seat-${p.seatNo}-bot`} /> : null}
+              {seat.bot ? (
+                <span className={styles.botRowTag}>
+                  <BotTag testId={`seat-${p.seatNo}-bot`} />
+                </span>
+              ) : null}
             </div>
             <div className="stack">
               <span data-testid={`seat-${p.seatNo}-stack`} data-wei={seat.stack} title={exact(p.shownStack ?? seat.stack)}>
@@ -214,7 +225,7 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
               </div>
             ) : (
               <>
-                <button type="button" className="tp-btn small sit" onClick={() => p.onSit(p.seatNo)} data-testid={`sit-here-${p.seatNo}`}>
+                <button type="button" className="tp-btn small sit" onClick={() => p.onSit(p.seatNo)} disabled={p.keyPending} data-testid={`sit-here-${p.seatNo}`}>
                   Sit here
                 </button>
                 <div className="t-small c-3" title={exact(p.minBuyIn)}>{p.shortTags ? "Min" : "Min buy-in"} {inBb ? shownAmount(p.minBuyIn) : exactText(p.minBuyIn)}</div>

@@ -10,6 +10,7 @@ import { depositFor, pickTables } from "../../src/table/browser/newcomer/flow.js
 import type { TableInfo } from "../../src/table/browser/newcomer/context.js";
 import { perTable, rolesOf } from "../../src/table/browser/newcomer/forkStack.js";
 import { lobbyProblems } from "../../src/table/browser/newcomer/lobbyLayout.js";
+import { recoveryPlan, runPlan } from "../../src/table/browser/newcomer/recovery.js";
 import { UNKNOWN_CHAIN_CODE, WalletChains } from "../../src/table/browser/newcomer/walletChain.js";
 import { PlayerWallet } from "../../src/table/browser/walletBridge.js";
 import { RunLog, type Actor } from "../../src/table/chain.js";
@@ -120,7 +121,8 @@ describe("the hosted mode's arguments", () => {
   const to = `0x${"ab".repeat(20)}`;
 
   it("takes --fork alone, or the site, the API and where to return the TEL", () => {
-    expect(parseNewcomerArgs(["--fork"])).toEqual({ mode: "fork", headed: false });
+    expect(parseNewcomerArgs(["--fork"])).toEqual({ mode: "fork", headed: false, failAfterSit: false });
+    expect(parseNewcomerArgs(["--fork", "--fail-after-sit"])).toMatchObject({ mode: "fork", failAfterSit: true });
     expect(parseNewcomerArgs(["--site", "https://a.example/", "--api", "https://b.example", "--return-to", to])).toMatchObject({
       mode: "hosted", site: "https://a.example", api: "https://b.example",
     });
@@ -133,8 +135,41 @@ describe("the hosted mode's arguments", () => {
     [["--site", "https://a.example/x", "--api", "https://b.example", "--return-to", to]],
     [["--fork", "--site", "https://a.example"]],
     [["--bogus"]],
+    [["--site", "https://a.example", "--api", "https://b.example", "--return-to", to, "--fail-after-sit"]],
+    [["--fork", "--recover", "2026-12-22T01-02-03-004Z"]],
+    [["--recover", "../../launch", "--api", "https://b.example", "--return-to", to]],
+    [["--recover", "2026-12-22T01-02-03-004Z", "--api", "https://b.example"]],
   ])("refuses %j", (argv) => {
     expect(() => parseNewcomerArgs(argv)).toThrow();
+  });
+
+  it("recovers a run with the API and the address alone", () => {
+    expect(parseNewcomerArgs(["--recover", "2026-12-22T01-02-03-004Z", "--api", "https://b.example", "--return-to", to])).toMatchObject({
+      mode: "recover", runId: "2026-12-22T01-02-03-004Z", api: "https://b.example",
+    });
+  });
+});
+
+describe("the recovery", () => {
+  it("leaves every seat, then withdraws, then sends", () => {
+    expect(recoveryPlan([0, 1], [2, 4]).map((s) => `${s.kind}${s.wallet}${s.kind === "leave" ? `@${s.table}` : ""}`)).toEqual([
+      "leave0@2", "leave0@4", "leave1@2", "leave1@4", "withdraw0", "withdraw1", "send0", "send1",
+    ]);
+  });
+
+  it("goes on past a step that fails and one that hangs", async () => {
+    const ran: string[] = [];
+    const failures = await runPlan(
+      recoveryPlan([0], [1]),
+      async (step) => {
+        ran.push(step.kind);
+        if (step.kind === "leave") throw new Error("refused");
+        if (step.kind === "withdraw") await new Promise(() => undefined);
+      },
+      { leave: 20, withdraw: 20, send: 20 },
+    );
+    expect(ran).toEqual(["leave", "withdraw", "send"]);
+    expect(failures).toEqual(["leave table 1 (wallet 0): refused", "withdraw (wallet 0): no result within 0.02 s"]);
   });
 });
 

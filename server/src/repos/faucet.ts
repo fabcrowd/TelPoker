@@ -10,6 +10,10 @@ export interface FaucetClaimRow {
   rawTx: `0x${string}` | null;
   /** When the bytes were last given to the node. */
   broadcastAt: Date | null;
+  /** First time the nonce was seen used with no receipt for the hash. */
+  replacedSeenAt: Date | null;
+  /** The transfer reverted: final. */
+  failedAt: Date | null;
   createdAt: Date;
   /** Null until a successful receipt was seen. */
   confirmedAt: Date | null;
@@ -21,6 +25,8 @@ interface Raw {
   tx_hash: `0x${string}` | null;
   raw_tx: `0x${string}` | null;
   broadcast_at: Date | string | null;
+  replaced_seen_at: Date | string | null;
+  failed_at: Date | string | null;
   created_at: Date | string;
   confirmed_at: Date | string | null;
 }
@@ -29,7 +35,7 @@ export function faucetRepo(db: Db) {
   return {
     async find(address: string): Promise<FaucetClaimRow | null> {
       const rows = await db.query<Raw>(
-        "select amount_wei::text as amount_wei, nonce, tx_hash, raw_tx, broadcast_at, created_at, confirmed_at from faucet_claims where address = $1",
+        "select amount_wei::text as amount_wei, nonce, tx_hash, raw_tx, broadcast_at, replaced_seen_at, failed_at, created_at, confirmed_at from faucet_claims where address = $1",
         [address.toLowerCase()],
       );
       const row = rows[0];
@@ -41,6 +47,8 @@ export function faucetRepo(db: Db) {
         txHash: row.tx_hash,
         rawTx: row.raw_tx,
         broadcastAt: row.broadcast_at === null ? null : new Date(row.broadcast_at),
+        replacedSeenAt: row.replaced_seen_at === null ? null : new Date(row.replaced_seen_at),
+        failedAt: row.failed_at === null ? null : new Date(row.failed_at),
         createdAt: new Date(row.created_at),
         confirmedAt,
       };
@@ -83,8 +91,24 @@ export function faucetRepo(db: Db) {
       ]);
     },
 
+    async noteReplaced(address: string, txHash: string, at: Date): Promise<void> {
+      await db.query("update faucet_claims set replaced_seen_at = $3::timestamptz where address = $1 and tx_hash = $2 and replaced_seen_at is null", [
+        address.toLowerCase(),
+        txHash,
+        at.toISOString(),
+      ]);
+    },
+
+    async markFailed(address: string, txHash: string, at: Date): Promise<void> {
+      await db.query("update faucet_claims set failed_at = $3::timestamptz where address = $1 and tx_hash = $2 and confirmed_at is null", [
+        address.toLowerCase(),
+        txHash,
+        at.toISOString(),
+      ]);
+    },
+
     async release(address: string, txHash: string | null): Promise<void> {
-      await db.query("delete from faucet_claims where address = $1 and confirmed_at is null and tx_hash is not distinct from $2::text", [
+      await db.query("delete from faucet_claims where address = $1 and confirmed_at is null and failed_at is null and tx_hash is not distinct from $2::text", [
         address.toLowerCase(),
         txHash,
       ]);

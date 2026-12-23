@@ -45,6 +45,7 @@ export async function noWallet(ctx: Ctx): Promise<void> {
     const href = await step(page, "wallet").getByRole("link", { name: "Install MetaMask" }).getAttribute("href");
     if (href !== METAMASK_DOWNLOAD) throw new Error(`the Install MetaMask link points to ${String(href)}`);
     await ctx.layout.lobby({ name, page }, "lobby, no wallet");
+    await ctx.shot(`01-no-wallet-${name}`, page);
   }
   const deep = phone.getByRole("link", { name: "Open this page in MetaMask" });
   if (!(await deep.isVisible())) throw new Error("the phone page does not show Open this page in MetaMask");
@@ -64,9 +65,11 @@ export async function addNetwork(ctx: Ctx): Promise<void> {
   await waitText(page, "wallet", "found.");
   await waitStep(page, "network", "todo");
   await ctx.layout.lobby({ name: "desktop", page }, "lobby, wallet on another chain");
+  await ctx.shot("02-wallet-found-network-needed", page);
   if (ctx.chains.added.length > 0) throw new Error("the page asked to add a network by itself");
   await step(page, "network").getByRole("button", { name: "Add Adiri to my wallet" }).click();
   await waitStep(page, "network", "done");
+  await ctx.shot("03-network-added", page);
   if (ctx.chains.added.length !== 1) throw new Error(`the wallet got ${ctx.chains.added.length} add requests, expected 1`);
   must(walletAddProblems(ctx.chains.added[0], ADIRI), "the network the page added");
   if (ctx.chains.chainId !== ADIRI.chainId) throw new Error("the wallet is not on Adiri");
@@ -97,6 +100,7 @@ export async function signIn(ctx: Ctx): Promise<void> {
   await page.waitForURL((url) => url.pathname !== "/welcome", { timeout: STEP_MS });
   await page.goto(`${ctx.site}/`);
   await waitStep(page, "signIn", "done");
+  await ctx.shot("04-signed-in", page);
   ctx.ok("3. signed in through the page; the sign-in step is done");
 }
 
@@ -158,12 +162,14 @@ export async function claim(ctx: Ctx): Promise<{ faucet: Address; hash: Hex }> {
   const button = step(page, "tel").getByRole("button", { name: /^Claim / });
   const label = (await button.textContent({ timeout: STEP_MS })) ?? "";
   if (!label.includes(`${amount} chips`)) throw new Error(`the claim button reads "${label}", expected ${amount} chips`);
+  await ctx.shot("05-test-tel-before-claim", page);
   await button.click();
   await waitText(page, "tel", `Sent ${amount} chips`);
   const hash = await claimTx(ctx);
   const faucet = await checkClaimOnChain(ctx, hash);
   await waitText(page, "tel", `Your wallet holds ${amount} chips`);
   await waitStep(page, "tel", "done");
+  await ctx.shot("06-test-tel-claimed", page);
   await secondClaim(ctx, faucet);
   await page.reload();
   await waitText(page, "tel", `already claimed its ${amount} chips`);
@@ -190,5 +196,6 @@ export async function listTables(ctx: Ctx): Promise<void> {
     ctx.print(`   lobby: ${read.name.trim()} | ${read.blinds.trim()} | ${read.buyIn.trim()}`);
   }
   await ctx.layout.lobby({ name: "desktop", page }, "lobby, signed in");
+  await ctx.shot("07-lobby-four-tables", page);
   ctx.ok(`5. the lobby lists ${ctx.tables.length} tables with blinds and buy-ins in chips; bot labels on tables ${ctx.tables.filter((t) => t.houseBots > 0).map((t) => t.id).join(" and ")} only`);
 }

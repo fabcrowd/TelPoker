@@ -21,6 +21,8 @@ export interface GetStartedProps {
   /** Where "Pick a table" leads. */
   pickHref: string;
   signInHere: boolean;
+  /** Called when a claim is confirmed, for whatever else on the page shows a balance. */
+  onClaimed?: () => void;
 }
 
 /** The way from no wallet to a seat. Its TEL is test TEL, so it is not shown for another chain. */
@@ -30,8 +32,8 @@ export function GetStarted(props: GetStartedProps) {
   return <Steps {...props} network={network} />;
 }
 
-function Steps({ chainId, me, tables, pickHref, signInHere, network }: GetStartedProps & { network: TelcoinNetwork }) {
-  const onboarding = useOnboarding(network, me, tables);
+function Steps({ chainId, me, tables, pickHref, signInHere, network, onClaimed }: GetStartedProps & { network: TelcoinNetwork }) {
+  const onboarding = useOnboarding(network, me, tables, onClaimed);
   const { states, wallet, seatedAt, settled } = onboarding;
   // A player who has finished must not see the steps flash by while the facts come in.
   if (allDone(states) || (me !== null && !settled)) return null;

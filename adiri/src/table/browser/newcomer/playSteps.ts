@@ -2,6 +2,7 @@
 import { handIsOver, lobbyOf, openHandId, seatedAt, settlementOf } from "../chainView.js";
 import { fetchRunLogs } from "../../auditFetch.js";
 import { perform } from "../act.js";
+import { ensureDrawerOpen } from "../drawer.js";
 import { addTel, leaveTable, renewSessionKeyIfAsked, settleKeyDecision, sitDown, withdrawAll } from "../onboard.js";
 import { sleep, waitUntil } from "../player.js";
 import { decide } from "../policy.js";
@@ -19,6 +20,21 @@ const HANDS_MS = 6 * 60_000;
 /** Layout readings of a turn of the newcomer, at most this many at one table. */
 const TURN_READINGS = 4;
 const BOT_TAGS = '[data-testid^="seat-"][data-testid$="-bot"]';
+const RESULT_SHOWN_MS = 5_000;
+export const DELIBERATE_FAILURE = "failing on purpose after sitting (--fail-after-sit)";
+
+/** The pictures of a bot table: at the newcomer's first turn, and of its first settled hand. */
+export interface TableShots {
+  turn: (ctx: Ctx) => Promise<void>;
+  result?: (ctx: Ctx) => Promise<void>;
+}
+
+export async function shootResult(ctx: Ctx, name: string): Promise<void> {
+  const { page } = ctx.newcomer;
+  // The chain settles a moment before the page shows it.
+  await page.getByTestId("result-panel").first().waitFor({ state: "attached", timeout: RESULT_SHOWN_MS }).catch(() => undefined);
+  await ctx.shot(name, page);
+}
 
 export async function openTableAt(ctx: Ctx, table: TableInfo): Promise<void> {
   const p = ctx.newcomer;
@@ -51,6 +67,7 @@ export async function quietTable(ctx: Ctx, table: TableInfo, depositWei: bigint)
   await addTel(p, depositWei, table.reader);
   await renewSessionKeyIfAsked(p);
   const seat = await sitDown(p, table.minBuyIn, 0, table.reader);
+  if (ctx.failAfterSit) throw new Error(DELIBERATE_FAILURE);
   const until = Date.now() + NO_BOT_WATCH_MS;
   while (Date.now() < until) {
     const snap = await snapshotOf(p.page);
@@ -59,6 +76,7 @@ export async function quietTable(ctx: Ctx, table: TableInfo, depositWei: bigint)
     if ((await openHandId(table.reader)) !== 0n) throw new Error(`table ${table.id}: a hand started with one player`);
     await sleep(1_000);
   }
+  await ctx.shot("08-table4-seated-alone", p.page);
   await leave(ctx, table);
   const lobby = await lobbyOf(table.reader, p.address);
   if (lobby !== depositWei) throw new Error(`after leaving, the lobby balance is ${lobby} wei, expected the deposit ${depositWei}`);
@@ -79,8 +97,9 @@ async function sitWithBots(ctx: Ctx, table: TableInfo): Promise<number> {
 }
 
 /** Takes the newcomer's turns through the page until `wanted` hands it acted in have settled. */
-async function playHands(ctx: Ctx, table: TableInfo, wanted: number, measure: boolean): Promise<string[]> {
+async function playHands(ctx: Ctx, table: TableInfo, wanted: number, measure: boolean, shots: TableShots): Promise<string[]> {
   const p = ctx.newcomer;
+  let turnShot = false;
   const acted = new Set<string>();
   const settled = new Set<string>();
   const latenciesMs: number[] = [];
@@ -91,6 +110,7 @@ async function playHands(ctx: Ctx, table: TableInfo, wanted: number, measure: bo
     for (const id of acted) {
       if (settled.has(id) || (await settlementOf(table.reader, BigInt(id))) === null) continue;
       settled.add(id);
+      if (settled.size === 1) await shots.result?.(ctx);
       if (measure) await ctx.layout.table(`table ${table.id}, result of hand ${id}`);
     }
     if (settled.size >= wanted) break;
@@ -105,6 +125,10 @@ async function playHands(ctx: Ctx, table: TableInfo, wanted: number, measure: bo
     if (!barUp || snap.bar.pending || hand === null || mine === undefined || (await handIsOver(table.reader, BigInt(hand)))) {
       await sleep(200);
       continue;
+    }
+    if (!turnShot) {
+      turnShot = true;
+      await shots.turn(ctx);
     }
     if (measure && readings < TURN_READINGS) {
       readings += 1;
@@ -131,20 +155,29 @@ async function botsGone(ctx: Ctx, table: TableInfo): Promise<number> {
 }
 
 /** Steps 7 and 8: the bots join, hands settle with the newcomer acting, and the bots leave after it. */
-export async function botTable(ctx: Ctx, table: TableInfo, hands: number, options: { number: number; measure: boolean }): Promise<void> {
+export async function botTable(ctx: Ctx, table: TableInfo, hands: number, options: { number: number; measure: boolean; shots: TableShots }): Promise<void> {
   await openTableAt(ctx, table);
   await sitWithBots(ctx, table);
-  const settled = await playHands(ctx, table, hands, options.measure);
+  const settled = await playHands(ctx, table, hands, options.measure, options.shots);
   await leave(ctx, table);
   const seconds = await botsGone(ctx, table);
   ctx.ok(`${options.number}. table ${table.id}: ${table.houseBots} bot(s) sat with the BOT tag, the newcomer's seat had none, hands ${settled.join(", ")} settled with the newcomer acting, it left, and the bots left ${seconds.toFixed(0)} s later`);
 }
 
-/** Step 9: the whole lobby balance back to the wallet, checked to the wei against receipts and events. */
+async function shootCashier(ctx: Ctx, name: string): Promise<void> {
+  const { page } = ctx.newcomer;
+  // A drawer that does not open costs the picture, not the run.
+  await ensureDrawerOpen(page).catch(() => undefined);
+  await ctx.shot(name, page);
+}
+
+/** Step 9:the whole lobby balance back to the wallet, checked to the wei against receipts and events. */
 export async function cashOut(ctx: Ctx, table: TableInfo): Promise<void> {
   const p = ctx.newcomer;
   await openTableAt(ctx, table);
+  await shootCashier(ctx, "12-cashier-before-withdraw");
   const withdrawn = await withdrawAll(p, table.reader);
+  await shootCashier(ctx, "13-cashier-after-withdraw");
   await p.wallet.settled();
   if (p.wallet.failures.length > 0) throw new Error(`wallet transactions failed: ${p.wallet.failures.join("; ")}`);
   let gasPaid = 0n;

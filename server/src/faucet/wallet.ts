@@ -30,6 +30,10 @@ export interface FaucetWallet {
   findReceipt(hash: Hex): Promise<TransferStatus | null>;
 }
 
+/**
+ * The gas limit of every claim and of the balance check: a plain transfer to an ordinary account. Fixed, so no estimate can
+ * be inflated by the recipient; a recipient that needs more is not supported and its transfer reverts.
+ */
 const TRANSFER_GAS = 21_000n;
 const HTTP_TIMEOUT_MS = 30_000;
 
@@ -60,7 +64,7 @@ export function createFaucetWallet(input: { chain: Chain; rpcUrl: string; privat
     prepare: (to, value) =>
       guard(async () => {
         const nonce = await once.getTransactionCount({ address: account.address, blockTag: "pending" });
-        const request = await signer.prepareTransactionRequest({ to, value, nonce });
+        const request = await signer.prepareTransactionRequest({ to, value, nonce, gas: TRANSFER_GAS });
         const serialized = await signer.signTransaction(request);
         return { nonce, serialized, hash: keccak256(serialized) };
       }),

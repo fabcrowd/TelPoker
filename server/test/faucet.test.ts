@@ -44,6 +44,7 @@ describe("test-TEL claim", () => {
     wallet = newWallet();
     storeFails = false;
     now = new Date("2026-12-22T23:00:00Z");
+    wallet.clock = () => now.getTime();
   });
   afterEach(async () => {
     await app?.close();
@@ -66,7 +67,7 @@ describe("test-TEL claim", () => {
       ...(payload ? { payload } : {}),
     });
     const body = res.json() as ApiResponse<FaucetClaimView>;
-    return { status: res.statusCode, code: body.success ? null : body.error.code, data: body.success ? body.data : null };
+    return { status: res.statusCode, code: body.success ? null : body.error.code, message: body.success ? null : body.error.message, data: body.success ? body.data : null };
   }
 
   async function view(instance: FastifyInstance, cookie?: string): Promise<FaucetView> {
@@ -76,7 +77,7 @@ describe("test-TEL claim", () => {
   }
 
   const recorded = async (): Promise<bigint> => {
-    const rows = await db.query<{ amount_wei: string }>("select amount_wei::text as amount_wei from faucet_claims");
+    const rows = await db.query<{ amount_wei: string }>("select amount_wei::text as amount_wei from faucet_claims where failed_at is null");
     return rows.reduce((sum, r) => sum + BigInt(r.amount_wei), 0n);
   };
 
@@ -121,16 +122,22 @@ describe("test-TEL claim", () => {
     expect(wallet.sent).toHaveLength(1);
   });
 
-  it("releases the row when the transfer reverts", async () => {
-    const instance = await build();
+  const failed = { status: 409, code: "FAUCET_CLAIMED", message: expect.stringContaining("public faucet") };
+
+  it("gives a recipient whose transfer reverts one attempt, counted in the caps", async () => {
+    const instance = await build({ ...on, FAUCET_DAILY_CLAIMS: "2", FAUCET_IP_DAILY_CLAIMS: "1" });
     const cookie = await session(addr(1));
-    wallet.outcome = "reverted";
-    expect(await claim(instance, cookie)).toMatchObject({ status: 503, code: "FAUCET_UNAVAILABLE" });
-    expect(await recorded()).toBe(0n);
-    expect((await view(instance, cookie)).claim).toBeNull();
-    wallet.outcome = "success";
-    expect((await claim(instance, cookie)).status).toBe(200);
-    expect(await recorded()).toBe(wallet.left);
+    wallet.reverting.add(addr(1));
+    expect(await claim(instance, cookie)).toMatchObject(failed);
+    for (const age of [0, 10 * 120_000]) {
+      now = new Date(now.getTime() + age);
+      expect(await claim(instance, cookie)).toMatchObject(failed);
+      expect((await view(instance, cookie)).claim).toBeNull();
+    }
+    expect(wallet.sent).toHaveLength(1);
+    expect(await claim(instance, await session(addr(2)))).toMatchObject({ status: 429, code: "RATE_LIMITED" });
+    expect((await claim(instance, await session(addr(3)), "203.0.113.3")).status).toBe(200);
+    expect(await claim(instance, await session(addr(4)), "203.0.113.4")).toMatchObject({ status: 503, code: "FAUCET_UNAVAILABLE" });
   });
 
   const TIMEOUT_MS = 120_000;
@@ -211,18 +218,42 @@ describe("test-TEL claim", () => {
       expect(await claim(instance, cookie)).toMatchObject(pending);
       expect((await claim(instance, await session(addr(2)), "203.0.113.2")).status).toBe(200);
       expect(wallet.sent.map((s) => s.nonce)).toEqual([0, 0]);
+      // The first sight of a used nonce only notes it; the second, a timeout later, releases.
+      for (const age of [0, TIMEOUT_MS - 1]) {
+        later(age);
+        expect(await claim(instance, cookie)).toMatchObject(pending);
+        expect((await rows()).map((r) => r.tx_hash)).toContain(hash);
+      }
+      later(1);
       expect((await claim(instance, cookie)).status).toBe(200);
       expect(wallet.transfers(addr(1))).toBe(2);
       expect(wallet.received(addr(1))).toBe(CLAIM);
       expect(wallet.left).toBe(await recorded());
     });
 
-    it("is released by a reverted receipt, and the claim sends again", async () => {
+    it.each(["claim", "view"])("is marked failed by a reverted receipt seen by a %s, and nothing is sent again", async (ask) => {
       const { instance, cookie, hash } = await timedOut();
       wallet.mine(hash, "reverted");
-      expect((await claim(instance, cookie)).status).toBe(200);
-      expect(wallet.sent).toHaveLength(2);
-      expect(wallet.left).toBe(await recorded());
+      if (ask === "view") expect((await view(instance, cookie)).claim).toBeNull();
+      expect(await claim(instance, cookie)).toMatchObject(failed);
+      later(10 * TIMEOUT_MS);
+      expect(await claim(instance, cookie)).toMatchObject(failed);
+      expect(wallet.sent).toHaveLength(1);
+    });
+
+    it.each(["claim", "view"])("is confirmed, not released, when the receipt read lags the count (%s)", async (ask) => {
+      const { instance, cookie, hash } = await timedOut();
+      wallet.receiptLagMs = TIMEOUT_MS - 1;
+      wallet.mine(hash);
+      for (const age of [0, TIMEOUT_MS - 2]) {
+        later(age);
+        if (ask === "claim") expect(await claim(instance, cookie)).toMatchObject(pending);
+        else expect((await view(instance, cookie)).claim).toBeNull();
+      }
+      later(1);
+      expect(await claim(instance, cookie)).toMatchObject({ status: 200, data: { txHash: hash } });
+      expect(wallet.transfers()).toBe(1);
+      expect(wallet.received(addr(1))).toBe(CLAIM);
     });
 
     it("is kept while the receipt cannot be read", async () => {
@@ -270,6 +301,8 @@ describe("test-TEL claim", () => {
       expect(wallet.transfers()).toBe(1);
       wallet.broadcastMode = "accepted";
       expect((await claim(instance, await session(addr(2)), "203.0.113.2")).status).toBe(200);
+      expect(await claim(instance, cookie)).toMatchObject(pending);
+      later(TIMEOUT_MS);
       expect((await claim(instance, cookie)).status).toBe(200);
       expect(wallet.received(addr(1))).toBe(CLAIM);
       expect(wallet.left).toBe(await recorded());
@@ -387,6 +420,7 @@ describe("test-TEL claim", () => {
       wallet.outcome = one(["success", "timeout", "timeout", "reverted"] as const);
       storeFails = pick(10) === 0;
       wallet.receiptReadFails = pick(10) === 0;
+      wallet.receiptLagMs = one([0, 0, 1_000, TIMEOUT_MS - 1]);
       const move = pick(6);
       const pooled = wallet.pooled();
       if (move === 0) await claimOne();
@@ -397,20 +431,25 @@ describe("test-TEL claim", () => {
       else later(one([1_000, TIMEOUT_MS + 1, 10 * TIMEOUT_MS]));
       for (const account of accounts) expect(wallet.received(account) <= CLAIM, `step ${step}`).toBe(true);
     }
-    Object.assign(wallet, { broadcastMode: "accepted", outcome: "success", receiptReadFails: false });
+    Object.assign(wallet, { broadcastMode: "accepted", outcome: "success", receiptReadFails: false, receiptLagMs: 0 });
     storeFails = false;
     later(10 * TIMEOUT_MS);
     // The chain catches up. Each round a newcomer claims, so a nonce that a lost transfer left unused gets used.
     for (let round = 0; round < 12; round++) {
+      later(TIMEOUT_MS);
       for (const account of [getAddress(addr(100 + round)), ...accounts]) {
         await service.claim(account, "client").catch(() => undefined);
         for (let next = wallet.nextToMine(); next; next = wallet.nextToMine()) wallet.mine(next.hash);
       }
     }
+    // Every account ends paid once, or failed by a revert with nothing received and nothing more to send.
     for (const account of accounts) {
-      expect((await service.view(account)).claim, account).not.toBeNull();
-      expect(wallet.received(account), account).toBe(CLAIM);
+      if ((await service.view(account)).claim === null) {
+        await expect(service.claim(account, "client"), account).rejects.toMatchObject({ code: "FAUCET_CLAIMED" });
+        expect(wallet.received(account), account).toBe(0n);
+      } else expect(wallet.received(account), account).toBe(CLAIM);
     }
+    expect(wallet.left > 0n).toBe(true);
     expect(wallet.sent.length, "the mix had rebroadcasts").toBeGreaterThan(wallet.transfers());
   });
 
@@ -477,6 +516,8 @@ describe("test-TEL claim", () => {
     }
     // The fifth transfer used the nonce of the rejected one, so the fourth account's row is released and sent again.
     wallet.broadcastMode = "accepted";
+    expect(await claim(instance, await session(addr(4)), "203.0.113.4")).toMatchObject({ status: 409, code: "FAUCET_PENDING" });
+    now = new Date(now.getTime() + 120_000);
     expect((await claim(instance, await session(addr(4)), "203.0.113.4")).status).toBe(200);
     expect(wallet.left).toBe(CLAIM * 4n);
     expect(await recorded()).toBe(wallet.left);

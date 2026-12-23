@@ -34,6 +34,8 @@ export function Lobby({ initialTables, me, networkName, chainId }: LobbyProps) {
   const [filter, setFilter] = useState(NO_FILTER);
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
+  const [moneyRound, setMoneyRound] = useState(0);
+  const rereadMoney = (): void => setMoneyRound((n) => n + 1);
   const all = tables ?? [];
   // A lobby balance outlives the list, so the cashier keeps leading to a table that was really there.
   const lastListed = useRef(FALLBACK_TABLE);
@@ -76,7 +78,7 @@ export function Lobby({ initialTables, me, networkName, chainId }: LobbyProps) {
 
       <div className={styles.layout} data-testid="lobby-content" data-stale={lost}>
         <div className={styles.main} id="tables">
-          <GetStarted chainId={chainId} me={me} tables={all} pickHref="#tables" signInHere />
+          <GetStarted chainId={chainId} me={me} tables={all} pickHref="#tables" signInHere onClaimed={rereadMoney} />
           {tables === null ? (
             <section className={`${styles.panel} ${styles.message}`} data-testid="lobby-unknown">
               <h2 className={styles.h2}>The table list has not loaded</h2>
@@ -111,7 +113,7 @@ export function Lobby({ initialTables, me, networkName, chainId }: LobbyProps) {
           {me === null ? (
             <SignInPanel />
           ) : selected ? (
-            <MoneyPanel key={me.address} owner={me.address} username={username} tables={all} tablesLost={lost} cashierTable={selected.id} />
+            <MoneyPanel key={me.address} owner={me.address} username={username} tables={all} tablesLost={lost} cashierTable={selected.id} round={moneyRound} />
           ) : all.length === 0 ? (
             <CashierPanel table={lastListed.current} />
           ) : null}

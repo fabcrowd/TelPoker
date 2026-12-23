@@ -1,6 +1,9 @@
 // The newcomer's way from no wallet to a seat, in a browser.
 // `--fork` (npm run adiri:newcomer:fork) builds its own site on an anvil fork of Adiri and audits the chain afterwards.
 // `--site <origin> --api <origin> --return-to <address>` drives the same steps against a running site on the real chain.
+// `--recover <runId> --api <origin> --return-to <address>` gets a crashed run's TEL back; `--fail-after-sit` (fork only)
+// fails a run on purpose to prove that recovery.
+import { join } from "node:path";
 import { privateKeyToAccount } from "viem/accounts";
 import type { Hex, PublicClient } from "viem";
 import type { Browser } from "@playwright/test";
@@ -12,7 +15,8 @@ import { RATE_LIMIT_PER_SECOND } from "../src/rate.js";
 import { RESULTS_ROOT, type Entry, type TxRecord } from "../src/results.js";
 import { makeActor, RunLog } from "../src/table/chain.js";
 import { sweepBack } from "../src/table/fund.js";
-import { addressOf, allSecrets, generateRunKeys, redactAll, type RunKeys } from "../src/table/keys.js";
+import { addressOf, allSecrets, generateRunKeys, loadRunKeys, redactAll, type RunKeys } from "../src/table/keys.js";
+import { lobbyOf, seatedAt } from "../src/table/browser/chainView.js";
 import { writeResults } from "../src/table/tableResults.js";
 import { stopAtClose, stopChild } from "../src/table/browser/children.js";
 import { WEB_ORIGIN } from "../src/table/browser/env.js";
@@ -26,8 +30,11 @@ import { openNewcomer, openPage, type Ctx, type TableInfo } from "../src/table/b
 import { runSteps } from "../src/table/browser/newcomer/flow.js";
 import { auditFork } from "../src/table/browser/newcomer/forkAudit.js";
 import { startForkStack, tableInfos, type ForkChain, type Stack } from "../src/table/browser/newcomer/forkStack.js";
-import { hostedSite } from "../src/table/browser/newcomer/hosted.js";
+import { hostedClaim, hostedTables } from "../src/table/browser/newcomer/hosted.js";
 import { LayoutLog } from "../src/table/browser/newcomer/layoutLog.js";
+import { DELIBERATE_FAILURE } from "../src/table/browser/newcomer/playSteps.js";
+import { recover, transferCost } from "../src/table/browser/newcomer/recovery.js";
+import { screenshotter } from "../src/table/browser/newcomer/shots.js";
 import { WalletChains } from "../src/table/browser/newcomer/walletChain.js";
 
 /** A newcomer's wallet starts here: any chain that is not Adiri. */
@@ -52,6 +59,9 @@ interface Run {
   records: TxRecord[];
   layout: LayoutLog;
   auditProblems: number | null;
+  shotsDir?: string;
+  /** Hosted only, once the site's tables are known: what a recovery works with. */
+  tables?: TableInfo[];
 }
 
 interface Site {
@@ -78,14 +88,17 @@ async function forkSite(run: Run): Promise<Site> {
 
 async function realSite(run: Run, args: Extract<NewcomerArgs, { mode: "hosted" }>): Promise<Site> {
   const client = createReadClient("real");
-  const { tables, claimWei } = await hostedSite(args.api, client);
   run.keys = generateRunKeys(2);
-  print(`Run ${run.keys.runId}: the newcomer's key is stored outside the repo, never printed.`);
+  print(`Run ${run.keys.runId}: hosted run; the newcomer's key is stored outside the repo, never printed.`);
+  const [tables, claimWei] = await Promise.all([hostedTables(args.api, client), hostedClaim(args.api)]);
+  run.tables = tables;
   const [newcomer, probe] = run.keys.players;
   return { mode: "real", site: args.site, apiBase: args.api, client, tables, claimWei, newcomerKey: newcomer!.wallet, probeKey: probe!.wallet };
 }
 
-async function context(run: Run, site: Site, headed: boolean): Promise<Ctx> {
+async function context(run: Run, site: Site, headed: boolean, failAfterSit: boolean): Promise<Ctx> {
+  run.shotsDir = join(RESULTS_ROOT, site.mode, failAfterSit ? "newcomer-recovery-shots" : "newcomer-shots");
+  const shot = screenshotter(run.shotsDir, print);
   const browser = await launchChrome(headed);
   run.browser = browser;
   const account = privateKeyToAccount(site.newcomerKey);
@@ -104,7 +117,7 @@ async function context(run: Run, site: Site, headed: boolean): Promise<Ctx> {
     run.oks.push(line);
     print(`ok: ${line}`);
   };
-  return { ...site, browser, newcomer, chains, layout: run.layout, probe, print, ok };
+  return { ...site, browser, newcomer, chains, layout: run.layout, probe, print, ok, shot, failAfterSit };
 }
 
 /** One spectator page per table, so every hand of the run is seen by some page. */
@@ -145,19 +158,27 @@ function failureDetail(run: Run, error: unknown): string {
   return detail;
 }
 
+const recoverCommand = (runId: string, api: string, returnTo: string): string =>
+  `npm run adiri:newcomer -- --recover ${runId} --api ${api} --return-to ${returnTo}`;
+
 /** Stops only the processes this run started, then returns what the run's keys still hold. */
-async function close(run: Run, args: NewcomerArgs): Promise<void> {
+async function close(run: Run, args: Extract<NewcomerArgs, { mode: "fork" | "hosted" }>): Promise<void> {
   run.watcher?.stop();
   await run.browser?.close().catch(() => undefined);
   stopChild(run.stack.bots);
   stopChild(run.stack.server);
   stopChild(run.stack.web);
-  const { keys } = run;
-  if (keys !== undefined) {
+  const { keys, tables } = run;
+  if (args.mode === "hosted") {
+    // With nothing to do after a clean run but send the rest; after a failed one, the seat and the lobby balance first.
+    if (keys !== undefined && tables !== undefined) {
+      const clean = await recover({ mode: "real", keys, wallets: [...keys.players.keys()], tables, returnTo: args.returnTo, log: run.log, print });
+      if (!clean) print(`TEL may be left behind. Recover it with: ${recoverCommand(keys.runId, args.api, args.returnTo)}`);
+    }
+  } else if (keys !== undefined) {
     try {
-      // A running site keeps its relayer and treasury: only the newcomer's own keys exist there.
-      const to = args.mode === "fork" ? addressOf(loadTestKey()) : args.returnTo;
-      const lines = await sweepBack(args.mode === "fork" ? "fork" : "real", keys, to, run.log, print, args.mode === "fork" ? [] : ["relayer", "treasury"]);
+      const to = addressOf(loadTestKey());
+      const lines = await sweepBack("fork", keys, to, run.log, print);
       print(`Returned ${lines.reduce((sum, l) => sum + l.sweptWei, 0n)} wei to ${to}.`);
     } catch (error) {
       print(`returning the run's TEL failed (run ${keys.runId}): ${redactAll(text(error), allSecrets(keys))}`);
@@ -166,7 +187,36 @@ async function close(run: Run, args: NewcomerArgs): Promise<void> {
   run.stack.anvil?.kill();
 }
 
-function record(run: Run, mode: Mode, failure: string | undefined): string | null {
+/** `--fail-after-sit`: the run is seated and has failed. Recover as a hosted run would, then look at the chain. */
+async function proveRecovery(run: Run, ctx: Ctx): Promise<void> {
+  const chain = run.chain as ForkChain;
+  const owner = ctx.newcomer.address;
+  const quiet = [];
+  for (const table of ctx.tables) if ((await seatedAt(table.reader, owner)).seated) quiet.push(table);
+  const table = quiet[0];
+  if (table === undefined) throw new Error("the newcomer is not seated: there is nothing to prove");
+  print(`failed on purpose with the newcomer seated at table ${table.id}; recovering`);
+  run.watcher?.stop();
+  await run.browser?.close().catch(() => undefined);
+  const funding = addressOf(loadTestKey());
+  const before = await ctx.client.getBalance({ address: funding });
+  // Players 0 and the second wallet: what a hosted run would hold.
+  const second = chain.keys.players.length - 1;
+  if (!(await recover({ mode: "fork", keys: chain.keys, wallets: [0, second], tables: ctx.tables, returnTo: funding, log: run.log, print }))) {
+    throw new Error("the recovery left something behind");
+  }
+  for (const t of ctx.tables) if ((await seatedAt(t.reader, owner)).seated) throw new Error(`still seated at table ${t.id}`);
+  const lobby = await lobbyOf(table.reader, owner);
+  const wallet = await ctx.client.getBalance({ address: owner });
+  const dust = await transferCost(await makeActor("newcomer", chain.roles.newcomer, "fork"));
+  const returned = (await ctx.client.getBalance({ address: funding })) - before;
+  if (lobby !== 0n) throw new Error(`PlayerVault still holds ${lobby} wei for the newcomer`);
+  if (wallet > dust) throw new Error(`the newcomer's wallet still holds ${wallet} wei`);
+  if (returned <= 0n) throw new Error("the funding wallet received nothing");
+  ctx.ok(`recovery: left table ${table.id}, PlayerVault holds 0 for the newcomer, its wallet holds ${wallet} wei (under one transfer's ${dust}), ${returned} wei back in the funding wallet`);
+}
+
+function record(run: Run, mode: Mode, suite: string, failure: string | undefined): string | null {
   const { keys } = run;
   if (keys === undefined) return null;
   const conditions = mode === "fork" ? "ANVIL FORK of the Adiri RPC (not the real chain), block time 1 s; real Chrome pages; four launch tables" : `public RPC ${rpcUrlFor(mode)}; a running site`;
@@ -181,39 +231,60 @@ function record(run: Run, mode: Mode, failure: string | undefined): string | nul
     entry("newcomer.transactions", "Transactions of the run", String(run.records.length), run.records.length, "every transaction found on the chain", run.records),
   ];
   const file = {
-    mode, suite: "newcomer", chainId: ADIRI.chainId, rpcUrl: rpcUrlFor(mode), clientVersion: "not read", startedAt: run.startedAt, finishedAt: date,
+    mode, suite, chainId: ADIRI.chainId, rpcUrl: rpcUrlFor(mode), clientVersion: "not read", startedAt: run.startedAt, finishedAt: date,
     rateLimitPerSecond: RATE_LIMIT_PER_SECOND, entries, features: {}, ...(failure !== undefined ? { failure } : {}),
   };
-  return writeResults(file, allSecrets(keys), keys.runId, RESULTS_ROOT, "newcomer");
+  return writeResults(file, allSecrets(keys), keys.runId, RESULTS_ROOT, suite);
+}
+
+async function recoverRun(args: Extract<NewcomerArgs, { mode: "recover" }>): Promise<number> {
+  const keys = loadRunKeys(args.runId);
+  print(`Recovery of hosted run ${args.runId}`);
+  const tables = await hostedTables(args.api, createReadClient("real"));
+  const clean = await recover({ mode: "real", keys, wallets: [...keys.players.keys()], tables, returnTo: args.returnTo, log: new RunLog(), print });
+  print(`ADIRI newcomer recover: ${clean ? "COMPLETE" : "INCOMPLETE"}`);
+  return clean ? 0 : 1;
 }
 
 async function main(): Promise<number> {
   const args = parseNewcomerArgs(process.argv.slice(2));
+  if (args.mode === "recover") return recoverRun(args);
+  const failAfterSit = args.mode === "fork" && args.failAfterSit;
+  const label = failAfterSit ? "fork recovery" : args.mode === "fork" ? "fork" : "real";
+  let recovered = false;
   const mode: Mode = args.mode === "fork" ? "fork" : "real";
   const started = Date.now();
   const run: Run = { startedAt: new Date().toISOString(), stack: {}, log: new RunLog(), oks: [], records: [], layout: new LayoutLog(), auditProblems: null };
   let failure: string | undefined;
   try {
     const site = args.mode === "fork" ? await forkSite(run) : await realSite(run, args);
-    const ctx = await context(run, site, args.headed);
+    const ctx = await context(run, site, args.headed, failAfterSit);
     const seen = args.mode === "fork" ? await watchTables(run, ctx) : new Set<string>();
-    const proof = await runSteps(ctx);
-    if (args.mode === "fork") await auditStep(run, ctx, proof, seen);
+    try {
+      const proof = await runSteps(ctx);
+      if (failAfterSit) throw new Error("the run passed, although it was told to fail");
+      if (args.mode === "fork") await auditStep(run, ctx, proof, seen);
+    } catch (error) {
+      if (!failAfterSit || text(error) !== DELIBERATE_FAILURE) throw error;
+      await proveRecovery(run, ctx);
+      recovered = true;
+    }
   } catch (error) {
     failure = failureDetail(run, error);
     if (run.layout.problems.length > 0) for (const line of run.layout.report()) print(line);
   }
   await close(run, args);
   if (failure !== undefined && run.keys !== undefined) failure = redactAll(failure, allSecrets(run.keys));
-  const path = record(run, mode, failure);
+  const path = record(run, mode, failAfterSit ? "newcomer-recovery" : "newcomer", failure);
   if (path !== null) print(`Results written to ${path}`);
+  if (run.shotsDir !== undefined) print(`Screenshots in ${run.shotsDir}`);
   print(`Run time ${Math.round((Date.now() - started) / 1000)} s`);
-  if (failure !== undefined) {
-    print(failure);
-    print(`ADIRI newcomer ${mode}: FAIL`);
+  if (failure !== undefined || (failAfterSit && !recovered)) {
+    print(failure ?? "the recovery was not proven");
+    print(`ADIRI newcomer ${label}: FAIL`);
     return 1;
   }
-  print(`ADIRI newcomer ${mode}: PASS`);
+  print(`ADIRI newcomer ${label}: PASS`);
   return 0;
 }
 

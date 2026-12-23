@@ -28,7 +28,12 @@ export class FakeWallet implements FaucetWallet {
   onPrepare: (() => Promise<void>) | null = null;
   readonly #signed = new Map<Hex, FakeTransfer>();
   readonly #pool = new Map<number, Hex>();
-  readonly #receipts = new Map<Hex, TransferStatus>();
+  /** Addresses whose transfers revert. */
+  readonly reverting = new Set<string>();
+  /** How long the node answering receipt reads lags the one counting nonces, by `clock`. */
+  receiptLagMs = 0;
+  clock: () => number = () => 0;
+  readonly #receipts = new Map<Hex, { status: TransferStatus; at: number }>();
   readonly #received = new Map<string, bigint>();
   #mined = 0;
   #next = 0;
@@ -111,7 +116,7 @@ export class FakeWallet implements FaucetWallet {
 
   async findReceipt(hash: Hex): Promise<TransferStatus | null> {
     if (this.receiptReadFails) throw new Error("rpc down");
-    const status = this.#receipts.get(hash) ?? null;
+    const status = this.#visible(hash);
     this.#moveOn();
     return status;
   }
@@ -120,7 +125,9 @@ export class FakeWallet implements FaucetWallet {
     const next = this.#signed.get(hash)?.nonce === this.#mined;
     if (this.outcome === "timeout" || !next || this.#pool.get(this.#mined) !== hash) throw new Error("no receipt in time");
     this.mine(hash, this.outcome);
-    return this.outcome;
+    const status = this.#visible(hash);
+    if (status === null) throw new Error("no receipt in time");
+    return status;
   }
 
   /** The chain includes a pooled transfer whose nonce is next. */
@@ -129,8 +136,9 @@ export class FakeWallet implements FaucetWallet {
     if (this.#pool.get(transfer.nonce) !== hash || transfer.nonce !== this.#mined) throw new Error("this transfer cannot be mined now");
     this.#pool.delete(transfer.nonce);
     this.#mined += 1;
-    this.#receipts.set(hash, status);
-    if (status !== "success") return;
+    const outcome = this.reverting.has(transfer.to.toLowerCase()) ? "reverted" : status;
+    this.#receipts.set(hash, { status: outcome, at: this.clock() });
+    if (outcome !== "success") return;
     this.funds -= transfer.value;
     this.#out += transfer.value;
     this.#received.set(transfer.to.toLowerCase(), this.received(transfer.to) + transfer.value);
@@ -140,6 +148,11 @@ export class FakeWallet implements FaucetWallet {
   drop(hash: Hex): void {
     const transfer = this.#signed.get(hash) as FakeTransfer;
     if (this.#pool.get(transfer.nonce) === hash) this.#pool.delete(transfer.nonce);
+  }
+
+  #visible(hash: Hex): TransferStatus | null {
+    const receipt = this.#receipts.get(hash);
+    return receipt && this.clock() - receipt.at >= this.receiptLagMs ? receipt.status : null;
   }
 
   #moveOn(): void {
