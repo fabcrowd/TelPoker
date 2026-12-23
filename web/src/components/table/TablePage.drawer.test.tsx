@@ -119,6 +119,35 @@ describe("each control opens its own tab", () => {
     expect(document.activeElement).toBe(byId("add-tel-amount"));
   });
 
+  it("on a phone the first deposit stays one tap away after the prompt is dismissed, and the keyboard does not cover its button", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    mocks.session = { ...seated, me: unseated.me, decision: "first-time", sessionKey: null };
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByTestId("session-key-prompt")).toBeNull();
+    expect(document.body.textContent).not.toContain("Pick an empty seat");
+    press("first-deposit-button");
+    expect(openTab()).toBe("Cashier");
+    expect(document.activeElement).toBe(byId("add-tel-button"));
+    expect(byId("first-deposit-steps").textContent).toContain("confirm in your wallet");
+  });
+
+  it("offers Pick a seat from the cashier, but not while a buy-in is on its way", async () => {
+    mocks.session = { ...unseated, lobby: 10n ** 21n };
+    const view = await show();
+    expect(byId("pick-seat-button")).toBeTruthy();
+    view.unmount();
+    mocks.socket = socketOf(tableState({ pending: [{ kind: "buyIn", username: "carol", seat: 2 }] as never }));
+    await show();
+    expect(screen.queryByTestId("pick-seat-button")).toBeNull();
+  });
+
+  it("shows no first-deposit bar once the key is ready", async () => {
+    mocks.session = unseated;
+    await show();
+    expect(screen.queryByTestId("first-deposit-bar")).toBeNull();
+  });
+
   it("tells a visitor how to get a cashier, and a player without a finished hand where the receipt will be", async () => {
     mocks.session = { ...seated, me: null, account: null, provider: null, decision: null, sessionKey: null };
     await show();

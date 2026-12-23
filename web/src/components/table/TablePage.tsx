@@ -269,15 +269,17 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
       if (back === null || document.activeElement !== back) drawerPart("toggle-drawer")?.focus();
     }, 0);
   }, []);
+  // On a narrow screen the amount field does not take the focus: the phone's keyboard would cover the Add button.
+  const addFocus = fullBar ? "add-tel-amount" : "add-tel-button";
   const openCashier = useCallback((): void => {
     setKeyPromptDismissed(true);
-    openDrawerAt("cashier", "add-tel-amount");
-  }, [openDrawerAt]);
+    openDrawerAt("cashier", addFocus, fullBar ? null : "add-tel-field");
+  }, [openDrawerAt, addFocus, fullBar]);
   // The prompt stays out of sight while the drawer with the cashier is open, so asking for it then leads to the cashier's own button.
   const askForKey = useCallback((): void => {
     setKeyPromptDismissed(false);
-    if (cashierOpen) openDrawerAt("cashier", drawerPart("renew-session-key") ? "renew-session-key" : "add-tel-amount");
-  }, [cashierOpen, openDrawerAt]);
+    if (cashierOpen) openDrawerAt("cashier", drawerPart("renew-session-key") ? "renew-session-key" : addFocus);
+  }, [cashierOpen, openDrawerAt, addFocus]);
   const dismissKeyPrompt = useCallback(() => setKeyPromptDismissed(true), []);
   const openSettings = useCallback(() => openDrawerAt("settings"), [openDrawerAt]);
   const chatOpen = drawerOpen && drawerTab === "chat";
@@ -361,6 +363,16 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
       </button>
     </span>
   ) : null;
+  // Until the first deposit no seat can be taken. This stays in view after the prompt is dismissed, on every screen size.
+  const depositPrompt =
+    session.me?.profile && session.chainOk && session.decision === "first-time" && mySeat === null && hasCashier ? (
+      <span className={styles.pickBar} data-testid="first-deposit-bar">
+        Add {unitName()} to take a seat.
+        <button type="button" className="tp-btn primary" onClick={openCashier} data-testid="first-deposit-button">
+          Add {unitName()}
+        </button>
+      </span>
+    ) : null;
   const connectionText = `${socket.connected ? "Connected to the table." : "Connecting to the table..."} ${account ? `Wallet connected${socket.authed ? " and session key proven" : ""}.` : "Watching as a spectator."}`;
   const barStatus = { me: session.me, lobby: session.lobby, decision: session.decision, keyExpiry: session.keyExpiry ?? null, onRenewKey: askForKey };
 
@@ -507,7 +519,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={(promptInBand ? stepPrompt : null) ?? profilePrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={mySeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={(promptInBand ? stepPrompt : null) ?? profilePrompt ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={mySeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} />
@@ -535,7 +547,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         panels={{
           cashier:
             config && hasCashier ? (
-              <Cashier session={session} txs={txs} config={config} atTable={mySeatView ? parseWeiString(mySeatView.stack) : null} atTableUnknown={remembered && state === null} rules={state?.rules ?? null} />
+              <Cashier session={session} txs={txs} config={config} atTable={mySeatView ? parseWeiString(mySeatView.stack) : null} atTableUnknown={remembered && state === null} rules={state?.rules ?? null} onPickSeat={myPendingBuyIn ? undefined : closeDrawer} />
             ) : (
               <p className="t-small c-2">{session.me?.profile ? "The cashier opens once your wallet is connected and the table service answers." : "Sign in with your wallet and pick a username to use the cashier."}</p>
             ),
