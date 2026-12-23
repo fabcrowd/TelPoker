@@ -21,7 +21,8 @@ import type { TableSettings } from "../../lib/table/settings";
 import type { OwnHole } from "../../lib/table/useTableSocket";
 import { CompactLog } from "./ActionLog";
 import { CardFace } from "./CardFace";
-import { bettingClosed } from "./runout";
+import { bettingClosed } from "../../lib/table/runout";
+import { cardsOnTable, holeDealt, isMucked, type TableCards } from "../../lib/table/shownCards";
 import { SeatView } from "./SeatView";
 import { LOW_CLOCK_MS } from "./turnClock";
 import { withBotTags } from "../BotTag";
@@ -60,6 +61,8 @@ export interface StageProps {
   actions?: Record<number, ActionTag>;
   /** What the last confirmed states added: the motion layer plays it. */
   tracker?: ActionTracker;
+  /** What the log may already tell; it lags `tracker` while run-out cards lie face down. */
+  logTracker?: ActionTracker;
   /** A small Receipt chip near the result line while the drawer is closed. */
   showReceiptChip?: boolean;
   onOpenReceipt?: () => void;
@@ -69,11 +72,22 @@ export interface StageProps {
   leaving?: boolean;
 }
 
-/** The hole cards a settled hand revealed at this seat (never the viewer's own: those show in own-hole). */
-function revealOf(result: HandResultView | null, seat: number, mySeat: number | null, winning: ReadonlySet<number> | null): { handId: string; cards: [number, number]; lit: number[] | null } | null {
-  if (!result || result.voided || seat === mySeat) return null;
-  const row = result.seats.find((s) => s.seat === seat);
-  return row && !row.folded && row.hole ? { handId: result.handId, cards: row.hole, lit: winning ? row.hole.filter((c) => winning.has(c)) : null } : null;
+/** The hole cards that lie face up at this seat: shown in the settled hand, or tabled in an all-in before it settles (never the viewer's own: those show in own-hole). */
+function revealOf(state: PublicTableState, result: HandResultView | null, seat: number, mySeat: number | null, winning: ReadonlySet<number> | null): { handId: string; cards: TableCards; lit: number[] | null } | null {
+  if (seat === mySeat) return null;
+  if (!result) {
+    const tabled = state.seats.find((s) => s.seat === seat)?.hole;
+    return state.hand && tabled ? { handId: state.hand.handId, cards: tabled, lit: null } : null;
+  }
+  const row = result.voided ? undefined : result.seats.find((s) => s.seat === seat);
+  const cards = row ? cardsOnTable(row) : null;
+  return cards ? { handId: result.handId, cards, lit: winning ? cards.filter((c) => c !== null && winning.has(c)).map(Number) : null } : null;
+}
+
+/** True for a seat that went to the end of a settled hand without showing a card. */
+function muckedAt(result: HandResultView | null, seat: number): boolean {
+  const row = result && !result.voided ? result.seats.find((s) => s.seat === seat) : undefined;
+  return row !== undefined && isMucked(row);
 }
 
 const place = (p: readonly [number, number]): CSSProperties => ({ left: p[0], top: p[1] });
@@ -113,11 +127,13 @@ export function Stage(props: StageProps) {
   // The exact TEL value, when the text is in big blinds.
   const exact = (wei: string | bigint): string | undefined => (settings.units === "bb" ? amountText(wei, amounts).title : undefined);
   const slot = (seat: number): number => slotOf(seat, mySeat, count);
-  const board = hand ? hand.board : (result?.board ?? []);
+  // The result carries the final board. It counts for its own hand too: when the last street and the result arrive together, the held picture misses that street.
+  const board = hand && result?.handId !== hand.handId ? hand.board : (result?.board ?? []);
   // The hand just settled: shown until the next hand opens (a new hand id clears the winner badges and the final board).
   const settled = result !== null && (hand === null || hand.handId === result.handId) ? result : null;
+  const dealt = holeDealt(hand);
   // My cards stay face up while the hand's result is on the felt, even after the state has dropped the hand.
-  const ownHole = hole !== null && ((hand !== null && hole.handId === hand.handId) || (hand === null && settled !== null && settled.handId === hole.handId)) ? hole : null;
+  const ownHole = hole !== null && ((hand !== null && hole.handId === hand.handId && dealt) || (hand === null && settled !== null && settled.handId === hole.handId)) ? hole : null;
   const heroFolded = mySeat !== null && state.seats.some((s) => s.seat === mySeat && s.folded);
   const allIn = hand !== null && state.seats.some((s) => s.allIn);
   const heroTurn = turn !== null && mySeat === turn.seat;
@@ -251,7 +267,7 @@ export function Stage(props: StageProps) {
         <div className={`${styles.pos} ${styles.board}`} style={place(L.board)} data-testid="board">
           {Array.from({ length: 5 }, (_, i) => {
             const card = board[i];
-            return card === undefined ? <span key={`slot${i}`} className="tp-card slot" /> : <CardFace key={`c${card}`} card={card} className="a-deal" testId={`board-card-${i}`} win={winning?.has(card)} dim={winning !== null && !winning.has(card)} />;
+            return card === undefined ? <span key={`slot${i}`} className="tp-card slot" /> : <CardFace key={`c${card}`} card={card} testId={`board-card-${i}`} win={winning?.has(card)} dim={winning !== null && !winning.has(card)} />;
           })}
         </div>
         {hand?.buttonSeat !== null && hand?.buttonSeat !== undefined ? (
@@ -281,7 +297,7 @@ export function Stage(props: StageProps) {
           const outcome = settled && seat ? seatOutcome(settled, seatNo) : null;
           const at = slots.seats[k] ?? L.pot;
           const side = slots.side[k] ?? "c";
-          const reveal = revealOf(settled, seatNo, mySeat, winning);
+          const reveal = revealOf(state, settled, seatNo, mySeat, winning);
           const paid = held?.paid.get(seatNo);
           return (
             <SeatView
@@ -314,12 +330,14 @@ export function Stage(props: StageProps) {
               shortTags={layoutName === "port"}
               shownStack={seat && paid !== undefined ? (parseWeiString(seat.stack) + paid).toString() : undefined}
               reveal={reveal}
+              mucked={seatNo !== mySeat && muckedAt(settled, seatNo)}
+              dealt={dealt}
             />
           );
         })}
         {layoutName === "land" && props.tracker ? (
           <div style={{ position: "absolute", left: compactLogBox(L).x, top: compactLogBox(L).y, width: compactLogBox(L).w, height: compactLogBox(L).h }} className={styles.compactDock}>
-            <CompactLog tracker={props.tracker} amounts={amounts} />
+            <CompactLog tracker={props.logTracker ?? props.tracker} amounts={amounts} />
           </div>
         ) : null}
         {layoutName === "land" && props.chat && count <= CHAT_DOCK_MAX_SEATS ? (
@@ -332,14 +350,14 @@ export function Stage(props: StageProps) {
           if (!said || !props.onOpenChat) return null;
           const at = slots.seats[slot(s.seat)] ?? L.pot;
           const side = slots.side[slot(s.seat)] ?? "c";
-          if (revealOf(settled, s.seat, mySeat, null) !== null && bubbleOverRevealed(L, at, side, settings.cards, textScale)) return null;
+          if (revealOf(state, settled, s.seat, mySeat, null) !== null && bubbleOverRevealed(L, at, side, settings.cards, textScale)) return null;
           return <SpeechBubble key={`speech${said.id}`} message={said} layout={L} at={at} side={side} isHero={mySeat === s.seat} seatNo={s.seat} fit={textScale} onOpen={props.onOpenChat} />;
         })}
         {ownHole ? (
           <div className={`${styles.pos} ${styles.heroHand}`} style={place(L.hero)} data-testid="own-hole" data-check={commitment ?? "pending"}>
             <div className={styles.heroCards}>
               {ownHole.cards.map((c, i) => (
-                <CardFace key={c} card={c} className="a-deal" win={winning?.has(c)} dim={heroFolded || (winning !== null && !winning.has(c))} style={HERO_CARD_STYLES[i]} />
+                <CardFace key={c} card={c} win={winning?.has(c)} dim={heroFolded || (winning !== null && !winning.has(c))} style={HERO_CARD_STYLES[i]} />
               ))}
             </div>
             {commitment === "mismatch" ? (

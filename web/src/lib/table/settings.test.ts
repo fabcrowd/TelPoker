@@ -15,4 +15,10 @@ describe("parseSettings", () => {
     expect(parseSettings(JSON.stringify({ units: "usd" })).units).toBe("tel");
     expect(parseSettings(JSON.stringify({ felt: "blue" })).units).toBe("tel");
   });
+
+  it("asks about my cards after a hand unless a choice was stored", () => {
+    expect(DEFAULT_SETTINGS.afterHand).toBe("ask");
+    for (const afterHand of ["ask", "muck", "show"]) expect(parseSettings(JSON.stringify({ afterHand })).afterHand).toBe(afterHand);
+    expect(parseSettings(JSON.stringify({ afterHand: "maybe" })).afterHand).toBe("ask");
+  });
 });

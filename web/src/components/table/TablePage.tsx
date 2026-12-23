@@ -9,7 +9,7 @@ import { eventAnnouncements, announcement } from "../../lib/table/announce";
 import { networkForChain, publicChain } from "../../lib/table/readClient";
 import { missingFor } from "../../lib/table/funds";
 import { claimOpen, useFaucet } from "../../lib/onboarding/useFaucet";
-import { emptyTracker, trackState } from "../../lib/table/actionLog";
+import { emptyTracker, trackState, withoutFreshStreets } from "../../lib/table/actionLog";
 import { resultLines } from "../../lib/table/resultLines";
 import { handTitle } from "../../lib/table/handName";
 import { isStickyNotice, NOTICE_MS, useAuthResolved, useExpiringNotice, useLocalNotice, useRemovalResolved } from "../../lib/table/notices";
@@ -44,6 +44,7 @@ import { MuteButton, useMuted } from "./MuteButton";
 import { NoSuchTable } from "./NoSuchTable";
 import { SessionKeyPrompt } from "./SessionKeyPrompt";
 import { ResultPanel } from "./ResultPanel";
+import { ShowCards, useAutoShow } from "./ShowCards";
 import { SettingsPanel } from "./SettingsPanel";
 import { KEY_WAIT_TEXT, SitPanel } from "./SitPanel";
 import { Stage } from "./Stage";
@@ -149,6 +150,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     if (state) trackerRef.current = trackState(trackerRef.current, state);
     return trackerRef.current;
   }, [state]);
+  const spoken = useMemo(() => (held.runout ? withoutFreshStreets(tracker) : tracker), [tracker, held.runout]);
   const hole = held.hole;
 
   const commitment = useCommitmentCheck(chain, hole);
@@ -207,7 +209,16 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const votes = rawState?.votes ?? null;
   const onForceExit = useCallback(() => void actRef.current.forceExit(), []);
 
-  const result = rawResult;
+  const onShowCards = useCallback((handId: string, cards: [boolean, boolean]): boolean => actRef.current.showCards(handId, cards), []);
+
+  // While an all-in hand's last cards still turn over, its result waits and the one before it stays.
+  const lastShownResult = useRef<HandResultView | null>(null);
+  const resultWaits = held.runout && rawResult !== null && rawResult.handId === state?.hand?.handId;
+  const result = resultWaits ? lastShownResult.current : rawResult;
+  useEffect(() => {
+    lastShownResult.current = result;
+  }, [result]);
+  useAutoShow(result, mySeat, settings.afterHand === "show" && socket.authed, onShowCards);
   const readChain = useMemo(() => chain ?? (config ? publicChain(config) : null), [chain, config]);
   // The newest notice wins: one from the server ends a local one raised before it.
   useEffect(() => {
@@ -342,11 +353,11 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   }, [sitting]);
 
   const shownHand = state?.hand ?? null;
-  const ownHandTitle = useMemo(() => (hole && shownHand && hole.handId === shownHand.handId ? handTitle([...hole.cards, ...shownHand.board]) : null), [hole, shownHand]);
+  const ownHandTitle = useMemo(() => (hole && shownHand && !held.runout && hole.handId === shownHand.handId ? handTitle([...hole.cards, ...shownHand.board]) : null), [hole, shownHand, held.runout]);
   const resultText = useMemo(() => (result ? resultLines(result, mySeat).join(" ") : ""), [result, mySeat]);
   const bigBlind = state?.rules.bigBlind;
   const logAmounts = useMemo(() => (bigBlind === undefined ? undefined : { units: settings.units, bigBlind }), [settings.units, bigBlind]);
-  const log = useCallback((roomy: boolean) => <ActionLog key={roomy ? "column" : "strip"} tracker={tracker} defaultOpen={roomy && !portrait} amounts={logAmounts} />, [tracker, portrait, logAmounts]);
+  const log = useCallback((roomy: boolean) => <ActionLog key={roomy ? "column" : "strip"} tracker={spoken} defaultOpen={roomy && !portrait} amounts={logAmounts} />, [spoken, portrait, logAmounts]);
   // Only a running turn clock needs the fast tick.
   const turnRunning = shownHand?.turn != null;
   const walletLeave =
@@ -459,6 +470,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
                   onBotMenu={votes !== null ? onBotMenu : undefined}
                   actions={tracker.tags}
                   tracker={tracker}
+                  logTracker={spoken}
                   showReceiptChip={!drawerOpen || drawerTab !== "receipt"}
                   onOpenReceipt={openReceipt}
                   sitting={sitting}
@@ -546,7 +558,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={(promptInBand ? stepPrompt : null) ?? profilePrompt ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} units={settings.units} log={log} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={(promptInBand ? stepPrompt : null) ?? profilePrompt ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={mySeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} />
@@ -555,7 +567,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
           {state ? announcement(state, mySeat) : ""}
         </div>
         <div className="sr-only" aria-live="polite" data-testid="event-region">
-          {[eventAnnouncements(tracker.fresh), resultText].filter((x) => x !== "").join(" ")}
+          {[eventAnnouncements(spoken.fresh), resultText].filter((x) => x !== "").join(" ")}
         </div>
       </div>
       <Drawer
@@ -591,7 +603,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
           receipt: (
             <>
               {result ? (
-                <ResultPanel key={result.handId} result={result} onVerify={readChain ? () => verifyDeckOnChain(readChain, result) : null} />
+                <ResultPanel key={result.handId} result={result} mySeat={mySeat} onVerify={readChain ? () => verifyDeckOnChain(readChain, result) : null} />
               ) : (
                 <p className="t-small c-2">No receipt yet. It shows here when a hand ends.</p>
               )}

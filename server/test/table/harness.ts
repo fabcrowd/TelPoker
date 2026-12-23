@@ -161,6 +161,8 @@ export const TEST_LOOP_OPTIONS: LoopOptions = {
   idlePollMs: 15,
   voidBackoffMs: 10,
   handGapMs: 0,
+  runoutStreetMs: 0,
+  showCardsMs: 0,
   minDeadlineSeconds: 60,
   sweepEveryRakedHands: 10,
   timeoutMarginMs: 0,

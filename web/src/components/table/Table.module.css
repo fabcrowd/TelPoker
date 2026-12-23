@@ -137,6 +137,9 @@
 .handSummary { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .handSummary p { margin: 0; }
 .handSummary .handTitle { line-height: 1.25; }
+.showCards { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 4px; }
+.cardText { display: inline-flex; align-items: center; gap: 2px; font-weight: 800; }
+.cardText svg { width: 0.95em; height: 0.95em; fill: currentColor; }
 .handLine { min-width: 0; }
 
 /* ---------- Drawer and its sections ---------- */

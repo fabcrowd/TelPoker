@@ -26,6 +26,8 @@ export interface CardSnap {
   area: "own" | "board" | "result" | "revealed" | "other";
   /** The hand id of the card's data-revealed-hand attribute, if it has one. */
   revealedHand: string | null;
+  /** The seat a revealed card lies at; null anywhere else. */
+  seat: number | null;
 }
 
 export interface PageSnap {
@@ -98,6 +100,7 @@ const SNAPSHOT_JS = `(() => {
     area: c.closest('[data-testid="own-hole"]') ? 'own' : c.closest('[data-testid="board"]') ? 'board' : c.closest('[data-testid="result-panel"]') ? 'result'
       : c.closest('[data-testid^="seat-"][data-testid$="-revealed"]') ? 'revealed' : 'other',
     revealedHand: c.getAttribute('data-revealed-hand'),
+    seat: ((e) => e ? Number(e.getAttribute('data-testid').split('-')[1]) : null)(c.closest('[data-testid^="seat-"][data-testid$="-revealed"]')),
   }));
   const actBtn = (id) => q(id);
   const actButtons = ['act-fold', 'act-check', 'act-call', 'act-raise'].map(actBtn).filter((b) => b);

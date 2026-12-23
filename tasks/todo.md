@@ -2,6 +2,27 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Goal (owner, 2026-12-23): the dealer flips each card, all-in hands are shown, muck and show
+
+Owner's words: "the dealer should flip each card, ensure the graphics do that", "should show hands pre-turn/river when all in" (Nick), "need to add a muck/show feature" (BZ33), "add some more intuitive options for this".
+
+- [x] Every card comes from the deck by itself and turns over: hole cards, flop, turn, river, shown hands
+- [x] An all-in run-out turns every street (before, only the last one was turned) and the settle no longer cuts it short
+- [x] All-in hands with no more betting are tabled before the run-out cards turn
+- [x] Showdown order, muck, and Show both / one card / Muck after a hand; setting "My cards after a hand"
+- [x] Browser proof on the fork with the layout check
+- [ ] Deploy: the web deploys on merge; muck, show and tabled hands need a new server image on the host (`docs/LAUNCH.md`)
+
+## Goal (owner, 2026-12-23): votes at the table
+
+Owner's words: "make it so if i right click on a bot i can vote to remove it. also make a section where i can start a vote to increase blinds. this is votes for live users only".
+
+- [x] Contract: `setBlindLevel`, bounded and between hands only; code size test
+- [x] Server: votes, bot removal, blinds, reset when no person is left; proved against a real contract and a real bot process on anvil
+- [x] Page: right-click menu, Votes tab, vote bar
+- [ ] On the host: a server image with the votes
+- [ ] On Adiri: a new `HandLedger` deployment, for votes on blinds
+
 ## Goal (owner, 2026-12-23): a new player gets chips and a seat without help
 
 Owner's words: "asthraa is having a hard time figuring out how to add chips", "raise the claim to 10m chips", "ensuring that the process from someone joining for the first time to joining a game is seamless and intuitive".
@@ -16,16 +37,6 @@ Evidence: Asthraa signed in, went from the lobby to a table within seconds three
 - [x] The table's sign-in button waits for the search for wallets instead of saying "Install a wallet"
 - [x] Admin page: claims left, with a warning under 20
 - [x] `npm run adiri:newcomer:fork` walks a second newcomer on a phone straight to a table (step 5b)
-
-## Goal (owner, 2026-12-23): votes at the table
-
-Owner's words: "make it so if i right click on a bot i can vote to remove it. also make a section where i can start a vote to increase blinds. this is votes for live users only".
-
-- [x] Contract: `setBlindLevel`, bounded and between hands only; code size test
-- [x] Server: votes, bot removal, blinds, reset when no person is left; proved against a real contract and a real bot process on anvil
-- [x] Page: right-click menu, Votes tab, vote bar
-- [ ] On the host: a server image with the votes
-- [ ] On Adiri: a new `HandLedger` deployment, for votes on blinds
 
 ## Goal (owner, 2026-12-22): a chat room for all live players
 

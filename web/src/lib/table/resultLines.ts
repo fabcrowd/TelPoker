@@ -4,10 +4,11 @@ import { unitText } from "./amounts";
 import { handDescription } from "./handName";
 import { potWinners } from "./heldResult";
 import { readPots } from "./serverFields";
+import { wholeHandShown } from "./shownCards";
 
 /**
  * The lines under the pot after a hand ("Main pot: bob wins 4.00 with a flush"), one per pot when the server names the pots,
- * else one line from the payouts. A single pot carries no "Main pot:" in front. Hand names use only cards public to everyone at the result: the revealed hands and the board.
+ * else one line from the payouts. A single pot carries no "Main pot:" in front. A hand is named only when it lies face up at the table: a mucked winner keeps it a secret here.
  */
 export function resultLines(result: HandResultView, mySeat: number | null, format: (wei: string | bigint) => string = unitText): string[] {
   if (result.voided) return ["The hand was voided and everyone was refunded."];
@@ -17,7 +18,8 @@ export function resultLines(result: HandResultView, mySeat: number | null, forma
     return found ? botName(found.username, found.bot) : `Seat ${seat + 1}`;
   };
   const nameOf = (seat: number): string | null => {
-    const hole = result.seats.find((s) => s.seat === seat)?.hole ?? null;
+    const row = result.seats.find((s) => s.seat === seat);
+    const hole = row !== undefined && wholeHandShown(row) ? row.hole : null;
     return hole && result.board.length === 5 ? handDescription([...hole, ...result.board]) : null;
   };
   const wins = (seat: number): string => (seat === mySeat ? "You win" : `${name(seat)} wins`);

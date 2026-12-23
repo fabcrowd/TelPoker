@@ -4,6 +4,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import type { Eip1193Provider } from "../wallet";
 import type { CallData } from "./chain";
 import { sendAndTrack, type TxOutcome, type TxRecord } from "./tx";
+import { offerNetworkUpdate } from "./readClient";
 import { targetProblem, type ViewProbes } from "./txGuard";
 
 export interface TxList {
@@ -41,7 +42,7 @@ export function useTxList(
       // The wallet must be on the table chain before it is asked to sign anything.
       if (!(await ensureChain())) return "failed";
       const id = nextId.current++;
-      const problem = await targetProblem(provider, expectedChainId, call.to, probes, readerRef.current);
+      const problem = await targetProblem(provider, expectedChainId, call.to, probes, readerRef.current, expectedChainId === null ? null : () => offerNetworkUpdate(provider, expectedChainId));
       if (problem !== null) {
         setTxs((list) => [{ id, label, hash: null, status: "failed", message: problem }, ...list]);
         return "failed";

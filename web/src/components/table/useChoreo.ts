@@ -12,7 +12,8 @@ import { readPots } from "../../lib/table/serverFields";
 import { potWinners } from "../../lib/table/heldResult";
 import { inBigBlinds, isBigPot, payoutChips } from "../../lib/table/chipScale";
 import { turnDeadlineMs } from "../../lib/table/fee";
-import { bettingClosed, RUNOUT_TURN_MS, SWEAT_MS, sweatCard } from "./runout";
+import { isMucked } from "../../lib/table/shownCards";
+import { useCardMotion } from "./useCardMotion";
 
 export const POT_STEP_MS = 1040;
 
@@ -75,8 +76,8 @@ function muck(stage: HTMLElement, from: LayoutPoint, deck: LayoutPoint): void {
 
 /**
  * Plays the prototype's choreography for what the confirmed table state just showed (docs/design/prototype/anim.mjs):
- * chips from a seat to its bet spot, the bets into the pot when a street ends, the pot to the winners, the board turning over,
- * and the receipt's cards turning over. Nothing runs ahead of the chain: it reacts to states, never to clicks.
+ * chips from a seat to its bet spot, the bets into the pot when a street ends, the pot to the winners, mucked hands going to the
+ * deck, and the receipt's cards turning over. The cards on the table are useCardMotion's. Nothing runs ahead of the chain: it reacts to states, never to clicks.
  */
 export function useChoreo(stageRef: RefObject<HTMLElement | null>, tracker: ActionTracker, result: HandResultView | null, mySeat: number | null, heroTurn: boolean, settings: TableSettings, geo: ChoreoGeometry, bigBlind: bigint): void {
   const geoRef = useRef(geo);
@@ -85,8 +86,6 @@ export function useChoreo(stageRef: RefObject<HTMLElement | null>, tracker: Acti
   blindRef.current = bigBlind;
   const seenBatch = useRef(tracker.batch);
   const seenResult = useRef<string | null>(result?.handId ?? null);
-  // The run-out cards still face down, and when the last of them will have turned.
-  const sweat = useRef<{ finish: Array<() => void>; until: number }>({ finish: [], until: 0 });
   const audible = settings.sound && !settings.muted;
 
   useEffect(() => {
@@ -113,9 +112,8 @@ export function useChoreo(stageRef: RefObject<HTMLElement | null>, tracker: Acti
     seenBatch.current = tracker.batch;
     const stage = stageRef.current;
     const g = geoRef.current;
-    const wait = SWEAT_MS[settings.motion];
-    // The wait is only a picture over cards that are already there, and never when it could sit over the player's turn or a result.
-    const runout = motionMult() > 0 && wait > 0 && !heroTurn && bettingClosed(tracker.last) && result?.handId !== tracker.last?.hand?.handId;
+    // The bets standing before this state go to the pot once, however many streets it brings.
+    let bets = tracker.prevBets;
     for (const entry of tracker.fresh) {
       if (entry.type === "action") {
         const { kind, added } = entry.tag;
@@ -129,46 +127,17 @@ export function useChoreo(stageRef: RefObject<HTMLElement | null>, tracker: Acti
           if (stage) chipFlight(stage, g.seat(entry.seat), g.bet(entry.seat), TIMES.actionFly);
           sound.chips(inBigBlinds(added, blindRef.current), pan);
         }
-      } else if (entry.type === "street" && (runout || tracker.prevBets.length > 0)) {
-        if (tracker.prevBets.length > 0) {
-          tracker.prevBets.forEach((b, n) => {
-            if (stage) chipFlight(stage, g.bet(b.seat), g.pot, TIMES.streetEnd, n * TIMES.streetEndStagger);
-          });
-          sound.chips(2, 0);
-        }
-        const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="board"] .tp-card:not(.slot)'));
-        const count = entry.street === 1 ? 3 : 1;
-        if (runout) {
-          // One wait per street, and a street never starts before the one ahead of it has turned.
-          const turnMs = RUNOUT_TURN_MS * motionMult();
-          const gap = TIMES.boardStagger * motionMult();
-          const now = Date.now();
-          const at = Math.max(0, sweat.current.until - now) + wait;
-          const first = entry.street === 1 ? 0 : entry.street + 1;
-          cards.slice(first, first + count).forEach((el, k) => sweat.current.finish.push(sweatCard(el, at + k * gap, turnMs, () => sound.card(0))));
-          sweat.current.until = now + at + (count - 1) * gap + turnMs;
-          continue;
-        }
-        cards.slice(-count).forEach((el, k) => {
-          sound.card(0);
-          void flipIn(el, TIMES.boardFlip, k * TIMES.boardStagger);
+      } else if (entry.type === "street" && bets.length > 0) {
+        bets.forEach((b, n) => {
+          if (stage) chipFlight(stage, g.bet(b.seat), g.pot, TIMES.streetEnd, n * TIMES.streetEndStagger);
         });
+        sound.chips(2, 0);
+        bets = [];
       }
     }
   }, [tracker, stageRef]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A result, the player's own turn, or a press on the felt shows every waiting card at once (UI-DESIGN 5.8).
-  useEffect(() => {
-    const showAll = (): void => {
-      sweat.current.finish.forEach((finish) => finish());
-      sweat.current = { finish: [], until: 0 };
-    };
-    if (heroTurn || !bettingClosed(tracker.last) || result?.handId === tracker.last?.hand?.handId) showAll();
-    const stage = stageRef.current;
-    stage?.addEventListener("pointerdown", showAll);
-    return () => stage?.removeEventListener("pointerdown", showAll);
-  }, [heroTurn, result, tracker, stageRef]);
-  useEffect(() => () => sweat.current.finish.forEach((finish) => finish()), []);
+  useCardMotion(stageRef, tracker, result, mySeat, heroTurn, (seat) => panOf(geoRef.current, seat, mySeat));
 
   useEffect(() => {
     const id = result?.handId ?? null;
@@ -197,6 +166,10 @@ export function useChoreo(stageRef: RefObject<HTMLElement | null>, tracker: Acti
         if (stage) pileFlight(stage, g.pot, g.seat(w.seat), payoutChips(w.amount, bb), n * TIMES.payoutStagger);
       });
       sound.pot(big, 0);
+    }
+    // A beaten hand that nobody has to see goes to the muck; the player's own cards stay in front of them.
+    for (const s of result.seats) {
+      if (stage && s.seat !== mySeat && isMucked(s) && !winners.some((w) => w.seat === s.seat)) muck(stage, g.seat(s.seat), g.deck);
     }
     if (mySeat !== null && winners.some((w) => w.seat === mySeat)) sound.win();
     document.querySelectorAll<HTMLElement>('[data-testid="result-panel"] .tp-card').forEach((el, k) => void flipIn(el, TIMES.flip, k * 60));
