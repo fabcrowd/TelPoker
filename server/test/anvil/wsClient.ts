@@ -58,6 +58,10 @@ export class WsClient {
     this.#socket?.close();
   }
 
+  send(msg: ClientMessage): void {
+    this.#send(msg);
+  }
+
   #send(msg: ClientMessage | Record<string, unknown>): void {
     this.#socket?.send(JSON.stringify(msg));
   }

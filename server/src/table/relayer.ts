@@ -33,7 +33,8 @@ export type CallKind =
   | "requestLeave"
   | "sweepRake"
   | "claimHandFees"
-  | "removeSeat";
+  | "removeSeat"
+  | "setBlindLevel";
 
 /** Calls the chain refuses until its clock passes a deadline. A revert of one is not a halt by itself: see TimeGatedRevertError. */
 const TIME_GATED: ReadonlySet<CallKind> = new Set<CallKind>(["timeout", "voidHand"]);
@@ -65,6 +66,7 @@ export const DEFAULT_GAS_LIMITS: Readonly<Record<CallKind, bigint>> = {
   sweepRake: 150_000n,
   claimHandFees: 150_000n,
   removeSeat: 400_000n,
+  setBlindLevel: 150_000n,
 };
 
 export interface TxFields {

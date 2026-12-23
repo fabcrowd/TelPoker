@@ -26,6 +26,7 @@ import {
   type ActedEvent,
   type ActResult,
   type BlindEvent,
+  type Blinds,
   type BuyInCall,
   type ChainAdapter,
   type ChainSeat,
@@ -104,6 +105,8 @@ interface Core {
   sentAt: number[];
   /** Runs just before an act is processed, to model another submission winning the seq. */
   beforeAct: (() => void) | null;
+  /** Null: a ledger deployed before the blinds could change. */
+  blindLevel: number | null;
 }
 
 const key = (a: string): string => a.toLowerCase();
@@ -141,6 +144,7 @@ export class FakeLedger implements ChainAdapter {
       sent: [],
       sentAt: [],
       beforeAct: null,
+      blindLevel: 0,
     };
   }
 
@@ -212,7 +216,7 @@ export class FakeLedger implements ChainAdapter {
       const sentAtMs = Date.now();
       const openBefore = core.openHandId;
       const value = run();
-      const outside = kind === "buyIn" || kind === "requestLeave" || kind === "removeSeat" || kind === "sweepRake" || kind === "claimHandFees";
+      const outside = kind === "buyIn" || kind === "requestLeave" || kind === "removeSeat" || kind === "sweepRake" || kind === "claimHandFees" || kind === "setBlindLevel";
       const tx = { kind, handId: outside ? null : openBefore || core.openHandId, sentAtMs, blockNumber: core.block, blockTimestamp: this.#blockTime() };
       return new Promise<T>((resolve) =>
         setTimeout(() => {
@@ -302,6 +306,7 @@ export class FakeLedger implements ChainAdapter {
       openHandId: core.openHandId,
       unsweptRake: core.unswept,
       unclaimedFees: core.unclaimed,
+      blindLevel: core.blindLevel,
     });
   }
 
@@ -608,6 +613,20 @@ export class FakeLedger implements ChainAdapter {
     return this.#write("removeSeat", () => {
       this.#leave(seat);
       return this.#included();
+    });
+  }
+
+  setBlindLevel(_table: number, level: number): Promise<Blinds | null> {
+    const { core } = this;
+    const current = core.blindLevel;
+    if (current === null || core.openHandId !== 0n) return Promise.resolve(null);
+    const to = (blind: bigint): bigint => ((blind >> BigInt(current)) << BigInt(level));
+    const blinds = { level, smallBlind: to(core.config.smallBlind), bigBlind: to(core.config.bigBlind) };
+    if (level === current || (level > current && blinds.bigBlind * 20n > core.config.maxBuyIn)) return Promise.resolve(null);
+    return this.#write("setBlindLevel", () => {
+      core.blindLevel = level;
+      core.config = { ...core.config, smallBlind: blinds.smallBlind, bigBlind: blinds.bigBlind };
+      return blinds;
     });
   }
 
