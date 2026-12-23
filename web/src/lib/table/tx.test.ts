@@ -127,40 +127,15 @@ describe("the gas limit of a sent call", () => {
   });
 });
 
-describe("the gas limit the page names from its own reader's estimate", () => {
+describe("gasLimitFor, the limit the page names from an estimate", () => {
   const FROM = "0x00000000000000000000000000000000000000d4";
   const deposit: CallData = { to: "0x1111111111111111111111111111111111111111", data: "0x1234", value: 2_000_000_000_000_000n };
-  const asSent = { from: FROM, to: deposit.to, data: deposit.data, value: numberToHex(deposit.value!) };
+  const readerThat = (estimate: () => unknown) => ({ request: vi.fn(async (_call: { method: string; params?: unknown }): Promise<unknown> => estimate()) });
 
-  const readerThat = (estimate: () => unknown) => ({
-    request: vi.fn(async ({ method }: { method: string; params?: unknown }): Promise<unknown> => (method === "eth_estimateGas" ? estimate() : { status: "0x1" })),
-  });
-  const methodsOf = (mock: { request: unknown }): string[] => vi.mocked(mock.request as Eip1193Provider["request"]).mock.calls.map(([c]) => c.method);
-  const sentParams = (wallet: Eip1193Provider): unknown => vi.mocked(wallet.request).mock.calls.find(([c]) => c.method === "eth_sendTransaction")?.[0].params;
-  const send = (wallet: Eip1193Provider, reader: Eip1193Provider, sentCall = deposit, report: Parameters<typeof sendAndTrack>[3] = () => undefined) =>
-    sendAndTrack(wallet, FROM, sentCall, report, noSleep, reader);
-
-  it("asks the reader, and sends half as much again as its estimate", async () => {
-    const wallet = provider(() => null);
+  it("asks for the call as it will be sent, and gives half as much again as the estimate", async () => {
     const reader = readerThat(() => "0x13336");
-    expect(await send(wallet, reader as Eip1193Provider)).toBe("included");
-    expect(reader.request.mock.calls[0]![0]).toEqual({ method: "eth_estimateGas", params: [asSent] });
-    expect(sentParams(wallet)).toEqual([{ ...asSent, gas: "0x1ccd1" }]);
-  });
-
-  it("asks for no estimate when the call carries its own limit", async () => {
-    const wallet = provider(() => null);
-    const reader = readerThat(() => "0x13336");
-    await send(wallet, reader as Eip1193Provider, { ...deposit, gas: 500_000n });
-    expect(methodsOf(reader)).not.toContain("eth_estimateGas");
-    expect(sentParams(wallet)).toEqual([{ ...asSent, gas: numberToHex(500_000n) }]);
-  });
-
-  it("asks the wallet for no estimate when there is no separate reader", async () => {
-    const wallet = provider(() => ({ status: "0x1" }));
-    await send(wallet, wallet);
-    expect(methodsOf(wallet)).not.toContain("eth_estimateGas");
-    expect(sentParams(wallet)).toEqual([asSent]);
+    expect(await gasLimitFor(reader as Eip1193Provider, FROM, deposit)).toBe(117_969n);
+    expect(reader.request.mock.calls).toEqual([[{ method: "eth_estimateGas", params: [{ from: FROM, to: deposit.to, data: deposit.data, value: numberToHex(deposit.value!) }] }]]);
   });
 
   const unusable: [string, () => unknown][] = [
@@ -172,36 +147,22 @@ describe("the gas limit the page names from its own reader's estimate", () => {
     ["answers a decimal string", () => "78646"],
     ["answers null", () => null],
   ];
-  it.each(unusable)("sends without a limit, as before, when the reader %s", async (_name, estimate) => {
-    const wallet = provider(() => null);
-    const reader = readerThat(estimate);
-    const report = vi.fn();
-    expect(await send(wallet, reader as Eip1193Provider, deposit, report)).toBe("included");
-    expect(methodsOf(reader)).toContain("eth_estimateGas");
-    expect(sentParams(wallet)).toEqual([asSent]);
-    expect(report.mock.calls).toEqual([[{ hash: HASH, status: "sent", message: null }], [{ hash: HASH, status: "included", message: null }]]);
+  it.each(unusable)("gives null when the reader %s", async (_name, estimate) => {
+    expect(await gasLimitFor(readerThat(estimate) as Eip1193Provider, FROM, deposit)).toBeNull();
   });
 
-  it("stops waiting for a silent reader after 4 s and sends without a limit", async () => {
+  it("gives null after 4 s of silence", async () => {
     vi.useFakeTimers();
     try {
-      const wallet = provider(() => null);
-      const reader = readerThat(() => new Promise(() => undefined));
-      const outcome = send(wallet, reader as Eip1193Provider);
+      let limit: bigint | null | undefined;
+      void gasLimitFor(readerThat(() => new Promise(() => undefined)) as Eip1193Provider, FROM, deposit).then((v) => void (limit = v));
       await vi.advanceTimersByTimeAsync(3999);
-      expect(methodsOf(reader)).toContain("eth_estimateGas");
-      expect(methodsOf(wallet)).not.toContain("eth_sendTransaction");
+      expect(limit).toBeUndefined();
       await vi.advanceTimersByTimeAsync(1);
-      expect(await outcome).toBe("included");
-      expect(sentParams(wallet)).toEqual([asSent]);
+      expect(limit).toBeNull();
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("gasLimitFor gives the limit with its margin, or null", async () => {
-    expect(await gasLimitFor(readerThat(() => "0x13336") as Eip1193Provider, FROM, deposit)).toBe(117_969n);
-    expect(await gasLimitFor(readerThat(() => "0x0") as Eip1193Provider, FROM, deposit)).toBeNull();
   });
 });
 

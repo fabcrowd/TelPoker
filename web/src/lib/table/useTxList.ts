@@ -5,7 +5,7 @@ import type { Address, Hex } from "viem";
 import type { Eip1193Provider } from "../wallet";
 import type { CallData } from "./chain";
 import { forgetPending, loadPending, rememberNonce, rememberPending } from "./pendingStore";
-import { isMoneyIn, sendAndTrack, TRACK_MS, watchReceipt, type TxOutcome, type TxRecord } from "./tx";
+import { gasLimitFor, isMoneyIn, sendAndTrack, TRACK_MS, watchReceipt, type TxOutcome, type TxRecord } from "./tx";
 import { offerNetworkUpdate } from "./readClient";
 import { targetProblem, type ViewProbes } from "./txGuard";
 
@@ -91,10 +91,14 @@ export function useTxList(
       setTxs((list) => [{ id, label, hash: null, status: "sent", message: null, call, account: from, amount }, ...list]);
       const keptOn = remember ? expectedChainId : null;
       let sent: Hex | null = null;
+      // Only the public read client is asked: the wallet's own estimate is what can fail, and it is the reader when there is no public one.
+      const publicReader = readerRef.current !== provider ? readerRef.current : null;
+      const gas = call.gas === undefined && publicReader !== null ? await gasLimitFor(publicReader, account, call) : null;
       const outcome = await sendAndTrack(
         provider,
         account,
-        call,
+        // The list above keeps the caller's own object: senders find their record by it.
+        gas === null ? call : { ...call, gas },
         (update) => {
           // Once only: a later report must not store again what was forgotten.
           if (update.hash !== null && update.status === "sent" && sent === null) {

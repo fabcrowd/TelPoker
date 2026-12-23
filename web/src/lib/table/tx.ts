@@ -114,14 +114,13 @@ export async function sendAndTrack(
   keepWatching = false,
 ): Promise<TxOutcome> {
   let hash: Hex;
-  const gas = call.gas ?? (reader === provider ? null : await gasLimitFor(reader, from, call));
   try {
     // A reconnection may share another account; this transaction is the signed-in player's, so it is sent from no other.
     hash = await withPermittedAccount(provider, from, async (account) => {
       if (account.toLowerCase() !== from.toLowerCase()) throw unpermittedError();
       return (await provider.request({
         method: "eth_sendTransaction",
-        params: [{ from, to: call.to, data: call.data, ...(call.value !== undefined ? { value: numberToHex(call.value) } : {}), ...(gas !== null ? { gas: numberToHex(gas) } : {}) }],
+        params: [{ from, to: call.to, data: call.data, ...(call.value !== undefined ? { value: numberToHex(call.value) } : {}), ...(call.gas !== undefined ? { gas: numberToHex(call.gas) } : {}) }],
       })) as Hex;
     });
   } catch (cause) {
