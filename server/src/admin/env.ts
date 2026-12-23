@@ -2,6 +2,7 @@
 import { z } from "zod";
 
 export interface AdminEnv {
+  /** Already set to read-only transactions. */
   databaseUrl: string;
   /** Where the game server answers /readyz and /api/tables. */
   serverUrl: string;
@@ -27,7 +28,7 @@ export function loadAdminEnv(env: Record<string, string | undefined>): AdminEnv 
   if (!parsed.success) throw new Error(`Invalid config key ${String(parsed.error.issues[0]?.path[0] ?? "env")}`);
   const v = parsed.data;
   return {
-    databaseUrl: v.DATABASE_URL,
+    databaseUrl: readOnlyUrl(v.DATABASE_URL),
     serverUrl: v.ADMIN_SERVER_URL.replace(/\/$/, ""),
     host: v.ADMIN_HOST,
     port: v.ADMIN_PORT,
@@ -35,8 +36,8 @@ export function loadAdminEnv(env: Record<string, string | undefined>): AdminEnv 
   };
 }
 
-/** Postgres itself then refuses every write of this process, whatever its code does. PGlite (tests) takes no options. */
-export function readOnlyUrl(databaseUrl: string): string {
+/** Postgres then opens every transaction read-only and refuses a write by mistake. The role itself could still write. PGlite (tests) takes no options. */
+function readOnlyUrl(databaseUrl: string): string {
   if (databaseUrl.startsWith("pglite:")) return databaseUrl;
   const url = new URL(databaseUrl);
   url.searchParams.set("options", "-c default_transaction_read_only=on");

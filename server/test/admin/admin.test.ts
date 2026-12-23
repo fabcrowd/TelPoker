@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildAdminApp } from "../../src/admin/app";
-import { loadAdminEnv, readOnlyUrl } from "../../src/admin/env";
+import { loadAdminEnv } from "../../src/admin/env";
 import { alertsOf } from "../../src/admin/page";
 import { adminQueries, DAYS_SHOWN } from "../../src/admin/queries";
 import { readServerStatus, type LiveTable, type Ready, type ServerStatus } from "../../src/admin/serverStatus";
@@ -143,6 +143,13 @@ describe("page", () => {
     }
   });
 
+  it("keeps searches out of the log", async () => {
+    const lines: string[] = [];
+    const logged = buildAdminApp({ db, port: PORT, serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => healthy, logger: { stream: { write: (line: string) => void lines.push(line) } } });
+    await logged.inject({ url: "/?q=private-name", headers: { host: HOST } });
+    expect(lines.join("")).not.toContain("private-name");
+  });
+
   it("refuses an overlong search", async () => {
     expect((await get(`/?q=${"a".repeat(65)}`)).statusCode).toBe(400);
   });
@@ -198,7 +205,7 @@ describe("settings", () => {
     expect(() => loadAdminEnv({ DATABASE_URL: "mysql://u:hunter2@h/d" })).toThrow(/^Invalid config key DATABASE_URL$/);
   });
   it("asks Postgres for read-only transactions", () => {
-    expect(new URL(readOnlyUrl("postgres://u:p@h:5432/d")).searchParams.get("options")).toBe("-c default_transaction_read_only=on");
+    expect(new URL(loadAdminEnv({ DATABASE_URL: "postgres://u:p@h:5432/d" }).databaseUrl).searchParams.get("options")).toBe("-c default_transaction_read_only=on");
   });
 });
 
@@ -217,7 +224,9 @@ describe("separation", () => {
     const compose = read("../../../infra/docker-compose.yml").replaceAll("\r\n", "\n");
     const service = /\n {2}admin:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? "";
     expect(service).toContain(`ports:\n      - "127.0.0.1:4300:4300"\n    environment`);
-    expect(service).not.toMatch(/PRIVATE_KEY|SECRET|- edge/);
+    expect(service).not.toMatch(/env_file|- edge/);
+    const names = [...(/environment:\n([\s\S]*?)\n {4}healthcheck/.exec(service)?.[1] ?? "").matchAll(/^ {6}(\w+):/gm)].map((m) => m[1]);
+    expect(names).toEqual(["NODE_ENV", "ADMIN_HOST", "ADMIN_PORT", "ADMIN_SERVER_URL", "DATABASE_URL", "HOUSE_BOTS"]);
     expect(read("../../../infra/Caddyfile")).not.toMatch(/4300|admin:/);
   });
 });

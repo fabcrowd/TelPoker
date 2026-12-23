@@ -2,10 +2,10 @@
 // holds the relayer key, a seed or a card.
 import { createDb } from "../db";
 import { buildAdminApp } from "./app";
-import { loadAdminEnv, readOnlyUrl } from "./env";
+import { loadAdminEnv } from "./env";
 
 const env = loadAdminEnv(process.env);
-const db = createDb(readOnlyUrl(env.databaseUrl));
+const db = createDb(env.databaseUrl);
 const app = buildAdminApp({ db, port: env.port, serverUrl: env.serverUrl, houseBots: env.houseBots, logger: true });
 
 let stopping = false;

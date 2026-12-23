@@ -28,7 +28,11 @@ const HEADERS = {
 } as const;
 
 export function buildAdminApp({ db, port, serverUrl, houseBots, logger, serverStatus }: AdminAppDeps): FastifyInstance {
-  const app = Fastify({ logger: logger ?? false });
+  const app = Fastify({
+    logger: logger ?? false,
+    // A request line would hold the searched name or wallet, again at every refresh.
+    disableRequestLogging: true,
+  });
   const queries = adminQueries(db, houseBots);
   const status = serverStatus ?? (() => readServerStatus(serverUrl));
   const hosts = new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
