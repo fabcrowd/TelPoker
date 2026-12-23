@@ -9,6 +9,7 @@ import type { TableSettings } from "../../lib/table/settings";
 import { sound } from "../../lib/table/sound";
 import { parseWeiString } from "@telcoinpoker/shared";
 import { readPots } from "../../lib/table/serverFields";
+import { potWinners } from "../../lib/table/heldResult";
 import { inBigBlinds, isBigPot, payoutChips } from "../../lib/table/chipScale";
 import { turnDeadlineMs } from "../../lib/table/fee";
 import { bettingClosed, RUNOUT_TURN_MS, SWEAT_MS, sweatCard } from "./runout";
@@ -176,10 +177,10 @@ export function useChoreo(stageRef: RefObject<HTMLElement | null>, tracker: Acti
     if (!result || result.voided) return;
     const stage = stageRef.current;
     const g = geoRef.current;
-    const winners = result.seats.filter((s) => parseWeiString(s.payout) > 0n);
+    const winners = potWinners(result);
     const pots = readPots(result);
     const bb = blindRef.current;
-    const big = isBigPot(result.seats.reduce((a, s) => a + parseWeiString(s.payout), 0n), bb);
+    const big = isBigPot(winners.reduce((a, w) => a + w.amount, 0n), bb);
     if (pots !== null && pots.length > 1) {
       // The contract settles one pot at a time: chips fly for a pot, its line appears, the next pot follows.
       pots.forEach((pot, k) => {
@@ -193,7 +194,7 @@ export function useChoreo(stageRef: RefObject<HTMLElement | null>, tracker: Acti
       });
     } else {
       winners.forEach((w, n) => {
-        if (stage) pileFlight(stage, g.pot, g.seat(w.seat), payoutChips(parseWeiString(w.payout), bb), n * TIMES.payoutStagger);
+        if (stage) pileFlight(stage, g.pot, g.seat(w.seat), payoutChips(w.amount, bb), n * TIMES.payoutStagger);
       });
       sound.pot(big, 0);
     }

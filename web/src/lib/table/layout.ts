@@ -448,7 +448,7 @@ export function tagAnchor(layout: Pick<Layout, "board" | "w" | "h">, at: Point, 
   return side === "r" ? { edge: "left", inset: second.x + second.w + gap - plate.x, lift: 0 } : { edge: "right", inset: plate.x + plate.w - (first.x - gap), lift: 0 };
 }
 
-/** A seat's tags: "live" is one action ("Raise to 0.01234"; on the narrow stage the word alone), "result" is what the hand paid ("Returned 0.0385"; on the narrow stage on two lines). */
+/** A seat's tags: "live" is one action ("Raise to 0.01234"; on the narrow stage the word alone), "result" is what the hand paid ("Uncalled 0.0385"; on the narrow stage on two lines). */
 export type TagKind = "live" | "result";
 const PORT_TAG_MAX_W = { seat: 80, hero: 70 } as const;
 

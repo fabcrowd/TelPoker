@@ -218,4 +218,22 @@ describe("chips and sound follow the big blind", () => {
     expect(pot).toHaveBeenCalledWith(true, 0);
     expect(append).toHaveBeenCalledTimes(6);
   });
+  it("flies no chips and plays no win sound for a seat that only got its uncalled bet back", () => {
+    forceReducedMotion(false);
+    const win = vi.spyOn(sound, "win");
+    win.mockClear();
+    const seat = (n: number, committed: bigint, payout: bigint) => ({ seat: n, bot: false, username: `p${n}`, folded: false, hole: null, committed: (committed * bb).toString(), payout: (payout * bb).toString() });
+    const result: HandResultView = { handId: "1", voided: false, board: [], rake: "0", uncalled: (3n * bb).toString(), seats: [seat(0, 5n, 3n), seat(1, 2n, 4n)], pots: [{ amount: (4n * bb).toString(), winners: [{ seat: 1, amount: (4n * bb).toString() }] }] };
+    const chipsFor = (mySeat: number): number => {
+      const stage = document.createElement("div");
+      const append = vi.spyOn(stage, "append");
+      const { rerender } = renderHook((p: { result: HandResultView | null }) => useChoreo({ current: stage }, base, p.result, mySeat, false, DEFAULT_SETTINGS, geo, bb), { initialProps: { result: null as HandResultView | null } });
+      act(() => rerender({ result }));
+      return append.mock.calls.length;
+    };
+    expect(chipsFor(0)).toBe(4);
+    expect(win).not.toHaveBeenCalled();
+    expect(chipsFor(1)).toBe(4);
+    expect(win).toHaveBeenCalledTimes(1);
+  });
 });

@@ -1,5 +1,6 @@
-import { parseWeiString, rank7, type HandResultView } from "@telcoinpoker/shared";
+import { rank7, type HandResultView } from "@telcoinpoker/shared";
 import { readPots } from "./serverFields";
+import { potWinners } from "./heldResult";
 
 const BOARD_SIZE = 5;
 
@@ -30,7 +31,7 @@ export function bestFive(hole: readonly number[], board: readonly number[]): num
 export function winningCards(result: HandResultView): ReadonlySet<number> | null {
   if (result.voided || result.board.length !== BOARD_SIZE) return null;
   const pots = readPots(result);
-  const winners = new Set(pots ? pots.flatMap((p) => p.winners.map((x) => x.seat)) : result.seats.filter((s) => parseWeiString(s.payout) > 0n).map((s) => s.seat));
+  const winners = new Set(pots ? pots.flatMap((p) => p.winners.map((x) => x.seat)) : potWinners(result).map((w) => w.seat));
   const cards = result.seats.flatMap((s) => (winners.has(s.seat) && s.hole ? (bestFive(s.hole, result.board) ?? []) : []));
   return cards.length > 0 ? new Set(cards) : null;
 }
