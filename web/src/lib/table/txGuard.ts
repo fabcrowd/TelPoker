@@ -12,10 +12,25 @@ export const wrongChainMessage = (actual: number, expected: number): string =>
 const CHAIN_READS = 3;
 const CHAIN_READ_GAP_MS = 200;
 
+/** A wallet that never answers a question counts as one that cannot answer it. */
+const ANSWER_WAIT_MS = 4000;
+
+async function ask(node: Eip1193Provider, method: string, params?: unknown[]): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const late = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`No answer to ${method}.`)), ANSWER_WAIT_MS);
+    });
+    return await Promise.race([node.request({ method, ...(params ? { params } : {}) }), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** The wallet's chain id. Wallets answer with 0x-hex as the standard says, bare hex, or a number. Null when there is no usable answer. */
 async function chainIdOf(provider: Eip1193Provider): Promise<number | null> {
   try {
-    const answer: unknown = await provider.request({ method: "eth_chainId" });
+    const answer: unknown = await ask(provider, "eth_chainId");
     const id = typeof answer === "string" ? parseInt(answer, 16) : Number(answer ?? NaN);
     return Number.isSafeInteger(id) ? id : null;
   } catch {
@@ -28,6 +43,9 @@ async function chainIdOf(provider: Eip1193Provider): Promise<number | null> {
  * worth nothing on another one. The contract it is about to call must have code there. A wallet's own node may not serve that question
  * (some phone wallets answer nothing, or "0x"), so then `reader`, the table's public endpoint, answers it. On a local fork the public
  * endpoint has no table contracts, so there the wallet's answer still decides. Returns null when it is safe to send.
+ *
+ * A wallet on the right chain that cannot show a contract the public endpoint shows has a connection that does not answer, and would
+ * fail to price the transaction too. `repair` runs then, before the wallet is asked for its chain id the last time.
  */
 export async function targetProblem(
   provider: Eip1193Provider,
@@ -35,17 +53,27 @@ export async function targetProblem(
   target: string,
   probes: ViewProbes = {},
   reader: Eip1193Provider | null = null,
+  repair: (() => Promise<void>) | null = null,
 ): Promise<string | null> {
   if (expectedChainId === null) return WRONG_TARGET_MESSAGE;
+  const wrongChain = await chainProblem(provider, expectedChainId);
+  if (wrongChain !== null) return wrongChain;
+  if (await hasCode(provider, target, probes)) return null;
+  if (reader === null || reader === provider || !(await hasCode(reader, target, probes))) return WRONG_TARGET_MESSAGE;
+  if (repair !== null) await repair().catch(() => undefined);
+  // The public endpoint says nothing about the wallet, which may have changed network during these reads: ask it once more.
+  return chainProblem(provider, expectedChainId);
+}
+
+/** Null when the wallet says it is on the expected chain, within a few reads; otherwise what to tell the player. */
+async function chainProblem(provider: Eip1193Provider, expectedChainId: number): Promise<string | null> {
   let chainId = await chainIdOf(provider);
   for (let reads = 1; chainId !== expectedChainId && reads < CHAIN_READS; reads++) {
     await new Promise((done) => setTimeout(done, CHAIN_READ_GAP_MS));
     chainId = await chainIdOf(provider);
   }
   if (chainId === null) return NO_CHAIN_ANSWER_MESSAGE;
-  if (chainId !== expectedChainId) return wrongChainMessage(chainId, expectedChainId);
-  if (await hasCode(provider, target, probes)) return null;
-  return reader !== null && reader !== provider && (await hasCode(reader, target, probes)) ? null : WRONG_TARGET_MESSAGE;
+  return chainId === expectedChainId ? null : wrongChainMessage(chainId, expectedChainId);
 }
 
 /** Calldata of a cheap view of each table contract, by lowercase address. An address with no code answers a view with "0x". */
@@ -62,7 +90,7 @@ export function viewProbes(config: TableServiceConfig): ViewProbes {
 async function hasCode(node: Eip1193Provider, target: string, probes: ViewProbes): Promise<boolean> {
   const answers = async (method: string, params: unknown[]): Promise<boolean> => {
     try {
-      const out: unknown = await node.request({ method, params });
+      const out: unknown = await ask(node, method, params);
       return typeof out === "string" && out.length > 2 && out !== "0x0";
     } catch {
       return false;
