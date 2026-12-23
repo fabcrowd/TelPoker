@@ -57,6 +57,13 @@ async function seeButton(page: Page, button: Locator, what: string): Promise<voi
   }
 }
 
+/** The phone shows the bot's tag on the avatar; the layout check does not measure it, and the button must not push it off the felt. */
+async function seeBotTag(page: Page, seat: number): Promise<void> {
+  const tag = await page.getByTestId(`seat-${seat}-bot-badge`).boundingBox();
+  const felt = await page.getByTestId("stage").boundingBox();
+  if (tag === null || felt === null || tag.y < felt.y) throw new Error(`the BOT tag of seat ${seat} is above the felt: tag ${JSON.stringify(tag)}, stage ${JSON.stringify(felt)}`);
+}
+
 async function lobbyRowSays(ctx: Ctx, page: Page, table: TableInfo, name: string): Promise<void> {
   await page.goto(`${ctx.site}/`);
   const row = page.getByTestId(`lobby-row-${table.id}`);
@@ -154,6 +161,7 @@ export async function claimSeatStep(ctx: Ctx, table: TableInfo): Promise<void> {
   await phone.goto(`${ctx.site}/table/${table.id}`);
   await seeButton(phone, takeOn(phone), "phone");
   await dismissKeyPrompt({ ...second, page: phone });
+  await seeBotTag(phone, botSeat);
   await ctx.layout.page({ name: PHONE, page: phone }, "a bot's seat offered");
   await ctx.shot("11b-take-seat-phone", phone);
 

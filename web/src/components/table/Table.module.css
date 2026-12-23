@@ -108,6 +108,8 @@
 :global(.tp-stage.portrait) .botRowTag { display: none; }
 /* "Take this seat" is longer than a phone's 80 px plate is wide, so there it takes two lines. */
 :global(.tp-stage.portrait) .takeSeat { white-space: normal; line-height: 1.15; }
+/* The taller plate is centred on the seat's spot, which at the top of the felt pushed the bot's tag above it. */
+:global(.tp-stage.portrait .tp-seat[data-side="t"]):has(.takeSeat) { translate: 0 12px; }
 /* No room for the word beside an enlarged stack; the table has one currency. */
 :global(.tp-stage.portrait) .unit, :global(.tp-stage[data-tight="true"]) .unit { display: none; }
 .notice { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 22; max-width: calc(100% - 24px); padding: 10px 14px; border-radius: var(--r-m); background: var(--ink-700); border: 1px solid var(--line-strong); font-size: 14px; box-shadow: var(--shadow-2); }

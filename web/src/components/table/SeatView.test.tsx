@@ -43,6 +43,12 @@ describe("SeatView feedback", () => {
     expect(css).toMatch(/\.tp-stage\.portrait\) \.botRowTag \{ display: none; \}/);
   });
 
+  // The plate grows by the button and the seat is centred on its spot: at the top of the phone's felt the BOT tag left it.
+  it("on a phone moves a top seat with the Take button down, so its BOT tag stays on the felt", () => {
+    const css = readFileSync("src/components/table/Table.module.css", "utf8");
+    expect(css).toMatch(/^:global\(\.tp-stage\.portrait \.tp-seat\[data-side="t"\]\):has\(\.takeSeat\) \{ translate: 0 \d+px; \}/m);
+  });
+
   it("has no badge for a visitor", () => {
     render(<SeatView {...base} />);
     expect(screen.queryByTestId("seat-0-bot-badge")).toBeNull();
