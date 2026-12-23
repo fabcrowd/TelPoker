@@ -173,6 +173,8 @@ export interface ChainAdapter {
   readonly handLedger: Address;
   blockNumber(): Promise<bigint>;
   loadTable(table: number): Promise<TableChainState>;
+  /** One seat as the chain holds it now; an empty seat has the zero address as owner. */
+  seatOf(table: number, seat: number): Promise<ChainSeat>;
   handStatus(handId: bigint): Promise<HandStatus>;
   /** How far the server's clock is ahead of the chain's, in ms, from recent blocks of this table's own transactions. Added to every due time. */
   clockSkewMs(): number;
@@ -331,6 +333,8 @@ export interface LoopOptions {
   tooEarlyRetryMs: number;
   /** A seat whose player is offline this long without a break is removed when no hand can open. */
   offlineGraceMs: number;
+  /** How long the seat of a player who ran out of chips is kept for them. */
+  seatHoldMs: number;
 }
 
 /**
@@ -338,6 +342,9 @@ export interface LoopOptions {
  * clocks of 45 s, so a closed page holds the table up for less time than an idle one. The message to the player says a minute.
  */
 export const OFFLINE_GRACE_MS = 60_000;
+
+/** A minute to decide between topping up and leaving. The popup's countdown reads the hold's own deadline. */
+export const SEAT_HOLD_MS = 60_000;
 
 /** The contract's deadlines count the block producer's clock; stay this far behind it before sending a timeout. */
 export const TIMEOUT_SAFETY_MARGIN_MS = 3_000;
@@ -357,4 +364,5 @@ export const DEFAULT_LOOP_OPTIONS: LoopOptions = {
   timeoutMarginMs: TIMEOUT_SAFETY_MARGIN_MS,
   tooEarlyRetryMs: TOO_EARLY_RETRY_MS,
   offlineGraceMs: OFFLINE_GRACE_MS,
+  seatHoldMs: SEAT_HOLD_MS,
 };

@@ -168,6 +168,7 @@ export const TEST_LOOP_OPTIONS: LoopOptions = {
   timeoutMarginMs: 0,
   tooEarlyRetryMs: 20,
   offlineGraceMs: 60_000,
+  seatHoldMs: 60_000,
 };
 
 /** Loop options, plus overrides of the fake chain's table config (timeouts are seconds of chain time, the fee is wei). */

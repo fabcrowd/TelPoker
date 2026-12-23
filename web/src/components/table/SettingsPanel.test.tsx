@@ -15,3 +15,14 @@ it("switches table amounts between TEL and big blinds", () => {
   fireEvent.click(group.getByRole("button", { name: "Off" }));
   expect(onChange).toHaveBeenLastCalledWith({ units: "tel" });
 });
+
+it("turns auto top up on and off, off by default", () => {
+  const onChange = vi.fn();
+  render(<SettingsPanel settings={DEFAULT_SETTINGS} onChange={onChange} wallets={[]} activeRdns={null} onChooseWallet={() => undefined} />);
+  const group = within(screen.getByRole("group", { name: "Auto top up" }));
+  expect(group.getByRole("button", { name: "Off" }).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(group.getByRole("button", { name: "On" }));
+  expect(onChange).toHaveBeenLastCalledWith({ autoTopUp: true });
+  fireEvent.click(group.getByRole("button", { name: "Off" }));
+  expect(onChange).toHaveBeenLastCalledWith({ autoTopUp: false });
+});
