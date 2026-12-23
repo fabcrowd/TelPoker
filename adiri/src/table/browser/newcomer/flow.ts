@@ -59,7 +59,7 @@ const HEADS_UP_SHOTS: TableShots = { turn: (ctx) => ctx.shot("11-table3-heads-up
 
 const NEEDED = ["lobby desktop", "lobby phone", "table newcomer-1440x900", "table spectator-1280x1100", "table phone-390x844"];
 
-/** Null when a running site refused the claim for the day's cap: there is no claim transaction to audit. */
+/** Null when a running site made no claim or refused it for the day's cap: there is no claim transaction to audit. */
 export async function runSteps(ctx: Ctx): Promise<{ faucet: Address; claimHash: Hex; straight: StraightProof | null } | null> {
   const picked = pickTables(ctx.tables);
   await noWallet(ctx);

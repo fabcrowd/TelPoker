@@ -8,13 +8,16 @@ import { loadRecord } from "../src/launch/record.js";
 import { forgeBuild } from "../src/table/anvil.js";
 
 // The operator commands of a deployed launch: launch-ops.ts <command> [flags]. Real chain unless --fork <folder> is given.
-const COMMANDS = ["status", "env", "add-tables", "fund-operator", "fund-relayer", "fund-faucet", "fund-gifts", "fund-bots", "pause", "unpause", "flag", "sweep"] as const;
+const COMMANDS = ["status", "env", "add-tables", "fund-operator", "fund-relayer", "fund-faucet", "fund-gifts", "fund-bots", "pause", "unpause", "flag", "sweep", "drain"] as const;
 type Command = (typeof COMMANDS)[number];
 const VALUE_FLAGS: Record<Command, readonly string[]> = {
   status: [], env: ["--out", "--bots-out", "--api-origin", "--web-origin"], "add-tables": [], "fund-operator": ["--amount"], "fund-relayer": ["--amount"],
-  "fund-faucet": ["--amount"], "fund-gifts": ["--amount"], "fund-bots": ["--amount"], pause: [], unpause: [], flag: ["--address", "--flags"], sweep: [],
+  "fund-faucet": ["--amount"], "fund-gifts": ["--amount"], "fund-bots": ["--amount"], pause: [], unpause: [], flag: ["--address", "--flags"], sweep: [], drain: ["--return-to", "--keys"],
 };
-const BARE_FLAGS: Partial<Record<Command, readonly string[]>> = { "add-tables": ["--dry-run"], sweep: ["--server-stopped"] };
+const BARE_FLAGS: Partial<Record<Command, readonly string[]>> = {
+  "add-tables": ["--dry-run"], sweep: ["--server-stopped"],
+  drain: ["--server-stopped", "--bots-stopped", "--admin-stopped", "--dry-run", "--help"],
+};
 const ARTIFACT = fileURLToPath(new URL("../../contracts/out/HandLedger.sol/HandLedger.json", import.meta.url));
 
 const print = (line: string): void => void process.stdout.write(`${line}\n`);
@@ -31,6 +34,16 @@ async function main(): Promise<number> {
   if (command === undefined) throw new Error(`usage: launch-ops.ts ${COMMANDS.join("|")}`);
   const flags = parseFlags(rest, [...TARGET_FLAGS, ...VALUE_FLAGS[command]], BARE_FLAGS[command] ?? []);
   const target = targetOf(flags);
+  if (command === "drain") {
+    const { DRAIN_HELP, drainOptions } = await import("../src/launch/drainPlan.js");
+    for (const line of DRAIN_HELP) print(line);
+    if (flags.has("--help")) return 0;
+    const options = drainOptions(flags);
+    if (!existsSync(ARTIFACT)) await forgeBuild();
+    const { drain } = await import("../src/launch/drain.js");
+    const targetArgs = TARGET_FLAGS.filter((f) => flags.has(f)).map((f) => `${f} ${flags.get(f)}`).join(" ");
+    return (await drain(target, options, targetArgs, print)) ? 0 : 1;
+  }
   const config = loadLaunchConfig(LAUNCH_CONFIG_FILE);
   // The contract ABIs come from the forge artifacts, so the modules that read them are imported after this.
   if (!existsSync(ARTIFACT)) await forgeBuild();

@@ -1,6 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -10,6 +10,7 @@ import { KEY_ENV_NAME } from "../src/key.js";
 import { parseFlags } from "../src/launch/args.js";
 import { botCount, loadLaunchConfig } from "../src/launch/config.js";
 import { deployLaunch } from "../src/launch/deploy.js";
+import { proveDrain, proveMove } from "../src/launch/drainRehearsal.js";
 import { cleanStops, DockerStack, STACK_API_ORIGIN, stackSettings } from "../src/launch/dockerStack.js";
 import { envFileText, parseEnvFile } from "../src/launch/envFile.js";
 import { timedOutLine, timedOutTurns } from "../src/launch/handStory.js";
@@ -20,7 +21,7 @@ import { accountPageProblems, cleanStopSeen, restartMidHand, ssrHeaderProblems, 
 import { forgeBuild, startFork } from "../src/table/anvil.js";
 import { loadAllArtifacts } from "../src/table/artifacts.js";
 import { takeSnapshot } from "../src/table/auditFetch.js";
-import { forkTestClient, makeActor, RunLog, send } from "../src/table/chain.js";
+import { forkTestClient, makeActor, RunLog, send, type Actor } from "../src/table/chain.js";
 import { GAS, MIN_BUY_IN_WEI, PLAYER_DEPOSIT_WEI, PLAYER_FUNDING_WEI, REBUY_WEI } from "../src/table/config.js";
 import { addressOf, redactAll, type RunKeys } from "../src/table/keys.js";
 import { together } from "../src/table/together.js";
@@ -138,7 +139,7 @@ async function main(): Promise<number> {
     await run("launch-keygen", ["--dir", target.keyDir], { code: 0, says: /relayer key only/ });
     secrets.push(...LAUNCH_ROLES.map((role) => loadLaunchKey(target.keyDir, role)));
     const config = loadLaunchConfig(LAUNCH_CONFIG_FILE);
-    const helpers: HelperKeyName[] = ["faucet", ...Array.from({ length: botCount(config) }, (_, i) => botKeyName(i + 1))];
+    const helpers: HelperKeyName[] = ["faucet", "gifts", ...Array.from({ length: botCount(config) }, (_, i) => botKeyName(i + 1))];
     secrets.push(...helpers.map((name) => loadLaunchKey(target.keyDir, name)));
     await run("launch-keygen", ["--dir", target.keyDir], { code: 0, says: /nothing was added/ });
     await run("launch-deploy", ["real", ...fork], { code: 1, says: /Nothing was sent/ });
@@ -150,6 +151,7 @@ async function main(): Promise<number> {
     await run("launch-ops", ["env", ...fork, "--out", envFile, "--bots-out", join(secretDir, "bots.env"), "--api-origin", API_ORIGIN, "--web-origin", WEB_ORIGIN]);
     await run("launch-ops", ["fund-faucet", ...fork, "--amount", "0.001"], { code: 0, says: /Done in block/ });
     await run("launch-ops", ["fund-bots", ...fork, "--amount", "0.001"], { code: 0, says: /bot-3 \(table 3\)/ });
+    await run("launch-ops", ["fund-gifts", ...fork, "--amount", "0.001"], { code: 0, says: /Done in block/ });
 
     // A launch of one table, grown to the config's by add-tables: the way a deployment that is already live gets its tables.
     const grown = forkTarget(join(workDir, "grow"));
@@ -157,7 +159,7 @@ async function main(): Promise<number> {
     const { addresses } = createLaunchKeys(grown.keyDir);
     await forkTestClient().setBalance({ address: addresses.operator, value: FUNDER_WEI });
     await deployLaunch(grown, { ...config, tables: config.tables.slice(0, 1) }, false, print);
-    await run("launch-keygen", ["--dir", grown.keyDir], { code: 0, says: /Faucet and house-bot keys added/ });
+    await run("launch-keygen", ["--dir", grown.keyDir], { code: 0, says: /Faucet, gift-wallet and house-bot keys added/ });
     secrets.push(...LAUNCH_ROLES.map((role) => loadLaunchKey(grown.keyDir, role)), ...helpers.map((name) => loadLaunchKey(grown.keyDir, name)));
     await run("launch-ops", ["add-tables", ...grow, "--dry-run"], { code: 0, says: /Would add 3 table\(s\)[\s\S]*nothing was sent/ });
     await run("launch-ops", ["add-tables", ...grow], { code: 0, says: /Record written: .*\(4 tables/ });
@@ -294,6 +296,39 @@ async function main(): Promise<number> {
     await run("launch-ops", ["status", ...fork], { code: 0, says: /every seat is empty/ });
     expect((await client.getBalance({ address: deployment.vault })) === 0n && (await client.getBalance({ address: deployment.ledger })) === 0n, "both contracts are empty at the end");
     problems.push(...(await settleWallets(players.map((p) => p.wallet))));
+
+    const returnTo = addressOf(generatePrivateKey());
+    await proveDrain({
+      target, client, print, expect, returnTo, otherKeys: grown.keyDir, wrongDir: join(workDir, "wrong-keys"),
+      drain: (flags, code, over) => run("launch-ops", ["drain", "--fork", over?.fork ?? workDir, "--return-to", over?.to ?? returnTo, ...flags], { code }),
+    });
+    // The move needs a server of its own on the second deployment; the container stack's rehearsal leaves it out.
+    if (stack === undefined) {
+      const nextEnvFile = join(secretDir, "server-next.env");
+      await proveMove({
+        target, client, print, expect, holder: wallets[1] as Actor, holderWei: MIN_BUY_IN_WEI,
+        redeploy: async () => {
+          await run("launch-ops", ["pause", ...fork], { code: 0, says: /money-in is paused/ });
+          // The fork's key folder is fixed, so the first keys move aside and keygen makes a new set in their place.
+          renameSync(target.keyDir, join(workDir, "keys-first"));
+          await run("launch-keygen", ["--dir", target.keyDir], { code: 0, says: /relayer key only/ });
+          secrets.push(...[...LAUNCH_ROLES, ...helpers].map((name) => loadLaunchKey(target.keyDir, name)));
+          await run("launch-ops", ["fund-operator", ...fork], { code: 0 }, { [KEY_ENV_NAME]: funderKey });
+          await run("launch-deploy", ["real", ...fork, "--again"], { code: 0, says: new RegExp(`deployment\\.adiri\\.${record.deploymentBlock}\\.json`) });
+          await run("launch-ops", ["env", ...fork, "--out", nextEnvFile]);
+        },
+        serve: async () => {
+          server = startServerWith({
+            ...parseEnvFile(readFileSync(nextEnvFile, "utf8")), NODE_ENV: "test", DATABASE_URL: `pglite:${join(workDir, "server.db")}`, WEB_ORIGIN, TRUSTED_PROXIES: "127.0.0.1",
+            PORT: String(SERVER_PORT), PUBLIC_WS_URL: WS_URL, TABLE_STDIN_STOP: "1",
+          }, secrets);
+          await waitForHttp(`${API_ORIGIN}/readyz`, server);
+          expect((await fetch(`${API_ORIGIN}/readyz`)).status === 200, "the server on the second deployment is ready, with the first one's database");
+          await run("launch-ops", ["status", ...fork], { code: 0, says: /money-in is open[\s\S]*hold exactly what they owe/ });
+          expect((await stopServer(server, print)) === "graceful", "the second server stopped cleanly");
+        },
+      });
+    }
     const everything = outputs.join("\n").toLowerCase();
     expect(!secrets.some((key) => everything.includes(key.slice(2).toLowerCase())), "no command printed a private key");
   } catch (error) {

@@ -69,8 +69,9 @@ Owner's words: "make a plan to build all of these leftovers ... build to full co
 - [x] The claim's failure text names the faucet once, and an account whose only transfer failed sees no claim button (`failed` on `GET /api/faucet`)
 - [x] Taking a bot's seat: the remembered amount belongs to one claim (`claimId`), and no "held for you" flash before the automatic buy-in
 - [x] The cashier's guard against the same withdrawal twice is kept across a reload, per account; a malformed stored record is ignored
-- [ ] Hosted proof walks make no claim by default (`--claim` to make it) — branch `tooling-leftovers`
-- [ ] `launch:drain` returns the test TEL of the faucet, gift and bot keys; the fork rehearsal drains and then moves to a second deployment; runbook `docs/LAUNCH.md` section 9a — branch `tooling-leftovers`
+- [x] Hosted proof walks make no claim by default (`--claim` to make it); the amount taken from the test wallet is refused above twice the configured claim
+- [x] `launch:drain` returns the test TEL of the faucet, gift and bot keys; the fork rehearsal drains and then moves to a second deployment; runbook `docs/LAUNCH.md` section 9a
+- [ ] On the real chain: the move to a deployment whose `HandLedger` has `setBlindLevel` (the owner's step; section 9a), and `launch:drain` sending for the first time
 - [ ] On the host: a server image with these (the page's part works against an older server and shows nothing new until then)
 - [ ] Not built: a way out for a player still seated on the old contracts after a move (no page and no operator tool; the runbook says to wait until every seat is empty)
 
@@ -179,7 +180,7 @@ Slices:
 - [x] E. House bots: a long-lived bot process for the Compose stack (own keys, sits when a visitor sits, leaves when the table is empty of visitors), with tests against a local chain
 - [x] F. Proof on a fork: a browser run where a wallet with no TEL goes through every step (add network, claim, deposit, sit at a bot table, play, leave, withdraw) and the lobby shows tables with and without bots; layout checks pass
 - [x] Found by the fork proof and fixed: the Sit button is disabled until the game channel has proven the session key; on a phone the BOT tag is a badge on the avatar so bot names are not cut; the lobby's money panel reads again right after a claim. Accepted: a username too long for a phone seat plate ends in an ellipsis with the full name in its title
-- [ ] Not built: `launch:sweep` does not return the faucet's and the bots' TEL (bot lobby balances need withdrawals signed by each bot)
+- [x] `launch:drain` returns the faucet's, the gift wallet's and the bots' TEL (2026-12-23; `launch:sweep` itself moves only rake and hand fees)
 - [x] G. Go live (2026-12-22: tables 2 to 4 created in blocks 558656 to 558658, faucet 25 test TEL, bots 0.05 each, image 7613c32 on the host, bots service running, `ADIRI newcomer real: PASS`, `launch:status` clean): deploy the server image, add the tables, fund the faucet and the bots, start the bots; the same browser run against telcoinpoker.com; `launch:status` clean
 - [x] H. PLAN §3.12, `CLAUDE.md`, `docs/LAUNCH.md`, `/about` text and the handoff updated
 
