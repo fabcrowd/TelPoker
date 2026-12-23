@@ -294,6 +294,11 @@ export function problemsOfReading(reading: PageReading, moment: string, prefix: 
   return [...layoutProblemsOf(items, reading.stage, reading.viewport, moment), ...phoneProblemsOf(reading, moment)].map((p) => ({ ...p, a: `${prefix}:${p.a}`, b: ids.has(p.b) ? `${prefix}:${p.b}` : p.b }));
 }
 
+/** One reading of the page as the rules take it; earlierSeat.ts applies them to the cashier's rows, which `checkLayout` does not look into. */
+export async function readLayout(page: Page): Promise<PageReading> {
+  return (await page.evaluate(COLLECT_JS)) as PageReading;
+}
+
 /** Reads the layout of one page and returns its problems; a page that cannot be read (closing, navigating) has none. `onMeasured` tells that the table was really there to judge. */
 export async function checkLayout(page: Page, moment: string, prefix: string, onMeasured?: () => void): Promise<LayoutProblem[]> {
   try {

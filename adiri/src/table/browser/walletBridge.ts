@@ -41,6 +41,8 @@ export class PlayerWallet {
   readonly failures: string[] = [];
   private readonly pending: Promise<void>[] = [];
   private readonly abi: Abi;
+  /** Read methods this wallet serves beyond READ_METHODS. earlierSeat.ts adds `eth_getCode`: real wallets serve it, and the page has no other way to check an earlier ledger on a fork. */
+  readonly extraReads = new Set<string>();
 
   constructor(
     readonly actor: Actor,
@@ -100,7 +102,7 @@ export class PlayerWallet {
       case "eth_sendTransaction":
         return this.send(params[0] as { to: Address; data?: Hex; value?: Hex; gas?: Hex });
       default:
-        if (!READ_METHODS.has(method)) throw Object.assign(new Error(`this wallet does not serve ${method}`), { code: USER_REJECTED });
+        if (!READ_METHODS.has(method) && !this.extraReads.has(method)) throw Object.assign(new Error(`this wallet does not serve ${method}`), { code: USER_REJECTED });
         return this.actor.signer.guard(() => client.request({ method, params } as never));
     }
   }

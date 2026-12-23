@@ -31,6 +31,8 @@ export interface PlayOptions {
   resume: string | undefined;
   /** `--earlier <runId>`: the PlayerVault of an earlier run, shown on the page so its owners can still withdraw (public record only). */
   earlier: { runId: string; vault: Address } | undefined;
+  /** `--earlier-seat` (fork only): deploys earlier contracts, seats a wallet there and proves the page's way out (earlierSeat.ts). */
+  earlierSeat?: boolean;
   /** `--film`: save frames of player0's and the spectator's pages for a person to review (see film.ts). */
   film: boolean;
 }
@@ -68,10 +70,13 @@ export function parsePlayArgs(args: readonly string[], vaultOf: (runId: string) 
   const leaves = args.includes("--guest");
   if ((stays || leaves) && mode === "real") throw new Error("--guest and --guest-stays use a wallet funded by anvil_setBalance: fork only");
   if (stays && leaves) throw new Error("use --guest or --guest-stays, not both");
+  const earlierSeat = args.includes("--earlier-seat");
+  if (earlierSeat && mode === "real") throw new Error("--earlier-seat uses wallets funded by anvil_setBalance: fork only");
+  if (earlierSeat && args.includes("--earlier")) throw new Error("use --earlier or --earlier-seat, not both");
   const guest: GuestMode = stays ? "stays" : leaves ? "leaves" : "none";
   const minutes = numberAfter(args, "--minutes", DEFAULT_MINUTES);
   const graceMinutes = stays ? 0 : numberAfter(args, "--grace", DEFAULT_GRACE_MINUTES);
-  return { mode, headed: args.includes("--headed"), minutes, graceMinutes, guest, resume: resumeId(args), earlier: earlierOf(args, vaultOf), film: args.includes("--film") };
+  return { mode, headed: args.includes("--headed"), minutes, graceMinutes, guest, resume: resumeId(args), earlier: earlierOf(args, vaultOf), ...(earlierSeat ? { earlierSeat } : {}), film: args.includes("--film") };
 }
 
 export const playStopFile = (mode: Mode): string => join(RESULTS_ROOT, mode, "play.stop");
