@@ -154,6 +154,7 @@ for (const { name, viewport, hasTouch, minHit } of SCREENS) {
     test("/account signed in", async ({ page }) => {
       await signIn(page);
       await createProfile(page, freshName());
+      await page.goto("/account");
       await expect(page.getByTestId("portrait-editor")).toBeVisible();
       await expectLayoutRules(page, minHit);
       // A stored portrait adds the second button to the row.
