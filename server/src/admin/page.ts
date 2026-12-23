@@ -127,7 +127,7 @@ const claimsView = (claims: readonly ClaimRow[]): Html =>
 export function dashboard(s: Snapshot): string {
   return render(html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TelcoinPoker admin</title><link rel="stylesheet" href="/style.css"><script src="/app.js" defer></script></head>
+<title>TelcoinPoker admin</title><link rel="stylesheet" href="/admin/style.css"><script src="/admin/app.js" defer></script></head>
 <body><main>
 <header><h1>TelcoinPoker admin</h1><p class="muted" id="updated" data-live>Read only. Updated ${s.at.toISOString().slice(0, 19).replace("T", " ")} UTC, refreshes every 15 seconds.</p>
 <p class="bad" id="refresh" role="status"></p></header>
@@ -136,7 +136,7 @@ export function dashboard(s: Snapshot): string {
 <section><h2>Tables now</h2><div id="tables" data-live>${tablesView(s.server.tables)}</div><p class="muted">Amounts in chips, as players see them.</p></section>
 <section><h2>Last ${DAYS_SHOWN} days</h2><div id="days" data-live>${daysView(s.data?.days ?? [])}</div><p class="muted">House bots are not counted as people.</p></section>
 <section><h2>Players</h2>
-<form method="get" action="/"><input type="search" name="q" value="${s.search}" maxlength="64" placeholder="Username or wallet address" aria-label="Search players"><button>Search</button></form>
+<form method="get" action="/admin"><input type="search" name="q" value="${s.search}" maxlength="64" placeholder="Username or wallet address" aria-label="Search players"><button>Search</button></form>
 <div id="players" data-live>${playersView(s.data?.players ?? [], s.houseBots)}</div><p class="muted">Newest first, at most ${PLAYER_LIMIT}.</p></section>
 <section><h2>Test-TEL claims</h2><div id="claims" data-live>${claimsView(s.data?.claims ?? [])}</div><p class="muted">The newest ${CLAIM_LIMIT}.</p></section>
 </main></body></html>`);
