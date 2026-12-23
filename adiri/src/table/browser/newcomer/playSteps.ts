@@ -201,6 +201,7 @@ export async function botTable(ctx: Ctx, table: TableInfo, hands: number, option
   await leave(ctx, table);
   const seconds = await botsGone(ctx, table);
   if (options.votes === true) await waitUntil(`table ${table.id}: the blinds to go back`, HAND_END_MS, async () => ((await bigBlindOf(table.reader)) === created ? true : undefined), 200);
+  if (seconds === null) ctx.notChecked.push(`step ${options.number}: that the bots leave table ${table.id} (another player was seated)`);
   ctx.ok(`${options.number}. table ${table.id}: ${table.houseBots} bot(s) sat with the BOT tag, the newcomer's seat had none, hands ${settled.join(", ")} settled with the newcomer acting, it left, and ${seconds === null ? "another player was seated, so the bots stayed for that player: their leaving was not checked in this run" : `the bots left ${seconds.toFixed(0)} s later`}`);
 }
 

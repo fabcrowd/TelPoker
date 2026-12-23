@@ -2,6 +2,7 @@ import { parseWeiString, type HandResultView } from "@telcoinpoker/shared";
 import { botName } from "../botMark";
 import { unitText } from "./amounts";
 import { handDescription } from "./handName";
+import { potWinners } from "./heldResult";
 import { readPots } from "./serverFields";
 
 /**
@@ -33,14 +34,14 @@ export function resultLines(result: HandResultView, mySeat: number | null, forma
       return `${label}${pot.winners.map((w) => name(w.seat)).join(" and ")} split ${format(total)}`;
     });
   }
-  const won = result.seats.filter((s) => parseWeiString(s.payout) > 0n);
+  const won = potWinners(result);
   const [first] = won;
   if (!first) return [];
   if (won.length === 1) {
     const hand = nameOf(first.seat);
-    return [`${wins(first.seat)} ${format(first.payout)}${hand ? ` with ${hand}` : ""}`];
+    return [`${wins(first.seat)} ${format(first.amount)}${hand ? ` with ${hand}` : ""}`];
   }
-  const total = won.reduce((a, s) => a + parseWeiString(s.payout), 0n);
+  const total = won.reduce((a, s) => a + s.amount, 0n);
   return [`${won.map((s) => name(s.seat)).join(" and ")} split ${format(total)}`];
 }
 

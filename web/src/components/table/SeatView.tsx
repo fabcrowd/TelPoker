@@ -213,7 +213,7 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
               {seat.folded ? <span className="tp-act fold a-rise">Fold<span className="sr-only">ed</span></span> : action ? <span className={`tp-act ${actionClass(action.kind)} a-rise`} data-testid={`seat-${p.seatNo}-action`} data-kind={action.kind} key={action.text}>{tagText(action, p.shortTags === true, amounts)}</span> : null}
               {/* What the hand paid takes the place of "All in", which stays for screen readers. */}
               {seat.allIn && action === null ? <span className={outcome ? "sr-only" : "tp-act allin a-rise"}>All in</span> : null}
-              {outcome ? <span className={`tp-act ${outcome.won ? "win" : "returned"} a-rise`} title={exact(outcome.wei)}>{outcome.won ? "Won" : "Returned"} {shownAmount(outcome.wei)}</span> : null}
+              {outcome ? <span className={`tp-act ${outcome.won ? "win" : "returned"} a-rise`} title={outcome.won ? exact(outcome.wei) : `Uncalled bet returned: ${exact(outcome.wei) ?? shownAmount(outcome.wei)}`}>{/* One child, so the flex tag wraps as text on the narrow stage. */}<span>{outcome.won ? "Won" : <>Uncalled<span className="sr-only"> bet returned</span></>} {shownAmount(outcome.wei)}</span></span> : null}
             </div>
             {leaving ? <span className={leavingHidden ? "sr-only" : "tp-act a-rise"}>Leaving<span className="sr-only"> after this hand</span></span> : null}
           </div>

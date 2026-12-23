@@ -1,8 +1,9 @@
 "use client";
 
-import { type HandResultView } from "@telcoinpoker/shared";
+import { parseWeiString, type HandResultView } from "@telcoinpoker/shared";
 import { useState } from "react";
 import { unitText } from "../../lib/table/amounts";
+import { uncalledReturn } from "../../lib/table/heldResult";
 import { unitName } from "../../lib/unit";
 import type { DeckVerdict } from "../../lib/table/verifyDeck";
 import { CardFace } from "./CardFace";
@@ -12,6 +13,8 @@ import styles from "./Table.module.css";
 /** The receipt after the hand (UI-DESIGN 5.9): board, shown hands, payouts, rake and the Verify button. */
 export function ResultPanel({ result, onVerify }: { result: HandResultView; onVerify: (() => Promise<DeckVerdict>) | null }) {
   const hasFees = result.seats.some((s) => s.handFee !== undefined);
+  const uncalled = uncalledReturn(result);
+  const uncalledName = result.seats.find((s) => s.seat === uncalled?.seat)?.username;
   const [verdict, setVerdict] = useState<DeckVerdict | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -53,7 +56,7 @@ export function ResultPanel({ result, onVerify }: { result: HandResultView; onVe
               </td>
               <td className="t-num">{unitText(s.committed)}</td>
               <td className="t-num" data-testid={`result-payout-${s.seat}`}>
-                {unitText(s.payout)}
+                {unitText(uncalled?.seat === s.seat ? parseWeiString(s.payout) - uncalled.amount : s.payout)}
               </td>
               {hasFees ? (
                 <td className="t-num" data-testid={`result-fee-${s.seat}`}>
@@ -64,6 +67,11 @@ export function ResultPanel({ result, onVerify }: { result: HandResultView; onVe
           ))}
         </tbody>
       </table>
+      {uncalled ? (
+        <p className="t-small c-2" data-testid="result-uncalled">
+          Uncalled bet returned to {uncalledName}: {unitText(uncalled.amount)} {unitName()}. Nobody matched this part of the bet, so it was never in the pot and is not in the payout above.
+        </p>
+      ) : null}
       <p className="t-small c-2">
         Rake: <span data-testid="result-rake">{unitText(result.rake)}</span> {unitName()}. Settled by the contract.
       </p>

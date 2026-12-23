@@ -1,6 +1,7 @@
 // The newcomer run's pure checks: each takes what was read and returns the problems (none: an empty list).
 import { ADIRI_PRESET_ENV, displayUnitFor, formatUnitAmount, type TelcoinNetwork } from "@telcoinpoker/shared";
 import { numberToHex } from "viem";
+import type { Mode } from "../../../mode.js";
 
 const UNIT = displayUnitFor(Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID));
 
@@ -54,6 +55,15 @@ export function lobbyRowProblems(table: TableFigures, row: RowText): string[] {
   if (table.houseBots > 0 && !row.name.includes(botText(table.houseBots))) problems.push(`${at}: "${row.name}" lacks "${botText(table.houseBots)}"`);
   if (table.houseBots === 0 && /\bbots?\b/i.test(row.name)) problems.push(`${at}: "${row.name}" speaks of bots, the table has none`);
   return problems;
+}
+
+/** The server's words when this network has used its claims of the day. */
+export const CAP_REFUSAL = "Too many claims from your network today. Please try again tomorrow.";
+
+/** What the test-TEL step says after Claim was pressed. Only a running site may refuse for the day's cap: a fork is its own site. */
+export function claimOutcome(mode: Mode, text: string, amount: string): "sent" | "cap" | "other" {
+  if (text.includes(`Sent ${amount} chips`)) return "sent";
+  return mode === "real" && text.includes(CAP_REFUSAL) ? "cap" : "other";
 }
 
 export interface ClaimReadings {

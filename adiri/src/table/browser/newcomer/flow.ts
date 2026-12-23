@@ -57,7 +57,8 @@ const HEADS_UP_SHOTS: TableShots = { turn: (ctx) => ctx.shot("11-table3-heads-up
 
 const NEEDED =["lobby desktop", "lobby phone", "table newcomer-1440x900", "table spectator-1280x1100", "table phone-390x844"];
 
-export async function runSteps(ctx: Ctx): Promise<{ faucet: Address; claimHash: Hex }> {
+/** Null when a running site refused the claim for the day's cap: there is no claim transaction to audit. */
+export async function runSteps(ctx: Ctx): Promise<{ faucet: Address; claimHash: Hex } | null> {
   const picked = pickTables(ctx.tables);
   await noWallet(ctx);
   await addNetwork(ctx);
@@ -75,5 +76,5 @@ export async function runSteps(ctx: Ctx): Promise<{ faucet: Address; claimHash: 
   if (missed.length > 0) throw new Error(`layout: never measured: ${missed.join(", ")}`);
   if (ctx.layout.problems.length > 0) throw new Error(`layout problems: ${ctx.layout.problems.length}`);
   ctx.ok("10. layout: lobby with the steps at 1440x900 and 390x844, table with chip figures and bot tags at 1440x900, 1280x1100 and 390x844 (touch): 0 problems");
-  return { faucet: claimed.faucet, claimHash: claimed.hash };
+  return claimed === null ? null : { faucet: claimed.faucet, claimHash: claimed.hash };
 }
