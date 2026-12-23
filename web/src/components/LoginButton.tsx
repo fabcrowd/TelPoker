@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError } from "../lib/api";
-import { isUserRejection, NO_WALLET_MESSAGE, REJECTED_MESSAGE, resolveWallet, signInWithWallet } from "../lib/wallet";
+import { NO_WALLET_MESSAGE, resolveWallet, signInWithWallet, walletErrorText } from "../lib/wallet";
 
 /** `chainId` is the tables' chain, which the wallet is moved to before it signs; null leaves the wallet's network alone. */
 export function LoginButton({ chainId }: { chainId: number | null }) {
@@ -25,9 +25,8 @@ export function LoginButton({ chainId }: { chainId: number | null }) {
       router.replace(account.profile ? "/account" : "/welcome");
       router.refresh();
     } catch (cause) {
-      if (isUserRejection(cause)) setError(REJECTED_MESSAGE);
-      else if (cause instanceof ApiError) setError(cause.message);
-      else setError(cause instanceof Error ? cause.message : "Sign-in failed. Please try again.");
+      if (cause instanceof ApiError) setError(cause.message);
+      else setError(walletErrorText(cause, "Sign-in failed. Please try again."));
       setBusy(false);
     }
   }
