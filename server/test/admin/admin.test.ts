@@ -101,6 +101,29 @@ describe("queries", () => {
     expect(days.map((d) => d.day)).toEqual([...days.map((d) => d.day)].sort().reverse());
   });
 
+  it("keeps listing and counting the transfers set aside for a top-up", async () => {
+    const topped = await freshDb();
+    await seed(topped);
+    // Alice has a current row too; Robo has only the set-aside one.
+    await topped.query(
+      `insert into faucet_claims_settled (address, amount_wei, nonce, tx_hash, client_key, created_at, confirmed_at) values
+       ($1, 1000, 0, '0xearlier', 'secret-client-ip', now() - interval '1 second', now()),
+       ($2, 2000, 3, '0xonly', 'secret-client-ip', now() - interval '2 seconds', now())`,
+      [addr(1), BOT],
+    );
+    const q = adminQueries(topped, new Set([BOT]));
+    expect(await q.totals()).toMatchObject({ claims: 5, claimsStuck: 1, claimsFailed: 0 });
+    expect((await q.players("")).map((r) => [r.username, r.claim])).toEqual([["Alice", "confirmed"], ["Robo", "confirmed"], ["Bob", "sent"]]);
+    const list = await q.claims();
+    expect(list).toHaveLength(5);
+    expect(list.filter((c) => c.address === addr(1)).map((c) => [c.tx_hash, c.amount_wei, c.state])).toEqual([
+      ["0xok", "5000000000000000", "confirmed"],
+      ["0xearlier", "1000", "confirmed"],
+    ]);
+    expect((await q.days()).reduce((n, d) => n + d.claims, 0)).toBe(5);
+    await topped.close();
+  });
+
   it("works on an empty database", async () => {
     const empty = await freshDb();
     const q = adminQueries(empty, new Set());

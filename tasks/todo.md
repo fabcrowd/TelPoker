@@ -122,6 +122,15 @@ Two visitors could not sign in on the live site. The wallet refused `personal_si
 - [x] Claim caps: the owner decided on 2026-12-23 that they stay as they are (`tasks/handoff.md`)
 - [x] A sign-in from the MetaMask phone app on the live site: the owner reported "someone joined from their mobile" on 2026-12-23, and the server log shows the reconnection pattern at 04:36:56 to 04:37:02 UTC (`tasks/handoff.md`)
 
+## Claim: 10,000,000 chips at most per profile (owner, 2026-12-23)
+
+The owner: "top up the wallet, standardize chip balances so everyone gets 10m max per profile".
+
+- [x] Claim wallet topped up (another session; about 223 test TEL on 2026-12-23)
+- [x] Every recorded claim checked against the chain (9 of 9 match)
+- [x] Server rule: an account below the current claim amount may claim the difference; never more than the amount in total
+- [ ] Deployed on the host and seen on the live site
+
 ## Goal done: UI/UX design from the poker-room research (2026-12-20)
 
 **End state:**
