@@ -1,5 +1,18 @@
-/** The proxy sets this on every request it handles and removes any value the visitor sent. */
+/**
+ * The proxy is the only place that knows the visitor's address, and sets both headers on every request it handles, removing what the
+ * visitor sent. A request can reach a render without passing the proxy (paths the matcher skips, prefetches), so the address counts
+ * only with the proof.
+ */
 export const VISITOR_ADDRESS_HEADER = "x-tp-visitor-address";
+export const VISITOR_PROOF_HEADER = "x-tp-visitor-proof";
+
+/** Lowercase hex HMAC-SHA256 of the address, keyed with the secret. Web Crypto, so the proxy at the edge and Node run the same code. */
+export async function visitorProof(secret: string, address: string): Promise<string> {
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = await crypto.subtle.sign("HMAC", key, encoder.encode(address));
+  return Array.from(new Uint8Array(mac), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
 
 /**
  * Headers a server component sends to the API on the visitor's behalf. The API trusts x-forwarded-for
