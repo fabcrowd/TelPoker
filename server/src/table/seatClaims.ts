@@ -19,6 +19,7 @@ export interface SeatClaim {
   seat: number;
   owner: Address;
   username: string;
+  claimId?: string;
 }
 
 const lower = (owner: Address): string => owner.toLowerCase();
@@ -38,9 +39,9 @@ export class SeatClaims {
   }
 
   /** Null when the owner took a claim back since `epoch` was read. */
-  add(seat: number, owner: Address, username: string, epoch: number): SeatClaim | null {
+  add(seat: number, owner: Address, username: string, epoch: number, claimId?: string): SeatClaim | null {
     if (epoch !== this.epoch(owner)) return null;
-    const claim = { seat, owner, username };
+    const claim: SeatClaim = { seat, owner, username, ...(claimId === undefined ? {} : { claimId }) };
     this.#claims.set(lower(owner), claim);
     return claim;
   }
@@ -89,6 +90,6 @@ export class SeatClaims {
   }
 
   view(): SeatClaimView[] {
-    return this.all().map(({ seat, username }) => ({ seat, username }));
+    return this.all().map(({ seat, username, claimId }) => ({ seat, username, ...(claimId === undefined ? {} : { claimId }) }));
   }
 }

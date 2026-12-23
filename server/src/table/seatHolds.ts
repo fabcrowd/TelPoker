@@ -16,14 +16,14 @@ export class SeatHolds {
     private readonly options: { ms: number; now: () => number; changed: () => void },
   ) {}
 
-  add(seat: number, owner: Address, username: string, claim = false): void {
+  add(seat: number, owner: Address, username: string, claim = false, claimId?: string): void {
     const who = owner.toLowerCase();
     this.#drop(who);
     const timer = setTimeout(() => {
       this.#holds.delete(who);
       this.options.changed();
     }, this.options.ms);
-    this.#holds.set(who, { seat, username, owner: who, untilMs: this.options.now() + this.options.ms, timer, ...(claim ? { claim } : {}) });
+    this.#holds.set(who, { seat, username, owner: who, untilMs: this.options.now() + this.options.ms, timer, ...(claim ? { claim } : {}), ...(claimId === undefined ? {} : { claimId }) });
   }
 
   /** True while the seat is held for somebody other than `owner`. */
@@ -44,7 +44,13 @@ export class SeatHolds {
   }
 
   view(): SeatHoldView[] {
-    return this.#live().map(({ seat, username, untilMs, claim }) => ({ seat, username, untilMs, ...(claim === undefined ? {} : { claim }) }));
+    return this.#live().map(({ seat, username, untilMs, claim, claimId }) => ({
+      seat,
+      username,
+      untilMs,
+      ...(claim === undefined ? {} : { claim }),
+      ...(claimId === undefined ? {} : { claimId }),
+    }));
   }
 
   #live(): Hold[] {

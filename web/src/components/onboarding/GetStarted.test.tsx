@@ -275,17 +275,37 @@ describe("GetStarted test TEL", () => {
   });
 
   it("shows the server's words when the claim is spent but no transfer arrived (it failed and is not tried again)", async () => {
-    const words = "The transfer of test TEL to this wallet failed and will not be tried again. You can use the public faucet instead.";
+    const words = "The transfer of test TEL to this wallet failed and will not be tried again.";
     post = async () => {
       throw new ApiError("FAUCET_CLAIMED", words, 409);
     };
     await show();
     fireEvent.click(claimButton()!);
     await settle();
-    expect(step("tel").getByText(words)).toBeTruthy();
-    // The server's words point to the public faucet, so the page must not say the opposite, and it gives the link.
+    expect(step("tel").getByText("The transfer of test TEL to this wallet failed and will not be tried again.")).toBeTruthy();
+    // The page points to the public faucet itself, once, so it must not say the opposite, and it gives the link.
     expect(step("tel").queryByText("This site sends them to your wallet. You do not need a faucet.")).toBeNull();
     secondSource();
+  });
+
+  const FAILED_LINE = "The transfer of test TEL to this wallet failed and will not be tried again.";
+  it.each([
+    ["is short of a buy-in", 0n, "attention", true],
+    ["has enough without it", TEL, "done", true],
+    ["is short while the claim is out for today", 0n, "attention", false],
+  ])("says that the claim failed, and offers no button, on every load, to a player who %s", async (_name, wallet, state, available) => {
+    faucet = { ...OFFER, available, failed: true };
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet });
+    for (let load = 0; load < 2; load++) {
+      cleanup();
+      await show();
+      expect(step("tel").getByRole("status").textContent).toBe(FAILED_LINE);
+      expect(screen.queryByRole("button", { name: /Claim/ })).toBeNull();
+      expect(step("tel").queryByText(/out of test TEL/)).toBeNull();
+      expect(step("tel").queryByText(SENDS)).toBeNull();
+      secondSource();
+      expect(stateOf("tel")).toBe(state);
+    }
   });
 
   it("promises no claim to a visitor when the server offers none", async () => {
@@ -441,6 +461,18 @@ describe("a claim that is on its way", () => {
       await turn("visible");
       expect(reads()).toBe(before + 1);
     });
+  });
+
+  it("says so and stops checking once the server reports that the transfer failed", async () => {
+    await pressClaim();
+    faucet = { ...OFFER, failed: true };
+    await later(5_000);
+    expect(screen.getByText("The transfer of test TEL to this wallet failed and will not be tried again.")).toBeTruthy();
+    expect(screen.queryByText(PENDING_LINE)).toBeNull();
+    expect(claimButton()).toBeNull();
+    const after = reads();
+    await later(120_000);
+    expect(reads()).toBe(after);
   });
 
   it.each([

@@ -13,8 +13,8 @@ export interface TxList {
   txs: TxRecord[];
   /** Sends a wallet transaction, tracking it in the list. Resolves true when it was included. */
   run: (label: string, call: CallData) => Promise<boolean>;
-  /** The same, but says how it ended (included, rejected, failed or unknown: no receipt yet). */
-  runOutcome: (label: string, call: CallData) => Promise<TxOutcome>;
+  /** The same, but says how it ended (included, rejected, failed or unknown: no receipt yet). A withdrawal gives its amount, which is kept with it. */
+  runOutcome: (label: string, call: CallData, amount?: bigint) => Promise<TxOutcome>;
 }
 
 // Named defaults: a new function or object on every render would change the returned list on every render.
@@ -50,16 +50,25 @@ export function useTxList(
       .filter((t) => !watched.current.has(t.hash))
       .map((t) => ({ ...t, id: nextId.current++ }));
     if (found.length === 0) return;
-    setTxs((list) => [...list, ...found.map(({ id, label, hash }): TxRecord => ({ id, label, hash, status: "sent", message: null, account: account.toLowerCase() }))]);
+    setTxs((list) => [
+      ...list,
+      ...found.map(({ id, label, hash, sentAt, amount }): TxRecord => ({ id, label, hash, sentAt, status: "sent", message: null, account: account.toLowerCase(), ...(amount === undefined ? {} : { amount: BigInt(amount) }) })),
+    ]);
     for (const { id, label, hash, sentAt, nonce } of found) {
       watched.current.add(hash);
       void watchReceipt(
         hash,
-        (update) => setTxs((list) => list.map((t) => (t.id === id ? { ...t, ...update } : t))),
+        (update) => {
+          // Unwatched means replaced, or the end of the watch: forgotten now, so that the next reload does not lock again.
+          if (update.unwatched) forgetPending(expectedChainId, account, hash);
+          setTxs((list) => list.map((t) => (t.id === id ? { ...t, ...update } : t)));
+        },
         undefined,
         { request: (read) => (readerRef.current ?? provider).request(read) },
         Date.now() - sentAt,
-        isMoneyIn(label) ? { owner: account as Address, nonce: nonce ?? null, onNonce: (n) => rememberNonce(expectedChainId, account, hash, n), wallet: provider } : undefined,
+        isMoneyIn(label) || label === "Withdraw"
+          ? { owner: account as Address, nonce: nonce ?? null, onNonce: (n) => rememberNonce(expectedChainId, account, hash, n), wallet: provider, keepWatching: !isMoneyIn(label) }
+          : undefined,
       ).then(() => {
         forgetPending(expectedChainId, account, hash);
         settledRef.current();
@@ -68,7 +77,7 @@ export function useTxList(
   }, [remember, provider, account, expectedChainId]);
 
   const runOutcome = useCallback(
-    async (label: string, call: CallData): Promise<TxOutcome> => {
+    async (label: string, call: CallData, amount?: bigint): Promise<TxOutcome> => {
       if (!provider || !account) return "failed";
       // The wallet must be on the table chain before it is asked to sign anything.
       if (!(await ensureChain())) return "failed";
@@ -79,7 +88,7 @@ export function useTxList(
         setTxs((list) => [{ id, label, hash: null, status: "failed", message: problem, account: from }, ...list]);
         return "failed";
       }
-      setTxs((list) => [{ id, label, hash: null, status: "sent", message: null, call, account: from }, ...list]);
+      setTxs((list) => [{ id, label, hash: null, status: "sent", message: null, call, account: from, amount }, ...list]);
       const keptOn = remember ? expectedChainId : null;
       let sent: Hex | null = null;
       const outcome = await sendAndTrack(
@@ -87,20 +96,23 @@ export function useTxList(
         account,
         call,
         (update) => {
-          if (update.hash !== null && update.status === "sent") {
+          // Once only: a later report must not store again what was forgotten.
+          if (update.hash !== null && update.status === "sent" && sent === null) {
             sent = update.hash;
             watched.current.add(sent);
-            if (keptOn !== null) rememberPending({ hash: sent, label, chainId: keptOn, account: from, sentAt: Date.now() });
+            if (keptOn !== null) rememberPending({ hash: sent, label, chainId: keptOn, account: from, sentAt: Date.now(), amount: amount?.toString() });
           }
+          if (update.unwatched && keptOn !== null && sent !== null) forgetPending(keptOn, account, sent);
           setTxs((list) => list.map((t) => (t.id === id ? { ...t, ...update } : t)));
         },
         undefined,
         { request: (read) => (readerRef.current ?? provider).request(read) },
-        isMoneyIn(label)
+        isMoneyIn(label) || label === "Withdraw"
           ? (nonce) => {
               if (keptOn !== null && sent !== null) rememberNonce(keptOn, account, sent, nonce);
             }
           : undefined,
+        !isMoneyIn(label),
       );
       // Settled, or given up on after the full tracking time: either way there is nothing left to restore.
       if (keptOn !== null && sent !== null) forgetPending(keptOn, account, sent);

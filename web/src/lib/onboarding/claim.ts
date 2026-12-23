@@ -6,6 +6,8 @@ import { showsChips, unitName } from "../unit";
 export const FAUCET_OFF_VIEW: FaucetView = { enabled: false, amountWei: "0", available: false, claim: null };
 export const OUT_FOR_TODAY = "The claim is out of test TEL for today.";
 export const NETWORK_OUT_FOR_TODAY = "Too many claims from your network today. You can claim again after 00:00 UTC.";
+/** The server's words for the refused press, said here without one. */
+export const CLAIM_FAILED = "The transfer of test TEL to this wallet failed and will not be tried again.";
 export const STILL_ON_ITS_WAY = "Still on its way. This page keeps checking.";
 export const onItsWay = (): string => `Your ${unitName()} ${showsChips() ? "are on their" : "is on its"} way. This can take a minute.`;
 

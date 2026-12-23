@@ -1,5 +1,5 @@
 // A claim whose transfer was sent but is not confirmed: ask the server again, often at first and then slowly, until it shows up.
-import type { FaucetClaimView } from "@telcoinpoker/shared";
+import type { FaucetClaimView, FaucetView } from "@telcoinpoker/shared";
 import { useCallback, useEffect, useState } from "react";
 import { loadFaucet } from "./claim";
 
@@ -9,7 +9,7 @@ export const CLAIM_SLOW_POLL_MS = 30_000;
 
 export type ClaimWatch = "idle" | "waiting" | "slow";
 
-export function useClaimWatch(onFound: (claim: FaucetClaimView) => void): { watch: ClaimWatch; start: () => void; stop: () => void } {
+export function useClaimWatch(onFound: (claim: FaucetClaimView) => void, onFailed: (view: FaucetView) => void): { watch: ClaimWatch; start: () => void; stop: () => void } {
   const [watch, setWatch] = useState<ClaimWatch>("idle");
   // A new press starts the quick checks over; turning slow must not restart the loop.
   const [round, setRound] = useState(0);
@@ -39,6 +39,12 @@ export function useClaimWatch(onFound: (claim: FaucetClaimView) => void): { watc
         onFound(view.claim);
         return;
       }
+      // Nothing will arrive: there is nothing left to wait for.
+      if (view?.failed) {
+        setWatch("idle");
+        onFailed(view);
+        return;
+      }
       if (tries >= CLAIM_POLL_TRIES) setWatch("slow");
       next();
     };
@@ -56,7 +62,7 @@ export function useClaimWatch(onFound: (claim: FaucetClaimView) => void): { watc
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [watching, round, onFound]);
+  }, [watching, round, onFound, onFailed]);
 
   const start = useCallback(() => {
     setWatch("waiting");

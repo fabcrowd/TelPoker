@@ -37,8 +37,9 @@ const unavailable = (): FaucetError => new FaucetError(503, "FAUCET_UNAVAILABLE"
 const claimed = (): FaucetError => new FaucetError(409, "FAUCET_CLAIMED", "This account has already claimed its test TEL.");
 const pending = (): FaucetError => new FaucetError(409, "FAUCET_PENDING", "Your test TEL is on its way. Please check again in a few minutes.");
 
+// No word about the public faucet: the page puts its own line with the link under every refusal.
 const failed = (): FaucetError =>
-  new FaucetError(409, "FAUCET_CLAIMED", "The transfer of test TEL to this wallet failed and will not be tried again. You can use the public faucet instead.");
+  new FaucetError(409, "FAUCET_CLAIMED", "The transfer of test TEL to this wallet failed and will not be tried again.");
 
 const claimView = (amountWei: bigint, txHash: Hex, createdAt: Date): FaucetClaimView => ({
   amountWei: amountWei.toString(),
@@ -60,9 +61,10 @@ export class FaucetService {
   async view(caller: Address | null, clientKey: string | null = null): Promise<FaucetView> {
     const { claimWei, repo } = this.#deps;
     // Before the counts: a row that is released here no longer counts.
-    const { claim, amountWei } = caller ? await this.#ownStanding(caller) : { claim: null, amountWei: claimWei };
+    const { claim, amountWei, failed } = caller ? await this.#ownStanding(caller) : { claim: null, amountWei: claimWei, failed: false };
     const available = (await this.#claimsLeftToday()) && (await this.#funded(amountWei));
-    const view: FaucetView = { enabled: true, amountWei: amountWei.toString(), available, claim };
+    // `failed` leaves `available` alone: a page older than the field would read false as "out for today".
+    const view: FaucetView = { enabled: true, amountWei: amountWei.toString(), available, claim, ...(failed ? { failed } : {}) };
     if (!available || claim || clientKey === null || !(await this.#networkUsedUp(clientKey, this.#deps.now()))) return view;
     // A claim already in flight is settled before the cap is looked at, so its account may still ask. A confirmed row
     // means a top-up, which the cap refuses like a first claim.
@@ -130,7 +132,7 @@ export class FaucetService {
    * For the view, after settling a row in flight: what a claim would give, or, when the account can have no more, all it
    * received with its last confirmed transfer. A chain that cannot be read leaves the row as it is.
    */
-  async #ownStanding(address: Address): Promise<{ claim: FaucetClaimView | null; amountWei: bigint }> {
+  async #ownStanding(address: Address): Promise<{ claim: FaucetClaimView | null; amountWei: bigint; failed?: true }> {
     const { repo, claimWei, log } = this.#deps;
     const full = { claim: null, amountWei: claimWei };
     let row = await repo.find(address);
@@ -144,8 +146,8 @@ export class FaucetService {
     const confirmed = row?.confirmedAt ? row : null;
     const unfinished = row !== null && confirmed === null;
     const { owed, received, latest } = await this.#standing(address, confirmed);
-    // A first claim that failed or is in flight: the claim itself says which.
-    if (unfinished && !latest) return full;
+    // A first claim that failed or is in flight.
+    if (unfinished && !latest) return row?.failedAt ? { ...full, failed: true } : full;
     // A failed top-up is final, so nothing is offered for it.
     if (!(unfinished && row?.failedAt) && owed > 0n) return { claim: null, amountWei: owed };
     const shown = confirmed ?? latest;
