@@ -15,8 +15,8 @@ export function buildApiHeaders(cookie: string, forwardedFor: string | null): Re
  * Tells the API which visitor a server-to-server call is for, so its rate limits count the visitor and not the web host. The secret proves
  * that the call comes from this web tier. Empty without the secret, or when the visitor's address is unknown.
  */
-export function buildSsrIdentity(secret: string | undefined, incoming: Headers): Record<string, string> {
-  // Netlify sets this header itself, over anything the visitor sent. x-forwarded-for is no substitute: a visitor can set it.
-  const visitor = incoming.get("x-nf-client-connection-ip")?.trim();
+export function buildSsrIdentity(secret: string | undefined, visitor: string | null): Record<string, string> {
+  // The address comes from Netlify's request context. No request header will do: a visitor can set x-forwarded-for, and inside
+  // Netlify's Next.js function x-nf-client-connection-ip holds one of Netlify's own addresses, not the visitor's.
   return secret && visitor ? { "x-tp-ssr-secret": secret, "x-tp-client-ip": visitor } : {};
 }
