@@ -67,6 +67,7 @@ type PortraitOptions = { readonly [P in keyof Look]: readonly PortraitOption<Loo
 
 // The parts a player can choose, each list in order of first appearance in LOOKS. A stored code holds the option numbers (the index in these lists):
 // append new options, never remove or reorder one.
+// The page deploys before the server, so an appended option cannot be saved until the server that knows it is running (it answers 400 for an unknown number).
 export const PORTRAIT_OPTIONS: PortraitOptions = {
   disc: [
     { value: "#c9963a", name: "Brass" },

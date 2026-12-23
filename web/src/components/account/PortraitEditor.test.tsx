@@ -176,6 +176,95 @@ describe("the portrait setting", () => {
     expect(screen.queryByTestId("account-message")).toBeNull();
   });
 
+  /** A save the server has not answered yet, and the answer when the test is ready to give it. */
+  function pending() {
+    let resolve!: (value: never) => void;
+    vi.mocked(apiRequest).mockReturnValue(new Promise<never>((done) => (resolve = done)));
+    return (stored: MyProfile) => resolve(answer(stored));
+  }
+  const resultArea = () => screen.getByTestId("portrait-editor").querySelector("[aria-live]") as HTMLElement;
+  const stored = { ...profile, portrait: "3.0.5.2.9.1" };
+
+  it("moves focus to the result after a save", async () => {
+    render(<AccountSettings profile={profile} />);
+    fireEvent.click(radio("hair", otherHair));
+    save().focus();
+    fireEvent.click(save());
+    await screen.findByText("Portrait saved.");
+    await waitFor(() => expect(document.activeElement).toBe(resultArea()));
+  });
+
+  it("moves focus to the result after a reset", async () => {
+    render(<AccountSettings profile={stored} />);
+    screen.getByTestId("portrait-reset").focus();
+    fireEvent.click(screen.getByTestId("portrait-reset"));
+    await screen.findByText("Automatic portrait restored.");
+    await waitFor(() => expect(document.activeElement).toBe(resultArea()));
+  });
+
+  it("moves focus to the result after a save that failed", async () => {
+    vi.mocked(apiRequest).mockRejectedValue(new Error("That portrait was refused."));
+    render(<AccountSettings profile={profile} />);
+    fireEvent.click(radio("hair", otherHair));
+    fireEvent.click(save());
+    await screen.findByTestId("account-error");
+    await waitFor(() => expect(document.activeElement).toBe(resultArea()));
+  });
+
+  it("takes no choice while a reset is on its way", async () => {
+    const respond = pending();
+    render(<AccountSettings profile={stored} />);
+    fireEvent.click(screen.getByTestId("portrait-reset"));
+    const radios = screen.getByTestId("portrait-editor").querySelectorAll<HTMLInputElement>("input[type=radio]");
+    expect([...radios].every((input) => input.matches(":disabled"))).toBe(true);
+    respond(profile);
+    await screen.findByText("Automatic portrait restored.");
+    expect([...radios].some((input) => input.matches(":disabled"))).toBe(false);
+  });
+
+  it("says Saving while the save is on its way, in the same area as the result", async () => {
+    const respond = pending();
+    render(<AccountSettings profile={profile} />);
+    fireEvent.click(radio("hair", otherHair));
+    const code = drawn()!;
+    fireEvent.click(save());
+    expect(resultArea().textContent).toBe("Saving\u2026");
+    expect(screen.getByTestId("portrait-editor").querySelectorAll("[aria-live]")).toHaveLength(1);
+    respond({ ...profile, portrait: code });
+    await screen.findByText("Portrait saved.");
+    expect(resultArea().textContent).toBe("Portrait saved.");
+  });
+
+  it("does not say Saving in the portrait row for another setting", () => {
+    pending();
+    render(<AccountSettings profile={profile} />);
+    fireEvent.click(screen.getByTestId("show-on-leaderboards"));
+    expect(resultArea().textContent).toBe("");
+  });
+
+  it("shows the automatic portrait as soon as a reset is stored, with nothing to save", async () => {
+    render(<AccountSettings profile={stored} />);
+    fireEvent.click(screen.getByTestId("portrait-reset"));
+    await screen.findByText("Automatic portrait restored.");
+    expect(drawn()).toBe(automatic);
+    expect(save().disabled).toBe(true);
+  });
+
+  it("has nothing to save after a save, before the page has the saved profile", async () => {
+    render(<AccountSettings profile={profile} />);
+    fireEvent.click(radio("hair", otherHair));
+    const code = drawn();
+    fireEvent.click(save());
+    await screen.findByText("Portrait saved.");
+    expect(drawn()).toBe(code);
+    expect(save().disabled).toBe(true);
+    // Choosing something else makes it unsaved, and choosing the saved one again does not.
+    fireEvent.click(radio("hair", automaticPortrait("night_owl").hair));
+    expect(save().disabled).toBe(false);
+    fireEvent.click(radio("hair", otherHair));
+    expect(save().disabled).toBe(true);
+  });
+
   it("has no row when the server is older than the feature", () => {
     render(<AccountSettings profile={{ ...profile, portrait: undefined }} />);
     expect(screen.queryByTestId("portrait-editor")).toBeNull();

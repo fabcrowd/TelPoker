@@ -1,7 +1,7 @@
 "use client";
 
 import { formatPortrait, parsePortrait, PORTRAIT_PARTS, type MyProfile, type PortraitChoice, type PortraitPart } from "@telcoinpoker/shared";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import settings from "../AccountSettings.module.css";
 import { automaticPortrait, Portrait, PORTRAIT_OPTIONS } from "../table/Portrait";
 import styles from "./PortraitEditor.module.css";
@@ -22,13 +22,29 @@ export interface PortraitEditorProps {
 export function PortraitEditor({ profile, busy, onPatch, notice, onEdit }: PortraitEditorProps) {
   // Null follows what is stored, so the row shows the new state when the page is refreshed.
   const [draft, setDraft] = useState<PortraitChoice | null>(null);
+  // What the server confirmed, which counts as stored for as long as the page still holds the profile from before it.
+  const [sent, setSent] = useState<{ over: MyProfile["portrait"]; choice: PortraitChoice } | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [finished, setFinished] = useState(0);
+  const result = useRef<HTMLDivElement>(null);
   const stored = profile.portrait ? parsePortrait(profile.portrait) : null;
-  const current = stored ?? automaticPortrait(profile.username);
+  const current = sent && sent.over === profile.portrait ? sent.choice : (stored ?? automaticPortrait(profile.username));
   const choice = draft ?? current;
   const code = formatPortrait(choice);
 
-  async function onReset() {
-    if (await onPatch({ portrait: null }, "Automatic portrait restored.")) setDraft(null);
+  // The pressed button is then disabled or gone, which would drop a keyboard user's focus to the page body. An effect, so the result is already there to be read.
+  useEffect(() => {
+    if (finished) result.current?.focus();
+  }, [finished]);
+
+  async function store(portrait: string | null, next: PortraitChoice, done: string) {
+    setSaving(true);
+    if (await onPatch({ portrait }, done)) {
+      setSent({ over: profile.portrait, choice: next });
+      setDraft(next);
+    }
+    setSaving(false);
+    setFinished((count) => count + 1);
   }
 
   return (
@@ -54,6 +70,7 @@ export function PortraitEditor({ profile, busy, onPatch, notice, onEdit }: Portr
                       name={`portrait-${part}`}
                       value={n}
                       checked={choice[part] === n}
+                      disabled={busy}
                       onChange={() => {
                         setDraft({ ...choice, [part]: n });
                         onEdit();
@@ -75,18 +92,18 @@ export function PortraitEditor({ profile, busy, onPatch, notice, onEdit }: Portr
             type="button"
             className="btn btn-secondary"
             disabled={busy || code === formatPortrait(current)}
-            onClick={() => onPatch({ portrait: code }, "Portrait saved.")}
+            onClick={() => store(code, choice, "Portrait saved.")}
             data-testid="portrait-save"
           >
             Save portrait
           </button>
           {profile.portrait ? (
-            <button type="button" className="btn btn-secondary" disabled={busy} onClick={onReset} data-testid="portrait-reset">
+            <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => store(null, automaticPortrait(profile.username), "Automatic portrait restored.")} data-testid="portrait-reset">
               Use the automatic portrait
             </button>
           ) : null}
-          <div className={styles.notice} aria-live="polite">
-            {notice}
+          <div ref={result} tabIndex={-1} className={styles.notice} aria-live="polite">
+            {saving ? <p>Saving…</p> : notice}
           </div>
         </div>
       </div>
