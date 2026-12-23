@@ -56,7 +56,11 @@ async function drainOne(target: LaunchTarget, key: DrainKey, tables: readonly Ta
  * With the server, the bots and (for gifts) the admin process stopped: every named key leaves its seat, withdraws its lobby
  * balance and sends its wallet away. False when a key was not drained.
  */
-export async function drain(target: LaunchTarget, options: DrainOptions, targetArgs: string, print: (line: string) => void): Promise<boolean> {
+export async function drain(
+  target: LaunchTarget, options: DrainOptions, targetArgs: string, print: (line: string) => void,
+  // The reads of the plan and its refusals; a test hands in a fake chain.
+  client: PublicClient = createReadClient(target.mode, transportFor(target.mode)),
+): Promise<boolean> {
   const record = loadRecord(target);
   // A new deployment needs a new relayer key, so this tells a key folder of another deployment, whose seats and balances are in
   // other contracts. The operator key stands in when the relayer key is lost.
@@ -76,7 +80,6 @@ export async function drain(target: LaunchTarget, options: DrainOptions, targetA
   const refusal = returnRefusal(options.returnTo, keys, Object.values(record.contracts));
   if (refusal !== null) throw new Error(refusal);
 
-  const client = createReadClient(target.mode, transportFor(target.mode));
   const chainId = await client.getChainId();
   if (chainId !== ADIRI.chainId) throw new Error(`the RPC reports chain ${chainId}, the Adiri preset is ${ADIRI.chainId}. Nothing was sent.`);
   const readers: ChainReader[] = record.tables.map((t) => ({ client, deployment: deploymentOf(record, t.id) }));
