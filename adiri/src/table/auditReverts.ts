@@ -7,6 +7,8 @@ const same = (a: Address, b: Address): boolean => a.toLowerCase() === b.toLowerC
 const EXPECTED_ERRORS: Readonly<Record<string, readonly string[]>> = {
   timeout: ["TooEarly", "BadPhase"],
   voidHand: ["NotVoidable"],
+  // A player's own leave or key change, a key's expiry, or a pause can land between the simulation and the inclusion.
+  openHand: ["NotEnoughPlayers", "PausedError"],
   buyIn: ["SeatTaken", "AlreadySeated", "InsufficientBalance", "BadSigner", "Expired", "NonceAlreadyUsed"],
   requestLeave: ["NotSeated", "AlreadyLeaving", "BadSigner", "Expired", "NonceAlreadyUsed"],
 };
@@ -19,7 +21,7 @@ export const isRevertTolerableOf = (fn: string): boolean => EXPECTED_ERRORS[fn] 
 /**
  * A reverted call of the relayer to the ledger that the server is built to survive. `timeout` and `voidHand` are retried when
  * the chain says it is too early; a player can make a relayed `buyIn` or `requestLeave` revert from its own wallet between
- * the simulation and the inclusion. This looks only at the kind of call: revertProblem says whether this one is accepted.
+ * the simulation and the inclusion, and an `openHand` the same way (the server then opens no hand). This looks only at the kind of call: revertProblem says whether this one is accepted.
  * Every other reverted transaction is a problem.
  */
 export function isSurvivableRevert(tx: ChainTx, addresses: Pick<AuditInput["addresses"], "relayer" | "ledger">): boolean {

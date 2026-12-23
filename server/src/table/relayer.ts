@@ -1,7 +1,7 @@
 // One hot key, one nonce line. Sends in submission order with explicit gas limits (no estimateGas for queued calls),
 // at most MAX_PENDING transactions in flight, EIP-1559 fees under a ceiling, and a long receipt wait (real Adiri
 // blocks can be minutes apart). A failed send, timeout or zero-fee receipt halts it for good, and so does a revert of any call
-// but a player-signed buy-in or leave, or a removeSeat, which fails that one request (the nonce is spent, the line goes on).
+// but a player-signed buy-in or leave, a removeSeat or an openHand, which fails that one request (the nonce is spent, the line goes on).
 import type { Address, Hex } from "viem";
 import { pollReceipt } from "./receiptPoll";
 import type { TxTiming } from "./txTimings";
@@ -284,9 +284,10 @@ export class Relayer {
       this.#o.onReceipt?.({ kind, handId, sentAtMs, seenAtMs: receipt.seenAtMs, blockNumber: receipt.blockNumber, blockTimestamp: receipt.blockTimestamp });
       if (receipt.gasUsed * receipt.effectiveGasPrice <= 0n) return this.#fail(`${kind} paid no fee (${hash})`);
       if (receipt.status !== "success") {
-        // Only a request a player signed may fail alone; a reverted hand-flow call means the table disagrees with the chain.
+        // Only a request a player signed, openHand and removeSeat may fail alone; any other reverted hand-flow call means the table disagrees with the chain.
         // removeSeat loses a race against the player's own leave: the table re-reads the seat and halts only if it is still held.
-        if (kind === "buyIn" || kind === "requestLeave" || kind === "removeSeat") throw new CallRevertedError(kind);
+        // openHand loses the same race (a direct leave, a revoked or expired session key, a pause): no hand opens and the table looks again.
+        if (kind === "openHand" || kind === "buyIn" || kind === "requestLeave" || kind === "removeSeat") throw new CallRevertedError(kind);
         if (TIME_GATED.has(kind)) throw new TimeGatedRevertError(kind, receipt.blockNumber, hash);
         return this.#fail(`${kind} reverted (${hash})`);
       }
