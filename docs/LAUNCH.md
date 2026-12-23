@@ -20,7 +20,7 @@ Commands on the host run from the repository folder. `dc` stands for `docker com
                                        |   +--> Telcoin Network RPC (Adiri, chain 2017)
                                      postgres  accounts and statistics
                                      backup    a database dump every day
-                                     admin     the operator's dashboard; loopback only, no public address
+                                     admin     the operator's dashboard at /admin, behind a password
 
  GitHub Actions: tests every change; builds the server image and puts it in ghcr.io
 ```
@@ -162,7 +162,7 @@ On 2026-12-22 the package could be pulled without a login, so the VPS needs no t
    ```
    cp infra/.env.example infra/.env
    chmod 600 infra/.env
-   openssl rand -hex 32    # once for POSTGRES_PASSWORD, once for SSR_SHARED_SECRET
+   openssl rand -hex 32    # once each for POSTGRES_PASSWORD, SSR_SHARED_SECRET and ADMIN_PASSWORD
    nano infra/.env
    ```
 
@@ -213,11 +213,13 @@ If the certificate does not arrive, read `dc logs caddy`. The usual causes are a
 
 ## 9. Day-to-day
 
-**The admin dashboard.** `npm run admin` on the operator's own computer opens an SSH tunnel to the host and then http://127.0.0.1:4300 in the browser. Ctrl+C closes it. The page shows what needs attention, the tables, the last 14 days, the players and the test-TEL claims, and refreshes every 15 seconds.
+**The admin dashboard.** Open https://telcoinpoker.com/admin. The browser asks for a user name (anything) and the password, `ADMIN_PASSWORD` in `infra/.env` on the host. The page shows what needs attention, the tables, the last 14 days, the players and the test-TEL claims, and refreshes every 15 seconds.
 
-- It has no public address and no login: the SSH key is the login. The port is published on the host's loopback address only. Never change `127.0.0.1:4300:4300` in `infra/docker-compose.yml`, and never give Caddy a route to it.
+- The web app forwards `/admin` to the API host (`web/next.config.ts`), and Caddy forwards it to the `admin` service.
 - It is read-only: it has no route that writes, and it opens every database transaction read-only. It holds no key, so pausing, flagging and funding stay with the `launch:` commands. It shows wallets beside usernames, which the public site never does: keep screenshots private.
-- First start, or an update of the dashboard alone, without touching the running tables. On the host, with the SHA of a commit that has an image: `git pull`, then `SERVER_IMAGE=ghcr.io/fabcrowd/telcoinpoker-server:<SHA> docker compose -f infra/docker-compose.yml up -d --no-deps admin`. Until `infra/.env` names an image at least that new, a plain `dc up -d` puts the dashboard on the older image, where it cannot start.
+- There is no lockout after wrong passwords, so keep a long random one: `openssl rand -hex 32`. To change it, edit `infra/.env` and run `dc up -d --no-deps admin`.
+- First start on a host that ran without it: `git pull`, add `ADMIN_PASSWORD` to `infra/.env`, start it with the command below, then `dc restart caddy` (open game channels drop and the pages connect again).
+- An update of the dashboard alone, without touching the running tables: `SERVER_IMAGE=ghcr.io/fabcrowd/telcoinpoker-server:<SHA> docker compose -f infra/docker-compose.yml up -d --no-deps admin`. A later plain `dc up -d` puts it back on the image that `infra/.env` names.
 - No answer: `dc ps admin` and `dc logs admin`.
 
 **Logs.** `dc logs -f --tail 200 server`, and the same for `caddy`, `postgres` and `backup`. Docker keeps the last 100 MB of each.

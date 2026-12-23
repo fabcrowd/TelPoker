@@ -419,6 +419,7 @@
 .tp-stage.portrait .tp-seat.is-hero .tp-plate .stack { font-size: max(20px, calc(16px / var(--fit, 1))); }
 .tp-stage.portrait .tp-act { font-size: max(11px, calc(11.1px / var(--fit, 1))); }
 .tp-stage.portrait .tp-bet .amt { font-size: max(12px, calc(11.1px / var(--fit, 1))); padding: 1px 3px; }
+.tp-stage.portrait .tp-dealer { font-size: max(13px, calc(11.2px / var(--fit, 1))); }
 .tp-stage.portrait .tp-pot .label { font-size: max(12px, calc(11.1px / var(--fit, 1))); line-height: 1.2; }
 .tp-stage.portrait .tp-plate .t-small { font-size: max(11px, calc(11.2px / var(--fit, 1))); line-height: 1.2; }
 

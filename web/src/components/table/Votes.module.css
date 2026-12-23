@@ -19,3 +19,5 @@
   .bar { flex-wrap: nowrap; justify-content: space-between; gap: 8px; padding: 4px 10px; font-size: 13px; line-height: 1.3; }
   .clock { min-width: 28px; font-size: 12px; }
 }
+/* On the narrow stage the chat line shares this row; both would take too much from the table. */
+.bar ~ * { display: none; }

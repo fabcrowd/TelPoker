@@ -403,8 +403,8 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
       <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`}>
         <div>
           {votes !== null && !noTable ? <VoteBar votes={votes} me={username} onCast={onCastVote} /> : null}
-          {/* While a vote runs, its bar has the room of the chat line. */}
-          {portrait && chatGlance && !votes?.open ? (
+          {/* The chat line gives way to the vote bar (Votes.module.css). */}
+          {portrait && chatGlance ? (
             <div className={chatStyles.ticker}>
               <ChatGlance {...chatGlance} testId="chat-ticker" />
             </div>
