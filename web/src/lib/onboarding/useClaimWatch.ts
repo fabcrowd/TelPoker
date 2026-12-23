@@ -1,6 +1,6 @@
 // A claim whose transfer was sent but is not confirmed: ask the server again for about two minutes, until it shows up.
 import type { FaucetClaimView } from "@telcoinpoker/shared";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { loadFaucet } from "./claim";
 
 export const CLAIM_POLL_MS = 5_000;
@@ -8,7 +8,7 @@ export const CLAIM_POLL_TRIES = 24;
 
 export type ClaimWatch = "idle" | "waiting" | "gave-up";
 
-export function useClaimWatch(onFound: (claim: FaucetClaimView) => void): { watch: ClaimWatch; start: () => void } {
+export function useClaimWatch(onFound: (claim: FaucetClaimView) => void): { watch: ClaimWatch; start: () => void; stop: () => void } {
   const [watch, setWatch] = useState<ClaimWatch>("idle");
 
   useEffect(() => {
@@ -34,5 +34,7 @@ export function useClaimWatch(onFound: (claim: FaucetClaimView) => void): { watc
     };
   }, [watch, onFound]);
 
-  return { watch, start: () => setWatch("waiting") };
+  const start = useCallback(() => setWatch("waiting"), []);
+  const stop = useCallback(() => setWatch("idle"), []);
+  return { watch, start, stop };
 }

@@ -6,7 +6,7 @@ import { ADIRI } from "../../../network.js";
 import { RunLog, type Actor } from "../../chain.js";
 import type { ChainReader } from "../chainView.js";
 import { watchPage } from "../launch.js";
-import { markPhone } from "../phone.js";
+import { markPhone, PHONE_CONTEXT } from "../phone.js";
 import type { Player } from "../player.js";
 import { PlayerWallet } from "../walletBridge.js";
 import type { TableFigures } from "./expect.js";
@@ -35,7 +35,7 @@ export interface Ctx {
   chains: WalletChains;
   layout: LayoutLog;
   /** A second wallet with nothing in it that does not know Adiri: the sign-in path that adds the network. */
-  probe: () => Promise<{ page: Page; chains: WalletChains }>;
+  probe: (options?: { phone?: boolean }) => Promise<{ page: Page; chains: WalletChains; player: Player }>;
   print: (line: string) => void;
   shot: Shoot;
   /** Fork only: fail on purpose once seated at the table without bots, to prove the recovery. */
@@ -75,8 +75,8 @@ export interface NewcomerWallet {
   chains: WalletChains;
 }
 
-export async function openNewcomer(browser: Browser, mode: Mode, username: string, wallet: NewcomerWallet, log: RunLog): Promise<Player> {
-  const page = await openPage(browser, mode, { viewport: { width: 1440, height: 900 } });
+export async function openNewcomer(browser: Browser, mode: Mode, username: string, wallet: NewcomerWallet, log: RunLog, phone = false): Promise<Player> {
+  const page = await openPage(browser, mode, phone ? PHONE_CONTEXT : { viewport: { width: 1440, height: 900 } }, phone);
   const bridge = new PlayerWallet(wallet.actor, wallet.account, log, wallet.chains);
   await bridge.install(page);
   const logs = watchPage(page);

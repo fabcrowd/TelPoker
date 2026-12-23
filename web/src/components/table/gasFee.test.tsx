@@ -24,7 +24,7 @@ describe("hand fee on the page", () => {
     const { unmount } = render(<TopBar tableId={1} state={withFee} lobby={null} seated={false} drawerOpen={false} onToggleDrawer={() => {}} onLeave={() => {}} />);
     expect(screen.getByTestId("hand-fee").textContent).toBe("Hand fee 0.00001 TEL per hand");
     unmount();
-    const sit = render(<SitPanel seat={0} rules={feeRules} lobby={null} onConfirm={() => {}} onCancel={() => {}} />);
+    const sit = render(<SitPanel seat={0} rules={feeRules} lobby={null} onConfirm={() => {}} onCancel={() => {}} onOpenCashier={() => {}} />);
     expect(screen.getByTestId("sit-hand-fee").textContent).toContain("Hand fee 0.00001 TEL per hand");
     expect(screen.getByTestId("sit-hand-fee").textContent).toContain("Each hand you are dealt into costs this fee. It repays the gas the table pays to put your hand on chain. A voided hand refunds it.");
     sit.unmount();
@@ -32,7 +32,7 @@ describe("hand fee on the page", () => {
       const bar = render(<TopBar tableId={1} state={{ ...tableState(), rules: none }} lobby={null} seated={false} drawerOpen={false} onToggleDrawer={() => {}} onLeave={() => {}} />);
       expect(screen.queryByTestId("hand-fee")).toBeNull();
       bar.unmount();
-      const panel = render(<SitPanel seat={0} rules={none} lobby={null} onConfirm={() => {}} onCancel={() => {}} />);
+      const panel = render(<SitPanel seat={0} rules={none} lobby={null} onConfirm={() => {}} onCancel={() => {}} onOpenCashier={() => {}} />);
       expect(screen.queryByTestId("sit-hand-fee")).toBeNull();
       panel.unmount();
     }

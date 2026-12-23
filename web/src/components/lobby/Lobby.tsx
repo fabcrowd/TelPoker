@@ -1,11 +1,13 @@
 "use client";
 
-import type { LobbyTableView, MyAccount } from "@telcoinpoker/shared";
+import { ADIRI_PRESET_ENV, type LobbyTableView, type MyAccount } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { loadTables } from "../../lib/lobby/load";
-import { filterTables, quickSeat, summary, type LobbyFilter } from "../../lib/lobby/tables";
+import { loadBalances, loadTables, type Balances } from "../../lib/lobby/load";
+import { filterTables, mySeat, quickSeat, summary, type LobbyFilter } from "../../lib/lobby/tables";
 import { usePolled } from "../../lib/lobby/usePolled";
+import { reach } from "../../lib/table/funds";
+import { unitName } from "../../lib/unit";
 import { Faq } from "../faq/Faq";
 import { GetStarted } from "../onboarding/GetStarted";
 import { OnboardingScope } from "../onboarding/OnboardingScope";
@@ -17,6 +19,9 @@ import { TableList } from "./TableList";
 import { TablePreview } from "./TablePreview";
 
 const REFRESH_MS = 5_000;
+/** Slower than the table list: these reads go to the chain's public endpoint. */
+const BALANCES_MS = 15_000;
+const ADIRI_CHAIN_ID = Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID);
 const NO_FILTER: LobbyFilter = { hideFull: false, search: "" };
 /** Only for a page that never saw a table listed: the cashier needs some table page to open on. */
 const FALLBACK_TABLE = 1;
@@ -49,7 +54,14 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
   const visible = canFilter ? filterTables(all, filter) : all;
   const selected = visible.find((t) => t.id === selectedId) ?? visible[0] ?? null;
   const username = me?.profile?.username ?? null;
-  const quick = quickSeat(visible, username);
+  const owner = me?.address ?? null;
+  const money = useMoney(owner, all.length > 0, moneyRound);
+  const reachWei = money.balances === null ? null : reach(money.balances);
+  const quick = quickSeat(visible, username, reachWei);
+  const affordable = quickSeat(all, username, reachWei);
+  // There is a seat, but none this player can pay for: the steps say where chips come from. They exist on Adiri only, and not for a seated player.
+  const seated = all.some((t) => mySeat(t, username) !== null);
+  const needsChips = affordable === null && !seated && quickSeat(all, username) !== null && chainId === ADIRI_CHAIN_ID;
 
   return (
     <OnboardingScope chainId={chainId} me={me} tables={all} onClaimed={rereadMoney}>
@@ -71,6 +83,10 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
                   <ZapIcon />
                   Quick seat
                 </Link>
+              ) : needsChips ? (
+                <a href="#get-started" className={`${styles.btn} ${styles.primary}`} data-testid="lobby-get-chips">
+                  Get {unitName()} to play
+                </a>
               ) : null}
             </div>
           ) : null}
@@ -84,7 +100,7 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
 
         <div className={styles.layout} data-testid="lobby-content" data-stale={lost}>
           <div className={styles.main} id="tables">
-            <GetStarted chainId={chainId} me={me} tables={all} pickHref="#tables" signInHere />
+            <GetStarted chainId={chainId} me={me} tables={all} pickHref={affordable === null ? "#table-list" : `/table/${affordable.id}`} signInHere />
             {tables === null ? (
               <section className={`${styles.panel} ${styles.message}`} data-testid="lobby-unknown">
                 <h2 className={styles.h2}>The table list has not loaded</h2>
@@ -106,7 +122,9 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
                 </button>
               </section>
             ) : (
-              <TableList tables={visible} selected={selected} onSelect={setSelectedId} username={username} />
+              <div id="table-list">
+                <TableList tables={visible} selected={selected} onSelect={setSelectedId} username={username} />
+              </div>
             )}
           </div>
 
@@ -119,7 +137,7 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
             {me === null ? (
               <SignInPanel />
             ) : selected ? (
-              <MoneyPanel key={me.address} owner={me.address} username={username} tables={all} tablesLost={lost} cashierTable={selected.id} round={moneyRound} />
+              <MoneyPanel balances={money.balances} lost={money.lost} username={username} tables={all} tablesLost={lost} cashierTable={selected.id} />
             ) : all.length === 0 ? (
               <CashierPanel table={lastListed.current} />
             ) : null}
@@ -131,6 +149,21 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
       </div>
     </OnboardingScope>
   );
+}
+
+interface Money {
+  balances: Balances | null;
+  lost: boolean;
+}
+
+/** The player's balances, for the money panel and for Quick seat. A balance that cannot be read, or that is another account's, is null. */
+function useMoney(owner: MyAccount["address"] | null, enabled: boolean, round: number): Money {
+  const load = async (): Promise<{ owner: string; balances: Balances } | null> => (owner === null ? null : { owner, balances: await loadBalances(owner) });
+  // Another account is another question: it is asked at once.
+  const asked = useRef({ owner, count: 0 });
+  if (asked.current.owner !== owner) asked.current = { owner, count: asked.current.count + 1 };
+  const { value, lost } = usePolled(load, { initial: null, intervalMs: BALANCES_MS, enabled: enabled && owner !== null, round: round + asked.current.count });
+  return { balances: lost || value === null || value.owner !== owner ? null : value.balances, lost };
 }
 
 function Filters({ filter, onChange }: { filter: LobbyFilter; onChange: (next: LobbyFilter) => void }) {

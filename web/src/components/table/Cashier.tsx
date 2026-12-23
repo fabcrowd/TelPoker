@@ -1,6 +1,7 @@
 "use client";
 
 import { ADIRI_FAUCET_URL, parseWeiString, type TableRulesView, type TableServiceConfig } from "@telcoinpoker/shared";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { privateKeyToAccount } from "viem/accounts";
 import { parseAmount, parseAmountMessage } from "../../lib/parseTel";
@@ -9,7 +10,10 @@ import { showsChips, unitName } from "../../lib/unit";
 import { authorizeCall, depositAndAuthorizeCall, depositCall, withdrawCall, type CallData } from "../../lib/table/chain";
 import { parseEarlierVaults } from "../../lib/table/earlierVaults";
 import { feeText } from "../../lib/table/fee";
+import { missingFor, suggestedDeposit } from "../../lib/table/funds";
+import { claimOpen } from "../../lib/onboarding/useFaucet";
 import { EarlierVaults } from "./EarlierVaults";
+import { TableClaim, type TableClaimState } from "./TableClaim";
 import { renewSessionKey, requestBusy, withCandidateKey } from "../../lib/table/renewKey";
 import { needsRenewal, SESSION_KEY_TTL_SECONDS } from "../../lib/table/sessionKey";
 import type { TxRecord } from "../../lib/table/tx";
@@ -30,6 +34,7 @@ export interface CashierProps {
   atTableUnknown?: boolean;
   /** The table's rules, once the table state has arrived; the Add TEL field starts from them. */
   rules?: TableRulesView | null;
+  claim?: TableClaimState | null;
   /** Leads back to the empty seats, once the lobby balance covers a buy-in. */
   onPickSeat?: () => void;
 }
@@ -52,15 +57,18 @@ const isMoneyIn = (tx: TxRecord): boolean => tx.label.startsWith("Add ") || tx.l
 
 const EARLIER_VAULTS =parseEarlierVaults(process.env.NEXT_PUBLIC_EARLIER_VAULTS);
 
-export function Cashier({ session, txs, config, atTable, atTableUnknown = false, rules = null, onPickSeat }: CashierProps) {
+export function Cashier({ session, txs, config, atTable, atTableUnknown = false, rules = null, claim = null, onPickSeat }: CashierProps) {
   const [addText, setAddText] = useState("");
   const [touched, setTouched] = useState(false);
   const maxBuyIn = rules ? parseWeiString(rules.maxBuyIn) : null;
   const minBuyIn = rules ? parseWeiString(rules.minBuyIn) : null;
-  // Until the player types, the field holds twice the table's largest buy-in: enough for a buy-in and a rebuy.
+  // Until the player types, the field holds an amount that suits the table and that the wallet can really send.
+  const suggested = maxBuyIn === null ? null : suggestedDeposit(maxBuyIn, session.wallet);
   useEffect(() => {
-    if (!touched && maxBuyIn !== null) setAddText(toDecimal(maxBuyIn * 2n));
-  }, [touched, maxBuyIn]);
+    if (!touched && suggested !== null) setAddText(suggested > 0n ? toDecimal(suggested) : "");
+  }, [touched, suggested]);
+  const missing = minBuyIn === null || atTable !== null ? 0n : (missingFor(minBuyIn, session) ?? 0n);
+  const canClaim = claim !== null && claimOpen(claim);
   const [withdrawText, setWithdrawText] = useState("");
   const [error, setError] = useState<string | null>(null);
   // Which button started the transaction in flight: it shows what is happening and every other cashier button but Withdraw stays off until it ends.
@@ -123,6 +131,12 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   async function add(): Promise<void> {
     const wei = amountOf(addText);
     if (wei === null || !chain || !account) return;
+    // Said here in plain words, because the wallet would only refuse with its own error.
+    if (session.wallet !== null && wei >= session.wallet) {
+      setError(`Your wallet holds ${exactLabel(session.wallet)}, and the network fee comes out of it too. ${canClaim ? `Get your free ${unitName()} above, or add less.` : "Add less."}`);
+      void session.refresh();
+      return;
+    }
     setAdded(null);
     let included: boolean;
     if (decision === "first-time") {
@@ -174,6 +188,12 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   return (
     <section className={`tp-panel ${styles.section}`} data-testid="cashier" aria-label="Cashier">
       <h2 className="t-h3">Cashier</h2>
+      {claim !== null ? <TableClaim claim={claim} short={missing > 0n} testId="cashier-claim" /> : null}
+      {missing > 0n && !canClaim ? (
+        <p className="t-small c-amber" role="status" data-testid="cashier-missing">
+          You need {exactLabel(missing)} more for this table. <Link href="/">See the other tables</Link>
+        </p>
+      ) : null}
       <dl className={styles.balances}>
         <div>
           <dt className="t-micro">Wallet</dt>
@@ -254,7 +274,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
         <span className="t-small c-3">
           {firstTime ? "The first deposit also registers your session key in the same transaction. " : ""}
           This room uses TEL on {session.networkName} only.
-          {testnet ? (
+          {testnet && (claim === null || (!canClaim && missing === 0n)) ? (
             <>
               {" "}
               Need test TEL?{" "}

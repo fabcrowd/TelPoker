@@ -89,7 +89,7 @@ The server file now also holds:
 |---|---|
 | `TABLE_IDS` | every table of the record, such as `1,2,3,4` |
 | `FAUCET_PRIVATE_KEY` | secret: the key that pays the test-TEL claim, never the relayer key |
-| `FAUCET_CLAIM_WEI` | what one claim sends, from `funding.faucetClaimWei` in `infra/launch/adiri.json`: `5000000000000000` (0.005 TEL) |
+| `FAUCET_CLAIM_WEI` | what one claim sends, from `funding.faucetClaimWei` in `infra/launch/adiri.json`: `1000000000000000000` (1 TEL, shown as 10,000,000 chips) |
 | `HOUSE_BOTS` | the bots' addresses by table: `2:0xAbc...,0xDef...;3:0x123...` |
 
 `infra/docker-compose.yml` passes the server only the names it lists. `FAUCET_PRIVATE_KEY`, `FAUCET_CLAIM_WEI` and `HOUSE_BOTS` must be listed there before the hosted server sees them.

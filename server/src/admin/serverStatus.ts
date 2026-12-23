@@ -13,6 +13,7 @@ const readySchema = z.object({
   faucetAddress: z.string().nullable().optional(),
   faucetBalanceWei: wei.nullable().optional(),
 });
+const faucetSchema = z.object({ data: z.object({ enabled: z.boolean(), amountWei: wei }) });
 const tablesSchema = z.object({
   data: z.array(
     z.object({
@@ -36,6 +37,8 @@ export interface ServerStatus {
   /** Null when the server gave no usable answer. */
   ready: Ready | null;
   tables: LiveTable[] | null;
+  /** What one test-TEL claim sends; null when the claim is off or the server gave no usable answer. */
+  claimWei: string | null;
 }
 
 export async function readServerStatus(serverUrl: string, fetcher: typeof fetch = fetch): Promise<ServerStatus> {
@@ -48,6 +51,6 @@ export async function readServerStatus(serverUrl: string, fetcher: typeof fetch 
       return null; // shown on the page as "no answer"
     }
   };
-  const [ready, tables] = await Promise.all([read("/readyz", readySchema), read("/api/tables", tablesSchema)]);
-  return { ready, tables: tables?.data ?? null };
+  const [ready, tables, faucet] = await Promise.all([read("/readyz", readySchema), read("/api/tables", tablesSchema), read("/api/faucet", faucetSchema)]);
+  return { ready, tables: tables?.data ?? null, claimWei: faucet?.data.enabled ? faucet.data.amountWei : null };
 }

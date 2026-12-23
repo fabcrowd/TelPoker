@@ -13,7 +13,7 @@ function Page() {
       <button type="button" onClick={() => setOpen(true)}>
         Open
       </button>
-      {open ? <SitPanel seat={1} rules={tableState().rules} lobby={null} onConfirm={() => {}} onCancel={() => setOpen(false)} /> : null}
+      {open ? <SitPanel seat={1} rules={tableState().rules} lobby={null} onConfirm={() => {}} onCancel={() => setOpen(false)} onOpenCashier={() => {}} /> : null}
     </>
   );
 }

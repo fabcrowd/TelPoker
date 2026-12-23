@@ -113,7 +113,7 @@
 .pickBar p { margin: 0; }
 .pickBar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .prompt { position: absolute; left: 16px; bottom: 16px; z-index: 21; width: 320px; max-width: calc(100% - 32px); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
-.keyPrompt { left: 50%; bottom: 50%; translate: -50% 50%; width: 380px; }
+.keyPrompt { left: 50%; bottom: 50%; translate: -50% 50%; width: 380px; max-height: calc(100% - 16px); overflow-y: auto; }
 /* No live connection: the felt dims under a card, below the notices and prompts. The short delay keeps a quick reconnect from flashing it. */
 .connectionCover { position: absolute; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding: 72px 16px 0; background: rgba(5, 8, 10, 0.6); pointer-events: none; animation: tp-cover 200ms linear 400ms both; }
 .connectionCard { max-width: 380px; padding: 14px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; pointer-events: auto; }
@@ -161,6 +161,11 @@
 .section { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
 .balances { margin: 0; display: grid; gap: 10px; }
 .balances dd { margin: 0; }
+.claim { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--brass-500); border-radius: var(--r-m); font-size: 14px; line-height: 20px; }
+.claim p { margin: 0; }
+.claim p:empty { display: none; }
+/* The table gives every button its own text color, which would be white on brass here. */
+.claim :global(button.btn) { color: var(--text-on-brass); }
 .inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .inline > input { flex: 1; min-width: 120px; }
 .exit { display: flex; flex-direction: column; gap: 4px; }
