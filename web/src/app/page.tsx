@@ -39,8 +39,8 @@ export default async function LobbyPage() {
         chainId={chainId}
         networkName={chainId === null ? null : (networkForChain(chainId)?.chainName ?? null)}
         titleLevel={showLanding ? 2 : 1}
-        chat={<LobbyChat me={me} />}
       />
+      <LobbyChat me={me} />
     </>
   );
 }
