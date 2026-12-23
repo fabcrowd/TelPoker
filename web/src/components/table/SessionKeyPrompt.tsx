@@ -18,12 +18,14 @@ export interface SessionKeyPromptProps {
   claim?: TableClaimState | null;
   /** What the player lacks for this table's smallest buy-in, counting wallet and lobby; 0n when it is within reach or not known. */
   missing?: bigint;
+  /** The wallet holds nothing, so it cannot pay the network fee of a renewal. */
+  walletEmpty?: boolean;
   /** Out of sight while the cashier, which offers the same steps, is open beside it. */
   hidden?: boolean;
 }
 
 /** Opens by itself when the session key is not usable. It never sends anything on its own. */
-export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, claim = null, missing = 0n, hidden = false }: SessionKeyPromptProps) {
+export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, claim = null, missing = 0n, walletEmpty = false, hidden = false }: SessionKeyPromptProps) {
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!hidden) dialog.current?.focus();
@@ -49,6 +51,12 @@ export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, 
     >
       {renewing ? (
         <>
+          {claim !== null && walletEmpty ? (
+            <>
+              <TableClaim claim={claim} short testId="prompt-claim" />
+              <p data-testid="prompt-renew-fee">Renewing costs a small network fee, and your wallet is empty.</p>
+            </>
+          ) : null}
           <p>
             Your session key signs your table actions without a wallet pop-up. It needs renewing before you can sit or act. Renewing is one wallet transaction that you
             confirm.

@@ -528,6 +528,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
               onDismiss={dismissKeyPrompt}
               claim={claim}
               missing={missing}
+              walletEmpty={session.wallet === 0n}
               hidden={cashierOpen}
             />
           ) : null}
