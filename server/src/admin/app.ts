@@ -1,4 +1,4 @@
-// The private dashboard at telcoinpoker.com/admin (netlify.toml and infra/Caddyfile forward it here). Every request except
+// The private dashboard at telcoinpoker.com/admin (web/next.config.ts and infra/Caddyfile forward it here). Every request except
 // the health check needs the operator's password. It reads the database and the server's public routes and can change nothing.
 import { createHash, timingSafeEqual } from "node:crypto";
 import Fastify, { LogController, type FastifyInstance, type FastifyServerOptions } from "fastify";

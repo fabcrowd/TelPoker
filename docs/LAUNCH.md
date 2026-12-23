@@ -213,7 +213,7 @@ If the certificate does not arrive, read `dc logs caddy`. The usual causes are a
 
 **The admin dashboard.** Open https://telcoinpoker.com/admin. The browser asks for a user name (anything) and the password, `ADMIN_PASSWORD` in `infra/.env` on the host. The page shows what needs attention, the tables, the last 14 days, the players and the test-TEL claims, and refreshes every 15 seconds.
 
-- Netlify forwards `/admin` to the API host (`netlify.toml`), and Caddy forwards it to the `admin` service.
+- The web app forwards `/admin` to the API host (`web/next.config.ts`), and Caddy forwards it to the `admin` service.
 - It is read-only: it has no route that writes, and it opens every database transaction read-only. It holds no key, so pausing, flagging and funding stay with the `launch:` commands. It shows wallets beside usernames, which the public site never does: keep screenshots private.
 - There is no lockout after wrong passwords, so keep a long random one: `openssl rand -hex 32`. To change it, edit `infra/.env` and run `dc up -d --no-deps admin`.
 - First start on a host that ran without it: `git pull`, add `ADMIN_PASSWORD` to `infra/.env`, start it with the command below, then `dc restart caddy` (open game channels drop and the pages connect again).
