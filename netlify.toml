@@ -25,6 +25,19 @@
   status = 301
   force = true
 
+# The operator's dashboard runs on the API host, behind its own password (docs/LAUNCH.md section 9).
+[[redirects]]
+  from = "/admin"
+  to = "https://api.telcoinpoker.com/admin"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/admin/*"
+  to = "https://api.telcoinpoker.com/admin/:splat"
+  status = 200
+  force = true
+
 # Netlify applies these to static files only, never to a page that a function renders. The rendered pages get the same headers from
 # web/next.config.ts and their Content-Security-Policy from web/src/proxy.ts, which build the API origin from NEXT_PUBLIC_API_ORIGIN.
 [[headers]]

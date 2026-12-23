@@ -10,8 +10,9 @@ import { readServerStatus, type LiveTable, type Ready, type ServerStatus } from 
 import type { Db } from "../../src/db/types";
 import { addr, freshDb } from "../helpers";
 
-const PORT = 4300;
-const HOST = `localhost:${PORT}`;
+const PASSWORD = "correct-horse-battery-staple";
+const basic = (user: string, password: string): string => `Basic ${Buffer.from(`${user}:${password}`).toString("base64")}`;
+const authorization = basic("admin", PASSWORD);
 const BOT = addr(0xb07);
 const RELAYER = addr(0xaaa);
 
@@ -110,11 +111,11 @@ describe("queries", () => {
 
 describe("page", () => {
   const app = (status: ServerStatus = healthy, from: Db = db) =>
-    buildAdminApp({ db: from, port: PORT, serverUrl: "http://unused", houseBots: new Set([BOT]), serverStatus: async () => status });
-  const get = (url: string, status?: ServerStatus, from?: Db) => app(status, from).inject({ url, headers: { host: HOST } });
+    buildAdminApp({ db: from, password: PASSWORD, serverUrl: "http://unused", houseBots: new Set([BOT]), serverStatus: async () => status });
+  const get = (url: string, status?: ServerStatus, from?: Db) => app(status, from).inject({ url, headers: { authorization } });
 
   it("shows tables, players and claims, and no session or client address", async () => {
-    const { statusCode, body, headers } = await get("/");
+    const { statusCode, body, headers } = await get("/admin");
     expect(statusCode).toBe(200);
     for (const text of ["Alice 200,000 · Robo (bot) 200,000", "0.0500 TEL", "25.0000 TEL", addr(1), "house bot", "0xsent"]) expect(body).toContain(text);
     for (const secret of ["token-hash", "secret-client-ip"]) expect(body).not.toContain(secret);
@@ -125,38 +126,51 @@ describe("page", () => {
   it("escapes what it is given", async () => {
     const attack = `"><script>x</script>`;
     const evil = { ...healthy, tables: [{ ...table, name: attack }] };
-    const { body } = await get(`/?q=${encodeURIComponent(attack)}`, evil);
+    const { body } = await get(`/admin?q=${encodeURIComponent(attack)}`, evil);
     expect(body).not.toContain("<script>x");
     expect(body).toContain("&quot;&gt;&lt;script&gt;x");
   });
 
-  it("answers only under its own local names", async () => {
-    for (const host of ["evil.example", `evil.example:${PORT}`, "localhost", "api.telcoinpoker.com"]) {
-      const res = await app().inject({ url: "/", headers: { host } });
-      expect([host, res.statusCode, res.body]).toEqual([host, 403, "Forbidden."]);
+  it("shows nothing without the password, on any path", async () => {
+    const wrong = [undefined, "", "Basic", "Basic !!!", `Bearer ${PASSWORD}`, basic("admin", ""), basic(PASSWORD, ""), basic("admin", `${PASSWORD}x`), basic("admin", PASSWORD.slice(1)), `Basic ${Buffer.from(PASSWORD).toString("base64")}`];
+    for (const url of ["/admin", "/admin/", "/admin?q=a", "/admin/style.css", "/admin/app.js", "/nowhere", "/healthz/x"]) {
+      for (const value of wrong) {
+        const res = await app().inject({ url, headers: value === undefined ? {} : { authorization: value } });
+        expect([url, value, res.statusCode, res.body]).toEqual([url, value, 401, "Password required."]);
+        expect(res.headers["www-authenticate"]).toMatch(/^Basic /);
+      }
     }
+  });
+
+  it("takes any user name, and a password with a colon in it", async () => {
+    const odd = buildAdminApp({ db, password: "with:colons:in:it:123", serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => healthy });
+    expect((await odd.inject({ url: "/admin", headers: { authorization: basic("me", "with:colons:in:it:123") } })).statusCode).toBe(200);
+  });
+
+  it("answers the health check without a password, and says nothing else there", async () => {
+    expect((await app().inject("/healthz")).body).toBe('{"ok":true}');
   });
 
   it("has no way to write", async () => {
     for (const method of ["POST", "PUT", "PATCH", "DELETE"] as const) {
-      expect((await app().inject({ method, url: "/", headers: { host: HOST } })).statusCode).toBe(404);
+      expect((await app().inject({ method, url: "/admin", headers: { authorization } })).statusCode).toBe(404);
     }
   });
 
   it("keeps searches out of the log", async () => {
     const lines: string[] = [];
-    const logged = buildAdminApp({ db, port: PORT, serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => healthy, logger: { stream: { write: (line: string) => void lines.push(line) } } });
-    await logged.inject({ url: "/?q=private-name", headers: { host: HOST } });
+    const logged = buildAdminApp({ db, password: PASSWORD, serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => healthy, logger: { stream: { write: (line: string) => void lines.push(line) } } });
+    await logged.inject({ url: "/admin?q=private-name", headers: { authorization } });
     expect(lines.join("")).not.toContain("private-name");
   });
 
   it("refuses an overlong search", async () => {
-    expect((await get(`/?q=${"a".repeat(65)}`)).statusCode).toBe(400);
+    expect((await get(`/admin?q=${"a".repeat(65)}`)).statusCode).toBe(400);
   });
 
   it("still opens, and says so, when the server and the database are down", async () => {
     const broken: Db = { ...db, query: () => Promise.reject(new Error("down")) };
-    const { statusCode, body } = await get("/", { ready: null, tables: null }, broken);
+    const { statusCode, body } = await get("/admin", { ready: null, tables: null }, broken);
     expect(statusCode).toBe(200);
     expect(body).toContain("This dashboard cannot read the database.");
     expect(body).toContain("no usable answer on /readyz");
@@ -199,13 +213,18 @@ describe("server status", () => {
 
 describe("settings", () => {
   it("listens on loopback unless told otherwise", () => {
-    expect(loadAdminEnv({ DATABASE_URL: "postgres://u:p@h/d" })).toMatchObject({ host: "127.0.0.1", port: 4300 });
+    expect(loadAdminEnv({ DATABASE_URL: "postgres://u:p@h/d", ADMIN_PASSWORD: PASSWORD })).toMatchObject({ host: "127.0.0.1", port: 4300 });
   });
   it("never repeats a bad database address", () => {
     expect(() => loadAdminEnv({ DATABASE_URL: "mysql://u:hunter2@h/d" })).toThrow(/^Invalid config key DATABASE_URL$/);
   });
+  it("does not start without a long password, and never repeats a short one", () => {
+    for (const ADMIN_PASSWORD of [undefined, "", "hunter2"]) {
+      expect(() => loadAdminEnv({ DATABASE_URL: "postgres://u:p@h/d", ADMIN_PASSWORD })).toThrow(/^Invalid config key ADMIN_PASSWORD$/);
+    }
+  });
   it("asks Postgres for read-only transactions", () => {
-    expect(new URL(loadAdminEnv({ DATABASE_URL: "postgres://u:p@h:5432/d" }).databaseUrl).searchParams.get("options")).toBe("-c default_transaction_read_only=on");
+    expect(new URL(loadAdminEnv({ DATABASE_URL: "postgres://u:p@h:5432/d", ADMIN_PASSWORD: PASSWORD }).databaseUrl).searchParams.get("options")).toBe("-c default_transaction_read_only=on");
   });
 });
 
@@ -215,18 +234,17 @@ describe("separation", () => {
   it("imports nothing of the dealer, the relayer, the faucet, the bots or the server's config", () => {
     const dir = fileURLToPath(new URL("../../src/admin", import.meta.url));
     const imports = readdirSync(dir).flatMap((f) => [...readFileSync(join(dir, f), "utf8").matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1] as string));
-    const allowed = /^(\.\/\w+|\.\.\/db(\/types)?|fastify|zod|@telcoinpoker\/shared)$/;
+    const allowed = /^(\.\/\w+|\.\.\/db(\/types)?|fastify|zod|node:crypto|@telcoinpoker\/shared)$/;
     expect(imports.length).toBeGreaterThan(10);
     expect(imports.filter((i) => !allowed.test(i))).toEqual([]);
   });
 
-  it("is published on the host's loopback only, holds no key, and is unknown to Caddy", () => {
+  it("publishes no port, holds no key, and gets only its own path from Caddy", () => {
     const compose = read("../../../infra/docker-compose.yml").replaceAll("\r\n", "\n");
     const service = /\n {2}admin:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? "";
-    expect(service).toContain(`ports:\n      - "127.0.0.1:4300:4300"\n    environment`);
-    expect(service).not.toMatch(/env_file|- edge/);
+    expect(service).not.toMatch(/env_file|ports:/);
     const names = [...(/environment:\n([\s\S]*?)\n {4}healthcheck/.exec(service)?.[1] ?? "").matchAll(/^ {6}(\w+):/gm)].map((m) => m[1]);
-    expect(names).toEqual(["NODE_ENV", "ADMIN_HOST", "ADMIN_PORT", "ADMIN_SERVER_URL", "DATABASE_URL", "HOUSE_BOTS"]);
-    expect(read("../../../infra/Caddyfile")).not.toMatch(/4300|admin:/);
+    expect(names).toEqual(["NODE_ENV", "ADMIN_HOST", "ADMIN_PORT", "ADMIN_PASSWORD", "ADMIN_SERVER_URL", "DATABASE_URL", "HOUSE_BOTS"]);
+    expect(read("../../../infra/Caddyfile").match(/.*admin.*/g)?.map((l) => l.trim())).toEqual(["@admin path /admin /admin/*", "reverse_proxy @admin admin:4300"]);
   });
 });
