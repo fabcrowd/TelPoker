@@ -16,6 +16,8 @@ export interface FaucetView {
   amountWei: string;
   /** Whether a claim would be sent now: false when the faucet is off, short of funds, or today's claims are used up. */
   available: boolean;
+  /** Set when only the caller's network has used up its claims of the UTC day: `available` is false, and true again at 00:00 UTC. */
+  networkLimited?: true;
   /** The caller's own claim: null when signed out or not yet claimed. One claim per account. */
   claim: FaucetClaimView | null;
 }

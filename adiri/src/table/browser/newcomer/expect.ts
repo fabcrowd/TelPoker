@@ -57,8 +57,8 @@ export function lobbyRowProblems(table: TableFigures, row: RowText): string[] {
   return problems;
 }
 
-/** The server's words when this network has used its claims of the day. */
-export const CAP_REFUSAL = "Too many claims from your network today. Please try again tomorrow.";
+/** What the page and the server's refusal both say first when this network has used its claims of the day. */
+export const CAP_REFUSAL = "Too many claims from your network today.";
 
 /** What the test-TEL step says after Claim was pressed. Only a running site may refuse for the day's cap: a fork is its own site. */
 export function claimOutcome(mode: Mode, text: string, amount: string): "sent" | "cap" | "other" {
