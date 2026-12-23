@@ -3,13 +3,13 @@
   "mode": "real",
   "chainId": 2017,
   "revision": 2,
-  "configHash": "0xe6f238d40c68f658e0b8db3fffddb3d02acea4359a9cf0918017c2cd27254450",
+  "configHash": "0x4da11a64b3c00f229da04beb1d503689017f5132d1bafb0629eabc4c5d4721d7",
   "deployedAt": "2026-12-22T20:44:18.630Z",
   "deploymentBlock": "558442",
   "contracts": {
-    "registry": "0x031fb6c688cbc068b342e5657bc8e2fa249b60a1",
-    "vault": "0xd1180bd22f568175314c30c41d8dcb9ef0aea6f2",
-    "ledger": "0xb64b03c2fc344b4b5dc94dfe7a7a41e1611cb644"
+    "registry": "0x031Fb6c688cBC068B342e5657bC8e2fA249B60a1",
+    "vault": "0xD1180bD22f568175314C30c41d8dCb9EF0AEA6F2",
+    "ledger": "0xB64b03c2FC344b4B5dc94Dfe7A7a41e1611CB644"
   },
   "roles": {
     "operator": "0x943434aD954fb858ef4E15f60DFBb88EFc972020",
@@ -32,6 +32,56 @@
         "seedTimeoutSeconds": 45,
         "settleTimeoutSeconds": 60,
         "handFeeWei": "10000000000000"
+      }
+    },
+    {
+      "id": 2,
+      "config": {
+        "smallBlindWei": "5000000000000",
+        "bigBlindWei": "10000000000000",
+        "minBuyInWei": "200000000000000",
+        "maxBuyInWei": "1000000000000000",
+        "maxSeats": 6,
+        "rakeBps": 500,
+        "rakeCapWei": "20000000000000",
+        "actTimeoutSeconds": 45,
+        "seedTimeoutSeconds": 45,
+        "settleTimeoutSeconds": 60,
+        "handFeeWei": "100000000000",
+        "houseBots": 2
+      }
+    },
+    {
+      "id": 3,
+      "config": {
+        "smallBlindWei": "5000000000000",
+        "bigBlindWei": "10000000000000",
+        "minBuyInWei": "200000000000000",
+        "maxBuyInWei": "1000000000000000",
+        "maxSeats": 2,
+        "rakeBps": 500,
+        "rakeCapWei": "20000000000000",
+        "actTimeoutSeconds": 45,
+        "seedTimeoutSeconds": 45,
+        "settleTimeoutSeconds": 60,
+        "handFeeWei": "100000000000",
+        "houseBots": 1
+      }
+    },
+    {
+      "id": 4,
+      "config": {
+        "smallBlindWei": "5000000000000",
+        "bigBlindWei": "10000000000000",
+        "minBuyInWei": "200000000000000",
+        "maxBuyInWei": "1000000000000000",
+        "maxSeats": 6,
+        "rakeBps": 500,
+        "rakeCapWei": "20000000000000",
+        "actTimeoutSeconds": 45,
+        "seedTimeoutSeconds": 45,
+        "settleTimeoutSeconds": 60,
+        "handFeeWei": "100000000000"
       }
     }
   ],
@@ -79,6 +129,18 @@
     {
       "kind": "fund",
       "hash": "0x1dbe56d2a82e89f9f04518dd494f32e06766e9c2c96d945fed1908094a5a0d32"
+    },
+    {
+      "kind": "createTable",
+      "hash": "0x6f9e94b688a05a5a92cd5a8086395c2e44f8a7350daa1baaa3a2d711c2937e57"
+    },
+    {
+      "kind": "createTable",
+      "hash": "0x3b2c054b99a632d9010bd42df69881d4e0b0b0688d344b63d45dc84964b39e21"
+    },
+    {
+      "kind": "createTable",
+      "hash": "0xb8d67efb9c78759787fe8a586352e364c58aa7d8b9784e650dc0e9c111680d57"
     }
   ]
 }
