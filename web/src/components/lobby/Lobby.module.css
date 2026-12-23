@@ -21,7 +21,7 @@
 .btn.primary:hover { background: var(--brass-400); color: var(--text-on-brass); }
 .btn.sit { border-color: var(--brass-700); color: var(--brass-300); }
 .btn.sit:hover { border-color: var(--brass-500); }
-.link { display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; font-size: 13px; font-weight: 650; color: var(--tel-400); }
+.link { position: relative; display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; font-size: 13px; font-weight: 650; color: var(--tel-400); }
 .link:hover { color: var(--tel-300); }
 
 /* ---------- Page ---------- */
