@@ -40,6 +40,8 @@ export interface SeatViewProps {
   seconds?: number | null;
   pendingLeave: boolean;
   canSit: boolean;
+  /** The bot in this seat can be asked to leave for the viewer. */
+  take?: boolean;
   /** The free seat is kept for another player. */
   held?: boolean;
   keyPending?: boolean;
@@ -217,7 +219,11 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
                 <time data-testid="hero-clock">{clockText(p.seconds)}</time>
               </span>
             ) : null}
-
+            {p.take && seat.bot ? (
+              <button type="button" className={`tp-btn small sit ${styles.takeSeat}`} onClick={() => p.onSit(p.seatNo)} disabled={p.keyPending} data-testid="take-seat-button">
+                Take this seat
+              </button>
+            ) : null}
           </div>
           <div className={styles.tagSlot} data-place={p.tagPlace ?? "below"} style={tagStyle(p.tagAnchor)}>
             <div className={styles.tagRow}>

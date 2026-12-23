@@ -3,11 +3,11 @@ import { parseWeiString, type PublicTableState, type SeatHoldView, type TableRul
 
 const AMOUNT_KEY = "tp-buy-in-";
 
-/** The seat held for me that I can still buy into: not over, not taken back by a seat or a request of mine. */
+/** The seat held for me that I can still buy into: not over, not taken back by a seat or a request of mine. A seat held because I took a bot's seat is no bust. */
 export function myHold(state: PublicTableState | null, username: string | null, nowMs: number): SeatHoldView | null {
   if (state === null || username === null) return null;
   if (state.seats.some((s) => s.username === username) || state.pending.some((p) => p.kind === "buyIn" && p.username === username)) return null;
-  return state.holds?.find((h) => h.username === username && h.untilMs > nowMs) ?? null;
+  return state.holds?.find((h) => h.username === username && h.claim !== true && h.untilMs > nowMs) ?? null;
 }
 
 /** The free seats kept for other players: they are not offered. */

@@ -18,6 +18,13 @@ describe("myHold", () => {
   });
 });
 
+describe("myHold and a claimed seat", () => {
+  it("is not a hold that came from taking a bot's seat: nobody ran out of chips", () => {
+    expect(myHold(held({ holds: [{ ...hold, claim: true }] }), "carol", 0)).toBeNull();
+    expect(heldForOthers(held({ holds: [{ ...hold, claim: true }] }), "dan")).toEqual([2]);
+  });
+});
+
 describe("heldForOthers", () => {
   it("lists the seats held for somebody else, and none without holds", () => {
     expect(heldForOthers(held(), "dan")).toEqual([2]);

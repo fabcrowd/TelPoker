@@ -1,6 +1,6 @@
 "use client";
 
-import type { ClientCastVoteMessage, ClientReleaseSeatMessage,ClientShowCardsMessage, ClientStartVoteMessage, Motion, PublicTableState } from "@telcoinpoker/shared";
+import type { ClientCastVoteMessage, ClientClaimSeatMessage,ClientReleaseSeatMessage,ClientShowCardsMessage, ClientStartVoteMessage, Motion, PublicTableState } from "@telcoinpoker/shared";
 import type { ChainContext } from "../../lib/table/chain";
 import { forceExitCall, openHandOf, requestLeaveDirectCall, voidHandCall } from "../../lib/table/chain";
 import { signAction, signBuyIn, signLeave, type Signer } from "../../lib/table/signing";
@@ -117,5 +117,15 @@ export function tableActions(i: TableActionsInput) {
   /** Gives up my held seat. Nothing is signed, as with a vote. */
   const releaseSeat = (): void => sendVote({ type: "releaseSeat", table: tableId });
 
-  return { releaseSeat, showCards, startVote, castVote, act, sit, leave, leaveDirect, forceExit, voidStalled };
+  /** Asks for a house bot's seat. Nothing is signed: the buy-in comes once the seat is held. False means nothing was sent. */
+  const claimSeat = (seat: number): boolean => {
+    if (send({ type: "claimSeat", table: tableId, seat } satisfies ClientClaimSeatMessage) === false) {
+      notify(NOT_CONNECTED);
+      return false;
+    }
+    i.closeSit();
+    return true;
+  };
+
+  return { claimSeat, releaseSeat, showCards, startVote, castVote, act, sit, leave, leaveDirect, forceExit, voidStalled };
 }
