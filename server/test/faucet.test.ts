@@ -70,8 +70,8 @@ describe("test-TEL claim", () => {
     return { status: res.statusCode, code: body.success ? null : body.error.code, message: body.success ? null : body.error.message, data: body.success ? body.data : null };
   }
 
-  async function view(instance: FastifyInstance, cookie?: string): Promise<FaucetView> {
-    const res = await instance.inject({ method: "GET", url: "/api/faucet", headers: cookie ? { cookie } : {} });
+  async function view(instance: FastifyInstance, cookie?: string, ip = "203.0.113.99"): Promise<FaucetView> {
+    const res = await instance.inject({ method: "GET", url: "/api/faucet", headers: { "x-tp-ssr-secret": SSR, "x-tp-client-ip": ip, ...(cookie ? { cookie } : {}) } });
     expect(res.statusCode).toBe(200);
     return (res.json() as { data: FaucetView }).data;
   }
@@ -98,6 +98,24 @@ describe("test-TEL claim", () => {
     expect(await claim(instance, null)).toMatchObject({ status: 401, code: "UNAUTHENTICATED" });
     expect(wallet.sent).toEqual([]);
     expect(await view(instance)).toEqual({ enabled: true, amountWei: CLAIM.toString(), available: true, claim: null });
+  });
+
+  it("tells a network that has used its claims before anyone presses the button, until the UTC day ends", async () => {
+    const instance = await build({ ...on, FAUCET_IP_DAILY_CLAIMS: "1" });
+    const [first, second] = [await session(addr(1)), await session(addr(2))];
+    const ip = "203.0.113.1";
+    expect((await view(instance, second, ip)).available).toBe(true);
+    expect((await claim(instance, first, ip)).status).toBe(200);
+    expect(await view(instance, second, ip)).toMatchObject({ available: false, networkLimited: true, claim: null });
+    expect(await claim(instance, second, ip)).toMatchObject({ status: 429, code: "RATE_LIMITED" });
+    // Another network is not limited, and the account that claimed sees its claim, not the limit.
+    expect(await view(instance, second, "203.0.113.2")).toEqual({ enabled: true, amountWei: CLAIM.toString(), available: true, claim: null });
+    const own = await view(instance, first, ip);
+    expect(own.claim).not.toBeNull();
+    expect(own.networkLimited).toBeUndefined();
+    now = new Date("2026-12-23T00:00:00Z");
+    expect((await view(instance, second, ip)).available).toBe(true);
+    expect((await claim(instance, second, ip)).status).toBe(200);
   });
 
   it("sends the amount once, to the session's address only", async () => {

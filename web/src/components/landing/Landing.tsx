@@ -90,6 +90,9 @@ export function Landing() {
           <a href={START_HREF} className="btn">
             Take a seat
           </a>
+          <a href="#faq" className={styles.next}>
+            Read the common questions
+          </a>
         </div>
       </section>
     </div>

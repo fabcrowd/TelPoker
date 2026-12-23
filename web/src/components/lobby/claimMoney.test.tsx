@@ -1,6 +1,6 @@
 // A confirmed claim shows in "Your money" at once, not at the panel's next poll.
 import type { FaucetView, MyAccount } from "@telcoinpoker/shared";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiRequest } from "../../lib/api";
 import { lobbyTable, TEL } from "../../lib/lobby/fixtures";
@@ -54,7 +54,7 @@ async function claim(): Promise<void> {
   render(<Lobby initialTables={[lobbyTable(1, 0)]} me={ME} networkName="Telcoin Adiri Testnet" chainId={2017} />);
   await later(10);
   expect(walletShown()).toContain("0 chips");
-  fireEvent.click(screen.getByRole("button", { name: "Claim 50,000 chips" }));
+  fireEvent.click(within(screen.getByTestId("get-started")).getByRole("button", { name: "Claim 50,000 chips" }));
   await later(10);
 }
 
