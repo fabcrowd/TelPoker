@@ -1,7 +1,7 @@
 "use client";
 
 import { ADIRI_FAUCET_URL, parseWeiString, type TelcoinNetwork } from "@telcoinpoker/shared";
-import { onItsWay, OUT_FOR_TODAY, STILL_ON_ITS_WAY } from "../../lib/onboarding/claim";
+import { NETWORK_OUT_FOR_TODAY, onItsWay, OUT_FOR_TODAY, STILL_ON_ITS_WAY } from "../../lib/onboarding/claim";
 import { claimOpen, type Faucet } from "../../lib/onboarding/useFaucet";
 import { exactLabel, walletNote, withWalletNote } from "../../lib/table/amounts";
 import { explorerTxUrl } from "../../lib/table/tx";
@@ -24,7 +24,7 @@ export function ClaimTel({ faucet, busy, watch, sent, refusal, claim, signedIn, 
   const canClaim = signedIn && faucet !== null && claimOpen({ faucet, watch });
   const link = earlier ? explorerTxUrl(network.blockExplorerUrls?.[0] ?? null, earlier.txHash) : null;
   const paid = earlier ? withWalletNote(earlier.amountWei) : null;
-  const words = earlier ? (sent ? `Sent ${paid}.` : `This account has already claimed its ${paid}.`) : pending ? (watch === "waiting" ? onItsWay() : STILL_ON_ITS_WAY) : out ? OUT_FOR_TODAY : refusal;
+  const words = earlier ? (sent ? `Sent ${paid}.` : `This account has already claimed its ${paid}.`) : pending ? (watch === "waiting" ? onItsWay() : STILL_ON_ITS_WAY) : out ? (faucet.networkLimited ? NETWORK_OUT_FOR_TODAY : OUT_FOR_TODAY) : refusal;
   return (
     <>
       {/* Always in the page, so a screen reader hears what changes in it. */}

@@ -183,6 +183,14 @@ describe("GetStarted test TEL", () => {
     expect(stateOf("tel")).toBe("attention");
   });
 
+  it("says that the network has used its claims, and offers no button that would be refused", async () => {
+    faucet = { ...OFFER, available: false, networkLimited: true };
+    await show();
+    expect(claimButton()).toBeNull();
+    expect(step("tel").getByText("Too many claims from your network today. You can claim again after 00:00 UTC.")).toBeTruthy();
+    expect(step("tel").getByRole("link", { name: "Get test TEL at the Adiri faucet" })).toBeTruthy();
+  });
+
   it("shows the earlier claim when the server says this account has claimed", async () => {
     post = async () => {
       faucet = { ...OFFER, claim: CLAIM };

@@ -25,6 +25,10 @@
 		-Server
 	}
 
+	# The operator's dashboard. It asks for a password itself.
+	@admin path /admin /admin/*
+	reverse_proxy @admin admin:4300
+
 	# WebSocket upgrades need no setting: reverse_proxy performs them.
 	# Client address: Caddy ignores an X-Forwarded-For sent by the client and writes the address of the TCP peer.
 	# That is the default only while no `trusted_proxies` is set here, so never set it unless a CDN is put in front.

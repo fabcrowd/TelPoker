@@ -22,7 +22,7 @@ export function TelStep({ onboarding, signedIn, network }: { onboarding: Onboard
       {onboarding.states.tel === "attention" ? <p>That is less than the smallest buy-in here needs.</p> : null}
       <p>Test TEL has no value and is only for play.</p>
       {rate ? <p>{rate}</p> : null}
-      <ClaimTel {...onboarding.claim} stuck={onboarding.states.tel === "attention"} signedIn={signedIn} network={network} />
+      <ClaimTel {...onboarding.claiming} stuck={onboarding.states.tel === "attention"} signedIn={signedIn} network={network} />
     </Step>
   );
 }

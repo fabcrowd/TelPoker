@@ -1,6 +1,6 @@
 "use client";
 
-import { ensureTelcoinNetwork, type LobbyTableView, type MyAccount, type TelcoinNetwork } from "@telcoinpoker/shared";
+import { ensureTelcoinNetwork, type FaucetView, type LobbyTableView, type MyAccount, type TelcoinNetwork } from "@telcoinpoker/shared";
 import type { EIP1193Provider } from "viem";
 import { useCallback, useEffect, useState } from "react";
 import { loadBalances, type Balances } from "../lobby/load";
@@ -15,8 +15,6 @@ const CHAIN_MS = 4_000;
 const BALANCES_MS = 15_000;
 
 export interface Onboarding {
-  /** The free claim. */
-  claim: Faucet;
   states: Record<StepId, StepState>;
   wallet: WalletFact;
   network: NetworkFact;
@@ -26,6 +24,12 @@ export interface Onboarding {
   balances: Balances | null;
   /** The first read of the balances is still on its way. */
   balancesPending: boolean;
+  /** What the server offers this account; the same as in `claiming`. */
+  faucet: FaucetView | null;
+  /** The free claim, shared by every place that shows it. */
+  claiming: Faucet;
+  /** The account the wallet has active, or null when it does not say (locked, or not connected to this site). */
+  walletAccount: string | null;
   /** The seated table's id, or null. */
   seatedAt: number | null;
   /** False while a fact about a signed-in player is still on its way. */
@@ -39,6 +43,7 @@ function useWalletChain(network: TelcoinNetwork) {
   const [error, setError] = useState<string | null>(null);
   // A wallet that does not say its chain still counts as asked, so the steps do not wait for it forever.
   const [chainRead, setChainRead] = useState(false);
+  const [account, setAccount] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -71,6 +76,11 @@ function useWalletChain(network: TelcoinNetwork) {
           setChainRead(true);
           setChain((was) => (was === "refused" ? was : "unknown"));
         });
+      // Asks for no permission: a wallet that is not connected answers with an empty list.
+      provider
+        .request({ method: "eth_accounts" })
+        .then((list) => live && setAccount(Array.isArray(list) && typeof list[0] === "string" ? list[0] : null))
+        .catch(() => live && setAccount(null));
     };
     read();
     const timer = setInterval(read, CHAIN_MS);
@@ -97,20 +107,20 @@ function useWalletChain(network: TelcoinNetwork) {
     }
   }, [provider, network]);
 
-  return { wallet, chain, chainRead, error, addNetwork };
+  return { wallet, chain, chainRead, account, error, addNetwork };
 }
 
 /** `undefined` while the first read runs, null when it failed: an old balance is never shown as current. */
 function useBalances(owner: MyAccount["address"] | null): { value: Balances | null | undefined; reread: () => void } {
-  const [value, setValue] = useState<Balances | null | undefined>(undefined);
+  const [value, setValue] = useState<{ owner: string; balances: Balances | null } | undefined>(undefined);
   const [round, setRound] = useState(0);
   useEffect(() => {
-    if (owner === null) return;
+    if (owner === null) return setValue(undefined);
     let live = true;
     const read = (): void => {
       loadBalances(owner)
-        .then((b) => live && setValue(b))
-        .catch(() => live && setValue(null));
+        .then((b) => live && setValue({ owner, balances: b }))
+        .catch(() => live && setValue({ owner, balances: null }));
     };
     read();
     const timer = setInterval(read, BALANCES_MS);
@@ -120,19 +130,19 @@ function useBalances(owner: MyAccount["address"] | null): { value: Balances | nu
     };
   }, [owner, round]);
   const reread = useCallback(() => setRound((n) => n + 1), []);
-  return { value: owner === null ? null : value, reread };
+  return { value: owner === null ? null : value?.owner === owner ? value.balances : undefined, reread };
 }
 
 export function useOnboarding(network: TelcoinNetwork, me: MyAccount | null, tables: readonly LobbyTableView[], onClaimed?: () => void): Onboarding {
-  const { wallet, chain, chainRead, error, addNetwork } = useWalletChain(network);
+  const { wallet, chain, chainRead, account, error, addNetwork } = useWalletChain(network);
   // With no table listed there is no buy-in to measure a balance against.
   const balances = useBalances(tables.length > 0 ? (me?.address ?? null) : null);
   const afterClaim = (): void => {
     balances.reread();
     onClaimed?.();
   };
-  const claim = useFaucet(me?.address ?? null, { onClaimed: afterClaim });
-  const { faucet } = claim;
+  const claiming = useFaucet(me?.address ?? null, { onClaimed: afterClaim });
+  const { faucet } = claiming;
 
   const username = me?.profile?.username ?? null;
   const seatedAt = tables.find((t) => mySeat(t, username) !== null)?.id ?? null;
@@ -149,5 +159,5 @@ export function useOnboarding(network: TelcoinNetwork, me: MyAccount | null, tab
   });
   const settled = wallet.kind !== "checking" && balances.value !== undefined && (wallet.kind === "none" || chainRead) && faucet !== null;
 
-  return { states, wallet, network: chain, networkError: error, addNetwork, balances: balances.value ?? null, balancesPending: balances.value === undefined, claim, seatedAt, settled };
+  return { states, wallet, network: chain, networkError: error, addNetwork, balances: balances.value ?? null, balancesPending: balances.value === undefined, faucet, claiming, walletAccount: account, seatedAt, settled };
 }

@@ -21,7 +21,7 @@ interface Measured {
 
 /** Runs in the page, so it can use nothing from this file but its argument. */
 function measure({ minHit, minText }: { minHit: number; minText: number }): Measured {
-  const CONTROLS = "a[href], button, input, select, [role=tab]";
+  const CONTROLS = "a[href], button, input, select, summary, [role=tab]";
   const SLACK = 1;
   const STEP = 0.5;
   const problems: string[] = [];
@@ -132,6 +132,16 @@ for (const { name, viewport, hasTouch, minHit } of SCREENS) {
         await expectLayoutRules(page, minHit);
       });
     }
+    test("/ with every common question open", async ({ page }, testInfo) => {
+      await page.goto("/");
+      const faq = page.getByRole("region", { name: "Common questions" });
+      await faq.getByText("How do I get chips to play?").click();
+      await expect(faq.getByRole("link", { name: "public Adiri faucet" })).toBeVisible();
+      await faq.screenshot({ path: testInfo.outputPath("faq.png") });
+      await faq.locator("details").evaluateAll((all) => all.forEach((one) => one.setAttribute("open", "")));
+      await expectLayoutRules(page, minHit);
+      await faq.screenshot({ path: testInfo.outputPath("faq-open.png") });
+    });
     for (const path of STEPS_PAGES) {
       test(`${path} with a wallet`, async ({ page }) => {
         await installWallet(page);

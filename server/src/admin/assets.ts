@@ -54,7 +54,7 @@ async function refresh() {
     }
     note.textContent = "";
   } catch {
-    note.textContent = "Refresh failed. The figures below are old. Is the tunnel still open?";
+    note.textContent = "Refresh failed. The figures below are old. Reload the page.";
   } finally {
     busy = false;
   }

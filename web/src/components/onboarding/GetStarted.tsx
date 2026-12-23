@@ -1,17 +1,15 @@
 "use client";
 
-import { ADIRI_PRESET_ENV, type LobbyTableView, type MyAccount, type TelcoinNetwork } from "@telcoinpoker/shared";
+import type { LobbyTableView, MyAccount, TelcoinNetwork } from "@telcoinpoker/shared";
 import { allDone } from "../../lib/onboarding/steps";
-import { useOnboarding } from "../../lib/onboarding/useOnboarding";
-import { networkForChain } from "../../lib/table/readClient";
+import { useOnboarding, type Onboarding } from "../../lib/onboarding/useOnboarding";
 import styles from "./GetStarted.module.css";
 import { NetworkStep } from "./NetworkStep";
+import { onboardingNetwork, useSharedOnboarding } from "./OnboardingScope";
 import { PlayStep } from "./PlayStep";
 import { SignInStep } from "./SignInStep";
 import { TelStep } from "./TelStep";
 import { WalletStep } from "./WalletStep";
-
-const ADIRI_CHAIN_ID = Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID);
 
 export interface GetStartedProps {
   /** The tables' chain, or null while it is not known. */
@@ -21,19 +19,22 @@ export interface GetStartedProps {
   /** Where "Pick a table" leads. */
   pickHref: string;
   signInHere: boolean;
-  /** Called when a claim is confirmed, for whatever else on the page shows a balance. */
-  onClaimed?: () => void;
 }
 
 /** The way from no wallet to a seat. Its TEL is test TEL, so it is not shown for another chain. */
 export function GetStarted(props: GetStartedProps) {
-  const network = networkForChain(ADIRI_CHAIN_ID);
-  if (network === null || (props.chainId !== null && props.chainId !== ADIRI_CHAIN_ID)) return null;
-  return <Steps {...props} network={network} />;
+  const shared = useSharedOnboarding();
+  const network = onboardingNetwork(props.chainId);
+  if (network === null) return null;
+  return shared === null ? <OwnReading {...props} network={network} /> : <Steps {...props} {...shared} />;
 }
 
-function Steps({ chainId, me, tables, pickHref, signInHere, network, onClaimed }: GetStartedProps & { network: TelcoinNetwork }) {
-  const onboarding = useOnboarding(network, me, tables, onClaimed);
+/** For a page without an OnboardingScope. */
+function OwnReading(props: GetStartedProps & { network: TelcoinNetwork }) {
+  return <Steps {...props} onboarding={useOnboarding(props.network, props.me, props.tables)} />;
+}
+
+function Steps({ chainId, me, pickHref, signInHere, network, onboarding }: GetStartedProps & { network: TelcoinNetwork; onboarding: Onboarding }) {
   const { states, wallet, seatedAt, settled } = onboarding;
   // A seated player has most likely finished, and must not see the steps flash by while the facts come in. Anyone else sees them at once.
   if (allDone(states) || (seatedAt !== null && !settled)) return null;
