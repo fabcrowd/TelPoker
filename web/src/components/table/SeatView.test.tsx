@@ -62,6 +62,11 @@ describe("SeatView feedback", () => {
     expect(css).toContain(`:global(.tp-stage:not(.portrait)) .takeSeat { min-height: 0; height: calc(1.15 * ${size}); vertical-align: top; }`);
   });
 
+  it("names the Take button by its seat, as two bot seats offer two", () => {
+    render(<SeatView {...base} seatNo={2} seat={{ ...seat!, bot: true }} take />);
+    expect(screen.getByRole("button", { name: "Take seat 3" }).textContent).toBe("Take this seat");
+  });
+
   it("draws the Take button above the bot's cards, which lie over its edge on a phone", () => {
     const css = readFileSync("src/components/table/Table.module.css", "utf8");
     const cards = Number(/^\.cardsBox \{[^}]*z-index: (\d+)/m.exec(css)?.[1]);
