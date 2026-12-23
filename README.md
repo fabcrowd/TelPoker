@@ -94,3 +94,7 @@ node docs/design/prototype/engine.test.mjs    # prototype engine self-test
 - Playable table: https://claude.ai/artifact/KYDq1tRpSeXLtjfCVSGxL9
 
 Both pages are private to their owner until shared.
+
+## License
+
+All rights reserved. The code is public so that it can be read and checked; it is not open source. See `LICENSE`.
