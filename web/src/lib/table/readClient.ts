@@ -1,6 +1,6 @@
 // Chain reads that need no signature go through a public JSON-RPC client for the table's chain, so they never
 // depend on which network the wallet happens to be on. Chain ID and RPC URL come from the packages/shared presets.
-import { ADIRI_PRESET_ENV, MAINNET_PRESET, ensureTelcoinNetwork, loadTelcoinNetwork, type TableServiceConfig, type TelcoinNetwork } from "@telcoinpoker/shared";
+import { ADIRI_PRESET_ENV, MAINNET_PRESET, addTelcoinNetwork, ensureTelcoinNetwork, loadTelcoinNetwork, type TableServiceConfig, type TelcoinNetwork } from "@telcoinpoker/shared";
 import type { EIP1193Provider } from "viem";
 import type { Eip1193Provider } from "../wallet";
 import type { ChainContext } from "./chain";
@@ -23,6 +23,30 @@ export async function switchWalletToTable(wallet: Eip1193Provider, chainId: numb
     return true;
   } catch {
     return false;
+  }
+}
+
+/** How long the wallet's approval sheet may stay unanswered before the page goes on without it. */
+const NETWORK_UPDATE_WAIT_MS = 3 * 60 * 1000;
+
+/**
+ * For a wallet that is on the table's chain but whose own connection to it (its RPC URL) does not answer: asks the wallet to add the
+ * network again, with the preset's connection. MetaMask then offers to update the network and uses the new connection; a wallet that
+ * already holds that connection shows nothing. Best effort and never throws: approved, refused, unsupported or unanswered, the caller goes on.
+ */
+export async function offerNetworkUpdate(wallet: Eip1193Provider, chainId: number): Promise<void> {
+  const network = networkForChain(chainId);
+  if (!network) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const waitedLongEnough = new Promise<void>((done) => {
+      timer = setTimeout(done, NETWORK_UPDATE_WAIT_MS);
+    });
+    await Promise.race([addTelcoinNetwork(wallet as EIP1193Provider, network), waitedLongEnough]);
+  } catch {
+    // The transaction is still offered to the wallet, as it was before this request existed.
+  } finally {
+    clearTimeout(timer);
   }
 }
 

@@ -68,6 +68,28 @@ describe("targetProblem", () => {
     }
   });
 
+  it("runs the repair only for a wallet on the right chain whose node is blind while the public endpoint is not", async () => {
+    const publicNode = wallet("0x7e1", "0x6080").provider;
+    const repair = vi.fn(async () => undefined);
+    expect(await targetProblem(wallet("0x7e1", "0x6080").provider, 2017, LEDGER, {}, publicNode, repair)).toBeNull();
+    expect(await targetProblem(wallet("0x1", "0x").provider, 2017, LEDGER, {}, publicNode, repair)).toBe(wrongChainMessage(1, 2017));
+    expect(await targetProblem(wallet("0x7e1", "0x").provider, 2017, LEDGER, {}, wallet("0x7e1", "0x").provider, repair)).toBe(WRONG_TARGET_MESSAGE);
+    expect(repair).not.toHaveBeenCalled();
+    expect(await targetProblem(wallet("0x7e1", "0x").provider, 2017, LEDGER, {}, publicNode, repair)).toBeNull();
+    expect(repair).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes on when the repair fails, and reads the wallet's network after it", async () => {
+    const publicNode = wallet("0x7e1", "0x6080").provider;
+    expect(await targetProblem(wallet("0x7e1", "0x").provider, 2017, LEDGER, {}, publicNode, async () => Promise.reject(new Error("refused")))).toBeNull();
+    let chain = "0x7e1";
+    const moved: Eip1193Provider = { request: async ({ method }) => (method === "eth_chainId" ? chain : "0x") };
+    const repair = async (): Promise<void> => {
+      chain = "0x1";
+    };
+    expect(await targetProblem(moved, 2017, LEDGER, {}, publicNode, repair)).toBe(wrongChainMessage(1, 2017));
+  });
+
   it("refuses when neither the wallet nor the public endpoint shows the contract", async () => {
     expect(await targetProblem(wallet("0x7e1", "0x").provider, 2017, LEDGER, {}, wallet("0x7e1", "0x").provider)).toBe(WRONG_TARGET_MESSAGE);
   });
@@ -114,6 +136,45 @@ describe("useTxList with a phone wallet whose node does not show the contract", 
     });
     expect(ok).toBe(true);
     expect(w.sent).toHaveLength(1);
+  });
+});
+
+describe("useTxList with a wallet whose saved connection to the chain does not answer", () => {
+  it("asks the wallet to update the network to the preset's connection, then sends", async () => {
+    const asked: { method: string; params?: unknown[] }[] = [];
+    const blind: Eip1193Provider = {
+      async request({ method, params }) {
+        if (method === "eth_chainId") return "0x7e1";
+        if (method === "eth_getCode") return "0x";
+        asked.push({ method, params: params as unknown[] | undefined });
+        if (method === "wallet_addEthereumChain") return null;
+        if (method === "eth_sendTransaction") return "0x" + "ab".repeat(32);
+        throw new Error(`unexpected ${method}`);
+      },
+    };
+    const reader = wallet("0x7e1", "0x6080").provider;
+    const { result } = renderHook(() => useTxList(blind, "0x00000000000000000000000000000000000000d4", () => undefined, async () => true, 2017, {}, reader));
+    await act(async () => {
+      await result.current.run("Add TEL", { to: LEDGER, data: "0x1234", value: 1n });
+    });
+    expect(asked.map((a) => a.method)).toEqual(["wallet_addEthereumChain", "eth_sendTransaction"]);
+    expect(asked[0]!.params).toMatchObject([{ chainId: "0x7e1", rpcUrls: ["https://rpc.adiri.tel"], nativeCurrency: { symbol: "TEL", decimals: 18 } }]);
+  });
+
+  it("asks for no update when the wallet's own node shows the contract", async () => {
+    const asked: string[] = [];
+    const fine: Eip1193Provider = {
+      async request({ method }) {
+        asked.push(method);
+        return method === "eth_chainId" ? "0x7e1" : method === "eth_getCode" ? "0x6080" : "0x" + "ab".repeat(32);
+      },
+    };
+    const { result } = renderHook(() => useTxList(fine, "0x00000000000000000000000000000000000000d4", () => undefined, async () => true, 2017, {}, wallet("0x7e1", "0x6080").provider));
+    await act(async () => {
+      await result.current.run("Withdraw", { to: LEDGER, data: "0x1234" });
+    });
+    expect(asked).not.toContain("wallet_addEthereumChain");
+    expect(asked).toContain("eth_sendTransaction");
   });
 });
 

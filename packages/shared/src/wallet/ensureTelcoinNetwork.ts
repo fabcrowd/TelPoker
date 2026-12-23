@@ -53,6 +53,22 @@ async function request(provider: EIP1193Provider, method: string, params: unknow
   }
 }
 
+/**
+ * Asks the wallet to add the network. A wallet that already holds the chain under another RPC URL offers to change it to this one
+ * (MetaMask does, and then uses it); a wallet that holds the same URL shows nothing.
+ */
+export async function addTelcoinNetwork(provider: EIP1193Provider, network: TelcoinNetwork): Promise<void> {
+  await request(provider, "wallet_addEthereumChain", [
+    {
+      chainId: `0x${network.chainId.toString(16)}`,
+      chainName: network.chainName,
+      nativeCurrency: network.nativeCurrency,
+      rpcUrls: network.rpcUrls,
+      ...(network.blockExplorerUrls ? { blockExplorerUrls: network.blockExplorerUrls } : {}),
+    },
+  ]);
+}
+
 /** Adds (if needed) and switches the wallet to Telcoin Network. */
 export async function ensureTelcoinNetwork(provider: EIP1193Provider, network: TelcoinNetwork): Promise<EnsureNetworkResult> {
   const hexChainId = `0x${network.chainId.toString(16)}`;
@@ -66,15 +82,7 @@ export async function ensureTelcoinNetwork(provider: EIP1193Provider, network: T
     if (!isUnrecognizedChain(err)) throw err;
   }
 
-  await request(provider, "wallet_addEthereumChain", [
-    {
-      chainId: hexChainId,
-      chainName: network.chainName,
-      nativeCurrency: network.nativeCurrency,
-      rpcUrls: network.rpcUrls,
-      ...(network.blockExplorerUrls ? { blockExplorerUrls: network.blockExplorerUrls } : {}),
-    },
-  ]);
+  await addTelcoinNetwork(provider, network);
   await request(provider, "wallet_switchEthereumChain", [{ chainId: hexChainId }]);
   return "added";
 }

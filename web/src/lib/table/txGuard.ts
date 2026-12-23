@@ -43,6 +43,9 @@ async function chainIdOf(provider: Eip1193Provider): Promise<number | null> {
  * worth nothing on another one. The contract it is about to call must have code there. A wallet's own node may not serve that question
  * (some phone wallets answer nothing, or "0x"), so then `reader`, the table's public endpoint, answers it. On a local fork the public
  * endpoint has no table contracts, so there the wallet's answer still decides. Returns null when it is safe to send.
+ *
+ * A wallet on the right chain that cannot show a contract the public endpoint shows has a connection that does not answer, and would
+ * fail to price the transaction too. `repair` runs then, before the wallet is asked for its chain id the last time.
  */
 export async function targetProblem(
   provider: Eip1193Provider,
@@ -50,6 +53,7 @@ export async function targetProblem(
   target: string,
   probes: ViewProbes = {},
   reader: Eip1193Provider | null = null,
+  repair: (() => Promise<void>) | null = null,
 ): Promise<string | null> {
   if (expectedChainId === null) return WRONG_TARGET_MESSAGE;
   let chainId = await chainIdOf(provider);
@@ -61,6 +65,7 @@ export async function targetProblem(
   if (chainId !== expectedChainId) return wrongChainMessage(chainId, expectedChainId);
   if (await hasCode(provider, target, probes)) return null;
   if (reader === null || reader === provider || !(await hasCode(reader, target, probes))) return WRONG_TARGET_MESSAGE;
+  if (repair !== null) await repair().catch(() => undefined);
   // The public endpoint says nothing about the wallet, which may have changed network during these reads: ask it once more.
   const now = await chainIdOf(provider);
   if (now === null) return NO_CHAIN_ANSWER_MESSAGE;
