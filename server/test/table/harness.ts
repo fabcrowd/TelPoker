@@ -11,7 +11,7 @@ import {
 import { bytesToHex, type Address, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { createHandIdGenerator, TableLoop, type LoopLogger } from "../../src/table/tableLoop";
-import type { LoopOptions, OnChainTableConfig, SettledHandSink, TableSink } from "../../src/table/types";
+import type { IdentityResolver, LoopOptions, OnChainTableConfig, SettledHandSink, TableSink } from "../../src/table/types";
 import { FakeLedger, LEDGER } from "./fakeLedger";
 
 export interface Move {
@@ -169,7 +169,7 @@ export const TEST_LOOP_OPTIONS: LoopOptions = {
 };
 
 /** Loop options, plus overrides of the fake chain's table config (timeouts are seconds of chain time, the fee is wei). */
-export type SetupOptions = Partial<LoopOptions> & { config?: Partial<OnChainTableConfig>; houseBots?: ReadonlySet<string> };
+export type SetupOptions = Partial<LoopOptions> & { config?: Partial<OnChainTableConfig>; houseBots?: ReadonlySet<string>; identity?: IdentityResolver };
 
 export interface Scenario {
   ledger: FakeLedger;
@@ -180,7 +180,7 @@ export interface Scenario {
 }
 
 export function setup(specs: PlayerSpec[], setupOptions: SetupOptions = {}, ledger = new FakeLedger(), logger?: LoopLogger, recorder?: SettledHandSink): Scenario {
-  const { config, houseBots, ...options } = setupOptions;
+  const { config, houseBots, identity, ...options } = setupOptions;
   if (config !== undefined) ledger.core.config = { ...ledger.core.config, ...config };
   const sink = new TestSink();
   const players = specs.map((spec, i) => new TestPlayer(spec, ["alice", "bob", "carol", "dave", "erin"][i] as string, { sink }));
@@ -195,10 +195,12 @@ export function setup(specs: PlayerSpec[], setupOptions: SetupOptions = {}, ledg
     table: 1,
     chain: ledger,
     sink,
-    identity: async (owner) => {
-      const username = names.get(owner.toLowerCase());
-      return username === undefined ? null : { username, country: "US" };
-    },
+    identity:
+      identity ??
+      (async (owner) => {
+        const username = names.get(owner.toLowerCase());
+        return username === undefined ? null : { username, country: "US" };
+      }),
     handIds: createHandIdGenerator(() => 1_000_000 + counter),
     options: { ...TEST_LOOP_OPTIONS, ...options },
     timings: ledger.timings ?? undefined,

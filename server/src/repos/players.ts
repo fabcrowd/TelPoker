@@ -9,6 +9,8 @@ export interface PlayerRow {
   username: string;
   /** Self-declared and display-only. Never read it for auth, geo-blocking, KYC or any eligibility check (PLAN 3.7). */
   country: CountryCode;
+  /** The chosen portrait code, or null for the automatic one. Display-only. */
+  portrait: string | null;
   showOnLeaderboards: boolean;
   excludedReason: ExcludedReason | null;
   createdAt: Date;
@@ -18,17 +20,19 @@ interface RawPlayer {
   address: `0x${string}`;
   username: string;
   country: CountryCode;
+  portrait: string | null;
   show_on_leaderboards: boolean;
   excluded_reason: ExcludedReason | null;
   created_at: Date;
 }
 
-const COLUMNS = "address, username, country, show_on_leaderboards, excluded_reason, created_at";
+const COLUMNS = "address, username, country, portrait, show_on_leaderboards, excluded_reason, created_at";
 
 const toRow = (r: RawPlayer): PlayerRow => ({
   address: r.address,
   username: r.username,
   country: r.country,
+  portrait: r.portrait,
   showOnLeaderboards: r.show_on_leaderboards,
   excludedReason: r.excluded_reason,
   createdAt: r.created_at,
@@ -74,13 +78,15 @@ export function playersRepo(db: Db) {
     /** There is no username update path: usernames are immutable. */
     async updateProfile(
       address: string,
-      patch: { country?: string; showOnLeaderboards?: boolean },
+      patch: { country?: string; showOnLeaderboards?: boolean; portrait?: string | null },
     ): Promise<PlayerRow | null> {
       if (patch.country !== undefined && !isCountryCode(patch.country)) throw new CountryInvalidError();
       const rows = await db.query<RawPlayer>(
-        `update players set country = coalesce($2, country), show_on_leaderboards = coalesce($3, show_on_leaderboards)
+        // A null portrait clears the choice, so coalesce cannot express it: $4 says whether to write $5.
+        `update players set country = coalesce($2, country), show_on_leaderboards = coalesce($3, show_on_leaderboards),
+         portrait = case when $4::boolean then $5::text else portrait end
          where address = $1 returning ${COLUMNS}`,
-        [address.toLowerCase(), patch.country ?? null, patch.showOnLeaderboards ?? null],
+        [address.toLowerCase(), patch.country ?? null, patch.showOnLeaderboards ?? null, patch.portrait !== undefined, patch.portrait ?? null],
       );
       return rows[0] ? toRow(rows[0]) : null;
     },

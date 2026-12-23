@@ -4,6 +4,7 @@ import { isCountryCode, listCountries, type MyAccount, type MyProfile } from "@t
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { apiRequest } from "../lib/api";
+import { PortraitEditor } from "./account/PortraitEditor";
 import styles from "./AccountSettings.module.css";
 import { CountryFlag } from "./CountryFlag";
 
@@ -16,12 +17,16 @@ export function AccountSettings({ profile }: { profile: MyProfile }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  async function patch(body: { country?: string; showOnLeaderboards?: boolean }, done: string): Promise<boolean> {
+  async function patch(body: { country?: string; showOnLeaderboards?: boolean; portrait?: string | null }, done: string): Promise<boolean> {
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      await apiRequest<MyAccount>("/api/me/profile", { method: "PATCH", body });
+      const saved = await apiRequest<MyAccount>("/api/me/profile", { method: "PATCH", body });
+      // An API server older than portraits drops the key and still answers 200.
+      if (body.portrait !== undefined && saved.data.profile?.portrait !== body.portrait) {
+        throw new Error("Your portrait could not be saved. Try again later.");
+      }
       setMessage(done);
       router.refresh();
       return true;
@@ -53,6 +58,8 @@ export function AccountSettings({ profile }: { profile: MyProfile }) {
 
   return (
     <div>
+      {profile.portrait !== undefined ? <PortraitEditor profile={profile} busy={busy} onPatch={patch} /> : null}
+
       <div className={styles.row}>
         <div>
           <label htmlFor="account-country" className={styles.name}>

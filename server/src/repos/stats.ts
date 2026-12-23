@@ -26,6 +26,7 @@ export interface LeaderboardRow {
   rank: number;
   username: string;
   country: CountryCode;
+  portrait: string | null;
   hands: number;
   netWei: string;
   bb100: number | null;
@@ -162,12 +163,13 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string> = new Set()) {
         address: string;
         username: string;
         country: CountryCode;
+        portrait: string | null;
         hands: number;
         net_wei: string;
         net_centi_bb: string;
       }>(
         `with ranked as (
-           select p.address, p.username, p.country, count(*)::int as hands,
+           select p.address, p.username, p.country, p.portrait, count(*)::int as hands,
                   sum(f.net_wei)::text as net_wei, sum(f.net_centi_bb)::text as net_centi_bb,
                   (row_number() over (order by ${ORDER_SQL[metric]}, p.username_key))::int as rank,
                   (count(*) over ())::int as total,
@@ -175,7 +177,7 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string> = new Set()) {
            from player_hand_facts f
            join players p on p.address = f.address
            where p.show_on_leaderboards and p.excluded_reason is null ${PERIOD_SQL[period]}
-           group by p.address, p.username, p.username_key, p.country
+           group by p.address, p.username, p.username_key, p.country, p.portrait
            ${having}
          )
          select * from ranked where rank <= $1::int or is_caller order by rank`,
@@ -192,6 +194,7 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string> = new Set()) {
           rank: r.rank,
           username: r.username,
           country: r.country,
+          portrait: r.portrait,
           hands: stats.hands,
           netWei: stats.netWei,
           bb100: stats.bb100,

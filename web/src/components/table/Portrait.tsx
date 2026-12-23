@@ -1,3 +1,4 @@
+import { parsePortrait, type PortraitChoice } from "@telcoinpoker/shared";
 import { memo, type ReactNode } from "react";
 import { initials, portraitIndex } from "../../lib/table/portrait";
 import styles from "./Table.module.css";
@@ -57,9 +58,111 @@ const LOOKS: readonly Look[] = [
 
 export const PORTRAIT_COUNT = LOOKS.length;
 
-function Drawing({ look, index }: { look: Look; index: number }): ReactNode {
+interface PortraitOption<V extends string = string> {
+  value: V;
+  name: string;
+}
+
+type PortraitOptions = { readonly [P in keyof Look]: readonly PortraitOption<Look[P]>[] };
+
+// The parts a player can choose, each list in order of first appearance in LOOKS. A stored code holds the option numbers (the index in these lists):
+// append new options, never remove or reorder one.
+export const PORTRAIT_OPTIONS: PortraitOptions = {
+  disc: [
+    { value: "#c9963a", name: "Brass" },
+    { value: "#8a3345", name: "Wine red" },
+    { value: "#1f6f5c", name: "Pine green" },
+    { value: "#5b4a7a", name: "Plum" },
+    { value: "#2a5f8f", name: "Steel blue" },
+    { value: "#46525a", name: "Slate" },
+    { value: "#1b6e78", name: "Teal" },
+    { value: "#7a5a24", name: "Bronze" },
+    { value: "#33506b", name: "Denim" },
+    { value: "#6b2433", name: "Claret" },
+    { value: "#2a8a5a", name: "Emerald" },
+    { value: "#3f3a66", name: "Indigo" },
+    { value: "#1f4687", name: "Royal blue" },
+    { value: "#8f5a3a", name: "Copper" },
+  ],
+  coat: [
+    { value: "#3d2c22", name: "Dark brown" },
+    { value: "#40131d", name: "Oxblood" },
+    { value: "#0f3d33", name: "Dark pine" },
+    { value: "#2c2540", name: "Aubergine" },
+    { value: "#162f48", name: "Navy" },
+    { value: "#1e252a", name: "Charcoal" },
+    { value: "#0c3d45", name: "Deep teal" },
+    { value: "#14181b", name: "Black" },
+    { value: "#8a3345", name: "Wine red" },
+    { value: "#0f4029", name: "Forest green" },
+    { value: "#c9963a", name: "Brass" },
+    { value: "#112a55", name: "Midnight blue" },
+    { value: "#40281a", name: "Chestnut" },
+  ],
+  skin: [
+    { value: "#d9a77e", name: "Tan" },
+    { value: "#f3d9c0", name: "Porcelain" },
+    { value: "#7a4a2e", name: "Brown" },
+    { value: "#e8c4a2", name: "Light beige" },
+    { value: "#f0d2b6", name: "Fair" },
+    { value: "#e2b998", name: "Warm beige" },
+    { value: "#c68a5e", name: "Bronze" },
+    { value: "#8d5a3a", name: "Umber" },
+    { value: "#5c3825", name: "Deep brown" },
+  ],
+  hair: [
+    { value: "short", name: "Short" },
+    { value: "bob", name: "Bob" },
+    { value: "crop", name: "Crop" },
+    { value: "swept", name: "Swept back" },
+    { value: "parted", name: "Parted" },
+    { value: "tall", name: "Tall" },
+    { value: "long", name: "Long" },
+  ],
+  hairColour: [
+    { value: "#3d2c22", name: "Dark brown" },
+    { value: "#14181b", name: "Black" },
+    { value: "#17110d", name: "Espresso" },
+    { value: "#c9963a", name: "Golden blond" },
+    { value: "#6b4a2a", name: "Light brown" },
+    { value: "#8d9ca6", name: "Silver gray" },
+    { value: "#2b1a12", name: "Deep brown" },
+    { value: "#a3532b", name: "Auburn" },
+    { value: "#46525a", name: "Slate gray" },
+    { value: "#0b0f12", name: "Jet black" },
+  ],
+  detail: [
+    { value: "none", name: "None" },
+    { value: "glasses", name: "Glasses" },
+    { value: "beard", name: "Beard" },
+    { value: "band", name: "Headband" },
+    { value: "cap", name: "Cap" },
+    { value: "shades", name: "Sunglasses" },
+    { value: "hat", name: "Hat" },
+  ],
+};
+
+/** The choice that draws the portrait a username gets on its own, so the editor starts from what the player has today. */
+export function automaticPortrait(name: string): PortraitChoice {
+  const look = LOOKS[portraitIndex(name, LOOKS.length)]!;
+  const number = <P extends keyof Look>(part: P): number => PORTRAIT_OPTIONS[part].findIndex((option) => option.value === look[part]);
+  return { disc: number("disc"), coat: number("coat"), skin: number("skin"), hair: number("hair"), hairColour: number("hairColour"), detail: number("detail") };
+}
+
+function chosenLook(choice: PortraitChoice): Look {
+  return {
+    disc: PORTRAIT_OPTIONS.disc[choice.disc]!.value,
+    coat: PORTRAIT_OPTIONS.coat[choice.coat]!.value,
+    skin: PORTRAIT_OPTIONS.skin[choice.skin]!.value,
+    hair: PORTRAIT_OPTIONS.hair[choice.hair]!.value,
+    hairColour: PORTRAIT_OPTIONS.hairColour[choice.hairColour]!.value,
+    detail: PORTRAIT_OPTIONS.detail[choice.detail]!.value,
+  };
+}
+
+function Drawing({ look, index, code }: { look: Look; index: number | "custom"; code?: string }): ReactNode {
   return (
-    <svg className={styles.portrait} viewBox="0 0 60 60" aria-hidden="true" focusable="false" data-portrait={index}>
+    <svg className={styles.portrait} viewBox="0 0 60 60" aria-hidden="true" focusable="false" data-portrait={index} data-portrait-code={code}>
       <circle cx="30" cy="30" r="30" fill={look.disc} />
       <path d="M8 60c0-13 10-20 22-20s22 7 22 20z" fill={look.coat} />
       <circle cx="30" cy="25" r="11" fill={look.skin} />
@@ -69,8 +172,17 @@ function Drawing({ look, index }: { look: Look; index: number }): ReactNode {
   );
 }
 
-/** The player's picture: one of the drawn portraits, always the same for a username, or two letters when `variant` names no portrait. */
-export const Portrait = memo(function Portrait({ name, variant = portraitIndex(name, LOOKS.length) }: { name: string; variant?: number | null }) {
+interface PortraitProps {
+  name: string;
+  variant?: number | null;
+  /** The portrait the player chose, if any. */
+  code?: string | null;
+}
+
+/** The player's picture: the one they chose, else one of the drawn portraits, always the same for a username, or two letters when `variant` names no portrait. */
+export const Portrait = memo(function Portrait({ name, variant = portraitIndex(name, LOOKS.length), code }: PortraitProps) {
+  const choice = code ? parsePortrait(code) : null;
+  if (code && choice) return <Drawing look={chosenLook(choice)} index="custom" code={code} />;
   const look = variant === null ? undefined : LOOKS[variant];
   return look && variant !== null ? <Drawing look={look} index={variant} /> : <span aria-hidden="true">{initials(name)}</span>;
 });

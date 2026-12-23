@@ -51,7 +51,7 @@ export function TablePreview({ table, username }: { table: LobbyTableView; usern
                 {player ? (
                   <>
                     <span className={styles.face}>
-                      <Portrait name={player.username} />
+                      <Portrait name={player.username} code={player.portrait} />
                       <span className={styles.flag}>
                         <CountryFlag code={player.country} />
                       </span>

@@ -11,7 +11,10 @@ export interface ApiMeta { sampleData?: boolean; period?: StatsPeriod; metric?: 
   you?: LeaderboardEntry | null;
 }
 export type ApiResponse<T> = { success: true; data: T; meta?: ApiMeta } | { success: false; error: { code: ApiErrorCode; message: string } };
-export interface PublicPlayer { username: string; country: CountryCode; memberSince: string /* ISO 8601 */; bot: boolean /* a house bot at some table */ }
+export interface PublicPlayer { username: string; country: CountryCode; memberSince: string /* ISO 8601 */; bot: boolean /* a house bot at some table */;
+  /** The portrait the player chose, as a code (identity/portrait.ts); null for the automatic one that follows the username. Absent from a server that predates portraits. */
+  portrait?: string | null;
+}
 export interface PlayerStats {
   hands: number;
   netWei: string;        // decimal string of signed bigint wei, after rake
@@ -23,6 +26,6 @@ export interface PlayerStats {
 export interface PlayerProfileView { player: PublicPlayer; stats: PlayerStats }
 export interface MyProfile extends PublicPlayer { showOnLeaderboards: boolean }
 export interface MyAccount { address: `0x${string}`; profile: MyProfile | null }
-export interface LeaderboardEntry { rank: number; username: string; country: CountryCode; hands: number; netWei: string; bb100: number | null; bot: boolean }
+export interface LeaderboardEntry { rank: number; username: string; country: CountryCode; hands: number; netWei: string; bb100: number | null; bot: boolean; /** As on `PublicPlayer`. */ portrait?: string | null }
 export interface UsernameAvailability { available: boolean; reason?: "invalid" | "reserved" | "taken" }
 export interface ChallengeResponse { message: string }

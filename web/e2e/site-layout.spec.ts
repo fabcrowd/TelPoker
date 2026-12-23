@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { lobbyTable, TEL } from "../src/lib/lobby/fixtures";
+import { createProfile, freshName, signIn } from "./account";
 import { installWallet } from "./wallet";
 
 const SEEDED_NAME = "river_rat";
@@ -140,6 +141,19 @@ for (const { name, viewport, hasTouch, minHit } of SCREENS) {
         await expectLayoutRules(page, minHit);
       });
     }
+    test("/account signed in", async ({ page }) => {
+      await signIn(page);
+      await createProfile(page, freshName());
+      await expect(page.getByTestId("portrait-editor")).toBeVisible();
+      await expectLayoutRules(page, minHit);
+      // A stored portrait adds the second button to the row.
+      const firstOption = page.getByTestId("portrait-disc-0");
+      const otherOption = (await firstOption.isChecked()) ? "portrait-disc-1" : "portrait-disc-0";
+      await page.locator(`label:has([data-testid="${otherOption}"])`).click();
+      await page.getByTestId("portrait-save").click();
+      await expect(page.getByTestId("portrait-reset")).toBeVisible();
+      await expectLayoutRules(page, minHit);
+    });
   });
 }
 

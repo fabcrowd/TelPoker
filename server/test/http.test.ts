@@ -194,6 +194,43 @@ describe("http api", () => {
     expect(noSession.statusCode).toBe(401);
   });
 
+  const patchProfile = (token: string | undefined, payload: object) =>
+    app.inject({ method: "PATCH", url: "/api/me/profile", payload, headers: { origin: TEST_ORIGIN, ...withCookie(token) } });
+
+  it("stores a chosen portrait, shows it, keeps it on other patches and clears it on null", async () => {
+    const { token } = await signIn(privateKeyToAccount(generatePrivateKey()));
+    const created = await post("/api/me/profile", { username: "Painter", country: "NL" }, withCookie(token));
+    expect(json(created).data.profile.portrait).toBeNull();
+    const me = async () => json(await app.inject({ method: "GET", url: "/api/me", headers: withCookie(token) })).data.profile;
+    const publicPortrait = async () => json(await app.inject({ method: "GET", url: "/api/players/painter" })).data.player.portrait;
+
+    const set = await patchProfile(token, { portrait: "3.0.5.2.9.1" });
+    expect(set.statusCode).toBe(200);
+    expect(json(set).data.profile.portrait).toBe("3.0.5.2.9.1");
+    expect((await me()).portrait).toBe("3.0.5.2.9.1");
+    expect(await publicPortrait()).toBe("3.0.5.2.9.1");
+
+    const other = await patchProfile(token, { country: "DE" });
+    expect(json(other).data.profile).toMatchObject({ country: "DE", portrait: "3.0.5.2.9.1" });
+
+    const cleared = await patchProfile(token, { portrait: null });
+    expect(json(cleared).data.profile).toMatchObject({ country: "DE", portrait: null });
+    expect(await publicPortrait()).toBeNull();
+  });
+
+  it("refuses an invalid portrait code and changes nothing", async () => {
+    const { token } = await signIn(privateKeyToAccount(generatePrivateKey()));
+    await post("/api/me/profile", { username: "Bad_Code", country: "NL" }, withCookie(token));
+    await patchProfile(token, { portrait: "1.1.1.1.1.1" });
+    for (const portrait of ["99.0.0.0.0.0", "abc", "13.12.8.6.9.6.10", 7]) {
+      const res = await patchProfile(token, { portrait, country: "DE" });
+      expect(res.statusCode).toBe(400);
+      expect(json(res).error?.code).toBe("BAD_REQUEST");
+    }
+    const me = json(await app.inject({ method: "GET", url: "/api/me", headers: withCookie(token) })).data.profile;
+    expect(me).toMatchObject({ country: "NL", portrait: "1.1.1.1.1.1" });
+  });
+
   it("logout invalidates the session and clears the cookie", async () => {
     const { token } = await signIn(privateKeyToAccount(generatePrivateKey()));
     const out = await post("/api/auth/logout", undefined, withCookie(token));

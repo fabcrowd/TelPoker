@@ -3,7 +3,7 @@ import type { TableStatus } from "@telcoinpoker/shared";
 import type { ServerConfig } from "../config";
 import type { Db } from "../db/types";
 import type { TableHealth, TableHealthState } from "../http/health";
-import { playersRepo } from "../repos/players";
+import { playersRepo, type PlayersRepo } from "../repos/players";
 import { statsRepo } from "../repos/stats";
 import { watchBalance } from "./balanceWatch";
 import { createChainAdapter } from "./chain";
@@ -15,6 +15,7 @@ import { checkTableTimeouts } from "./timeGate";
 import { createHandIdGenerator, TableLoop, type LoopLogger } from "./tableLoop";
 import { TxTimings } from "./txTimings";
 import { chainFor, createViemTransport } from "./viemTransport";
+import type { IdentityResolver } from "./types";
 import type { TableRoutesDeps } from "./ws";
 
 export interface TableService {
@@ -29,6 +30,14 @@ export interface TableService {
 export function tableState(status: TableStatus, stopping: boolean): TableHealthState {
   if (status === "halted") return "halted";
   return stopping || status === "stopped" ? "stopping" : "running";
+}
+
+/** What a seat shows about its owner, read from the stored profile. */
+export function identityFrom(players: PlayersRepo): IdentityResolver {
+  return async (owner) => {
+    const row = await players.findByAddress(owner);
+    return row === null ? null : { username: row.username, country: row.country, portrait: row.portrait };
+  };
 }
 
 export async function startTableService(config: ServerConfig, db: Db, log: LoopLogger): Promise<TableService | null> {
@@ -55,10 +64,7 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
     warn: (message) => log.warn({}, message),
   });
   const players = playersRepo(db);
-  const identity = async (owner: string) => {
-    const row = await players.findByAddress(owner);
-    return row === null ? null : { username: row.username, country: row.country };
-  };
+  const identity = identityFrom(players);
   const recorder = new HandRecorder({
     store: statsRepo(db),
     scope: `${config.telcoin.network.chainId}:${env.handLedger.toLowerCase()}`,

@@ -8,6 +8,7 @@ export * from "./bridge/amounts.js";
 export * from "./bridge/bridgeToTelcoin.js";
 export * from "./identity/username.js";
 export * from "./identity/countries.js";
+export * from "./identity/portrait.js";
 export * from "./units/formatTel.js";
 export * from "./units/displayUnit.js";
 export * from "./api/types.js";

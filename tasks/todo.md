@@ -2,6 +2,19 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Goal (owner, 2026-12-23): customizable PFPs in settings
+
+Owner's words: "enable customizable PFPs in settings".
+
+**Reading chosen by the session (the owner can reverse it):** the site already draws a portrait for every player, one of 14 looks that follows the username. "Customizable" is built as a portrait builder in the account settings: the player chooses background, jacket, skin, hair, hair color and one extra from our own drawings. No image upload, so there is nothing to store, scan or moderate, and the Lamplight look stays whole. PLAN §3.11 "Portrait" has the design.
+
+- [x] Shared contract: the portrait code (`packages/shared/src/identity/portrait.ts`) and the `portrait` field on `PublicPlayer`, `LeaderboardEntry`, `LobbySeatView`, `PublicSeatView`
+- [ ] Server: migration `005_player_portrait.sql`, `PATCH /api/me/profile` sets and clears it, profiles, leaderboard, lobby and table seats carry it, a seated player's change reaches the table without a restart
+- [ ] Web: `Portrait` draws a chosen code and is unchanged for everyone else; the editor in the account settings; the portrait on the profile panel; the code passed at the table, lobby and leaderboard
+- [ ] Proofs: `npm run check`, `npm run e2e` (new portrait test and the signed-in `/account` layout test at desktop and phone size), a fork run of the table page for the layout check
+- [ ] Cold review of the diff, pull request, merge after CI
+- [ ] Not done by the session (deploy is outside its grant): the API host needs the new server image (it applies migration 005 at start). Until then the site hides the Portrait row, because the older server sends no `portrait` field.
+
 ## Goal (owner, 2026-12-22): ready to launch on telcoinpoker.com on the Adiri testnet
 
 Owner's words: "prepare for launching on telcoinpoker.com via adiri. be fully ready to launch", then "we will use netlify to deploy via github", "i own telcoinpoker", the Spaceship DNS panel, GitHub and Netlify are open in the owner's Chrome ("go ahead and do whatever you need to do"), repository https://github.com/fabcrowd/TelPoker (public).

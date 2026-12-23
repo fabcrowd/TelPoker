@@ -2,6 +2,7 @@ import { countryName, type PublicPlayer } from "@telcoinpoker/shared";
 import type { ReactNode } from "react";
 import { formatDate } from "../../lib/format";
 import { PlayerName } from "../PlayerName";
+import { Portrait } from "../table/Portrait";
 import { FeltPanel } from "./FeltPanel";
 import styles from "./PlayerIdentity.module.css";
 
@@ -15,12 +16,19 @@ export interface PlayerIdentityProps {
 export function PlayerIdentity({ player, headingTestId, children }: PlayerIdentityProps) {
   return (
     <FeltPanel>
-      <h1 className={styles.heading} data-testid={headingTestId}>
-        <PlayerName username={player.username} country={player.country} bot={player.bot} />
-      </h1>
-      <p className={styles.facts}>
-        {countryName(player.country)} · Member since {formatDate(player.memberSince)}
-      </p>
+      <div className={styles.identity}>
+        <span className={styles.portrait}>
+          <Portrait name={player.username} code={player.portrait} />
+        </span>
+        <div className={styles.text}>
+          <h1 className={styles.heading} data-testid={headingTestId}>
+            <PlayerName username={player.username} country={player.country} bot={player.bot} />
+          </h1>
+          <p className={styles.facts}>
+            {countryName(player.country)} · Member since {formatDate(player.memberSince)}
+          </p>
+        </div>
+      </div>
       {children}
     </FeltPanel>
   );

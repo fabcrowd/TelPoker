@@ -61,6 +61,17 @@ describe("players repo (PGlite)", () => {
     await expect(repo.updateProfile(addr(8), { country: "XX" })).rejects.toBeInstanceOf(CountryInvalidError);
     expect(await repo.updateProfile(addr(99), { country: "DE" })).toBeNull();
   });
+
+  it("stores a portrait, keeps it on a patch without one and clears it on null", async () => {
+    expect((await repo.createProfile(addr(9), "Portraits", "US")).portrait).toBeNull();
+    expect((await repo.updateProfile(addr(9), { portrait: "13.12.8.6.9.6" }))?.portrait).toBe("13.12.8.6.9.6");
+    expect((await repo.updateProfile(addr(9), { showOnLeaderboards: false }))?.portrait).toBe("13.12.8.6.9.6");
+    expect((await repo.findByAddress(addr(9)))?.portrait).toBe("13.12.8.6.9.6");
+    expect((await repo.findByUsername("portraits"))?.portrait).toBe("13.12.8.6.9.6");
+    expect((await repo.updateProfile(addr(9), { portrait: null }))?.portrait).toBeNull();
+    // The column holds only the shape of a code.
+    await expect(repo.updateProfile(addr(9), { portrait: "abc" })).rejects.toThrow();
+  });
 });
 
 const PG_URL = process.env.TEST_DATABASE_URL;

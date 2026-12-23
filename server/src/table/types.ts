@@ -217,6 +217,8 @@ export interface TableSink {
 export interface Identity {
   username: string;
   country: string;
+  /** The chosen portrait code; absent or null means the automatic one. */
+  portrait?: string | null;
 }
 
 export type IdentityResolver = (owner: Address) => Promise<Identity | null>;

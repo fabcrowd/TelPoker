@@ -1,0 +1,125 @@
+import { formatPortrait, type MyProfile } from "@telcoinpoker/shared";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { apiRequest } from "../../lib/api";
+import { AccountSettings } from "../AccountSettings";
+import { automaticPortrait } from "../table/Portrait";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("../../lib/api", () => ({ apiRequest: vi.fn() }));
+
+beforeEach(() => {
+  // The API answers with the stored profile, so a save is confirmed by what comes back.
+  vi.mocked(apiRequest).mockImplementation(async (_path, init) => answer({ ...profile, ...(init?.body as Partial<MyProfile>) }));
+});
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+const profile: MyProfile = {
+  bot: false, username: "night_owl", country: "NL", memberSince: "2026-12-20T00:00:00.000Z", showOnLeaderboards: true, portrait: null,
+};
+/** What `apiRequest` resolves to for an account with this profile. */
+const answer = (stored: MyProfile) => ({ data: { profile: stored }, meta: undefined }) as never;
+const automatic = formatPortrait(automaticPortrait("night_owl"));
+const drawn = () => screen.getByTestId("portrait-preview").querySelector("svg")!.getAttribute("data-portrait-code");
+const radio = (part: string, n: number) => screen.getByTestId(`portrait-${part}-${n}`) as HTMLInputElement;
+const save = () => screen.getByTestId("portrait-save") as HTMLButtonElement;
+/** A hair style that the automatic portrait does not have. */
+const otherHair = (automaticPortrait("night_owl").hair + 1) % 7;
+
+describe("the portrait setting", () => {
+  it("starts on the automatic portrait when none is stored, with nothing to save or reset", () => {
+    render(<AccountSettings profile={profile} />);
+    expect(drawn()).toBe(automatic);
+    expect(radio("hair", automaticPortrait("night_owl").hair).checked).toBe(true);
+    expect(save().disabled).toBe(true);
+    expect(screen.queryByTestId("portrait-reset")).toBeNull();
+  });
+
+  it("starts on the stored choice", () => {
+    render(<AccountSettings profile={{ ...profile, portrait: "3.0.5.2.9.1" }} />);
+    expect(drawn()).toBe("3.0.5.2.9.1");
+    expect(radio("disc", 3).checked).toBe(true);
+    expect(radio("detail", 1).checked).toBe(true);
+    expect(save().disabled).toBe(true);
+    expect(screen.getByTestId("portrait-reset")).toBeTruthy();
+  });
+
+  it("names its radios and groups them by part", () => {
+    render(<AccountSettings profile={profile} />);
+    expect(screen.getByRole("group", { name: "Hair color" })).toBeTruthy();
+    expect(screen.getByRole("radio", { name: "Glasses" })).toBe(radio("detail", 1));
+    expect(screen.getByRole("radio", { name: "Golden blond" })).toBe(radio("hairColour", 3));
+    expect(radio("disc", 0).name).not.toBe(radio("coat", 0).name);
+  });
+
+  it("redraws the preview on each choice and saves exactly the code", async () => {
+    render(<AccountSettings profile={{ ...profile, portrait: "3.0.5.2.9.1" }} />);
+    fireEvent.click(radio("disc", 0));
+    fireEvent.click(radio("hair", 6));
+    expect(drawn()).toBe("0.0.5.6.9.1");
+    fireEvent.click(save());
+    await screen.findByText("Portrait saved.");
+    expect(apiRequest).toHaveBeenCalledWith("/api/me/profile", { method: "PATCH", body: { portrait: "0.0.5.6.9.1" } });
+  });
+
+  it("shows the new stored state once the page has the saved profile", async () => {
+    const { rerender } = render(<AccountSettings profile={profile} />);
+    fireEvent.click(radio("hair", otherHair));
+    const code = drawn()!;
+    fireEvent.click(save());
+    await screen.findByText("Portrait saved.");
+    rerender(<AccountSettings profile={{ ...profile, portrait: code }} />);
+    expect(drawn()).toBe(code);
+    expect(save().disabled).toBe(true);
+    expect(screen.getByTestId("portrait-reset")).toBeTruthy();
+  });
+
+  it("goes back to the automatic portrait", async () => {
+    const { rerender } = render(<AccountSettings profile={{ ...profile, portrait: "3.0.5.2.9.1" }} />);
+    fireEvent.click(screen.getByTestId("portrait-reset"));
+    await screen.findByText("Automatic portrait restored.");
+    expect(apiRequest).toHaveBeenCalledWith("/api/me/profile", { method: "PATCH", body: { portrait: null } });
+    rerender(<AccountSettings profile={profile} />);
+    await waitFor(() => expect(drawn()).toBe(automatic));
+    expect(screen.queryByTestId("portrait-reset")).toBeNull();
+  });
+
+  it("shows an API error where the other settings do, and keeps the choice", async () => {
+    vi.mocked(apiRequest).mockRejectedValue(new Error("That portrait was refused."));
+    render(<AccountSettings profile={profile} />);
+    fireEvent.click(radio("hair", otherHair));
+    const code = drawn();
+    fireEvent.click(save());
+    expect((await screen.findByTestId("account-error")).textContent).toBe("That portrait was refused.");
+    expect(drawn()).toBe(code);
+    expect(save().disabled).toBe(false);
+  });
+
+  it("does not say saved when the server answers without the portrait", async () => {
+    vi.mocked(apiRequest).mockResolvedValue(answer({ ...profile, portrait: undefined }));
+    render(<AccountSettings profile={profile} />);
+    fireEvent.click(radio("hair", otherHair));
+    const code = drawn();
+    fireEvent.click(save());
+    expect((await screen.findByTestId("account-error")).textContent).toBe("Your portrait could not be saved. Try again later.");
+    expect(screen.queryByText("Portrait saved.")).toBeNull();
+    expect(drawn()).toBe(code);
+    expect(save().disabled).toBe(false);
+  });
+
+  it("does not say restored when the server still has a code after a reset", async () => {
+    vi.mocked(apiRequest).mockResolvedValue(answer({ ...profile, portrait: "3.0.5.2.9.1" }));
+    render(<AccountSettings profile={{ ...profile, portrait: "3.0.5.2.9.1" }} />);
+    fireEvent.click(screen.getByTestId("portrait-reset"));
+    expect((await screen.findByTestId("account-error")).textContent).toBe("Your portrait could not be saved. Try again later.");
+    expect(screen.queryByText("Automatic portrait restored.")).toBeNull();
+  });
+
+  it("has no row when the server is older than the feature", () => {
+    render(<AccountSettings profile={{ ...profile, portrait: undefined }} />);
+    expect(screen.queryByTestId("portrait-editor")).toBeNull();
+  });
+});

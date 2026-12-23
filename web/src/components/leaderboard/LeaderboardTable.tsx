@@ -52,7 +52,7 @@ function PlayerRow({ entry, metric, isYou, pinned = false }: RowProps) {
       <th scope="row" className={styles.playerCell}>
         <div className={styles.player}>
           <span className={styles.portrait}>
-            <Portrait name={entry.username} />
+            <Portrait name={entry.username} code={entry.portrait} />
           </span>
           <span className={styles.flag}>
             <CountryFlag code={entry.country} />

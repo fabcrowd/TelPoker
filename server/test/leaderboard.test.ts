@@ -92,7 +92,14 @@ describe("GET /api/leaderboard: total and the caller's own rank", () => {
     const { data, meta } = await board("metric=net&period=all&limit=2", LOSER);
     expect(data.map((r) => r.username)).toEqual(["Topper", "amy_tie"]);
     expect(meta.total).toBe(4);
-    expect(meta.you).toEqual({ rank: 4, username: "Lower", country: "JP", hands: 6, netWei: (-34n * TEL).toString(), bb100: -50, bot: false });
+    expect(meta.you).toEqual({ rank: 4, username: "Lower", country: "JP", hands: 6, netWei: (-34n * TEL).toString(), bb100: -50, bot: false, portrait: null });
+  });
+
+  it("carries each player's portrait in the list and in the caller's own entry", async () => {
+    await playersRepo(db).updateProfile(TOP, { portrait: "3.0.5.2.9.1" });
+    const { data, meta } = await board("metric=net&period=all", TOP);
+    expect(data.map((r) => (r as { portrait?: string | null }).portrait)).toEqual(["3.0.5.2.9.1", null, null, null]);
+    expect(meta.you).toMatchObject({ username: "Topper", portrait: "3.0.5.2.9.1" });
   });
 
   it("gives a listed caller the same entry as the list, and ranks per metric", async () => {
