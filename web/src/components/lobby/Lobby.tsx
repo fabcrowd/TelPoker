@@ -6,7 +6,9 @@ import { useRef, useState, type ReactNode } from "react";
 import { loadTables } from "../../lib/lobby/load";
 import { filterTables, quickSeat, summary, type LobbyFilter } from "../../lib/lobby/tables";
 import { usePolled } from "../../lib/lobby/usePolled";
+import { Faq } from "../faq/Faq";
 import { GetStarted } from "../onboarding/GetStarted";
+import { OnboardingScope } from "../onboarding/OnboardingScope";
 import { HowASeatWorks } from "./HowASeatWorks";
 import { ZapIcon } from "./icons";
 import styles from "./Lobby.module.css";
@@ -52,82 +54,85 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1,
   const quick = quickSeat(visible, username);
 
   return (
-    <div className={styles.lobby}>
-      <header className={styles.top}>
-        <div>
-          <Title className={styles.title}>Cash games</Title>
-          <p className={styles.sub}>
-            No-limit hold&apos;em{networkName === null ? "" : ` on ${networkName}`}. Average pot and the hand count cover the last hour and show a dash under ten settled hands.
-          </p>
-        </div>
-        {all.length > 0 ? (
-          <div className={styles.topSide}>
-            <p className={styles.summary} data-testid="lobby-summary">
-              {summary(all)}
+    <OnboardingScope chainId={chainId} me={me} tables={all} onClaimed={rereadMoney}>
+      <div className={styles.lobby}>
+        <header className={styles.top}>
+          <div>
+            <Title className={styles.title}>Cash games</Title>
+            <p className={styles.sub}>
+              No-limit hold&apos;em{networkName === null ? "" : ` on ${networkName}`}. Average pot and the hand count cover the last hour and show a dash under ten settled hands.
             </p>
-            {quick ? (
-              <Link href={`/table/${quick.id}`} className={`${styles.btn} ${styles.primary}`} data-testid="lobby-quick-seat">
-                <ZapIcon />
-                Quick seat
-              </Link>
-            ) : null}
           </div>
-        ) : null}
-      </header>
-
-      <div role="status" className={styles.connection} data-testid="lobby-connection">
-        {lost ? `Connection lost, retrying.${all.length > 0 ? " What you see here is from before that." : ""}` : null}
-      </div>
-
-      {canFilter ? <Filters filter={filter} onChange={setFilter} /> : null}
-
-      <div className={styles.layout} data-testid="lobby-content" data-stale={lost}>
-        <div className={styles.main} id="tables">
-          <GetStarted chainId={chainId} me={me} tables={all} pickHref="#tables" signInHere onClaimed={rereadMoney} />
-          {tables === null ? (
-            <section className={`${styles.panel} ${styles.message}`} data-testid="lobby-unknown">
-              <h2 className={styles.h2}>The table list has not loaded</h2>
-              <p>This page keeps asking the server and shows the tables as soon as it answers.</p>
-            </section>
-          ) : all.length === 0 ? (
-            <section className={`${styles.panel} ${styles.message}`} data-testid="lobby-empty">
-              <h2 className={styles.h2}>No tables are open right now</h2>
-              <p>A table shows up here by itself when one opens. Until then you can look at how the players are doing.</p>
-              <Link href="/leaderboard" className={styles.btn}>
-                See the leaderboard
-              </Link>
-            </section>
-          ) : visible.length === 0 ? (
-            <section className={`${styles.panel} ${styles.message}`} data-testid="lobby-no-match">
-              <h2 className={styles.h2}>No table matches</h2>
-              <button type="button" className={styles.btn} onClick={() => setFilter(NO_FILTER)}>
-                Clear filters
-              </button>
-            </section>
-          ) : (
-            <TableList tables={visible} selected={selected} onSelect={setSelectedId} username={username} />
-          )}
-          {chat}
-        </div>
-
-        <aside className={styles.aside}>
-          {selected ? (
-            <div className={styles.asidePreview} data-testid="lobby-preview">
-              <TablePreview table={selected} username={username} />
+          {all.length > 0 ? (
+            <div className={styles.topSide}>
+              <p className={styles.summary} data-testid="lobby-summary">
+                {summary(all)}
+              </p>
+              {quick ? (
+                <Link href={`/table/${quick.id}`} className={`${styles.btn} ${styles.primary}`} data-testid="lobby-quick-seat">
+                  <ZapIcon />
+                  Quick seat
+                </Link>
+              ) : null}
             </div>
           ) : null}
-          {me === null ? (
-            <SignInPanel />
-          ) : selected ? (
-            <MoneyPanel key={me.address} owner={me.address} username={username} tables={all} tablesLost={lost} cashierTable={selected.id} round={moneyRound} />
-          ) : all.length === 0 ? (
-            <CashierPanel table={lastListed.current} />
-          ) : null}
-        </aside>
+        </header>
 
-        <HowASeatWorks />
+        <div role="status" className={styles.connection} data-testid="lobby-connection">
+          {lost ? `Connection lost, retrying.${all.length > 0 ? " What you see here is from before that." : ""}` : null}
+        </div>
+
+        {canFilter ? <Filters filter={filter} onChange={setFilter} /> : null}
+
+        <div className={styles.layout} data-testid="lobby-content" data-stale={lost}>
+          <div className={styles.main} id="tables">
+            <GetStarted chainId={chainId} me={me} tables={all} pickHref="#tables" signInHere />
+            {tables === null ? (
+              <section className={`${styles.panel} ${styles.message}`} data-testid="lobby-unknown">
+                <h2 className={styles.h2}>The table list has not loaded</h2>
+                <p>This page keeps asking the server and shows the tables as soon as it answers.</p>
+              </section>
+            ) : all.length === 0 ? (
+              <section className={`${styles.panel} ${styles.message}`} data-testid="lobby-empty">
+                <h2 className={styles.h2}>No tables are open right now</h2>
+                <p>A table shows up here by itself when one opens. Until then you can look at how the players are doing.</p>
+                <Link href="/leaderboard" className={styles.btn}>
+                  See the leaderboard
+                </Link>
+              </section>
+            ) : visible.length === 0 ? (
+              <section className={`${styles.panel} ${styles.message}`} data-testid="lobby-no-match">
+                <h2 className={styles.h2}>No table matches</h2>
+                <button type="button" className={styles.btn} onClick={() => setFilter(NO_FILTER)}>
+                  Clear filters
+                </button>
+              </section>
+            ) : (
+              <TableList tables={visible} selected={selected} onSelect={setSelectedId} username={username} />
+            )}
+            {chat}
+          </div>
+
+          <aside className={styles.aside}>
+            {selected ? (
+              <div className={styles.asidePreview} data-testid="lobby-preview">
+                <TablePreview table={selected} username={username} />
+              </div>
+            ) : null}
+            {me === null ? (
+              <SignInPanel />
+            ) : selected ? (
+              <MoneyPanel key={me.address} owner={me.address} username={username} tables={all} tablesLost={lost} cashierTable={selected.id} round={moneyRound} />
+            ) : all.length === 0 ? (
+              <CashierPanel table={lastListed.current} />
+            ) : null}
+          </aside>
+
+          <HowASeatWorks />
+        </div>
+        <Faq chainId={chainId} me={me} tables={all} />
       </div>
-    </div>
+    </OnboardingScope>
   );
 }
 
