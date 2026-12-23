@@ -182,7 +182,26 @@ describe("page", () => {
     }
   });
 
-  it("takes any user name, and a password with a colon in it", async () => {
+  it("asks for the user name too once one is set", async () => {
+    const named = buildAdminApp({ db, username: "Owner1", password: PASSWORD, serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => healthy });
+    const code = async (name: string, word = PASSWORD) => (await named.inject({ url: "/admin", headers: { authorization: basic(name, word) } })).statusCode;
+    expect([await code("Owner1"), await code("owner1"), await code(""), await code("admin"), await code("Owner1", "wrong")]).toEqual([200, 401, 401, 401, 401]);
+  });
+
+  it("stops looking after 20 wrong tries, also at the right login, until 10 minutes have passed", async () => {
+    let time = 0;
+    const guarded = buildAdminApp({ db, password: PASSWORD, serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => healthy, now: () => time });
+    const code = async (word: string | null) => (await guarded.inject({ url: "/admin", headers: word === null ? {} : { authorization: basic("a", word) } })).statusCode;
+    for (let i = 0; i < 30; i++) expect(await code(null)).toBe(401); // a browser's first request, which carries no login
+    for (let i = 0; i < 30; i++) expect(await code("guess-0")).toBe(401); // a page left open with an old password
+    for (let i = 0; i < 20; i++) expect(await code(`guess-${i}`)).toBe(401);
+    expect([await code("guess"), await code(PASSWORD)]).toEqual([429, 429]);
+    expect((await guarded.inject({ url: "/healthz" })).statusCode).toBe(200);
+    time += 10 * 60_000;
+    expect(await code(PASSWORD)).toBe(200);
+  });
+
+  it("takes any user name when none is set, and a password with a colon in it", async () => {
     const odd = buildAdminApp({ db, password: "with:colons:in:it:123", serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => healthy });
     expect((await odd.inject({ url: "/admin", headers: { authorization: basic("me", "with:colons:in:it:123") } })).statusCode).toBe(200);
   });
@@ -289,7 +308,7 @@ describe("separation", () => {
     const service = /\n {2}admin:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? "";
     expect(service).not.toMatch(/env_file|ports:/);
     const names = [...(/environment:\n([\s\S]*?)\n {4}healthcheck/.exec(service)?.[1] ?? "").matchAll(/^ {6}(\w+):/gm)].map((m) => m[1]);
-    expect(names).toEqual(["NODE_ENV", "ADMIN_HOST", "ADMIN_PORT", "ADMIN_PASSWORD", "ADMIN_SERVER_URL", "ADMIN_GIFT_KEY", "WEB_ORIGIN", "TELCOIN_NETWORK", "PLAYER_VAULT_ADDRESS", "TABLE_RPC_URL", "DATABASE_URL", "HOUSE_BOTS"]);
+    expect(names).toEqual(["NODE_ENV", "ADMIN_HOST", "ADMIN_PORT", "ADMIN_USERNAME", "ADMIN_PASSWORD", "ADMIN_SERVER_URL", "ADMIN_GIFT_KEY", "WEB_ORIGIN", "TELCOIN_NETWORK", "PLAYER_VAULT_ADDRESS", "TABLE_RPC_URL", "DATABASE_URL", "HOUSE_BOTS"]);
     expect(read("../../../infra/Caddyfile").match(/.*admin.*/g)?.map((l) => l.trim())).toEqual(["@admin path /admin /admin/*", "reverse_proxy @admin admin:4300"]);
   });
 });

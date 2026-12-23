@@ -213,7 +213,7 @@ If the certificate does not arrive, read `dc logs caddy`. The usual causes are a
 
 ## 9. Day-to-day
 
-**The admin dashboard.** Open https://telcoinpoker.com/admin. The browser asks for a user name (anything) and the password, `ADMIN_PASSWORD` in `infra/.env` on the host. The page shows what needs attention, the tables, every registered player with their chips in the wallet, in the lobby and at the tables, the last 14 days and the test-TEL claims, and refreshes every 15 seconds. Somebody who signed in and never chose a username is not registered and is not listed.
+**The admin dashboard.** Open https://telcoinpoker.com/admin. The browser asks for the user name and the password, `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `infra/.env` on the host (an empty user name accepts any). The page shows what needs attention, the tables, every registered player with their chips in the wallet, in the lobby and at the tables, the last 14 days and the test-TEL claims, and refreshes every 15 seconds. Somebody who signed in and never chose a username is not registered and is not listed.
 
 - The web app forwards `/admin` to the API host (`web/next.config.ts`), and Caddy forwards it to the `admin` service.
 - **Give chips.** "Give chips" beside a player sends test TEL from the gift wallet to that player's own wallet, at most 10,000,000 chips (1 TEL) at a time. The player then adds the chips to the lobby. Every gift is kept in the database table `admin_gifts` and shown on the page.
@@ -222,7 +222,7 @@ If the certificate does not arrive, read `dc logs caddy`. The usual causes are a
 - One gift is sent at a time. If one stays "on its way" for long, the chain has not taken it: the page keeps offering the same transfer again, never a second one. Any other transaction from the gift wallet with the same nonce ends the wait, and after 10 minutes the page then shows the gift as probably not sent.
 - Whoever has the password can give away what the gift wallet holds, so keep little in it.
 - Apart from gifts it changes nothing: everything else it asks the database runs in read-only transactions. Pausing, flagging and other funding stay with the `launch:` commands. It shows wallets beside usernames, which the public site never does: keep screenshots private.
-- There is no lockout after wrong passwords, so keep a long random one: `openssl rand -hex 32`. To change it, edit `infra/.env` and run `dc up -d --no-deps admin`.
+- After 20 different wrong tries within 10 minutes nobody can open the page, the owner included, until 10 minutes have passed or `dc restart admin`. The password needs 12 characters or more; a long random one is safest: `openssl rand -hex 32`. To change it, edit `infra/.env` and run `dc up -d --no-deps admin`.
 - First start on a host that ran without it: `git pull`, add `ADMIN_PASSWORD` to `infra/.env`, start it with the command below, then `dc restart caddy` (open game channels drop and the pages connect again).
 - An update of the dashboard alone, without touching the running tables: `SERVER_IMAGE=ghcr.io/fabcrowd/telcoinpoker-server:<SHA> docker compose -f infra/docker-compose.yml up -d --no-deps admin`. A later plain `dc up -d` puts it back on the image that `infra/.env` names.
 - No answer: `dc ps admin` and `dc logs admin`.

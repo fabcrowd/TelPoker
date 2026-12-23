@@ -15,6 +15,8 @@ import { readServerStatus, type ServerStatus } from "./serverStatus";
 
 export interface AdminAppDeps {
   db: Db;
+  /** Omitted or empty: any user name is accepted. */
+  username?: string;
   password: string;
   serverUrl: string;
   houseBots: ReadonlySet<string>;
@@ -23,12 +25,19 @@ export interface AdminAppDeps {
   /** Omitted when giving chips is off. `webOrigin` is the only page that may send the form. */
   gifting?: { gifts: Gifts; webOrigin: string };
   logger?: FastifyServerOptions["logger"];
+  now?: () => number;
   /** Replaces the call to the game server (tests). */
   serverStatus?: () => Promise<ServerStatus>;
 }
 
 /** Where the site serves the dashboard. */
 const BASE = "/admin";
+/**
+ * Wrong tries counted over everybody, because behind two proxies an address proves little. The same wrong login counts once:
+ * a page left open with an old password repeats it at every refresh.
+ */
+const WRONG_TRIES = 20;
+const WRONG_WINDOW_MS = 10 * 60_000;
 const MAX_SEARCH = 64;
 const MAX_PAGE = 100_000;
 const BODY_LIMIT_BYTES = 1024;
@@ -46,16 +55,16 @@ const HEADERS = {
 
 const digest = (text: string): Buffer => createHash("sha256").update(text).digest();
 
-/** HTTP Basic: the browser asks for the password and sends it again by itself. The user name is ignored. */
-function sentPassword(header: string | undefined): string | null {
+/** HTTP Basic: the browser asks for the password and sends it again by itself. */
+function sentLogin(header: string | undefined): { username: string; password: string } | null {
   const encoded = /^Basic ([A-Za-z0-9+/=]+)$/i.exec(header ?? "")?.[1];
   if (encoded === undefined) return null;
   const pair = Buffer.from(encoded, "base64").toString("utf8");
   const colon = pair.indexOf(":");
-  return colon < 0 ? null : pair.slice(colon + 1);
+  return colon < 0 ? null : { username: pair.slice(0, colon), password: pair.slice(colon + 1) };
 }
 
-export function buildAdminApp({ db, password, serverUrl, houseBots, balances, gifting, logger, serverStatus }: AdminAppDeps): FastifyInstance {
+export function buildAdminApp({ db, username = "", password, serverUrl, houseBots, balances, gifting, logger, now = Date.now, serverStatus }: AdminAppDeps): FastifyInstance {
   const app = Fastify({
     logger: logger ?? false,
     bodyLimit: BODY_LIMIT_BYTES,
@@ -65,12 +74,22 @@ export function buildAdminApp({ db, password, serverUrl, houseBots, balances, gi
   const queries = adminQueries(db, houseBots);
   const status = serverStatus ?? (() => readServerStatus(serverUrl));
   const expected = digest(password);
+  const expectedName = digest(username);
+  const wrong = new Map<string, number>();
 
   app.addHook("onRequest", async (req, reply) => {
     reply.headers(HEADERS);
     if (req.routeOptions.url === "/healthz") return;
-    const sent = sentPassword(req.headers.authorization);
-    if (sent !== null && timingSafeEqual(digest(sent), expected)) return;
+    const sent = sentLogin(req.headers.authorization);
+    if (sent !== null) {
+      for (const [login, at] of wrong) if (now() - at >= WRONG_WINDOW_MS) wrong.delete(login);
+      // The right login is refused too, or the answer would still tell a guesser which one it is.
+      if (wrong.size >= WRONG_TRIES) return reply.code(429).type("text/plain").send("Too many wrong tries. Wait 10 minutes.");
+      const passwordOk = timingSafeEqual(digest(sent.password), expected);
+      const nameOk = username === "" || timingSafeEqual(digest(sent.username), expectedName);
+      if (passwordOk && nameOk) return;
+      wrong.set(digest(`${sent.username}:${sent.password}`).toString("hex"), now());
+    }
     return reply.code(401).header("www-authenticate", 'Basic realm="TelcoinPoker admin", charset="UTF-8"').type("text/plain").send("Password required.");
   });
 

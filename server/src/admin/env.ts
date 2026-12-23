@@ -12,6 +12,8 @@ export interface AdminEnv {
   serverUrl: string;
   host: string;
   port: number;
+  /** Empty: any user name is accepted. */
+  username: string;
   password: string;
   /** Lower-case addresses of the house bots. A label only. */
   houseBots: ReadonlySet<string>;
@@ -31,8 +33,8 @@ export interface GiftEnv {
 }
 
 const DEFAULT_PORT = 4300;
-/** The page is on the internet and has no lockout, so the password itself must be beyond guessing. */
-const MIN_PASSWORD = 20;
+/** The page is on the internet. app.ts limits wrong tries, which a short password would still not survive. */
+const MIN_PASSWORD = 12;
 
 function isKey(value: string): boolean {
   try {
@@ -47,6 +49,7 @@ const schema = z.object({
   ADMIN_SERVER_URL: z.url({ protocol: /^https?$/ }).default("http://127.0.0.1:4000"),
   ADMIN_HOST: z.string().min(1).default("127.0.0.1"),
   ADMIN_PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_PORT),
+  ADMIN_USERNAME: z.string().trim().regex(/^[^:]*$/).default(""),
   ADMIN_PASSWORD: z.string().min(MIN_PASSWORD),
   HOUSE_BOTS: z.string().default(""),
   PLAYER_VAULT_ADDRESS: z.string().trim().refine((v) => v === "" || isAddress(v, { strict: false })).default(""),
@@ -77,6 +80,7 @@ export function loadAdminEnv(env: Record<string, string | undefined>): AdminEnv 
     serverUrl: v.ADMIN_SERVER_URL.replace(/\/$/, ""),
     host: v.ADMIN_HOST,
     port: v.ADMIN_PORT,
+    username: v.ADMIN_USERNAME,
     password: v.ADMIN_PASSWORD,
     chain,
     gifts: v.ADMIN_GIFT_KEY === "" ? null : loadGifts(env, v.ADMIN_GIFT_KEY as Hex, v.DATABASE_URL, chain?.network),

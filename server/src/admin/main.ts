@@ -30,6 +30,7 @@ function openGifts(): { gifts: Gifts; webOrigin: string } | undefined {
 
 const app = buildAdminApp({
   db,
+  username: env.username,
   password: env.password,
   serverUrl: env.serverUrl,
   houseBots: env.houseBots,

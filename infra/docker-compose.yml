@@ -126,6 +126,7 @@ services:
       NODE_ENV: production
       ADMIN_HOST: 0.0.0.0
       ADMIN_PORT: "4300"
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_SERVER_URL: http://server:4000
       # Giving chips is off while this key is empty.
