@@ -42,6 +42,10 @@ export interface Ctx {
   failAfterSit: boolean;
   /** Records and prints one passed check. */
   ok: (line: string) => void;
+  /** Checks a run against a running site could not make, one line each. */
+  notChecked: string[];
+  /** The run's transaction log. */
+  log: RunLog;
 }
 
 /**
