@@ -2,7 +2,7 @@
 
 import { ensureTelcoinNetwork, type LobbyTableView, type MyAccount, type TelcoinNetwork } from "@telcoinpoker/shared";
 import type { EIP1193Provider } from "viem";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { loadBalances, type Balances } from "../lobby/load";
 import { mySeat } from "../lobby/tables";
 import { walletChainId } from "../table/chain";
@@ -14,7 +14,9 @@ import { useFaucet, type Faucet } from "./useFaucet";
 const CHAIN_MS = 4_000;
 const BALANCES_MS = 15_000;
 
-export interface Onboarding extends Faucet {
+export interface Onboarding {
+  /** The free claim. */
+  claim: Faucet;
   states: Record<StepId, StepState>;
   wallet: WalletFact;
   network: NetworkFact;
@@ -122,18 +124,15 @@ function useBalances(owner: MyAccount["address"] | null): { value: Balances | nu
 }
 
 export function useOnboarding(network: TelcoinNetwork, me: MyAccount | null, tables: readonly LobbyTableView[], onClaimed?: () => void): Onboarding {
-  // Held in a ref so `claimed` stays the same function: the watch for a pending claim restarts when it changes.
-  const notifyRef = useRef(onClaimed);
-  notifyRef.current = onClaimed;
   const { wallet, chain, chainRead, error, addNetwork } = useWalletChain(network);
   // With no table listed there is no buy-in to measure a balance against.
   const balances = useBalances(tables.length > 0 ? (me?.address ?? null) : null);
-  const reread = balances.reread;
-  const afterClaim = useCallback((): void => {
-    reread();
-    notifyRef.current?.();
-  }, [reread]);
-  const { faucet, claimed, reloadFaucet } = useFaucet(me?.address ?? null, { onClaimed: afterClaim });
+  const afterClaim = (): void => {
+    balances.reread();
+    onClaimed?.();
+  };
+  const claim = useFaucet(me?.address ?? null, { onClaimed: afterClaim });
+  const { faucet } = claim;
 
   const username = me?.profile?.username ?? null;
   const seatedAt = tables.find((t) => mySeat(t, username) !== null)?.id ?? null;
@@ -150,5 +149,5 @@ export function useOnboarding(network: TelcoinNetwork, me: MyAccount | null, tab
   });
   const settled = wallet.kind !== "checking" && balances.value !== undefined && (wallet.kind === "none" || chainRead) && faucet !== null;
 
-  return { states, wallet, network: chain, networkError: error, addNetwork, balances: balances.value ?? null, balancesPending: balances.value === undefined, faucet, claimed, reloadFaucet, seatedAt, settled };
+  return { states, wallet, network: chain, networkError: error, addNetwork, balances: balances.value ?? null, balancesPending: balances.value === undefined, claim, seatedAt, settled };
 }

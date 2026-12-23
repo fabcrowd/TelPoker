@@ -29,7 +29,12 @@ export async function loadFaucet(): Promise<FaucetView> {
   }
 }
 
-export const sendClaim = async (): Promise<FaucetClaimView> => (await apiRequest<FaucetClaimView>("/api/faucet/claim", { method: "POST" })).data;
+/** Throws for an answer without an amount, which no page could show: the faucet's state then says what became of the claim. */
+export async function sendClaim(): Promise<FaucetClaimView> {
+  const { data } = await apiRequest<FaucetClaimView>("/api/faucet/claim", { method: "POST" });
+  parseWeiString(data.amountWei);
+  return data;
+}
 
 /**
  * Null when the refusal is shown by the faucet's own state (off) and needs no line of its own. FAUCET_CLAIMED keeps the server's words:

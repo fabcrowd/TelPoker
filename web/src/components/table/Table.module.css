@@ -13,6 +13,8 @@
   background: var(--ink-900);
 }
 .main { display: grid; grid-template-rows: minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
+/* On the narrow stage the newest chat message has a line above the room. */
+.main[data-ticker="true"] { grid-template-rows: auto minmax(0, 1fr) auto; }
 .connection { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 20px; color: var(--text-3); white-space: nowrap; }
 .howLink { position: relative; z-index: 1; flex: none; padding: 0; border: 0; background: none; font-size: 12px; line-height: 20px; text-decoration: underline; white-space: nowrap; cursor: pointer; }
 /* A 44 px click area around the one line of text; it takes no room in the bar. */
@@ -34,9 +36,7 @@
 .barUser { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
 .topRight { display: flex; align-items: center; gap: 10px; flex: none; position: static; }
 .topRight > * { flex: none; position: static; margin: 0; }
-/* A dot for unread chat messages; the button's label says how many. */
-.topRight > .chatBtn, .topRight > .menuBtn { position: relative; }
-.unread { position: absolute; top: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--brass-400); }
+.chatIcon { position: relative; display: grid; }
 .sep { width: 1px; height: 28px; background: var(--line); margin: 0 6px; }
 .roomWrap { position: relative; min-height: 0; display: grid; }
 .room { position: relative; overflow: hidden; min-height: 0; }
@@ -111,9 +111,10 @@
 :global(.tp-stage.portrait) .unit, :global(.tp-stage[data-tight="true"]) .unit { display: none; }
 .notice { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 22; max-width: calc(100% - 24px); padding: 10px 14px; border-radius: var(--r-m); background: var(--ink-700); border: 1px solid var(--line-strong); font-size: 14px; box-shadow: var(--shadow-2); }
 .noticeWarn { border-color: var(--coral-600); }
+.pickBar p { margin: 0; }
 .pickBar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .prompt { position: absolute; left: 16px; bottom: 16px; z-index: 21; width: 320px; max-width: calc(100% - 32px); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
-.keyPrompt { left: 50%; bottom: 50%; translate: -50% 50%; width: 380px; }
+.keyPrompt { left: 50%; bottom: 50%; translate: -50% 50%; width: 380px; max-height: calc(100% - 16px); overflow-y: auto; }
 /* No live connection: the felt dims under a card, below the notices and prompts. The short delay keeps a quick reconnect from flashing it. */
 .connectionCover { position: absolute; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding: 72px 16px 0; background: rgba(5, 8, 10, 0.6); pointer-events: none; animation: tp-cover 200ms linear 400ms both; }
 .connectionCard { max-width: 380px; padding: 14px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; pointer-events: auto; }
@@ -200,7 +201,7 @@
 @media (max-width: 760px) {
   .topBar { flex-wrap: wrap; gap: 4px 8px; padding: 5px 10px; }
   .topTitle, .titleLine { display: contents; }
-  .topBar .backLink, .topBar .menuBtn { width: 44px; height: 44px; }
+  .topBar .backLink, .topBar .menuBtn, .topBar .chatBtn { width: 44px; height: 44px; }
   .topBar .topRight > :global(.tp-btn) { min-height: 44px; }
   .tableName { order: 1; flex: 1 1 0; }
   .topRight { order: 2; }

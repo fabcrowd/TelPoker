@@ -153,6 +153,8 @@ const COLLECT_JS = `(() => {
   one('result-line', ['result']);
   one('receipt-chip', ['result']);
   one('compact-log', ['compact-log']);
+  one('chat-dock', ['compact-log']);
+  for (let n = 0; n < 9; n++) { const e = q('seat-' + n + '-speech'); if (e) add(e, 'seat-' + n + '-speech', ['speech'], { seat: n }); }
   one('action-log', ['hand-log']);
   one('action-bar', ['action-bar']);
   one('turn-indicator', ['turn-line']);

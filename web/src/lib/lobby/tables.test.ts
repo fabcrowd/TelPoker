@@ -41,6 +41,14 @@ describe("lobby tables", () => {
     expect(quickSeat([dear, cheap], null, TEL - 1n)).toBeNull();
   });
 
+  it("leads a lone visitor to a table where a hand can start: people first, then bots", () => {
+    // The hosted tables: 1 dear without bots, 2 and 3 with bots, 4 cheap without.
+    const empty = [lobbyTable(1, 0), lobbyTable(2, 0, { houseBots: 2 }), lobbyTable(3, 0, { houseBots: 1 }), lobbyTable(4, 0)];
+    expect(quickSeat(empty, null)?.id).toBe(2);
+    expect(quickSeat([...empty.slice(0, 3), lobbyTable(4, 1)], null)?.id).toBe(4);
+    expect(quickSeat([empty[0]!, empty[3]!], null)?.id).toBe(1);
+  });
+
   it("finds the player's seat and adds up the stacks", () => {
     expect(mySeat(free, "bob")?.seat).toBe(1);
     expect(mySeat(free, null)).toBeNull();

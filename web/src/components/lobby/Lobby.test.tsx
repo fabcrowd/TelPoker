@@ -100,6 +100,13 @@ describe("Lobby for a player's balance", () => {
     expect(document.getElementById("get-started")).not.toBeNull();
   });
 
+  it("does not send a seated player with nothing left to steps that are not on the page", async () => {
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: 0n });
+    const mine = lobbyTable(3, 1);
+    await show([dear, { ...mine, seats: [{ ...mine.seats[0]!, username: ME.profile!.username }] }], ME);
+    expect(screen.queryByTestId("lobby-get-chips")).toBeNull();
+  });
+
   it("keeps Quick seat while the balances cannot be read", async () => {
     vi.mocked(loadBalances).mockRejectedValue(new Error("down"));
     await show([dear], ME);

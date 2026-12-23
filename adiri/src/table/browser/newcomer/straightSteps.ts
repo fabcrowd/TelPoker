@@ -4,7 +4,7 @@ import type { Address, Hex } from "viem";
 import { seatedAt } from "../chainView.js";
 import { clickWhenEnabled, dismissKeyPrompt, leaveTable } from "../onboard.js";
 import { waitUntil, type Player } from "../player.js";
-import { press } from "../phone.js";
+import { PHONE_CONTEXT, press } from "../phone.js";
 import type { Ctx, TableInfo } from "./context.js";
 import { shown } from "./expect.js";
 
@@ -53,6 +53,14 @@ async function walk(ctx: Ctx, table: TableInfo, p: Player): Promise<StraightProo
   const claim = at("prompt-claim").getByRole("button", { name: /^Claim / });
   await claim.waitFor({ state: "visible", timeout: STEP_MS });
   await ctx.shot("08a-phone-table-claim", page);
+  await ctx.layout.page({ name: "straight-phone-390x844", page }, "claim offered");
+  // Lying on its side the phone has little height: the claim must still be within reach.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await claim.scrollIntoViewIfNeeded();
+  const box = await claim.boundingBox();
+  if (box === null || box.y < 0 || box.y + box.height > 390) throw new Error("the claim button is out of reach on a phone lying on its side");
+  await ctx.shot("08a-phone-sideways-claim", page);
+  await page.setViewportSize(PHONE_CONTEXT.viewport);
   if (await at("prompt-open-cashier").isVisible()) throw new Error("the prompt sends a player with no chips to the cashier before the claim");
   await press(page, claim);
   await shows("the claim to be sent", "prompt-claim", `Sent ${shown(ctx.claimWei)} chips`);
@@ -62,10 +70,12 @@ async function walk(ctx: Ctx, table: TableInfo, p: Player): Promise<StraightProo
   await clickWhenEnabled(p, "prompt-open-cashier", "the prompt's cashier button");
   await waitUntil("the cashier to suggest an amount", STEP_MS, async () => ((await at("add-tel-amount").inputValue()) !== "" ? true : undefined));
   await ctx.shot("08c-phone-cashier", page);
+  await ctx.layout.page({ name: "straight-phone-390x844", page }, "cashier before the deposit");
   await press(page, at("add-tel-button"));
   await shows("the page to point at the seats", "table-notice", "Pick an empty seat to sit.");
   if ((await at("table-drawer").getAttribute("data-open")) === "true") throw new Error("the cashier still covers the seats after the deposit");
   await ctx.shot("08d-phone-pick-a-seat", page);
+  await ctx.layout.page({ name: "straight-phone-390x844", page }, "chips added");
 
   await dismissKeyPrompt(p);
   const seat = page.locator('[data-testid^="sit-here-"]:enabled').first();

@@ -8,10 +8,11 @@ import type { WalletSession } from "../../lib/table/useWalletSession";
 
 const mocks = vi.hoisted(() => ({ session: null as unknown, api: vi.fn(), deposit: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => undefined }) }));
-vi.mock("../../lib/api", () => ({ apiRequest: mocks.api, ApiError: class extends Error {} }));
+vi.mock("../../lib/api", () => ({ apiRequest: mocks.api, ApiError: class extends Error { constructor(readonly code: string, message = code) { super(message); } } }));
 vi.mock("../../lib/table/useWalletSession", () => ({ useWalletSession: () => mocks.session }));
 vi.mock("../../lib/table/useTableSocket", () => ({ useTableSocket: () => socket }));
 vi.mock("../../lib/table/useTxList", () => ({ useTxList: () => ({ txs: [], run: mocks.deposit, runOutcome: vi.fn() }) }));
+import { ApiError } from "../../lib/api";
 import { TablePage } from "./TablePage";
 
 const TEL = 10n ** 18n;
@@ -91,6 +92,63 @@ describe("the free claim at a table", () => {
     expect(mocks.deposit).toHaveBeenCalledOnce();
     expect(screen.getByTestId("table-drawer").dataset.open).not.toBe("true");
     expect(screen.getByTestId("table-notice").textContent).toContain("Pick an empty seat to sit.");
+  });
+
+  it("a pending claim outlives the prompt it was pressed in, and the cashier shows it too", async () => {
+    let answer = (): unknown => Promise.reject(new (ApiError as unknown as new (code: string) => Error)("FAUCET_PENDING"));
+    mocks.api.mockImplementation(async (path: string) => (path === "/api/faucet/claim" ? answer() : { data: path === "/api/faucet" ? faucet : { ...CONFIG, chainId: 2017 } }));
+    await show(390);
+    fireEvent.click(claimIn("prompt-claim")!);
+    await settle();
+    expect(claimIn("cashier-claim")).toBeNull();
+    expect(screen.getByTestId("cashier-claim").textContent).toContain("way");
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByTestId("prompt-claim")).toBeNull();
+    faucet = { enabled: true, amountWei: CLAIM.amountWei, available: true, claim: CLAIM };
+    await act(async () => void (await vi.advanceTimersByTimeAsync(6_000)));
+    expect(screen.getByTestId("cashier-claim").textContent).toContain("Sent 500.00 TEL");
+  });
+
+  it("a claim answer nobody can read takes nothing down", async () => {
+    mocks.api.mockImplementation(async (path: string) => ({ data: path === "/api/faucet" ? faucet : path === "/api/faucet/claim" ? {} : { ...CONFIG, chainId: 2017 } }));
+    await show(1280);
+    fireEvent.click(claimIn("cashier-claim")!);
+    await settle();
+    expect(screen.getByTestId("cashier-claim").textContent).toContain("The claim failed.");
+    expect(screen.getByTestId("withdraw-button")).toBeTruthy();
+  });
+
+  it("asks again when the first question about the claim got no answer", async () => {
+    const view = faucet;
+    faucet = undefined;
+    await show(1280);
+    expect(claimIn("cashier-claim")).toBeNull();
+    faucet = view;
+    await act(async () => void (await vi.advanceTimersByTimeAsync(11_000)));
+    expect(claimIn("cashier-claim")).not.toBeNull();
+  });
+
+  it("keeps the cashier open and says nothing about seats when the deposit is too small or failed", async () => {
+    await show(390, { wallet: 500n * TEL, decision: "ready" });
+    fireEvent.click(screen.getByTestId("toggle-drawer"));
+    fireEvent.change(screen.getByTestId("add-tel-amount"), { target: { value: "1" } });
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    await settle();
+    mocks.deposit.mockResolvedValue(false);
+    fireEvent.change(screen.getByTestId("add-tel-amount"), { target: { value: "300" } });
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    await settle();
+    expect(mocks.deposit).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("table-drawer").dataset.open).toBe("true");
+    expect(screen.queryByText(/Your TEL are in/)).toBeNull();
+  });
+
+  it("a balance that arrives later does not replace what the player typed", async () => {
+    const again = await show(1280);
+    fireEvent.change(screen.getByTestId("add-tel-amount"), { target: { value: "77" } });
+    mocks.session = newcomer({ wallet: 500n * TEL });
+    await again();
+    expect(amount()).toBe("77");
   });
 
   it("a player who has claimed and is short hears how much is missing and where else to play", async () => {

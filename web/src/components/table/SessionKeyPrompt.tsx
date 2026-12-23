@@ -29,7 +29,7 @@ export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, 
   if (decision === "ready") return null;
   const renewing = needsRenewal(decision);
   // With nothing to add, the cashier is no help yet: the claim comes first.
-  const claimFirst = short && claim !== null && claimOpen(claim.faucet);
+  const claimFirst = short && claim !== null && claimOpen(claim);
   return (
     <div
       ref={dialog}

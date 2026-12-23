@@ -56,7 +56,7 @@ const BOTS_SHOTS: TableShots = {
 };
 const HEADS_UP_SHOTS: TableShots = { turn: (ctx) => ctx.shot("11-table3-heads-up", ctx.newcomer.page) };
 
-const NEEDED =["lobby desktop", "lobby phone", "table newcomer-1440x900", "table spectator-1280x1100", "table phone-390x844"];
+const NEEDED = ["lobby desktop", "lobby phone", "table newcomer-1440x900", "table spectator-1280x1100", "table phone-390x844"];
 
 /** Null when a running site refused the claim for the day's cap: there is no claim transaction to audit. */
 export async function runSteps(ctx: Ctx): Promise<{ faucet: Address; claimHash: Hex; straight: StraightProof | null } | null> {
@@ -76,7 +76,8 @@ export async function runSteps(ctx: Ctx): Promise<{ faucet: Address; claimHash: 
   await botTable(ctx, picked.headsUp, HEADS_UP_HANDS, { number: 8, measure: false, shots: HEADS_UP_SHOTS });
   await cashOut(ctx, picked.bots);
   for (const line of ctx.layout.report()) ctx.print(line);
-  const missed = NEEDED.filter((name) => !ctx.layout.measured.has(name));
+  const needed = straight === null ? NEEDED : [...NEEDED, "table straight-phone-390x844"];
+  const missed = needed.filter((name) => !ctx.layout.measured.has(name));
   if (missed.length > 0) throw new Error(`layout: never measured: ${missed.join(", ")}`);
   if (ctx.layout.problems.length > 0) throw new Error(`layout problems: ${ctx.layout.problems.length}`);
   ctx.ok("10. layout: lobby with the steps at 1440x900 and 390x844, table with chip figures and bot tags at 1440x900, 1280x1100 and 390x844 (touch): 0 problems");

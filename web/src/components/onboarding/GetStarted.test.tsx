@@ -237,7 +237,7 @@ describe("GetStarted test TEL", () => {
     vi.mocked(loadBalances).mockResolvedValue({ lobby: TEL, wallet: 0n });
     await show();
     expect(stateOf("tel")).toBe("done");
-    expect(step("tel").getByText("You have TEL in your lobby balance.")).toBeTruthy();
+    expect(step("tel").getByText(/^You have [\d,.]+ TEL in your lobby balance\.$/)).toBeTruthy();
   });
 });
 

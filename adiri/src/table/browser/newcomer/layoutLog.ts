@@ -30,6 +30,15 @@ export class LayoutLog {
     this.add(stableProblems(first, await read()));
   }
 
+  /** One player's page at one moment, by the same two-reading rule. */
+  async page(target: NamedPage, moment: string): Promise<void> {
+    const read = (): Promise<LayoutProblem[]> => checkLayout(target.page, moment, target.name, () => this.measured.add(`table ${target.name}`));
+    const first = await read();
+    if (first.length === 0) return;
+    await new Promise((resolve) => setTimeout(resolve, READING_GAP_MS));
+    this.add(stableProblems(first, await read()));
+  }
+
   private add(found: LayoutProblem[]): void {
     this.problems.push(...dedupeProblems(this.problems, found));
   }

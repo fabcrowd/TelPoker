@@ -36,7 +36,7 @@ export interface CashierProps {
   rules?: TableRulesView | null;
   claim?: TableClaimState | null;
   /** A deposit landed: the lobby balance can now buy a seat. */
-  onAdded?: () => void;
+  onAdded?: (wei: bigint) => void;
 }
 
 interface WithdrawalInFlight {
@@ -65,7 +65,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
     if (!touched && suggested !== null) setAddText(suggested > 0n ? toDecimal(suggested) : "");
   }, [touched, suggested]);
   const missing = minBuyIn === null || atTable !== null ? 0n : (missingFor(minBuyIn, session) ?? 0n);
-  const canClaim = claim !== null && claimOpen(claim.faucet);
+  const canClaim = claim !== null && claimOpen(claim);
   const [withdrawText, setWithdrawText] = useState("");
   const [error, setError] = useState<string | null>(null);
   // Which button started the transaction in flight: it shows what is happening and every other cashier button but Withdraw stays off until it ends.
@@ -134,9 +134,9 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
     }
     if (decision === "first-time") {
       const included = await withCandidateKey(chain, account, (candidate) => txs.runOutcome(`Add ${unitName()} and authorize session key`, depositAndAuthorizeCall(chain, candidate, expiryFromNow(), wei)));
-      if (included) onAdded?.();
+      if (included) onAdded?.(wei);
     } else {
-      if (await txs.run(`Add ${unitName()}`, depositCall(chain, wei))) onAdded?.();
+      if (await txs.run(`Add ${unitName()}`, depositCall(chain, wei))) onAdded?.(wei);
     }
   }
 

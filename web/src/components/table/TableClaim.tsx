@@ -1,7 +1,6 @@
 "use client";
 
 import type { TelcoinNetwork } from "@telcoinpoker/shared";
-import { useRef } from "react";
 import { claimOpen, type Faucet } from "../../lib/onboarding/useFaucet";
 import { unitName } from "../../lib/unit";
 import { ClaimTel } from "../onboarding/ClaimTel";
@@ -19,12 +18,11 @@ export interface TableClaimProps {
   testId: string;
 }
 
-/** The free chips, at the table itself. Once offered it stays, to say what became of the claim. */
-export function TableClaim({ claim, short, testId }: TableClaimProps) {
-  const open = claimOpen(claim.faucet);
-  const offered = useRef(false);
-  if (open) offered.current = true;
-  if (claim.faucet === null || (!offered.current && !short)) return null;
+/** The free chips, at the table itself. Once pressed it stays, to say what became of the claim. */
+export function TableClaim({ claim: { network, ...faucet }, short, testId }: TableClaimProps) {
+  const open = claimOpen(faucet);
+  const started = faucet.busy || faucet.sent || faucet.watch !== "idle" || faucet.refusal !== null;
+  if (faucet.faucet === null || (!open && !started && !short)) return null;
   return (
     <div className={styles.claim} data-testid={testId}>
       {open ? (
@@ -32,7 +30,7 @@ export function TableClaim({ claim, short, testId }: TableClaimProps) {
           <strong>Start here: get your free {unitName()}.</strong> They have no value and are only for play.
         </p>
       ) : null}
-      <ClaimTel {...claim} signedIn stuck={short && !open} />
+      <ClaimTel {...faucet} network={network} signedIn stuck={short && !open} />
     </div>
   );
 }

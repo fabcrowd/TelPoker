@@ -2,9 +2,9 @@
 
 import { ADIRI_PRESET_ENV, type LobbyTableView, type MyAccount } from "@telcoinpoker/shared";
 import Link from "next/link";
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState } from "react";
 import { loadBalances, loadTables, type Balances } from "../../lib/lobby/load";
-import { filterTables, quickSeat, summary, type LobbyFilter } from "../../lib/lobby/tables";
+import { filterTables, mySeat, quickSeat, summary, type LobbyFilter } from "../../lib/lobby/tables";
 import { usePolled } from "../../lib/lobby/usePolled";
 import { reach } from "../../lib/table/funds";
 import { unitName } from "../../lib/unit";
@@ -33,12 +33,10 @@ export interface LobbyProps {
   chainId: number | null;
   /** 2 when something above the lobby holds the page's h1. */
   titleLevel?: 1 | 2;
-  /** The chat room, under the tables. */
-  chat?: ReactNode;
 }
 
 /** The cash-games page: only what the server's tables really are, refreshed while the tab is visible. */
-export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1, chat = null }: LobbyProps) {
+export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 }: LobbyProps) {
   const Title = titleLevel === 1 ? "h1" : "h2";
   const { value: tables, lost } = usePolled<LobbyTableView[] | null>(loadTables, { initial: initialTables, intervalMs: REFRESH_MS });
   const [filter, setFilter] = useState(NO_FILTER);
@@ -58,9 +56,10 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1,
   const money = useMoney(owner, all.length > 0, moneyRound);
   const reachWei = money.balances === null ? null : reach(money.balances);
   const quick = quickSeat(visible, username, reachWei);
-  // There is a seat, but none this player can pay for: the steps say where chips come from. They exist on Adiri only.
-  const needsChips = quick === null && quickSeat(visible, username) !== null && chainId === ADIRI_CHAIN_ID;
   const affordable = quickSeat(all, username, reachWei);
+  // There is a seat, but none this player can pay for: the steps say where chips come from. They exist on Adiri only, and not for a seated player.
+  const seated = all.some((t) => mySeat(t, username) !== null);
+  const needsChips = affordable === null && !seated && quickSeat(all, username) !== null && chainId === ADIRI_CHAIN_ID;
 
   return (
     <div className={styles.lobby}>
@@ -124,7 +123,6 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1,
               <TableList tables={visible} selected={selected} onSelect={setSelectedId} username={username} />
             </div>
           )}
-          {chat}
         </div>
 
         <aside className={styles.aside}>
