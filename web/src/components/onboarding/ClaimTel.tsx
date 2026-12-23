@@ -1,7 +1,7 @@
 "use client";
 
 import { ADIRI_FAUCET_URL, parseWeiString, type TelcoinNetwork } from "@telcoinpoker/shared";
-import { CLAIM_FAILED, NETWORK_OUT_FOR_TODAY,onItsWay, OUT_FOR_TODAY, STILL_ON_ITS_WAY } from "../../lib/onboarding/claim";
+import { CLAIM_FAILED, NETWORK_OUT_FOR_TODAY, onItsWay, OUT_FOR_TODAY, STILL_ON_ITS_WAY } from "../../lib/onboarding/claim";
 import { claimOpen, type Faucet } from "../../lib/onboarding/useFaucet";
 import { exactLabel, walletNote, withWalletNote } from "../../lib/table/amounts";
 import { explorerTxUrl } from "../../lib/table/tx";
