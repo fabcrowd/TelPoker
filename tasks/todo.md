@@ -432,6 +432,8 @@ Owner: "we need to explore tronbet where people can mine another token 'ante'. r
 - [ ] Onboard, lobby, table, cashier, history; Playwright E2E on Adiri
 
 ## Phase 5: compliance and back office
+- [x] Private read-only operator dashboard (`server/src/admin/`, `npm run admin`), 2026-12-22. Checked in the container stack: loopback only, unreachable from Caddy, a write refused by Postgres, a foreign host name refused
+- [ ] Start the `admin` service on the API host (`docs/LAUNCH.md` section 9)
 - [ ] Geo-IP, KYC tiers, wallet screening, responsible-gambling limits, admin
 
 ## Phase 6: audit and launch
