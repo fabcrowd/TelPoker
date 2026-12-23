@@ -9,6 +9,7 @@
     "adiri"
   ],
   "scripts": {
+    "admin": "node infra/admin/open.mjs",
     "adiri:keygen": "npm run keygen -w @telcoinpoker/adiri",
     "adiri:wallet": "npm run wallet -w @telcoinpoker/adiri",
     "adiri:read": "npm run live:read -w @telcoinpoker/adiri",
