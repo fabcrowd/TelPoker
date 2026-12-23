@@ -137,9 +137,9 @@ describe("the faucet and house-bot keys", () => {
     const before = LAUNCH_ROLES.map((role) => readFileSync(keyFile(keyDir, role), "utf8"));
     const added = addMissingKeys(keyDir, 3);
     expect(added.core).toBeNull();
-    expect(added.extra.map((k) => k.name)).toEqual(["faucet", "bot-1", "bot-2", "bot-3"]);
+    expect(added.extra.map((k) => k.name)).toEqual(["faucet", "gifts", "bot-1", "bot-2", "bot-3"]);
     expect(LAUNCH_ROLES.map((role) => readFileSync(keyFile(keyDir, role), "utf8"))).toEqual(before);
-    expect(readdirSync(keyDir).sort()).toEqual(["bot-1.key", "bot-2.key", "bot-3.key", "compliance.key", "faucet.key", "operator.key", "relayer.key", "treasury.key"]);
+    expect(readdirSync(keyDir).sort()).toEqual(["bot-1.key", "bot-2.key", "bot-3.key", "compliance.key", "faucet.key", "gifts.key", "operator.key", "relayer.key", "treasury.key"]);
     for (const k of added.extra) expect(addressOf(loadLaunchKey(keyDir, k.name))).toBe(k.address);
     const printed = missingKeyLines(keyDir, added).join("\n");
     for (const k of added.extra) {

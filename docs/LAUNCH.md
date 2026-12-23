@@ -211,10 +211,15 @@ If the certificate does not arrive, read `dc logs caddy`. The usual causes are a
 
 ## 9. Day-to-day
 
-**The admin dashboard.** Open https://telcoinpoker.com/admin. The browser asks for a user name (anything) and the password, `ADMIN_PASSWORD` in `infra/.env` on the host. The page shows what needs attention, the tables, the last 14 days, the players and the test-TEL claims, and refreshes every 15 seconds.
+**The admin dashboard.** Open https://telcoinpoker.com/admin. The browser asks for a user name (anything) and the password, `ADMIN_PASSWORD` in `infra/.env` on the host. The page shows what needs attention, the tables, every registered player with their chips in the wallet, in the lobby and at the tables, the last 14 days and the test-TEL claims, and refreshes every 15 seconds. Somebody who signed in and never chose a username is not registered and is not listed.
 
 - The web app forwards `/admin` to the API host (`web/next.config.ts`), and Caddy forwards it to the `admin` service.
-- It is read-only: it has no route that writes, and it opens every database transaction read-only. It holds no key, so pausing, flagging and funding stay with the `launch:` commands. It shows wallets beside usernames, which the public site never does: keep screenshots private.
+- **Give chips.** "Give chips" beside a player sends test TEL from the gift wallet to that player's own wallet, at most 10,000,000 chips (1 TEL) at a time. The player then adds the chips to the lobby. Every gift is kept in the database table `admin_gifts` and shown on the page.
+- **Chips cannot be taken away**, and a balance cannot be set to a number. Only the owner of a wallet can move what is in it, and only the owner of a lobby balance can withdraw it. The contracts give the operator no such power, on purpose.
+- To turn giving on: `npm run launch:keygen` adds the key `gifts`, `npm run launch:fund-gifts -- --amount <TEL>` fills the wallet, and the key goes into `infra/.env` as `ADMIN_GIFT_KEY`. Then start the service again with the command below. The key must be this one, never the relayer's or the faucet's: two programs that send from one account get in each other's way. Without the key the page only shows things. It works on the testnet only.
+- One gift is sent at a time. If one stays "on its way" for long, the chain has not taken it: the page keeps offering the same transfer again, never a second one. Any other transaction from the gift wallet with the same nonce ends the wait, and the page then shows the gift as not sent.
+- Whoever has the password can give away what the gift wallet holds, so keep little in it.
+- Apart from gifts it changes nothing: everything else it asks the database runs in read-only transactions. Pausing, flagging and other funding stay with the `launch:` commands. It shows wallets beside usernames, which the public site never does: keep screenshots private.
 - There is no lockout after wrong passwords, so keep a long random one: `openssl rand -hex 32`. To change it, edit `infra/.env` and run `dc up -d --no-deps admin`.
 - First start on a host that ran without it: `git pull`, add `ADMIN_PASSWORD` to `infra/.env`, start it with the command below, then `dc restart caddy` (open game channels drop and the pages connect again).
 - An update of the dashboard alone, without touching the running tables: `SERVER_IMAGE=ghcr.io/fabcrowd/telcoinpoker-server:<SHA> docker compose -f infra/docker-compose.yml up -d --no-deps admin`. A later plain `dc up -d` puts it back on the image that `infra/.env` names.

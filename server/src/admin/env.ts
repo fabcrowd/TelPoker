@@ -1,4 +1,8 @@
-// Settings of the admin dashboard process. Its secrets are the database address and the password; it takes no key.
+// Settings of the admin dashboard process. Its secrets are the database address, the password and the gift wallet's key. It
+// takes no key of the game server.
+import { ADIRI_PRESET_ENV, loadTelcoinNetwork, type TelcoinNetwork } from "@telcoinpoker/shared";
+import { isAddress, type Address, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
 import { z } from "zod";
 
 export interface AdminEnv {
@@ -11,11 +15,32 @@ export interface AdminEnv {
   password: string;
   /** Lower-case addresses of the house bots. A label only. */
   houseBots: ReadonlySet<string>;
+  /** Null without PLAYER_VAULT_ADDRESS: balances are then not shown. */
+  chain: { network: TelcoinNetwork; rpcUrl: string; vault: Address } | null;
+  /** Null without ADMIN_GIFT_KEY: chips can then not be given. */
+  gifts: GiftEnv | null;
+}
+
+export interface GiftEnv {
+  /** Never logged or shown. */
+  key: Hex;
+  /** Like databaseUrl, and may write. */
+  databaseUrl: string;
+  /** The site's origin: the only page that may send the form. */
+  webOrigin: string;
 }
 
 const DEFAULT_PORT = 4300;
 /** The page is on the internet and has no lockout, so the password itself must be beyond guessing. */
 const MIN_PASSWORD = 20;
+
+function isKey(value: string): boolean {
+  try {
+    return /^0x[0-9a-fA-F]{64}$/.test(value) && privateKeyToAccount(value as Hex).address !== undefined;
+  } catch {
+    return false;
+  }
+}
 
 const schema = z.object({
   DATABASE_URL: z.string().regex(/^(postgres(ql)?:\/\/|pglite:.+)/),
@@ -24,19 +49,37 @@ const schema = z.object({
   ADMIN_PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_PORT),
   ADMIN_PASSWORD: z.string().min(MIN_PASSWORD),
   HOUSE_BOTS: z.string().default(""),
+  PLAYER_VAULT_ADDRESS: z.string().trim().refine((v) => v === "" || isAddress(v, { strict: false })).default(""),
+  ADMIN_GIFT_KEY: z.string().trim().refine((v) => v === "" || isKey(v)).default(""),
 });
+
+function loadChain(env: Record<string, string | undefined>, vault: Address): NonNullable<AdminEnv["chain"]> {
+  const network = loadTelcoinNetwork(env);
+  return { network, vault, rpcUrl: env.TABLE_RPC_URL?.trim() || (network.rpcUrls[0] as string) };
+}
+
+function loadGifts(env: Record<string, string | undefined>, key: Hex, databaseUrl: string, network: TelcoinNetwork | undefined): GiftEnv {
+  // Real TEL is never handed out from a web page.
+  if (network?.chainId !== Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID)) throw new Error("Invalid config key ADMIN_GIFT_KEY: gifts need PLAYER_VAULT_ADDRESS and work on the Adiri testnet only");
+  const origin = env.WEB_ORIGIN?.trim() ?? "";
+  if (!URL.canParse(origin) || !/^https?:/.test(origin)) throw new Error("Invalid config key WEB_ORIGIN");
+  return { key, databaseUrl, webOrigin: new URL(origin).origin };
+}
 
 /** Names the bad key and never its value: some are secrets. */
 export function loadAdminEnv(env: Record<string, string | undefined>): AdminEnv {
   const parsed = schema.safeParse(env);
   if (!parsed.success) throw new Error(`Invalid config key ${String(parsed.error.issues[0]?.path[0] ?? "env")}`);
   const v = parsed.data;
+  const chain = v.PLAYER_VAULT_ADDRESS === "" ? null : loadChain(env, v.PLAYER_VAULT_ADDRESS as Address);
   return {
     databaseUrl: readOnlyUrl(v.DATABASE_URL),
     serverUrl: v.ADMIN_SERVER_URL.replace(/\/$/, ""),
     host: v.ADMIN_HOST,
     port: v.ADMIN_PORT,
     password: v.ADMIN_PASSWORD,
+    chain,
+    gifts: v.ADMIN_GIFT_KEY === "" ? null : loadGifts(env, v.ADMIN_GIFT_KEY as Hex, v.DATABASE_URL, chain?.network),
     houseBots: new Set((v.HOUSE_BOTS.match(/0x[0-9a-fA-F]{40}/g) ?? []).map((a) => a.toLowerCase())),
   };
 }
