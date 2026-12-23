@@ -3,13 +3,14 @@ import { copyFileSync, cpSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { keccak256, type Abi, type Address, type PublicClient } from "viem";
+import { seedTypedData } from "@telcoinpoker/shared";
 import { ADIRI } from "../network.js";
 import { loadAllArtifacts } from "../table/artifacts.js";
 import { lobbyOf, seatedAt, stackAt, type ChainReader } from "../table/browser/chainView.js";
 import { makeActor, RunLog, send, type Actor } from "../table/chain.js";
 import { GAS } from "../table/config.js";
 import type { Deployment } from "../table/deploy.js";
-import { buyIn, deposit, type MoneyEnv, type PlayerCtx } from "../table/driverMoney.js";
+import { buyIn, deposit, domainOf, type MoneyEnv, type PlayerCtx } from "../table/driverMoney.js";
 import { addressOf } from "../table/keys.js";
 import { botSlots } from "./config.js";
 import { DEFAULT_DRAIN_GROUPS, drainKeys } from "./drainPlan.js";
@@ -62,11 +63,12 @@ async function seatOneBot(target: LaunchTarget, client: PublicClient, record: La
 }
 
 /** Deposits twice the buy-in and buys in once, so that the owner has both a stack and a lobby balance. */
-async function sitWith(deployment: Deployment, client: PublicClient, relayer: Actor, wallet: Actor, seat: number, buyInWei: bigint, print: (line: string) => void): Promise<void> {
+async function sitWith(deployment: Deployment, client: PublicClient, relayer: Actor, wallet: Actor, seat: number, buyInWei: bigint, print: (line: string) => void): Promise<PlayerCtx> {
   const player: PlayerCtx = { index: seat, wallet, session: privateKeyToAccount(generatePrivateKey()), nextNonce: BigInt(Date.now()) };
   const env: MoneyEnv = { deployment, relayer, players: [player], log: new RunLog(), client, chainId: ADIRI.chainId, print };
   await deposit(env, player, 2n * buyInWei, true);
   await buyIn(env, player, seat, buyInWei);
+  return player;
 }
 
 export interface DrainProof {
@@ -177,10 +179,25 @@ export async function proveMove({ target, client, print, expect, holder, holderW
   const players = [holder, other];
   const buyInWei = first.tables.find((t) => t.id === SEATED_TABLE)!.config.minBuyInWei;
   const deployment = deploymentOf(first, SEATED_TABLE);
-  for (const [seat, player] of players.entries()) await sitWith(deployment, client, relayer, player, seat, buyInWei, print);
-  const handId = 1_000_000n;
-  await send(relayer, log, { kind: "openHand", to: ledger.address, abi: ledger.abi, functionName: "openHand", args: [SEATED_TABLE, handId, keccak256(generatePrivateKey())], gas: GAS.openHand });
+  const sessions: PlayerCtx["session"][] = [];
+  for (const [seat, player] of players.entries()) sessions.push((await sitWith(deployment, client, relayer, player, seat, buyInWei, print)).session);
   const reader: ChainReader = { client, deployment };
+  const stacksNow = (): Promise<bigint[]> =>
+    Promise.all(players.map(async (p) => {
+      const seat = await seatedAt(reader, p.signer.address);
+      return seat.seated ? await stackAt(reader, seat.seat) : 0n;
+    }));
+  const beforeHand = await stacksNow();
+  const handId = 1_000_000n;
+  const onLedger = (functionName: string, args: readonly unknown[], gas: bigint) => send(relayer, log, { kind: functionName, to: ledger.address, abi: ledger.abi, functionName, args, gas });
+  await onLedger("openHand", [SEATED_TABLE, handId, keccak256(generatePrivateKey())], GAS.openHand);
+  // The hand is taken as far as its blinds, so that a void has a hand fee and committed chips to give back.
+  const domain = domainOf({ deployment, relayer, players: [], log, client, chainId: ADIRI.chainId, print });
+  const playerSeeds = players.map(() => generatePrivateKey());
+  const sigs = await Promise.all(sessions.map((session, seat) => session.signTypedData(seedTypedData(domain, { table: SEATED_TABLE, handId, seat, playerSeed: playerSeeds[seat]! }))));
+  await onLedger("startHand", [handId, playerSeeds, sigs], GAS.startHand);
+  // Heads-up on a new table: the button is seat 0, which posts the small blind.
+  for (const seat of [0, 1]) await onLedger("postBlind", [handId, seat], GAS.postBlind);
 
   await redeploy();
   const second = loadRecord(target);
@@ -190,10 +207,7 @@ export async function proveMove({ target, client, print, expect, holder, holderW
   const depositors = [...new Set(((await client.getContractEvents({ ...vault, eventName: "Deposited", fromBlock: first.deploymentBlock })) as unknown as { args: { owner: Address } }[]).map((l) => l.args.owner))];
   const look = async (): Promise<{ lobbies: bigint[]; stacks: bigint[]; wallets: bigint[]; hand: bigint; nonce: number; heldWei: bigint }> => ({
     lobbies: await Promise.all(depositors.map(lobbyOfOwner)),
-    stacks: await Promise.all(players.map(async (p) => {
-      const seat = await seatedAt(reader, p.signer.address);
-      return seat.seated ? await stackAt(reader, seat.seat) : 0n;
-    })),
+    stacks: await stacksNow(),
     wallets: await Promise.all(players.map((p) => client.getBalance({ address: p.signer.address }))),
     hand: (await client.readContract({ ...ledger, functionName: "openHandOf", args: [SEATED_TABLE] })) as bigint,
     nonce: await client.getTransactionCount({ address: relayer.signer.address }),
@@ -202,16 +216,19 @@ export async function proveMove({ target, client, print, expect, holder, holderW
   });
   const same = (a: unknown, b: unknown): boolean => JSON.stringify(a, (_k, v: unknown) => (typeof v === "bigint" ? String(v) : v)) === JSON.stringify(b, (_k, v: unknown) => (typeof v === "bigint" ? String(v) : v));
   const seated = await look();
-  expect(seated.hand === handId && seated.stacks.every((s) => s === buyInWei), `before clear-seats two players hold ${buyInWei} wei each in seats of the first deployment's table ${SEATED_TABLE}, with hand ${handId} open`);
+  expect(
+    seated.hand === handId && beforeHand.every((s) => s === buyInWei) && seated.stacks.every((s, i) => s < beforeHand[i]!),
+    `before clear-seats two players sat with ${buyInWei} wei each at the first deployment's table ${SEATED_TABLE}, and hand ${handId} is open with its blinds posted (stacks now ${seated.stacks.join(" and ")} wei)`,
+  );
 
   const old = ["--record", target.recordFile.replace(/\.json$/, `.${first.deploymentBlock}.json`), "--dir", keysAfter];
   const dry = await clear([...old, "--dry-run"]);
-  expect(dry.includes(`hand ${handId} open in phase 1; voidHand is permitted in about`) && players.every((p) => dry.includes(p.signer.address)) && same(await look(), seated), "clear-seats --dry-run names the open hand and both seats and sends nothing");
+  expect(dry.includes(`hand ${handId} open in phase 3; voidHand is permitted in about`) && dry.includes("Nobody wins the pot.") && players.every((p) => dry.includes(p.signer.address)) && same(await look(), seated), "clear-seats --dry-run names the open hand, what ending it does and both seats, and sends nothing");
   await clear(old);
   const cleared = await look();
   expect(cleared.hand === 0n && cleared.stacks.every((s) => s === 0n) && !(await seatedAt(reader, owner)).seated && !(await seatedAt(reader, other.signer.address)).seated, "clear-seats voided the open hand and both seats are empty");
   const gains = depositors.map((d, i) => ({ d, gain: cleared.lobbies[i]! - seated.lobbies[i]! }));
-  expect(players.every((p, i) => gains.find((g) => g.d === p.signer.address)?.gain === seated.stacks[i]), "each seated player's lobby balance in the first vault grew by exactly its stack");
+  expect(players.every((p, i) => gains.find((g) => g.d === p.signer.address)?.gain === beforeHand[i]), "each seated player's lobby balance in the first vault grew by exactly its stack before the hand, to the wei, the blind and hand fee returned");
   expect(gains.every((g) => g.gain === 0n || players.some((p) => p.signer.address === g.d)), `no other lobby balance of the first vault changed (${depositors.length} depositors read)`);
   expect(same([cleared.wallets, cleared.heldWei], [seated.wallets, seated.heldWei]), "clear-seats sent no TEL to a player, and the first vault and ledger together hold what they held");
 
