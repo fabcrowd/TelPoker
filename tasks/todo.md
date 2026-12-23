@@ -2,6 +2,21 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Goal (owner, 2026-12-23): a new player gets chips and a seat without help
+
+Owner's words: "asthraa is having a hard time figuring out how to add chips", "raise the claim to 10m chips", "ensuring that the process from someone joining for the first time to joining a game is seamless and intuitive".
+
+Evidence: Asthraa signed in, went from the lobby to a table within seconds three times, never saw the claim (it was only in the lobby's steps) and asked in the chat. Quick seat led to table 1, whose smallest buy-in the old claim did not cover.
+
+- [x] Claim raised to 10,000,000 chips (1 TEL) on the host and in `infra/launch/adiri.json`; claim wallet refilled with 200 test TEL
+- [x] The six players who had claimed the old 50,000 chips got the difference (0.995 TEL each, from the Adiri test wallet; hashes in `~/.telcoinpoker/launch/claim-top-up-2026-12-23.json`)
+- [x] The claim at the table (first prompt and cashier), an Add amount the wallet can send, what is missing in words, and the seats shown once the chips are in
+- [x] Quick seat: a table with company that the player can pay for, or the way to the claim
+- [x] Sign-in and the username form lead to the lobby; the steps show the claim at once
+- [x] The table's sign-in button waits for the search for wallets instead of saying "Install a wallet"
+- [x] Admin page: claims left, with a warning under 20
+- [x] `npm run adiri:newcomer:fork` walks a second newcomer on a phone straight to a table (step 5b)
+
 ## Goal (owner, 2026-12-22): a chat room for all live players
 
 - [x] Server: messages, posting limits, text rule, moderation, 30-day retention, send-only `/ws/chat`
