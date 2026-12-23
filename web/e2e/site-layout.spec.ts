@@ -216,6 +216,8 @@ for (const { width, height } of [{ width: 1101, height: 800 }, { width: 1280, he
       const windowWidth = await page.evaluate(() => document.documentElement.clientWidth);
       expect(table.x + table.width, "the table's right edge").toBeLessThanOrEqual(windowWidth);
       expect(table.x, "the table's left edge").toBeGreaterThanOrEqual(words.x + words.width);
+      // The narrowest window still shows a table of about 530 px.
+      expect(table.width, "the table's width").toBeGreaterThan(500);
     });
   });
 }

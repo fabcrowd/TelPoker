@@ -1,9 +1,10 @@
 /* The landing above the lobby, for a visitor with no session. Colours, radii and type are the tokens of globals.css. */
 .landing {
   --page-top: 28px; /* .page's own padding, which the hero cancels to meet the header */
-  /* The tallest picture whose whole table still fits between the words and the window's right edge: the table ends at 95.6% of
-     the picture's width, and the picture is 1280 / 840 as wide as it is high. Without it the table was cut below about 2000px. */
-  --fit-h: calc((100vw - max(50vw - 156px, 528px)) * 0.66);
+  /* The tallest picture whose whole table still fits between the words and the window's right edge: the table ends at 96.9% of
+     the picture's width, and the picture is 1280 / 840 as wide as it is high, so the limit is 0.677; the rest is room for a
+     scrollbar, which 100vw counts and the window's content does not. Without it the table was cut below about 2000px. */
+  --fit-h: calc((100vw - max(50vw - 156px, 528px)) * 0.65);
   --hero-h: clamp(600px, min(calc(100svh - 69px), var(--fit-h)), 860px);
   --scene-h: min(var(--hero-h), var(--fit-h));
   --scene-left: max(calc(50% - 156px), 528px);
