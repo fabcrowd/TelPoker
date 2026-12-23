@@ -4,6 +4,7 @@ import { ADIRI_FAUCET_URL, metaMaskDeepLink, type LobbyTableView, type MyAccount
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { diagnose, type Diagnosis } from "../../lib/onboarding/diagnose";
+import { WALLET_SILENT_TEXT } from "../../lib/walletWait";
 import { amountLabel, shortAddress } from "../../lib/table/amounts";
 import { unitName } from "../../lib/unit";
 import { LoginButton } from "../LoginButton";
@@ -84,9 +85,12 @@ function Fix({ found, onboarding, network, me, chainId }: SetupCheckProps & Shar
     case "network":
       return say(
         onboarding.networkError ?? (onboarding.network === "unknown" ? "Your wallet does not say which network it is on." : "Your wallet is not on the Adiri network."),
-        <button type="button" className="btn" onClick={() => void onboarding.addNetwork()}>
-          Switch to Adiri
-        </button>,
+        <>
+          <button type="button" className="btn" onClick={() => void onboarding.addNetwork()} disabled={onboarding.networkWaiting}>
+            {onboarding.networkWaiting ? "Waiting for your wallet…" : "Switch to Adiri"}
+          </button>
+          {onboarding.networkSilent ? <p role="status">{WALLET_SILENT_TEXT}</p> : null}
+        </>,
       );
     case "signIn":
       return say("Your wallet is ready. Sign in to see your balance: one signature, no gas.", <LoginButton chainId={chainId} />);

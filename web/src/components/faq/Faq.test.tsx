@@ -66,6 +66,19 @@ describe("the setup check", () => {
     expect(check().getByRole("button", { name: "Sign in with your wallet" })).toBeTruthy();
   });
 
+  it("shows that the switch waits for the wallet, and after 8 seconds points to the app", async () => {
+    chainId = "0x1";
+    shared.ensure.mockReturnValue(new Promise(() => undefined));
+    await show(null);
+    fireEvent.click(check().getByRole("button", { name: "Switch to Adiri" }));
+    await settle();
+    expect(check().getByRole<HTMLButtonElement>("button", { name: "Waiting for your wallet…" }).disabled).toBe(true);
+    const silent = "No request on your screen? Open your wallet app and look for it there.";
+    expect(check().queryByText(silent)).toBeNull();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(8_000)));
+    expect(check().getByText(silent)).toBeTruthy();
+  });
+
   it("claims for an account without chips, and the get-started steps know it at once", async () => {
     await show();
     expect(found()).toBe("getTel");

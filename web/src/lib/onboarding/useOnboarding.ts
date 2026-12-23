@@ -2,7 +2,7 @@
 
 import { ensureTelcoinNetwork, type FaucetView, type LobbyTableView, type MyAccount, type TelcoinNetwork } from "@telcoinpoker/shared";
 import type { EIP1193Provider } from "viem";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { loadBalances, type Balances } from "../lobby/load";
 import { mySeat } from "../lobby/tables";
 import { walletChainId } from "../table/chain";
@@ -10,6 +10,7 @@ import { watchWalletEvents } from "../table/pickProvider";
 import { isUserRejection, resolveWallet, type Eip1193Provider } from "../wallet";
 import { neededWei, stepStates, type NetworkFact, type StepId, type StepState, type WalletFact } from "./steps";
 import { useFaucet, type Faucet } from "./useFaucet";
+import { isRequestPending, useSilentWallet, WALLET_PENDING_TEXT } from "../walletWait";
 
 const CHAIN_MS = 4_000;
 const BALANCES_MS = 15_000;
@@ -21,6 +22,10 @@ export interface Onboarding {
   /** Why the wallet did not take the network, or null. */
   networkError: string | null;
   addNetwork: () => Promise<void>;
+  /** The wallet has not answered the network request yet. */
+  networkWaiting: boolean;
+  /** It has not answered for long enough that the player should look in the wallet app. */
+  networkSilent: boolean;
   balances: Balances | null;
   /** The first read of the balances is still on its way. */
   balancesPending: boolean;
@@ -92,22 +97,35 @@ function useWalletChain(network: TelcoinNetwork) {
     };
   }, [provider, network.chainId]);
 
+  const [request, setRequest] = useState(0);
+  const requests = useRef(0);
+  // Both places that offer the button share this: a second request while one is open is what makes a wallet answer "already pending".
+  const asking = useRef(false);
+  const silent = useSilentWallet(request);
+
   const addNetwork = useCallback(async (): Promise<void> => {
-    if (!provider) return;
+    if (!provider || asking.current) return;
+    asking.current = true;
     setError(null);
     try {
       // MetaMask refuses a network switch from a site that is not connected yet, so connect first.
+      setRequest(++requests.current);
       await provider.request({ method: "eth_requestAccounts" });
+      setRequest(++requests.current);
       await ensureTelcoinNetwork(provider as EIP1193Provider, network);
       setChain("on");
     } catch (cause) {
       const declined = isUserRejection(cause) || (cause as { name?: string } | null)?.name === "UserRejectedError";
       setChain("refused");
-      setError(declined ? "You declined in your wallet. Adiri was not added." : "Your wallet could not add Adiri. Add the network in your wallet and try again.");
+      if (isRequestPending(cause)) setError(WALLET_PENDING_TEXT);
+      else setError(declined ? "You declined in your wallet. Adiri was not added." : "Your wallet could not add Adiri. Add the network in your wallet and try again.");
+    } finally {
+      asking.current = false;
+      setRequest(0);
     }
   }, [provider, network]);
 
-  return { wallet, chain, chainRead, account, error, addNetwork };
+  return { wallet, chain, chainRead, account, error, addNetwork, waiting: request !== 0, silent };
 }
 
 /** `undefined` while the first read runs, null when it failed: an old balance is never shown as current. */
@@ -134,7 +152,7 @@ function useBalances(owner: MyAccount["address"] | null): { value: Balances | nu
 }
 
 export function useOnboarding(network: TelcoinNetwork, me: MyAccount | null, tables: readonly LobbyTableView[], onClaimed?: () => void): Onboarding {
-  const { wallet, chain, chainRead, account, error, addNetwork } = useWalletChain(network);
+  const { wallet, chain, chainRead, account, error, addNetwork, waiting, silent } = useWalletChain(network);
   // With no table listed there is no buy-in to measure a balance against.
   const balances = useBalances(tables.length > 0 ? (me?.address ?? null) : null);
   const afterClaim = (): void => {
@@ -159,5 +177,5 @@ export function useOnboarding(network: TelcoinNetwork, me: MyAccount | null, tab
   });
   const settled = wallet.kind !== "checking" && balances.value !== undefined && (wallet.kind === "none" || chainRead) && faucet !== null;
 
-  return { states, wallet, network: chain, networkError: error, addNetwork, balances: balances.value ?? null, balancesPending: balances.value === undefined, faucet, claiming, walletAccount: account, seatedAt, settled };
+  return { states, wallet, network: chain, networkError: error, addNetwork, networkWaiting: waiting, networkSilent: silent, balances: balances.value ?? null, balancesPending: balances.value === undefined, faucet, claiming, walletAccount: account, seatedAt, settled };
 }

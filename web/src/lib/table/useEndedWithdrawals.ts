@@ -4,9 +4,9 @@ import { useEffect, useRef } from "react";
 import type { Hex } from "viem";
 import { lobbyBalance, transactionNonce, wasReplaced, type CallData, type ChainContext } from "./chain";
 
-const CHECK_MS = 15_000;
+export const CHECK_MS = 15_000;
 /** The endpoint's nodes can disagree for a moment, so a replacement counts only when this many checks in a row show it. */
-const REPLACED_CHECKS = 2;
+export const REPLACED_CHECKS = 2;
 
 export interface TrackedWithdrawal {
   call: CallData;

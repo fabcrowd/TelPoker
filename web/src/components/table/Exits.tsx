@@ -6,7 +6,7 @@ import { chainNowSec, exitLabel, exitStatus, turnTimeoutStatus, type ExitStatus 
 import { forceExitRefusal, UNKNOWN_FORCE_EXIT, type ForceExitFacts } from "../../lib/table/forceExit";
 import { switchWalletToTable } from "../../lib/table/readClient";
 import { requestBusy } from "../../lib/table/renewKey";
-import { explorerTxUrl } from "../../lib/table/tx";
+import { explorerTxUrl, TX_REPLACED } from "../../lib/table/tx";
 import { viewProbes } from "../../lib/table/txGuard";
 import { useEndedWithdrawals } from "../../lib/table/useEndedWithdrawals";
 import { useExitFacts, type ChainExitFacts, type ReadNow } from "../../lib/table/useExitFacts";
@@ -179,7 +179,6 @@ const WALLET_ELSEWHERE = "Your wallet is not on this table's network. Nothing wa
 const CHAIN_UNREADABLE = "The chain could not be read. Nothing was sent. Try again.";
 const TURN_ENDED = "Your transaction ended a turn.";
 const TURN_MOVED_ON = "That turn is over. Your own transaction has no receipt: it was replaced in your wallet or is still waiting.";
-const TX_REPLACED = "Your transaction was canceled or replaced in your wallet.";
 const MINED_TOO_LATE = "The chain rejected this transaction. That turn is already over.";
 
 const nowSecOf = (f: ChainExitFacts): number | null => (f.offsetMs === null ? null : chainNowSec(f.offsetMs));

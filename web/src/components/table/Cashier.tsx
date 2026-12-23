@@ -16,10 +16,11 @@ import { EarlierVaults } from "./EarlierVaults";
 import { TableClaim, type TableClaimState } from "./TableClaim";
 import { renewSessionKey, requestBusy, withCandidateKey } from "../../lib/table/renewKey";
 import { needsRenewal, SESSION_KEY_TTL_SECONDS } from "../../lib/table/sessionKey";
-import type { TxRecord } from "../../lib/table/tx";
+import { isMoneyIn, type TxRecord } from "../../lib/table/tx";
 import { useEndedWithdrawals } from "../../lib/table/useEndedWithdrawals";
 import type { TxList } from "../../lib/table/useTxList";
 import type { WalletSession } from "../../lib/table/useWalletSession";
+import { WALLET_SILENT_TEXT } from "../../lib/walletWait";
 import styles from "./Table.module.css";
 
 const expiryFromNow = (): bigint => BigInt(Math.floor(Date.now() / 1000) + SESSION_KEY_TTL_SECONDS);
@@ -52,9 +53,6 @@ interface WithdrawalInFlight {
 
 const hasLeft = (w: WithdrawalInFlight, lobby: bigint): boolean => w.leftAt !== null && lobby <= w.leftAt;
 
-/** Deposits and key requests, by the labels this file and renewKey.ts give them. */
-const isMoneyIn = (tx: TxRecord): boolean => tx.label.startsWith("Add ") || tx.label === "Renew session key";
-
 const EARLIER_VAULTS =parseEarlierVaults(process.env.NEXT_PUBLIC_EARLIER_VAULTS);
 
 export function Cashier({ session, txs, config, atTable, atTableUnknown = false, rules = null, claim = null, onPickSeat }: CashierProps) {
@@ -73,13 +71,18 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   const [withdrawText, setWithdrawText] = useState("");
   const [error, setError] = useState<string | null>(null);
   // Which button started the transaction in flight: it shows what is happening and every other cashier button but Withdraw stays off until it ends.
-  const [busyState, setBusy] = useState<{ key: "add" | "renew"; since: number; afterId: number } | null>(null);
+  const [busyState, setBusy] = useState<{ key: "add" | "renew"; since: number; afterId: number; account: string | null } | null>(null);
   // The last deposit the chain confirmed, until the next one starts.
   const [added, setAdded] = useState<bigint | null>(null);
   // Withdraw is money out, so nothing turns it off. Its own list only stops the same withdrawal from being sent twice.
   const [withdrawals, setWithdrawals] = useState<WithdrawalInFlight[]>([]);
   // A request whose wallet prompt never answers stops counting as busy after the key request timeout (same rule as the key guard).
-  const busy = busyState !== null && requestBusy(busyState.since, Date.now()) ? busyState.key : null;
+  // A deposit or key request with a hash has no such limit, also one restored after a reload: a second press would send it twice.
+  // The lock ends with the tracking, after 20 minutes or once the chain shows the transaction was replaced: no receipt will come then.
+  const onItsWay = txs.txs.find((t) => isMoneyIn(t.label) && t.status === "sent" && t.hash !== null && !t.unwatched);
+  // Another account's request says nothing about this one's buttons.
+  const asked = busyState !== null && busyState.account === session.account && requestBusy(busyState.since, Date.now()) ? busyState.key : null;
+  const busy = asked ?? (onItsWay === undefined ? null : onItsWay.label === "Renew session key" ? "renew" : "add");
   // A withdrawal with a transaction hash has no such limit: a block can take minutes, so it stays pending until the chain answers.
   const onChain = (w: WithdrawalInFlight): boolean => txs.txs.some((t) => t.call === w.call && t.hash !== null);
   const pendingWithdrawals = withdrawals.filter((w) => onChain(w) || requestBusy(w.since, Date.now()));
@@ -101,11 +104,11 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
     const tx = txs.txs.find(isMine);
     return tx?.status === "sent" && tx.hash !== null ? "Waiting for the chain" : "Confirm in your wallet";
   };
-  const label = (key: "add" | "renew", idle: string): string => (busy !== key ? idle : stepText((t) => t.label !== "Withdraw"));
+  const label = (key: "add" | "renew", idle: string): string => (busy !== key ? idle : stepText((t) => (onItsWay === undefined ? t.label !== "Withdraw" : t === onItsWay)));
   async function tracked(key: "add" | "renew", run: () => Promise<unknown>): Promise<void> {
     if (othersOff) return;
     const since = Date.now();
-    setBusy({ key, since, afterId: Math.max(0, ...txs.txs.map((t) => t.id)) });
+    setBusy({ key, since, afterId: Math.max(0, ...txs.txs.map((t) => t.id)), account: session.account });
     try {
       await run();
     } finally {
@@ -192,7 +195,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   // The newest deposit or key request, so its refusal or failure shows beside the buttons and not only under the Receipt tab.
   // While one is under way, only its own record counts: the last one's message says nothing about it.
   const newerThan = busy !== null && busyState !== null ? busyState.afterId : 0;
-  const lastMoneyIn = txs.txs.find((t) => t.id > newerThan && isMoneyIn(t));
+  const lastMoneyIn = txs.txs.find((t) => t.id > newerThan && isMoneyIn(t.label));
   // The chain shows the key, so a wallet that never confirmed sending it no longer matters.
   const landed = lastMoneyIn?.status === "sent" && decision === "ready" && lastMoneyIn.label.endsWith("session key");
   const canPickSeat = onPickSeat !== undefined && busy === null && decision === "ready" && atTable === null && !atTableUnknown && minBuyIn !== null && lobbyNow !== null && lobbyNow >= minBuyIn;
@@ -269,7 +272,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
         ) : null}
         {busy === "add" && lastMoneyIn?.hash == null ? (
           <span className="t-small c-2" role="status" data-testid="add-wallet-wait">
-            No request on your screen? Open your wallet app and look for it there.
+            {WALLET_SILENT_TEXT}
           </span>
         ) : null}
         {lastMoneyIn?.message && !landed ? (

@@ -1,7 +1,42 @@
-import { numberToHex, type Hex } from "viem";
+import { WalletRequestPendingError } from "@telcoinpoker/shared";
+import { numberToHex, type Address, type Hex } from "viem";
 import { isUserRejection, REJECTED_MESSAGE, unpermittedError, withPermittedAccount, type Eip1193Provider } from "../wallet";
-import type { CallData } from "./chain";
+import { transactionNonce, wasReplaced, type CallData } from "./chain";
 import { isBadPhaseRevert, isTooEarlyRevert, TOO_EARLY_MESSAGE, TURN_OVER_MESSAGE } from "./exits";
+import { CHECK_MS, REPLACED_CHECKS } from "./useEndedWithdrawals";
+import { isRequestPending, WALLET_PENDING_TEXT } from "../walletWait";
+
+export const TX_REPLACED = "Your transaction was canceled or replaced in your wallet.";
+/** For money coming in: a sped-up transaction is a replacement that does move the money, so sending again could pay twice. */
+export const TX_REPLACED_MONEY_IN = `${TX_REPLACED} Check your lobby balance before you send it again.`;
+/** A wallet asked for a nonce may never answer, and the receipt polling waits on the question. */
+const WALLET_NONCE_WAIT_MS = 4000;
+
+/** Deposits and key requests, by the labels the cashier and renewKey.ts give them. */
+export const isMoneyIn = (label: string): boolean => label.startsWith("Add ") || label === "Renew session key";
+
+/** What it takes to tell that a transaction was canceled or replaced in the wallet, and so will never get a receipt. */
+export interface ReplacementWatch {
+  owner: Address;
+  /** Null until the node has told it; it cannot any more once it has dropped the transaction. */
+  nonce: number | null;
+  onNonce: (nonce: number) => void;
+  /** Asked for the nonce when the reader's node does not serve the transaction: a wallet knows the one it sent. */
+  wallet: Eip1193Provider;
+}
+
+/** The nonce from the reader, or else from the wallet; null when neither tells it. */
+async function nonceOf(reader: Eip1193Provider, wallet: Eip1193Provider, hash: Hex): Promise<number | null> {
+  const read = await transactionNonce(reader, hash).catch(() => null);
+  if (read !== null) return read;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const late = new Promise<null>((done) => void (timer = setTimeout(() => done(null), WALLET_NONCE_WAIT_MS)));
+    return await Promise.race([transactionNonce(wallet, hash), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export type TxStatus = "sent" | "included" | "failed";
 
@@ -11,6 +46,10 @@ export interface TxRecord {
   hash: Hex | null;
   status: TxStatus;
   message: string | null;
+  /** The account it was sent from, lowercase: a list shows only the records of the account it is for. */
+  account?: string;
+  /** The page has stopped watching for this record's receipt: it may never come (the wallet replaced the transaction). */
+  unwatched?: boolean;
   /** The call this record was sent for, the same object the sender passed in, so the sender can find its own record. */
   call?: CallData;
 }
@@ -26,7 +65,8 @@ const POLL_MS = 1500;
 /** After this long without a receipt the wait is called out as pending and polled more slowly: a block here can take over six minutes. */
 const SLOW_AFTER_MS = 2 * 60 * 1000;
 const SLOW_POLL_MS = 5000;
-const TRACK_MS = 20 * 60 * 1000;
+/** How long a sent transaction is watched for its receipt, and so how long a stored one is worth restoring. */
+export const TRACK_MS = 20 * 60 * 1000;
 const PENDING_MESSAGE = "Still pending on the chain.";
 /** The wallet threw, but it may have broadcast the transaction first, so the record never says "failed". */
 const UNCONFIRMED_MESSAGE = "The wallet did not confirm. Check your wallet's activity.";
@@ -36,9 +76,11 @@ export async function sendAndTrack(
   provider: Eip1193Provider,
   from: string,
   call: CallData,
-  report: (update: Pick<TxRecord, "hash" | "status" | "message">) => void,
+  report: (update: Pick<TxRecord, "hash" | "status" | "message" | "unwatched">) => void,
   sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
   reader: Eip1193Provider = provider,
+  /** Given, the transaction is also watched for being replaced; called with its nonce once that is known. */
+  onNonce?: (nonce: number) => void,
 ): Promise<TxOutcome> {
   let hash: Hex;
   try {
@@ -53,12 +95,27 @@ export async function sendAndTrack(
   } catch (cause) {
     const outcome = sendFailureOutcome(cause);
     if (outcome === "unknown") report({ hash: null, status: "sent", message: UNCONFIRMED_MESSAGE });
-    else report({ hash: null, status: "failed", message: outcome === "rejected" ? REJECTED_MESSAGE : isTooEarlyRevert(cause) ? TOO_EARLY_MESSAGE : isBadPhaseRevert(cause) ? TURN_OVER_MESSAGE : describeFailure(cause) });
+    else report({ hash: null, status: "failed", message: outcome === "rejected" ? REJECTED_MESSAGE : isOpenInWallet(cause) ? WALLET_PENDING_TEXT : isTooEarlyRevert(cause) ? TOO_EARLY_MESSAGE : isBadPhaseRevert(cause) ? TURN_OVER_MESSAGE : describeFailure(cause) });
     return outcome;
   }
   report({ hash, status: "sent", message: null });
+  return watchReceipt(hash, report, sleep, reader, 0, onNonce && { owner: from as Address, nonce: null, onNonce, wallet: provider });
+}
+
+/** The second half of `sendAndTrack`, also used for a transaction restored after a reload: `waitedMs` is how long ago that one was sent. */
+export async function watchReceipt(
+  hash: Hex,
+  report: (update: Pick<TxRecord, "hash" | "status" | "message" | "unwatched">) => void,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  reader: Eip1193Provider,
+  waitedMs = 0,
+  watch?: ReplacementWatch,
+): Promise<TxOutcome> {
   let toldPending = false;
-  for (let waited = 0; waited < TRACK_MS; ) {
+  let nonce = watch?.nonce ?? null;
+  let replacedChecks = 0;
+  let checkAt = waitedMs;
+  for (let waited = waitedMs; waited < TRACK_MS; ) {
     let receipt: { status?: string } | null = null;
     try {
       receipt = (await reader.request({ method: "eth_getTransactionReceipt", params: [hash] })) as { status?: string } | null;
@@ -70,6 +127,24 @@ export async function sendAndTrack(
       report({ hash, status: ok ? "included" : "failed", message: ok ? null : "The chain rejected this transaction." });
       return ok ? "included" : "failed";
     }
+    // The same rule as for withdrawals (useEndedWithdrawals.ts): the owner's nonce has passed this one's, several checks in a row.
+    if (watch !== undefined && waited >= checkAt) {
+      checkAt = waited + CHECK_MS;
+      try {
+        if (nonce === null) {
+          nonce = await nonceOf(reader, watch.wallet, hash);
+          if (nonce !== null) watch.onNonce(nonce);
+        }
+        replacedChecks = nonce !== null && (await wasReplaced(reader, watch.owner, hash, nonce)) ? replacedChecks + 1 : 0;
+      } catch {
+        // A read that failed settles nothing: the next check asks again.
+      }
+      if (replacedChecks >= REPLACED_CHECKS) {
+        // Only money coming in is watched for this (`watch`).
+        report({ hash, status: "sent", message: TX_REPLACED_MONEY_IN, unwatched: true });
+        return "unknown";
+      }
+    }
     const slow = waited >= SLOW_AFTER_MS;
     if (slow && !toldPending) {
       toldPending = true;
@@ -79,7 +154,7 @@ export async function sendAndTrack(
     await sleep(step);
     waited += step;
   }
-  report({ hash, status: "sent", message: `${PENDING_MESSAGE} Check the explorer link.` });
+  report({ hash, status: "sent", message: `${PENDING_MESSAGE} Check the explorer link.`, unwatched: true });
   return "unknown";
 }
 
@@ -87,11 +162,23 @@ export async function sendAndTrack(
 const PRE_BROADCAST_CODES = new Set([4100, 4200, 4900, 4901, -32602]);
 
 /**
+ * On a send, -32002 alone proves nothing: a node may use it for other failures, after the wallet broadcast. Only the wallet saying that a
+ * request is already pending does.
+ */
+function isOpenInWallet(cause: unknown): boolean {
+  if (cause instanceof WalletRequestPendingError) return true;
+  const message = (cause as { message?: unknown } | null)?.message;
+  return isRequestPending(cause) && typeof message === "string" && /already pending/i.test(message);
+}
+
+/**
  * Why `eth_sendTransaction` threw. Only 4001 is a refusal by the player ("rejected"). A code that names a pre-broadcast refusal is
  * "failed". Any other throw (a timeout, a dropped connection) may have come after the wallet broadcast, so it is "unknown".
  */
 export function sendFailureOutcome(cause: unknown): "rejected" | "failed" | "unknown" {
   if (isUserRejection(cause)) return "rejected";
+  // An earlier request is still open in the wallet, so this one was never taken up.
+  if (isOpenInWallet(cause)) return "failed";
   const code = typeof cause === "object" && cause !== null ? (cause as { code?: unknown }).code : undefined;
   if (isTooEarlyRevert(cause) || isBadPhaseRevert(cause)) return "failed";
   return typeof code === "number" && PRE_BROADCAST_CODES.has(code) ? "failed" : "unknown";
