@@ -1,9 +1,10 @@
 "use client";
 
-import { parseWeiString, type HandResultView } from "@telcoinpoker/shared";
+import { parseWeiString, type HandResultSeat, type HandResultView } from "@telcoinpoker/shared";
 import { useState } from "react";
 import { unitText } from "../../lib/table/amounts";
 import { uncalledReturn } from "../../lib/table/heldResult";
+import { cardsOnTable, wholeHandShown, type TableCards } from "../../lib/table/shownCards";
 import { unitName } from "../../lib/unit";
 import type { DeckVerdict } from "../../lib/table/verifyDeck";
 import { CardFace } from "./CardFace";
@@ -11,7 +12,10 @@ import { BotTag } from "../BotTag";
 import styles from "./Table.module.css";
 
 /** The receipt after the hand (UI-DESIGN 5.9): board, shown hands, payouts, rake and the Verify button. */
-export function ResultPanel({ result, onVerify }: { result: HandResultView; onVerify: (() => Promise<DeckVerdict>) | null }) {
+export function ResultPanel({ result, mySeat = null, onVerify }: { result: HandResultView; mySeat?: number | null; onVerify: (() => Promise<DeckVerdict>) | null }) {
+  const [allCards, setAllCards] = useState(false);
+  const faceUp = (s: HandResultSeat): TableCards | null => (allCards || s.seat === mySeat ? s.hole : s.hole === null ? null : (cardsOnTable(s) ?? [null, null]));
+  const hidden = result.seats.some((s) => s.seat !== mySeat && s.hole !== null && !wholeHandShown(s));
   const hasFees = result.seats.some((s) => s.handFee !== undefined);
   const uncalled = uncalledReturn(result);
   const uncalledName = result.seats.find((s) => s.seat === uncalled?.seat)?.username;
@@ -52,7 +56,7 @@ export function ResultPanel({ result, onVerify }: { result: HandResultView; onVe
                 {s.folded ? " (folded)" : ""}
               </td>
               <td>
-                <span className={styles.receiptCards}>{s.hole ? s.hole.map((c, i) => <CardFace key={i} card={c} />) : "-"}</span>
+                <span className={styles.receiptCards}>{faceUp(s)?.map((c, i) => <CardFace key={i} card={c} />) ?? "-"}</span>
               </td>
               <td className="t-num">{unitText(s.committed)}</td>
               <td className="t-num" data-testid={`result-payout-${s.seat}`}>
@@ -67,6 +71,11 @@ export function ResultPanel({ result, onVerify }: { result: HandResultView; onVe
           ))}
         </tbody>
       </table>
+      {hidden ? (
+        <button type="button" className="tp-btn small quiet" aria-pressed={allCards} onClick={() => setAllCards((on) => !on)} data-testid="show-all-cards" title="Every hand is public on the chain once it has settled.">
+          {allCards ? "Hide mucked cards" : "Show mucked cards"}
+        </button>
+      ) : null}
       {uncalled ? (
         <p className="t-small c-2" data-testid="result-uncalled">
           Uncalled bet returned to {uncalledName}: {unitText(uncalled.amount)} {unitName()}. Nobody matched this part of the bet, so it was never in the pot and is not in the payout above.

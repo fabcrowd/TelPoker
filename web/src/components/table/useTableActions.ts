@@ -1,6 +1,6 @@
 "use client";
 
-import type { PublicTableState } from "@telcoinpoker/shared";
+import type { ClientShowCardsMessage, PublicTableState } from "@telcoinpoker/shared";
 import type { ChainContext } from "../../lib/table/chain";
 import { forceExitCall, openHandOf, requestLeaveDirectCall, voidHandCall } from "../../lib/table/chain";
 import { signAction, signBuyIn, signLeave, type Signer } from "../../lib/table/signing";
@@ -101,5 +101,10 @@ export function tableActions(i: TableActionsInput) {
       await txs.run("Void stalled hand", voidHandCall(c, handId));
     });
 
-  return { act, sit, leave, leaveDirect, forceExit, voidStalled };
+  /** Turns my cards of the finished hand face up for the table. Nothing is signed: it moves no chips. */
+  const showCards = (handId: string, cards: [boolean, boolean]): void => {
+    if (send({ type: "showCards", table: tableId, handId, cards } satisfies ClientShowCardsMessage) === false) notify(NOT_CONNECTED);
+  };
+
+  return { showCards, act, sit, leave, leaveDirect, forceExit, voidStalled };
 }

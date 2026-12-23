@@ -306,6 +306,10 @@ export interface LoopOptions {
   voidBackoffMs: number;
   /** Least time from the settle to the next openHand, so players see the showdown. Not applied after a void. */
   handGapMs: number;
+  /** Added to that pause for every street an all-in hand ran out, because the page turns those cards one by one. */
+  runoutStreetMs: number;
+  /** After a player shows cards the next hand waits at least this long, at most once this long over the pause. */
+  showCardsMs: number;
   /** A signed action or relayed call must expire at least this many seconds from now, or it may expire in the queue. */
   minDeadlineSeconds: number;
   /** Rake and hand fees are swept and claimed after this many hands that earned either. */
@@ -335,6 +339,8 @@ export const DEFAULT_LOOP_OPTIONS: LoopOptions = {
   idlePollMs: 3_000,
   voidBackoffMs: 5_000,
   handGapMs: 4_000,
+  runoutStreetMs: 1_000,
+  showCardsMs: 2_500,
   minDeadlineSeconds: 600,
   sweepEveryRakedHands: 10,
   timeoutMarginMs: TIMEOUT_SAFETY_MARGIN_MS,

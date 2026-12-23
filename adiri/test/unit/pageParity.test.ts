@@ -52,6 +52,16 @@ describe("privacy: revealed hands at seats", () => {
     expect(privacyViolations("player0", s, false, new Set(["100", "200"])).join("\n")).toMatch(/hand 200 is shown while that hand is still running/);
   });
 
+  it("allows the tabled hands of an all-in before its settle, and only with the whole board, an all-in and no turn", () => {
+    const board = [1, 2, 3, 4, 5].map((v) => card("board", null, v));
+    const allIn = [{ allIn: true } as SeatSnap];
+    const tabled = snap({ hand: "200", turnSeat: "", seats: allIn, cards: [...board, card("revealed", "200", 9)] });
+    expect(privacyViolations("player0", tabled, false, new Set(), "200")).toEqual([]);
+    for (const wrong of [{ turnSeat: "1" }, { seats: [] }, { cards: [...board.slice(1), card("revealed", "200", 9)] }, { cards: [...board, card("revealed", "199", 9)] }]) {
+      expect(privacyViolations("player0", { ...tabled, ...wrong }, false, new Set(), "200"), JSON.stringify(wrong)).not.toEqual([]);
+    }
+  });
+
   it("fails a revealed card of a hand with no received result", () => {
     const s = snap({ hand: "200", resultHand: null, cards: [card("revealed", "150")] });
     expect(privacyViolations("player0", s, false).join("\n")).toMatch(/has not received that hand's result/);

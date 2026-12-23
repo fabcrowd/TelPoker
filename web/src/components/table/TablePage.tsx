@@ -40,6 +40,7 @@ import { MuteButton, useMuted } from "./MuteButton";
 import { NoSuchTable } from "./NoSuchTable";
 import { SessionKeyPrompt } from "./SessionKeyPrompt";
 import { ResultPanel } from "./ResultPanel";
+import { ShowCards, useAutoShow } from "./ShowCards";
 import { SettingsPanel } from "./SettingsPanel";
 import { KEY_WAIT_TEXT, SitPanel } from "./SitPanel";
 import { Stage } from "./Stage";
@@ -185,7 +186,16 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const onVoid = useCallback((openHand: bigint | null) => void actRef.current.voidStalled(openHand), []);
   const onForceExit = useCallback(() => void actRef.current.forceExit(), []);
 
-  const result = rawResult;
+  const onShowCards = useCallback((handId: string, cards: [boolean, boolean]): void => actRef.current.showCards(handId, cards), []);
+
+  // While an all-in hand's last cards still turn over, its result waits and the one before it stays.
+  const lastShownResult = useRef<HandResultView | null>(null);
+  const resultWaits = held.runout && rawResult !== null && rawResult.handId === state?.hand?.handId;
+  const result = resultWaits ? lastShownResult.current : rawResult;
+  useEffect(() => {
+    lastShownResult.current = result;
+  }, [result]);
+  useAutoShow(result, mySeat, settings.afterHand === "show" && socket.authed, onShowCards);
   const readChain = useMemo(() => chain ?? (config ? publicChain(config) : null), [chain, config]);
   // The newest notice wins: one from the server ends a local one raised before it.
   useEffect(() => {
@@ -462,7 +472,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={profilePrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} units={settings.units} log={log} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={profilePrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={mySeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} />
@@ -507,7 +517,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
           receipt: (
             <>
               {result ? (
-                <ResultPanel key={result.handId} result={result} onVerify={readChain ? () => verifyDeckOnChain(readChain, result) : null} />
+                <ResultPanel key={result.handId} result={result} mySeat={mySeat} onVerify={readChain ? () => verifyDeckOnChain(readChain, result) : null} />
               ) : (
                 <p className="t-small c-2">No receipt yet. It shows here when a hand ends.</p>
               )}

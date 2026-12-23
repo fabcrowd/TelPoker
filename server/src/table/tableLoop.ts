@@ -6,6 +6,7 @@ import {
   type ClientActionMessage,
   type ClientBuyInMessage,
   type ClientLeaveMessage,
+  type ClientShowCardsMessage,
   type ClientSeedMessage,
   type HandResultView,
   type PendingView,
@@ -155,6 +156,10 @@ export class TableLoop {
   #status: TableStatus = "starting";
   #haltReason: string | null = null;
   #lastResult: HandResultView | null = null;
+  /** Seat to the owner who held it in the hand of `#lastResult`; empty after a void. */
+  #lastOwners = new Map<number, Address>();
+  /** The latest a shown card may hold the next hand back until. */
+  #showUntilMs = 0;
   #handsPlayed = 0;
   #rakedSinceSweep = 0;
   #unswept = 0n;
@@ -252,11 +257,13 @@ export class TableLoop {
 
   state(): PublicTableState {
     const overlays = this.#play?.overlays() ?? new Map();
+    const tabled = this.#play?.tabled();
     const seats: PublicSeatView[] = [...this.#seats.values()]
       .sort((a, b) => a.seat - b.seat)
       .map((s) => {
         const o = overlays.get(s.seat);
         const identity = this.#names.get(lower(s.owner));
+        const hole = tabled?.get(s.seat);
         return {
           seat: s.seat,
           username: identity?.username ?? `Seat ${s.seat}`,
@@ -269,6 +276,7 @@ export class TableLoop {
           streetBet: (o?.streetBet ?? 0n).toString(),
           committed: (o?.committed ?? 0n).toString(),
           bot: this.isBot(s.owner),
+          ...(hole === undefined ? {} : { hole: [hole[0], hole[1]] as [number, number] }),
         };
       });
     return {
@@ -381,6 +389,22 @@ export class TableLoop {
       this.#relay(item, this.#chain.requestLeave(call));
       return OK;
     });
+  }
+
+  /** Turns cards of the last settled hand face up. Folded and mucked hands stay down unless their player asks for this. */
+  showCards(owner: Address, msg: ClientShowCardsMessage): Reply {
+    const result = this.#lastResult;
+    if (result === null || result.voided || result.handId !== msg.handId) return refuse("STALE", "That hand is over. Its cards stay mucked.");
+    const row = result.seats.find((s) => lower(this.#lastOwners.get(s.seat) ?? "") === lower(owner));
+    if (row === undefined || row.hole === null) return refuse("NOT_SEATED", "You were not dealt into that hand.");
+    const before = row.shown ?? [false, false];
+    const shown: [boolean, boolean] = [before[0] || msg.cards[0], before[1] || msg.cards[1]];
+    if (shown[0] === before[0] && shown[1] === before[1]) return OK;
+    this.#lastResult = { ...result, seats: result.seats.map((s) => (s === row ? { ...s, shown } : s)) };
+    // The table gets time to read them, but nobody can hold the next hand back for longer than this.
+    this.#openNotBeforeMs = Math.max(this.#openNotBeforeMs, Math.min(this.#now() + this.#options.showCardsMs, this.#showUntilMs));
+    this.#publish();
+    return OK;
   }
 
   #closedReply(leaving = false): Reply | null {
@@ -639,10 +663,12 @@ export class TableLoop {
       this.#log?.warn({ table: this.table, handId: play.handId.toString() }, "stopped with the hand still open; it can be timed out or voided on the chain");
     } else {
       this.#lastResult = outcome.result;
+      this.#lastOwners = new Map(outcome.kind === "settled" ? outcome.hand.seats.map((s) => [s.seat, s.owner]) : []);
       if (outcome.kind === "settled") {
         // Counted from the settle, so the reload (which shows paid-out leavers), the sweep and the checks for the next hand
         // run inside the gap. Buy-ins and leaves relayed during it run on their own; the main loop waits for them before openHand.
-        this.#openNotBeforeMs = outcome.settledAtMs + this.#options.handGapMs;
+        this.#openNotBeforeMs = outcome.settledAtMs + this.#options.handGapMs + outcome.runoutStreets * this.#options.runoutStreetMs;
+        this.#showUntilMs = this.#openNotBeforeMs + this.#options.showCardsMs;
         this.#logTiming(play.handId);
         this.#handsPlayed += 1;
         this.#timeouts.record(outcome.turns);
