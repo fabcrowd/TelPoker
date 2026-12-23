@@ -125,7 +125,8 @@ The owner: "top up the wallet, standardize chip balances so everyone gets 10m ma
 - [x] Claim wallet topped up (another session; about 223 test TEL on 2026-12-23)
 - [x] Every recorded claim checked against the chain (9 of 9 match)
 - [x] Server rule: an account below the current claim amount may claim the difference; never more than the amount in total
-- [ ] Deployed on the host and seen on the live site
+- [x] Merged (pull request 30, `a9f143d`); the new statements run on real Postgres 18
+- [ ] Host runs an image at or after `a9f143d`, and an early account sees the difference on the live site
 
 ## Goal done: UI/UX design from the poker-room research (2026-12-20)
 
