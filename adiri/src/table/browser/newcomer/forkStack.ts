@@ -1,0 +1,186 @@
+// The fork run's own site: the launch tables deployed on a fork, a server with the faucet and the house bots, the web
+// build and the bot process. Every process started here is recorded in `stack` at once, so a failure still stops it.
+import type { ChildProcess } from "node:child_process";
+import type { Address } from "viem";
+import { loadLaunchConfig, botSlots, tableInput, type LaunchConfig } from "../../../launch/config.js";
+import { LAUNCH_CONFIG_FILE } from "../../../launch/paths.js";
+import { loadTestKey } from "../../../key.js";
+import { rpcUrlFor } from "../../../mode.js";
+import { forgeBuild, startFork } from "../../anvil.js";
+import { forkTestClient, makeActor, RunLog, sendBatch, type Actor, type Call } from "../../chain.js";
+import { GAS } from "../../config.js";
+import { createTable, deploySlice, type Deployment } from "../../deploy.js";
+import { writeDeploymentFile } from "../../deployFile.js";
+import { FORK_TEST_BALANCE_WEI } from "../../fund.js";
+import { addressOf, generateRunKeys, type RunKeys } from "../../keys.js";
+import { together } from "../../together.js";
+import { buildShared, buildWeb, startHouseBots, startServer, startWeb, waitForHttp, type Child } from "../children.js";
+import { API_ORIGIN, HAND_GAP_SECONDS, WEB_ORIGIN } from "../env.js";
+import { waitUntil } from "../player.js";
+import type { TableInfo } from "./context.js";
+
+/** Test TEL each bot's wallet gets: three buy-ins and its gas, with room. */
+const BOT_WEI = 20_000_000_000_000_000n;
+/** The faucet holds this many claims. */
+const FAUCET_CLAIMS = 10n;
+/** The bots leave an empty table after this long (the default is 30 s). */
+const BOT_IDLE_SECONDS = 6;
+const BOTS_READY_MS = 120_000;
+const BOT_READY_LINE = "connecting to the table";
+
+export interface Stack {
+  anvil?: ChildProcess;
+  server?: Child;
+  web?: Child;
+  bots?: Child;
+}
+
+/** The run's keys by their use. `players` of the run-key file: the newcomer, the bots, the faucet, the second wallet. */
+export interface Roles {
+  newcomer: RunKeys["players"][number]["wallet"];
+  bots: RunKeys["players"][number]["wallet"][];
+  faucet: RunKeys["players"][number]["wallet"];
+  probe: RunKeys["players"][number]["wallet"];
+}
+
+export function rolesOf(keys: RunKeys, botCount: number): Roles {
+  const wallets = keys.players.map((p) => p.wallet);
+  const [newcomer, faucet, probe] = [wallets[0], wallets[botCount + 1], wallets[botCount + 2]];
+  if (newcomer === undefined || faucet === undefined || probe === undefined) throw new Error("the run has too few keys");
+  return { newcomer, faucet, probe, bots: wallets.slice(1, botCount + 1) };
+}
+
+/** `tableId:value,value;tableId:value`, as HOUSE_BOTS and HOUSE_BOT_KEYS are written. */
+export function perTable(slots: readonly { tableId: number; bot: number }[], values: readonly string[]): string {
+  const ids = [...new Set(slots.map((s) => s.tableId))];
+  return ids.map((id) => `${id}:${slots.filter((s) => s.tableId === id).map((s) => values[s.bot - 1]).join(",")}`).join(";");
+}
+
+export interface ForkChain {
+  config: LaunchConfig;
+  keys: RunKeys;
+  roles: Roles;
+  log: RunLog;
+  operator: Actor;
+  relayer: Actor;
+  treasury: Address;
+  /** One per launch table, in table order. */
+  deployments: Deployment[];
+  startBlock: bigint;
+  claimWei: bigint;
+}
+
+async function fund(operator: Actor, log: RunLog, transfers: readonly (readonly [Address, bigint])[]): Promise<void> {
+  const calls: Call[] = transfers.map(([to, value]) => ({ kind: "fund", to, abi: [], functionName: "", args: [], gas: GAS.transfer, value }));
+  await sendBatch(operator, log, calls);
+}
+
+async function deployTables(operator: Actor, log: RunLog, config: LaunchConfig, relayer: Address, treasury: Address): Promise<Deployment[]> {
+  const inputs = config.tables.map((t) => tableInput(t, relayer));
+  const [first, ...rest] = inputs;
+  if (first === undefined) throw new Error("the launch config has no table");
+  const deployment = await deploySlice(operator, log, relayer, treasury, first);
+  const all = [deployment];
+  for (const input of rest) all.push({ ...deployment, table: await createTable(operator, log, deployment.ledger, input), config: input });
+  return all;
+}
+
+/** Keys, funding and the four tables of the launch config on the running fork. */
+async function prepare(print: (line: string) => void): Promise<ForkChain> {
+  const config = loadLaunchConfig(LAUNCH_CONFIG_FILE);
+  const claimWei = config.funding.faucetClaimWei;
+  if (claimWei === undefined) throw new Error("the launch config has no faucetClaimWei");
+  const botCount = config.tables.reduce((n, t) => n + (t.houseBots ?? 0), 0);
+  const log = new RunLog();
+  const operator = await makeActor("operator", loadTestKey(), "fork");
+  await forkTestClient().setBalance({ address: operator.signer.address, value: FORK_TEST_BALANCE_WEI });
+  const keys = generateRunKeys(botCount + 3);
+  print(`Run ${keys.runId}: keys stored outside the repo, never printed.`);
+  const roles = rolesOf(keys, botCount);
+  const relayer = await makeActor("relayer", keys.relayer, "fork");
+  const treasury = addressOf(keys.treasury);
+  const startBlock = await operator.signer.publicClient.getBlockNumber();
+  await fund(operator, log, [
+    [relayer.signer.address, config.funding.relayerStartWei],
+    [addressOf(roles.faucet), claimWei * FAUCET_CLAIMS],
+    ...roles.bots.map((key) => [addressOf(key), BOT_WEI] as const),
+  ]);
+  const deployments = await deployTables(operator, log, config, relayer.signer.address, treasury);
+  writeDeploymentFile(keys.runId, deployments[0] as Deployment);
+  print(`Deployed ${deployments.length} tables of the launch config (ids ${deployments.map((d) => d.table).join(", ")}).`);
+  return { config, keys, roles, log, operator, relayer, treasury, deployments, startBlock, claimWei };
+}
+
+function startProcesses(chain: ForkChain, stack: Stack): void {
+  const { config, roles, deployments, keys } = chain;
+  const first = deployments[0] as Deployment;
+  const tables = deployments.map((d, i) => ({ id: d.table, config: config.tables[i] as LaunchConfig["tables"][number] }));
+  const slots = botSlots(tables);
+  const rpcUrl = rpcUrlFor("fork");
+  stack.server = startServer({
+    mode: "fork", rpcUrl, ledger: first.ledger, vault: first.vault, registry: first.registry, relayerKey: keys.relayer, tableId: first.table,
+    handGapSeconds: HAND_GAP_SECONDS.play, databaseUrl: "pglite:memory",
+    extra: {
+      TABLE_IDS: deployments.map((d) => d.table).join(","),
+      HOUSE_BOTS: perTable(slots, roles.bots.map(addressOf)),
+      FAUCET_PRIVATE_KEY: roles.faucet,
+      FAUCET_CLAIM_WEI: String(chain.claimWei),
+    },
+    secrets: [roles.faucet],
+  });
+  stack.web = startWeb();
+}
+
+function startBots(chain: ForkChain, stack: Stack): void {
+  const { config, roles, deployments } = chain;
+  const first = deployments[0] as Deployment;
+  const slots = botSlots(deployments.map((d, i) => ({ id: d.table, config: config.tables[i] as LaunchConfig["tables"][number] })));
+  stack.bots = startHouseBots(
+    {
+      HOUSE_BOT_KEYS: perTable(slots, roles.bots),
+      TELCOIN_NETWORK: "adiri",
+      HAND_LEDGER_ADDRESS: first.ledger,
+      PLAYER_VAULT_ADDRESS: first.vault,
+      TABLE_RPC_URL: rpcUrlFor("fork"),
+      BOT_API_ORIGIN: API_ORIGIN,
+      BOT_WEB_ORIGIN: WEB_ORIGIN,
+      BOT_IDLE_LEAVE_SECONDS: String(BOT_IDLE_SECONDS),
+    },
+    roles.bots,
+  );
+}
+
+async function botsReady(bots: Child, count: number): Promise<void> {
+  await waitUntil(`${count} house bots to connect`, BOTS_READY_MS, async () => {
+    if (bots.proc.exitCode !== null) throw new Error(`the house bots exited with code ${bots.proc.exitCode}:\n${bots.tail.join("\n")}`);
+    return bots.tail.filter((line) => line.includes(BOT_READY_LINE)).length >= count ? true : undefined;
+  }, 500);
+}
+
+export async function startForkStack(stack: Stack, print: (line: string) => void): Promise<ForkChain> {
+  print("building");
+  const readyChain = async (): Promise<ForkChain> => {
+    await forgeBuild();
+    stack.anvil = await startFork();
+    return prepare(print);
+  };
+  const [chain] = await together([readyChain(), buildShared().then(() => buildWeb())]);
+  startProcesses(chain, stack);
+  await waitForHttp(`${API_ORIGIN}/api/tables`, stack.server as Child);
+  await waitForHttp(`${WEB_ORIGIN}/leaderboard`, stack.web as Child);
+  startBots(chain, stack);
+  await botsReady(stack.bots as Child, chain.roles.bots.length);
+  print(`Server on ${API_ORIGIN}, web on ${WEB_ORIGIN}, ${chain.roles.bots.length} house bots connected.`);
+  return chain;
+}
+
+export function tableInfos(chain: ForkChain): TableInfo[] {
+  const client = chain.operator.signer.publicClient;
+  return chain.deployments.map((deployment, i) => {
+    const t = chain.config.tables[i] as LaunchConfig["tables"][number];
+    return {
+      id: deployment.table, smallBlind: t.smallBlindWei, bigBlind: t.bigBlindWei, minBuyIn: t.minBuyInWei, maxBuyIn: t.maxBuyInWei,
+      houseBots: t.houseBots ?? 0, maxSeats: t.maxSeats, reader: { client, deployment },
+    };
+  });
+}

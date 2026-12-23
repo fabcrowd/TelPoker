@@ -5,7 +5,7 @@ import { lobbyTable } from "./lobby/fixtures";
 import { feltAmount, shortAmount } from "./lobby/tables";
 import { parseAmount, parseAmountMessage } from "./parseTel";
 import { checkRaise } from "./table/actionBar";
-import { amountLabel, amountText, balanceText, rateText, toDecimal, unitText, walletNote, withWalletNote } from "./table/amounts";
+import { amountLabel, amountText, balanceText, exactLabel, exactText, rateText, toDecimal, unitText, walletNote, withWalletNote } from "./table/amounts";
 import { countFrame } from "./table/countUp";
 import { feeText } from "./table/fee";
 import { resultLines } from "./table/resultLines";
@@ -60,6 +60,15 @@ describe("amounts on Adiri are chips", () => {
     expect(formatWinnings("0")).toBe("0");
     expect(formatNet(CLAIM.toString())).toBe("+50,000 chips");
     expect(feeText({ handFee: CHIP.toString() })).toBe("Hand fee 1 chip per hand");
+  });
+
+  it("keeps the truncation in ordinary text and every decimal in exact text", () => {
+    const amount = 100n * CHIP + 1n;
+    expect(unitText(amount)).toBe("100");
+    expect(exactText(amount)).toBe("100.00000000001");
+    expect(exactLabel(amount)).toBe("100.00000000001 chips");
+    expect(amountText(amount, { units: "tel", bigBlind: 0n })).toEqual({ text: "100", title: "100.00000000001 chips" });
+    expect(withWalletNote(amount)).toBe("100.00000000001 chips (0.000010000000000001 TEL in your wallet)");
   });
 
   it("states the rate and the wallet's own figure", () => {

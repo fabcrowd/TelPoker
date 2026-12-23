@@ -4,7 +4,7 @@ import { EMPTY_VALUE } from "../../lib/format";
 import { loadBalances, type Balances } from "../../lib/lobby/load";
 import { stackAtTables } from "../../lib/lobby/tables";
 import { usePolled } from "../../lib/lobby/usePolled";
-import { amountLabel, balanceText } from "../../lib/table/amounts";
+import { balanceText, exactLabel } from "../../lib/table/amounts";
 import { unitName } from "../../lib/unit";
 import styles from "./Lobby.module.css";
 
@@ -50,7 +50,7 @@ function Balance({ name, wei, testId }: { name: string; wei: bigint | null; test
   return (
     <div data-testid={testId}>
       <dt>{name}</dt>
-      <dd title={wei === null ? undefined : amountLabel(wei)}>{wei === null ? EMPTY_VALUE : `${balanceText(wei)} ${unitName()}`}</dd>
+      <dd title={wei === null ? undefined : exactLabel(wei)}>{wei === null ? EMPTY_VALUE : `${balanceText(wei)} ${unitName()}`}</dd>
     </div>
   );
 }

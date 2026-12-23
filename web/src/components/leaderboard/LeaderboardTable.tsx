@@ -3,6 +3,7 @@ import Link from "next/link";
 import { EMPTY_VALUE, formatCount, formatSignedDecimal, formatWinnings, netSign } from "../../lib/format";
 import { CountryFlag } from "../CountryFlag";
 import { Portrait } from "../table/Portrait";
+import { BotTag } from "../BotTag";
 import styles from "./Leaderboard.module.css";
 import { unitName } from "../../lib/unit";
 
@@ -58,6 +59,7 @@ function PlayerRow({ entry, metric, isYou, pinned = false }: RowProps) {
           </span>
           <span className={styles.name}>
             <Link href={`/players/${encodeURIComponent(entry.username)}`}>{pinned ? `You, rank ${formatCount(entry.rank)}` : entry.username}</Link>
+            {entry.bot ? <BotTag /> : null}
             {isYou && !pinned ? <span className={styles.youTag}>You</span> : null}
           </span>
           <span className={styles.others}>{otherValues(metric, entry)}</span>

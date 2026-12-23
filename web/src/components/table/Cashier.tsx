@@ -4,7 +4,7 @@ import { ADIRI_FAUCET_URL, parseWeiString, type TableRulesView, type TableServic
 import { useEffect, useState } from "react";
 import { privateKeyToAccount } from "viem/accounts";
 import { parseAmount, parseAmountMessage } from "../../lib/parseTel";
-import { amountLabel, balanceText, rateText, shortAddress, unitText, toDecimal, withWalletNote } from "../../lib/table/amounts";
+import { exactLabel, exactText, balanceText, rateText, shortAddress, unitText, toDecimal, withWalletNote } from "../../lib/table/amounts";
 import { showsChips, unitName } from "../../lib/unit";
 import { authorizeCall, depositAndAuthorizeCall, depositCall, withdrawCall, type CallData } from "../../lib/table/chain";
 import { parseEarlierVaults } from "../../lib/table/earlierVaults";
@@ -142,7 +142,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   }
 
   const show = (v: bigint | null): string => (v === null ? "..." : balanceText(v));
-  const exact = (v: bigint | null): string | undefined => (v === null ? undefined : amountLabel(v));
+  const exact = (v: bigint | null): string | undefined => (v === null ? undefined : exactLabel(v));
   // The wallet will name the typed amount in TEL, so beside chips that figure is shown before it is asked.
   const walletLine = (text: string, testId: string) => {
     const typed = parseAmount(text);
@@ -197,7 +197,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
         {walletLine(addText, "add-wallet-note")}
         {minBuyIn !== null && maxBuyIn !== null ? (
           <span className="t-small c-2" data-testid="buy-in-range">
-            This table's buy-in is {unitText(minBuyIn)} to {unitText(maxBuyIn)} {unitName()}.
+            This table's buy-in is {exactText(minBuyIn)} to {exactText(maxBuyIn)} {unitName()}.
           </span>
         ) : null}
         <span className="t-small c-3">

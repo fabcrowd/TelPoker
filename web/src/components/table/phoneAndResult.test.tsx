@@ -24,8 +24,8 @@ const live = (over: Partial<PublicTableState> = {}): PublicTableState => ({ ...t
 const resultOf = (over: Partial<HandResultView> = {}): HandResultView => ({
   handId: "4", voided: false, board: [], rake: "0", uncalled: "0",
   seats: [
-    { seat: 0, username: "alice", folded: false, hole: null, committed: w(5), payout: w(3) },
-    { seat: 1, username: "bob", folded: false, hole: null, committed: w(2), payout: w(4) },
+    { seat: 0, bot: false, username: "alice", folded: false, hole: null, committed: w(5), payout: w(3) },
+    { seat: 1, bot: false, username: "bob", folded: false, hole: null, committed: w(2), payout: w(4) },
   ],
   pots: [{ amount: w(4), winners: [{ seat: 1, amount: w(4) }] }],
   ...over,

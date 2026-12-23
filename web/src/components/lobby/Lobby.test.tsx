@@ -9,7 +9,7 @@ vi.mock("../../lib/lobby/load", () => ({ loadTables: vi.fn(), loadBalances: vi.f
 
 const ME: MyAccount = {
   address: "0x00000000000000000000000000000000000000d4",
-  profile: { username: "bob", country: "US", memberSince: "2026-12-01T00:00:00.000Z", showOnLeaderboards: true },
+  profile: { bot: false, username: "bob", country: "US", memberSince: "2026-12-01T00:00:00.000Z", showOnLeaderboards: true },
 };
 const settle = (ms = 0): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
@@ -176,8 +176,8 @@ describe("House bots", () => {
     await show(tables);
     fireEvent.click(row(2).getByRole("button", { name: "Table 2" }));
     const seats = aside().getAllByRole("listitem");
-    expect(seats[1]?.textContent).toContain("bobBot");
-    expect(seats[0]?.textContent).not.toContain("Bot");
+    expect(seats[1]?.textContent).toContain("bobBOT");
+    expect(seats[0]?.textContent).not.toContain("BOT");
   });
 
   it("speaks of one bot in the singular", async () => {

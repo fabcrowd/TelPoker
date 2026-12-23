@@ -12,8 +12,8 @@ function result(boardTweak = 0): HandResultView {
     handId: "1", voided: false, rake: "0", uncalled: "0",
     board: dealt.board.map((c, i) => (i === 0 ? (c + boardTweak) % 52 : c)),
     seats: [
-      { seat: 1, username: "a", folded: false, hole: dealt.holes[0] ?? null, committed: "0", payout: "0" },
-      { seat: 4, username: "b", folded: false, hole: dealt.holes[1] ?? null, committed: "0", payout: "0" },
+      { seat: 1, bot: false, username: "a", folded: false, hole: dealt.holes[0] ?? null, committed: "0", payout: "0" },
+      { seat: 4, bot: false, username: "b", folded: false, hole: dealt.holes[1] ?? null, committed: "0", payout: "0" },
     ],
   };
 }

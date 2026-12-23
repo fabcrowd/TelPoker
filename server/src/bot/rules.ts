@@ -28,7 +28,7 @@ export function viewTable(state: PublicTableState, me: string, botNames: Readonl
   for (const p of state.pending) if (p.kind === "buyIn" && p.seat !== null) taken.add(p.seat);
   return {
     visitorPresent:
-      state.seats.some((s) => !s.bot && !isBot(s.username)) || state.pending.some((p) => p.kind === "buyIn" && !isBot(p.username)),
+      state.seats.some((s) => !s.bot && !isBot(s.username)) || state.pending.some((p) => p.kind === "buyIn" && !p.bot && !isBot(p.username)),
     mySeat: state.seats.find((s) => s.username === me) ?? null,
     myPending: state.pending.some((p) => p.username === me),
     freeSeats: Array.from({ length: state.rules.maxSeats }, (_, i) => i).filter((i) => !taken.has(i)),

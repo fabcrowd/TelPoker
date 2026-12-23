@@ -3,7 +3,7 @@ import type { ApiErrorCode, FaucetClaimView, FaucetView } from "@telcoinpoker/sh
 import { getAddress, type Address, type Hex } from "viem";
 import type { FaucetClaimRow, FaucetRepo } from "../repos/faucet";
 import { safeReason } from "../table/types";
-import type { FaucetWallet } from "./wallet";
+import type { FaucetWallet, SignedTransfer } from "./wallet";
 
 export class FaucetError extends Error {
   constructor(
@@ -18,6 +18,7 @@ export class FaucetError extends Error {
 
 export interface FaucetLogger {
   error(obj: object, msg: string): void;
+  debug(obj: object, msg: string): void;
 }
 
 export interface FaucetDeps {
@@ -33,7 +34,7 @@ export interface FaucetDeps {
 
 const unavailable = (): FaucetError => new FaucetError(503, "FAUCET_UNAVAILABLE", "No test TEL can be sent right now. Please try again later.");
 const claimed = (): FaucetError => new FaucetError(409, "FAUCET_CLAIMED", "This account has already claimed its test TEL.");
-const inProgress = (): FaucetError => new FaucetError(409, "FAUCET_CLAIMED", "This account's claim is still in progress. Please try again in a few minutes.");
+const pending = (): FaucetError => new FaucetError(409, "FAUCET_PENDING", "Your test TEL is on its way. Please check again in a few minutes.");
 
 const claimView = (amountWei: bigint, txHash: Hex, createdAt: Date): FaucetClaimView => ({
   amountWei: amountWei.toString(),
@@ -53,9 +54,9 @@ export class FaucetService {
   }
 
   async view(caller: Address | null): Promise<FaucetView> {
-    const { repo, claimWei } = this.#deps;
-    const row = caller ? await repo.find(caller) : null;
-    const claim = row?.confirmedAt && row.txHash ? claimView(row.amountWei, row.txHash, row.createdAt) : null;
+    const { claimWei } = this.#deps;
+    // Before the counts: a row that is released here no longer counts.
+    const claim = caller ? await this.#ownClaim(caller) : null;
     const available = (await this.#claimsLeftToday()) && (await this.#funded());
     return { enabled: true, amountWei: claimWei.toString(), available, claim };
   }
@@ -83,6 +84,8 @@ export class FaucetService {
     const resolved = row ? await this.#resolve(address, row) : null;
     if (resolved) return resolved;
     const createdAt = now();
+    // Other accounts' rows in flight are counted as they stand: asking the chain about each one here is not worth it,
+    // and counting a row that will turn out released only makes the caps stricter.
     if ((await repo.countSince(utcDayStart(createdAt), clientKey)) >= ipDailyClaims) {
       throw new FaucetError(429, "RATE_LIMITED", "Too many claims from your network today. Please try again tomorrow.");
     }
@@ -90,59 +93,112 @@ export class FaucetService {
     if (!(await repo.reserve({ address, amountWei: claimWei, clientKey, createdAt }))) throw claimed();
     const txHash = await this.#send(address);
     await this.#awaitReceipt(address, txHash);
-    await repo.confirm(address, now());
+    await repo.confirm(address, txHash, now());
     return claimView(claimWei, txHash, createdAt);
   }
 
+  /** The caller's confirmed claim, after settling a row in flight. A chain that cannot be read leaves the row as it is. */
+  async #ownClaim(address: Address): Promise<FaucetClaimView | null> {
+    const row = await this.#deps.repo.find(address);
+    if (row === null) return null;
+    if (row.confirmedAt && row.txHash) return claimView(row.amountWei, row.txHash, row.createdAt);
+    const outcome = await this.#settle(address, row).catch((error: unknown) => {
+      this.#deps.log.error({ reason: safeReason(error), to: address, txHash: row.txHash }, "faucet: the claim could not be checked");
+      return "inFlight" as const;
+    });
+    return typeof outcome === "string" ? null : outcome;
+  }
+
   /**
-   * Settles what an earlier attempt left behind: the claim when its transfer has landed, null when the row was released
-   * and a new transfer may be sent.
+   * What an earlier attempt left behind, for a claim: the claim when its transfer has landed, null when a new transfer
+   * may be sent.
    */
   async #resolve(address: Address, row: FaucetClaimRow): Promise<FaucetClaimView | null> {
-    const { repo, wallet, receiptTimeoutMs, log, now } = this.#deps;
     if (row.confirmedAt) throw claimed();
-    const age = now().getTime() - row.createdAt.getTime();
-    if (row.txHash === null) {
-      // The process ended between reserving and sending.
-      if (age <= receiptTimeoutMs) throw inProgress();
-    } else {
-      const status = await wallet.findReceipt(row.txHash).catch((error: unknown) => {
-        log.error({ reason: safeReason(error), to: address, txHash: row.txHash }, "faucet: the receipt could not be read");
-        throw unavailable();
-      });
-      if (status === "success") {
-        await repo.confirm(address, now());
-        return claimView(row.amountWei, row.txHash, row.createdAt);
-      }
-      if (status === null && age <= 2 * receiptTimeoutMs) throw inProgress();
-    }
-    log.error({ to: address, txHash: row.txHash, ageMs: age }, "faucet: an unfinished claim is released");
-    await repo.release(address);
-    return null;
-  }
-
-  /** Sends and notes the hash at once; releases the reservation when the node refuses the transfer. */
-  async #send(address: Address): Promise<Hex> {
-    const { repo, wallet, claimWei, log } = this.#deps;
-    const txHash = await wallet.send(getAddress(address), claimWei).catch(async (error: unknown) => {
-      log.error({ reason: safeReason(error), to: address }, "faucet: the transfer could not be sent");
-      await repo.release(address);
+    const outcome = await this.#settle(address, row).catch((error: unknown) => {
+      this.#deps.log.error({ reason: safeReason(error), to: address, txHash: row.txHash }, "faucet: the claim could not be checked");
       throw unavailable();
     });
-    await repo.markSent(address, txHash);
-    return txHash;
+    if (outcome === "inFlight") throw pending();
+    return outcome === "released" ? null : outcome;
   }
 
-  /** Without a receipt the row stays as sent, and a later claim settles it. */
+  /**
+   * Judges an unconfirmed row by what the chain says, never by the age of a signed transfer: releasing one that can
+   * still land would pay the account twice. Age counts only for a row with no transfer, of which nothing was broadcast.
+   */
+  async #settle(address: Address, row: FaucetClaimRow): Promise<FaucetClaimView | "released" | "inFlight"> {
+    const { repo, wallet, receiptTimeoutMs, log, now } = this.#deps;
+    const { txHash, nonce } = row;
+    if (txHash === null || nonce === null) {
+      if (now().getTime() - row.createdAt.getTime() <= receiptTimeoutMs) return "inFlight";
+    } else {
+      // The count first: a transfer mined between the two reads then shows its receipt and is not taken for replaced.
+      const mined = await wallet.minedCount();
+      const status = await wallet.findReceipt(txHash);
+      if (status === "success") {
+        await repo.confirm(address, txHash, now());
+        return claimView(row.amountWei, txHash, row.createdAt);
+      }
+      if (status === null && mined <= nonce) {
+        await this.#rebroadcast(address, row);
+        return "inFlight";
+      }
+    }
+    log.error({ to: address, txHash, nonce }, "faucet: an unfinished claim is released");
+    await repo.release(address, txHash);
+    return "released";
+  }
+
+  /**
+   * The node may not hold a transfer in flight: it was rejected or dropped. The stored bytes are sent again, never a new
+   * signature or price, so the hash cannot change and no second payment can come of it. At most once per receipt timeout.
+   */
+  async #rebroadcast(address: Address, row: FaucetClaimRow): Promise<void> {
+    const { repo, wallet, receiptTimeoutMs, log, now } = this.#deps;
+    const { txHash, rawTx } = row;
+    if (txHash === null || rawTx === null) return;
+    const at = now();
+    if (!(await repo.takeRebroadcast(address, txHash, at, new Date(at.getTime() - receiptTimeoutMs)))) return;
+    await wallet.broadcast(rawTx).catch((error: unknown) => {
+      // "Already known" and "nonce too low" land here too: the next look at the chain decides.
+      log.debug({ reason: safeReason(error), to: address, txHash }, "faucet: the rebroadcast was not taken");
+    });
+  }
+
+  /**
+   * Signs, stores the nonce, hash and bytes, then broadcasts, in that order: whatever the node was given can be looked up.
+   * Nothing is broadcast when a step before it fails.
+   */
+  async #send(address: Address): Promise<Hex> {
+    const { repo, wallet, claimWei, log, now } = this.#deps;
+    let signed: SignedTransfer;
+    try {
+      signed = await wallet.prepare(getAddress(address), claimWei);
+      if (!(await repo.markSent(address, signed, now()))) throw new Error("the reservation was released");
+    } catch (error) {
+      log.error({ reason: safeReason(error), to: address }, "faucet: the transfer could not be prepared");
+      await repo.release(address, null);
+      throw unavailable();
+    }
+    await wallet.broadcast(signed.serialized).catch((error: unknown) => {
+      // The node may have taken it all the same, so the row stays and the chain decides.
+      log.error({ reason: safeReason(error), to: address, txHash: signed.hash }, "faucet: the broadcast gave no answer");
+      throw pending();
+    });
+    return signed.hash;
+  }
+
+  /** Without a receipt the row stays as sent, and a later request settles it. */
   async #awaitReceipt(address: Address, txHash: Hex): Promise<void> {
     const { repo, wallet, log } = this.#deps;
     const status = await wallet.receiptStatus(txHash).catch((error: unknown) => {
       log.error({ reason: safeReason(error), to: address, txHash }, "faucet: no receipt yet");
-      throw unavailable();
+      throw pending();
     });
     if (status === "success") return;
     log.error({ to: address, txHash }, "faucet: the transfer reverted");
-    await repo.release(address);
+    await repo.release(address, txHash);
     throw unavailable();
   }
 

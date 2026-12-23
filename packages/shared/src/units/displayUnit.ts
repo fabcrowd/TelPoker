@@ -24,12 +24,13 @@ const fractionOf = (abs: bigint, unit: DisplayUnit): string => (abs % unit.weiPe
 /**
  * An amount for reading. TEL reads as formatTel writes it. Any other unit shows whole units, plus up to two decimals when
  * there is a remainder, cut toward zero: a player is never shown more than there is.
+ * `exact` keeps every decimal the amount needs, for a limit or a figure that will be checked (TEL keeps at least two).
  */
-export function formatUnitAmount(wei: bigint, unit: DisplayUnit): string {
-  if (unit.weiPerUnit === ONE_TEL) return formatTel(wei);
+export function formatUnitAmount(wei: bigint, unit: DisplayUnit, { exact = false }: { exact?: boolean } = {}): string {
+  if (unit.weiPerUnit === ONE_TEL) return exact ? formatTel(wei, TEL_DECIMALS).replace(/(\.\d{2}\d*?)0+$/, "$1") : formatTel(wei);
   const abs = wei < 0n ? -wei : wei;
   const whole = abs / unit.weiPerUnit;
-  const fraction = fractionOf(abs, unit).slice(0, SHOWN_DECIMALS).replace(/0+$/, "");
+  const fraction = fractionOf(abs, unit).slice(0, exact ? undefined : SHOWN_DECIMALS).replace(/0+$/, "");
   const text = fraction === "" ? grouped(whole) : `${grouped(whole)}.${fraction}`;
   return wei < 0n && text !== "0" ? `-${text}` : text;
 }

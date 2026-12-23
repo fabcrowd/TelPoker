@@ -16,7 +16,7 @@ function load(): BotEnv {
 
 const env = load();
 const botNames = new Set<string>();
-const bots = env.bots.map((spec, index) => createHouseBot({ env, spec, index, botNames, log }));
+const bots = env.bots.map((spec, index) => createHouseBot({ env, spec, index, botNames, log, options: { idleLeaveMs: env.idleLeaveMs } }));
 
 let stopping = false;
 const stop = async (): Promise<void> => {

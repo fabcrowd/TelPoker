@@ -18,11 +18,17 @@ export function telText(wei: string | bigint): string {
 /** A table amount in the display unit, without its name: TEL as `telText` writes it, or chips. */
 export const unitText = (wei: string | bigint): string => (showsChips() ? formatUnitAmount(asWei(wei), displayUnit()) : telText(wei));
 
-/** An amount with the name of its unit: "0.005 TEL", "50,000 chips", "1 chip". */
-export function amountLabel(wei: string | bigint): string {
+/** `unitText` with every decimal the amount needs: for a limit, a minimum or maximum, and a tooltip that gives the exact figure. */
+export const exactText = (wei: string | bigint): string => (showsChips() ? formatUnitAmount(asWei(wei), displayUnit(), { exact: true }) : telText(wei));
+
+const named = (text: string, wei: string | bigint): string => {
   const unit = displayUnit();
-  return `${unitText(wei)} ${asWei(wei) === unit.weiPerUnit ? unit.name : unit.namePlural}`;
-}
+  return `${text} ${asWei(wei) === unit.weiPerUnit ? unit.name : unit.namePlural}`;
+};
+
+/** An amount with the name of its unit: "0.005 TEL", "50,000 chips", "1 chip". */
+export const amountLabel = (wei: string | bigint): string => named(unitText(wei), wei);
+export const exactLabel = (wei: string | bigint): string => named(exactText(wei), wei);
 
 /** What the player's wallet will call this amount, or null when the page already shows TEL. */
 export const walletNote = (wei: string | bigint): string | null => (showsChips() ? `${telText(wei)} TEL in your wallet` : null);
@@ -30,7 +36,7 @@ export const walletNote = (wei: string | bigint): string | null => (showsChips()
 /** For where the wallet is about to be asked, or has been: the amount, and the wallet's figure beside chips. */
 export function withWalletNote(wei: string | bigint): string {
   const note = walletNote(wei);
-  return note === null ? amountLabel(wei) : `${amountLabel(wei)} (${note})`;
+  return note === null ? exactLabel(wei) : `${exactLabel(wei)} (${note})`;
 }
 
 /** The rate, stated where a player moves money; null when there is nothing to convert. */
@@ -68,7 +74,7 @@ export function amountText(wei: string | bigint, { units, bigBlind }: AmountCont
   const shown = unitText(wei);
   const bb = typeof bigBlind === "bigint" ? bigBlind : parseWeiString(bigBlind);
   const text = units === "bb" && bb > 0n ? bbText(asWei(wei), bb) : shown;
-  return { text, title: amountLabel(wei) };
+  return { text, title: exactLabel(wei) };
 }
 
 /** A wallet address as 0x7a3...91c. The page never shows a full address. */

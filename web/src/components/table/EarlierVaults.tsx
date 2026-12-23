@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Address } from "viem";
 import { lobbyBalanceAt, withdrawCallAt } from "../../lib/table/chain";
-import { amountLabel, balanceText, shortAddress, walletNote, withWalletNote } from "../../lib/table/amounts";
+import { exactLabel, balanceText, shortAddress, walletNote, withWalletNote } from "../../lib/table/amounts";
 import { unitName } from "../../lib/unit";
 import { requestBusy } from "../../lib/table/renewKey";
 import type { TxList } from "../../lib/table/useTxList";
@@ -88,7 +88,7 @@ export function EarlierVaults({ owner, reader, vaults, txs }: EarlierVaultsProps
         <div key={vault} data-testid={`earlier-vault-row-${i}`}>
           <dt className="t-micro">Balance in an earlier vault</dt>
           <dd>
-            <strong className="t-num" data-testid={`earlier-vault-balance-${i}`} title={amountLabel(balance)}>
+            <strong className="t-num" data-testid={`earlier-vault-balance-${i}`} title={exactLabel(balance)}>
               {balanceText(balance)}
             </strong>{" "}
             {unitName()}

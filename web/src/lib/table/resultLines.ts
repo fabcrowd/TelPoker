@@ -1,4 +1,5 @@
 import { parseWeiString, type HandResultView } from "@telcoinpoker/shared";
+import { botName } from "../botMark";
 import { unitText } from "./amounts";
 import { handDescription } from "./handName";
 import { readPots } from "./serverFields";
@@ -9,7 +10,11 @@ import { readPots } from "./serverFields";
  */
 export function resultLines(result: HandResultView, mySeat: number | null, format: (wei: string | bigint) => string = unitText): string[] {
   if (result.voided) return ["The hand was voided and everyone was refunded."];
-  const name = (seat: number): string => (seat === mySeat ? "You" : (result.seats.find((s) => s.seat === seat)?.username ?? `Seat ${seat + 1}`));
+  const name = (seat: number): string => {
+    if (seat === mySeat) return "You";
+    const found = result.seats.find((s) => s.seat === seat);
+    return found ? botName(found.username, found.bot) : `Seat ${seat + 1}`;
+  };
   const nameOf = (seat: number): string | null => {
     const hole = result.seats.find((s) => s.seat === seat)?.hole ?? null;
     return hole && result.board.length === 5 ? handDescription([...hole, ...result.board]) : null;

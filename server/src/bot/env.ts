@@ -3,6 +3,7 @@
 import { ADIRI_PRESET_ENV, loadTelcoinNetwork, type TelcoinNetwork } from "@telcoinpoker/shared";
 import { isAddress, isHex, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { IDLE_LEAVE_MS } from "./rules";
 
 export class BotEnvError extends Error {
   constructor(key: string, problem: string) {
@@ -27,6 +28,8 @@ export interface BotEnv {
   apiOrigin: string;
   /** The site's origin: sent as Origin and expected in the sign-in message. */
   webOrigin: string;
+  /** How long a bot stays at a table without a visitor. */
+  idleLeaveMs: number;
 }
 
 type Env = Record<string, string | undefined>;
@@ -83,6 +86,15 @@ function address(env: Env, key: string): Address {
   return value as Address;
 }
 
+/** Optional BOT_IDLE_LEAVE_SECONDS; a test run shortens it. */
+function idleLeave(env: Env): number {
+  const key = "BOT_IDLE_LEAVE_SECONDS";
+  const value = env[key]?.trim();
+  if (!value) return IDLE_LEAVE_MS;
+  if (!/^[1-9][0-9]{0,3}$/.test(value)) throw new BotEnvError(key, "must be a whole number of seconds from 1 to 9999");
+  return Number(value) * 1_000;
+}
+
 /** The contracts are not audited, so a bot plays with test TEL only. */
 function testnet(env: Env): TelcoinNetwork {
   const key = "TELCOIN_NETWORK";
@@ -109,5 +121,6 @@ export function parseBotEnv(env: Env): BotEnv {
     rpcUrl: override || (network.rpcUrls[0] as string),
     apiOrigin: origin(env, "BOT_API_ORIGIN"),
     webOrigin: origin(env, "BOT_WEB_ORIGIN"),
+    idleLeaveMs: idleLeave(env),
   };
 }

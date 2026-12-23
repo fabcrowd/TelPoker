@@ -3,7 +3,7 @@
 import { parseWeiString, type TableRulesView } from "@telcoinpoker/shared";
 import { useRef, useState } from "react";
 import { parseAmount, parseAmountMessage } from "../../lib/parseTel";
-import { amountLabel, unitText, toDecimal } from "../../lib/table/amounts";
+import { amountLabel, exactLabel, exactText, toDecimal } from "../../lib/table/amounts";
 import { unitName } from "../../lib/unit";
 import { FEE_EXPLANATION, feeText } from "../../lib/table/fee";
 import styles from "./Table.module.css";
@@ -35,7 +35,7 @@ export function SitPanel({ seat, rules, lobby, onConfirm, onCancel }: SitPanelPr
 
   function confirm(): void {
     if (!parsed.ok) return setError(parseAmountMessage(parsed.reason));
-    if (parsed.wei < min || parsed.wei > max) return setError(`The buy-in must be from ${unitText(min)} to ${unitText(max)} ${unitName()}.`);
+    if (parsed.wei < min || parsed.wei > max) return setError(`The buy-in must be from ${exactText(min)} to ${exactText(max)} ${unitName()}.`);
     setError(null);
     onConfirm(seat, parsed.wei);
   }
@@ -46,7 +46,7 @@ export function SitPanel({ seat, rules, lobby, onConfirm, onCancel }: SitPanelPr
         <h2 className="t-h3">Sit at seat {seat + 1}</h2>
         <div className="tp-field">
           <label htmlFor="sit-amount">
-            Buy-in ({unitName()}, {unitText(min)} to {unitText(max)}), from your lobby balance
+            Buy-in ({unitName()}, {exactText(min)} to {exactText(max)}), from your lobby balance
           </label>
           <input id="sit-amount" className="tp-input t-num" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} data-testid="sit-amount" />
         </div>
@@ -69,7 +69,7 @@ export function SitPanel({ seat, rules, lobby, onConfirm, onCancel }: SitPanelPr
         <p className="t-small c-2">Lobby balance: {lobby === null ? "..." : amountLabel(lobby)}</p>
         {shortfall > 0n ? (
           <p className="t-small c-amber" role="status" data-testid="sit-shortfall">
-            Your lobby balance is {amountLabel(shortfall)} short. Add {unitName()} in the cashier first.
+            Your lobby balance is {exactLabel(shortfall)} short. Add {unitName()} in the cashier first.
           </p>
         ) : null}
         <div className={styles.inline}>

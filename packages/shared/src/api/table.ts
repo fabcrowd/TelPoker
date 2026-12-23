@@ -205,6 +205,8 @@ export interface PendingView {
   username: string;
   seat: number | null;
   amount: string | null;
+  /** The request is a house bot's, as on `PublicSeatView`. */
+  bot: boolean;
 }
 
 export interface HandResultSeat {
@@ -217,6 +219,8 @@ export interface HandResultSeat {
   payout: string;
   /** Wei this seat paid as hand fee and did not get back: "0" with no fee or after a void. Optional for older clients. */
   handFee?: string;
+  /** A house bot's seat, as on `PublicSeatView`: the seat may be free by the time the result is shown. */
+  bot: boolean;
 }
 
 /**
@@ -273,7 +277,7 @@ export type TableErrorCode =
 
 export type ServerMessage =
   | { type: "hello"; nonce: string; chainId: number; handLedger: Address; authMessage: string }
-  | { type: "authed"; owner: Address; username: string | null }
+  | { type: "authed"; owner: Address; username: string | null; bot: boolean }
   | { type: "state"; state: PublicTableState }
   /** Sent to the owner of the seat only, after the hole deal is on chain. */
   | { type: "hole"; table: number; handId: string; seat: number; cards: [number, number]; salt: Hex }

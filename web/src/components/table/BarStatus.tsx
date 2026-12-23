@@ -6,6 +6,7 @@ import { unitName } from "../../lib/unit";
 import type { SessionKeyDecision } from "../../lib/table/sessionKey";
 import { keyChip } from "../../lib/table/topBarInfo";
 import { CountryFlag } from "../CountryFlag";
+import { BotTag } from "../BotTag";
 import styles from "./Table.module.css";
 
 /** Width from which the key chip shows its full text; below it the short form shows. Exactly one form is rendered. */
@@ -45,6 +46,7 @@ export function BarStatus({ me, lobby, decision = null, keyExpiry = null, nowSec
         <Link href="/account" className={styles.barAccount} aria-label={`Your account, ${me.profile.username}`} data-testid="header-account">
           <CountryFlag code={me.profile.country} />
           <span className={styles.barUser}>{me.profile.username}</span>
+          {me.profile.bot ? <BotTag /> : null}
         </Link>
       ) : me ? (
         <Link href="/welcome" className={styles.barAccount}>

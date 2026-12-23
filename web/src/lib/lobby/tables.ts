@@ -1,6 +1,6 @@
 import { formatTel, formatUnitAmount, parseWeiString, type LobbySeatView, type LobbyTableStats, type LobbyTableView } from "@telcoinpoker/shared";
 import { EMPTY_VALUE } from "../format";
-import { telText } from "../table/amounts";
+import { exactText, telText } from "../table/amounts";
 import { displayUnit, showsChips } from "../unit";
 
 export interface LobbyFilter {
@@ -56,8 +56,8 @@ export const botsJoinText = (houseBots: number): string => `${houseBots} ${house
 
 const inChips = (wei: string | bigint): string => formatUnitAmount(typeof wei === "bigint" ? wei : parseWeiString(wei), displayUnit());
 
-/** A stake or buy-in in the list, in the display unit. */
-export const shortAmount = (wei: string | bigint): string => (showsChips() ? inChips(wei) : shortTel(wei));
+/** A stake or buy-in in the list, in the display unit, with every decimal it needs: it is a limit a player is held to. */
+export const shortAmount = (wei: string | bigint): string => (showsChips() ? exactText(wei) : shortTel(wei));
 
 /** A pot or stack on the small felt, in the display unit. */
 export const feltAmount = (wei: string): string => (showsChips() ? inChips(wei) : feltTel(wei));

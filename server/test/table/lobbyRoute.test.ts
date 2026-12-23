@@ -20,7 +20,7 @@ const result = (handId: string, committed: string[], extra: Partial<HandResultVi
   board: [],
   rake: "0",
   uncalled: "0",
-  seats: committed.map((c, seat) => ({ seat, username: `p${seat}`, folded: false, hole: null, committed: c, payout: "0" })),
+  seats: committed.map((c, seat) => ({ seat, username: `p${seat}`, folded: false, hole: null, committed: c, payout: "0", bot: false })),
   ...extra,
 });
 

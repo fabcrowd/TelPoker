@@ -42,22 +42,26 @@ describe("sit rule", () => {
   it("does not sit at an empty table, or next to bots only", () => {
     expect(shouldSit(view({}))).toBe(false);
     expect(shouldSit(view({ seats: [seat(0, "carl", { bot: true }), seat(2, "bot_lin")] }))).toBe(false);
-    expect(shouldSit(view({ pending: [{ id: "1", kind: "buyIn", username: "bot_lin", seat: 0, amount: "80" }] }))).toBe(false);
+    expect(shouldSit(view({ pending: [{ id: "1", kind: "buyIn", username: "bot_lin", seat: 0, amount: "80", bot: true }] }))).toBe(false);
+  });
+
+  it("does not take another process's bot, waiting for a seat, for a visitor", () => {
+    expect(shouldSit(view({ pending: [{ id: "1", kind: "buyIn", username: "carl", seat: 0, amount: "80", bot: true }] }))).toBe(false);
   });
 
   it("sits when a visitor is seated or waiting for a seat", () => {
     expect(shouldSit(view({ seats: [seat(0, "alice")] }))).toBe(true);
-    expect(shouldSit(view({ pending: [{ id: "1", kind: "buyIn", username: "alice", seat: 0, amount: "80" }] }))).toBe(true);
+    expect(shouldSit(view({ pending: [{ id: "1", kind: "buyIn", username: "alice", seat: 0, amount: "80", bot: false }] }))).toBe(true);
   });
 
   it("offers only seats that are neither taken nor asked for", () => {
-    const v = view({ seats: [seat(0, "alice")], pending: [{ id: "1", kind: "buyIn", username: "bob", seat: 2, amount: "80" }] });
+    const v = view({ seats: [seat(0, "alice")], pending: [{ id: "1", kind: "buyIn", username: "bob", seat: 2, amount: "80", bot: false }] });
     expect(v.freeSeats).toEqual([1]);
   });
 
   it.each([
     ["it is already seated", { seats: [seat(0, "alice"), meSeated()] }],
-    ["its buy-in is pending", { seats: [seat(0, "alice")], pending: [{ id: "1", kind: "buyIn" as const, username: ME, seat: 1, amount: "80" }] }],
+    ["its buy-in is pending", { seats: [seat(0, "alice")], pending: [{ id: "1", kind: "buyIn" as const, username: ME, seat: 1, amount: "80", bot: true }] }],
     ["no seat is free", { seats: [seat(0, "alice"), seat(1, "bob"), seat(2, "carol")] }],
     ["the table is halted", { seats: [seat(0, "alice")], status: "halted" as const }],
     ["the table is stopped", { seats: [seat(0, "alice")], status: "stopped" as const }],
@@ -86,7 +90,7 @@ describe("leave rule", () => {
   it.each([
     ["a hand is in play for it", view({ seats: [meSeated({ inHand: true })] })],
     ["it is already leaving", view({ seats: [meSeated({ leaving: true })] })],
-    ["its leave is pending", view({ seats: [meSeated()], pending: [{ id: "1", kind: "leave", username: ME, seat: 1, amount: null }] })],
+    ["its leave is pending", view({ seats: [meSeated()], pending: [{ id: "1", kind: "leave", username: ME, seat: 1, amount: null, bot: true }] })],
     ["it has no seat", view({})],
   ])("does not leave while %s", (_name, v) => {
     expect(shouldLeave(v, 0, 10 ** 9, IDLE_LEAVE_MS)).toBe(false);
@@ -99,7 +103,7 @@ describe("leave rule", () => {
 
   it("on a stop, waits out a hand and a pending request, then leaves, then is done", () => {
     expect(stopStep(view({ seats: [meSeated({ inHand: true })] }))).toBe("wait");
-    expect(stopStep(view({ pending: [{ id: "1", kind: "buyIn", username: ME, seat: 1, amount: "80" }] }))).toBe("wait");
+    expect(stopStep(view({ pending: [{ id: "1", kind: "buyIn", username: ME, seat: 1, amount: "80", bot: true }] }))).toBe("wait");
     expect(stopStep(view({ seats: [meSeated({ leaving: true })] }))).toBe("wait");
     expect(stopStep(alone)).toBe("leave");
     expect(stopStep(view({ seats: [seat(0, "alice")] }))).toBe("done");

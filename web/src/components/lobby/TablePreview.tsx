@@ -1,11 +1,12 @@
 import type { LobbyTableView } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { feltAmount, isOpen, seatSpot, shortAmount } from "../../lib/lobby/tables";
-import { amountLabel } from "../../lib/table/amounts";
+import { exactLabel } from "../../lib/table/amounts";
 import { unitName } from "../../lib/unit";
 import { feeText } from "../../lib/table/fee";
 import { CountryFlag } from "../CountryFlag";
 import { Portrait } from "../table/Portrait";
+import { BotTag } from "../BotTag";
 import styles from "./Lobby.module.css";
 
 /** More seats than this need the narrow seat blocks. */
@@ -33,7 +34,7 @@ export function TablePreview({ table, username }: { table: LobbyTableView; usern
           {table.handInPlay && table.pot !== null ? (
             <>
               <span className={styles.label}>Pot</span>
-              <span className={styles.potValue} title={amountLabel(table.pot)}>
+              <span className={styles.potValue} title={exactLabel(table.pot)}>
                 {feltAmount(table.pot)}
               </span>
             </>
@@ -58,8 +59,8 @@ export function TablePreview({ table, username }: { table: LobbyTableView; usern
                     <span className={styles.seatName} title={player.username}>
                       {player.username}
                     </span>
-                    {player.bot ? <span className={styles.botTag}>Bot</span> : null}
-                    <span className={styles.stack} title={amountLabel(player.stack)}>
+                    {player.bot ? <BotTag /> : null}
+                    <span className={styles.stack} title={exactLabel(player.stack)}>
                       {feltAmount(player.stack)}
                     </span>
                   </>

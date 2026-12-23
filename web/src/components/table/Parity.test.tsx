@@ -97,8 +97,8 @@ describe("result lines and announcements", () => {
   const result = (over: Partial<HandResultView> = {}): HandResultView => ({
     handId: "9", voided: false, board: [8, 9, 10, 11, 25], rake: "0", uncalled: "0",
     seats: [
-      { seat: 0, username: "alice", folded: false, hole: [12, 0], committed: w(4), payout: "0" },
-      { seat: 1, username: "bob", folded: false, hole: [7, 0 + 13 * 2], committed: w(4), payout: w(8) },
+      { seat: 0, bot: false, username: "alice", folded: false, hole: [12, 0], committed: w(4), payout: "0" },
+      { seat: 1, bot: false, username: "bob", folded: false, hole: [7, 0 + 13 * 2], committed: w(4), payout: w(8) },
     ],
     ...over,
   });

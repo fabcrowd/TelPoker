@@ -24,6 +24,7 @@ import { CardFace } from "./CardFace";
 import { bettingClosed } from "./runout";
 import { SeatView } from "./SeatView";
 import { LOW_CLOCK_MS } from "./turnClock";
+import { withBotTags } from "../BotTag";
 import styles from "./Table.module.css";
 
 const EMPTY_TRACKER = emptyTracker();
@@ -210,7 +211,7 @@ export function Stage(props: StageProps) {
               const rows = shown.length > 0 ? shown : [null];
               return rows.map((line, i) => (
                 <div key={line ?? "none"} className={styles.resultRow}>
-                  {line !== null ? <p className="a-rise" title={telLines[lines.indexOf(line)]}>{line}</p> : null}
+                  {line !== null ? <p className="a-rise" title={telLines[lines.indexOf(line)]}>{withBotTags(line)}</p> : null}
                   {i === rows.length - 1 && more > 0 ? <span className={styles.moreLines}>+{more} more</span> : null}
                   {i === rows.length - 1 ? receipt : null}
                 </div>

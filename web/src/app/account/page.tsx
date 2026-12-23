@@ -28,7 +28,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
       <SampleDataBanner show={stats.meta?.sampleData} />
       <div className="card">
         <h1 data-testid="account-heading">
-          <PlayerName username={profile.username} country={profile.country} />
+          <PlayerName username={profile.username} country={profile.country} bot={profile.bot} />
         </h1>
         <p className="muted">
           {countryName(profile.country)} · Member since {formatDate(profile.memberSince)}

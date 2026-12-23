@@ -2,8 +2,14 @@ import type { Db } from "../db/types";
 
 export interface FaucetClaimRow {
   amountWei: bigint;
-  /** Null until the node has accepted the transfer. */
+  /** The faucet account's nonce of the signed transfer; null, as is the hash, while the row is only reserved. */
+  nonce: number | null;
+  /** Stored before the broadcast, so the node may or may not have the transfer. */
   txHash: `0x${string}` | null;
+  /** The signed transaction; null exactly when the hash is. */
+  rawTx: `0x${string}` | null;
+  /** When the bytes were last given to the node. */
+  broadcastAt: Date | null;
   createdAt: Date;
   /** Null until a successful receipt was seen. */
   confirmedAt: Date | null;
@@ -11,7 +17,10 @@ export interface FaucetClaimRow {
 
 interface Raw {
   amount_wei: string;
+  nonce: number | null;
   tx_hash: `0x${string}` | null;
+  raw_tx: `0x${string}` | null;
+  broadcast_at: Date | string | null;
   created_at: Date | string;
   confirmed_at: Date | string | null;
 }
@@ -20,13 +29,21 @@ export function faucetRepo(db: Db) {
   return {
     async find(address: string): Promise<FaucetClaimRow | null> {
       const rows = await db.query<Raw>(
-        "select amount_wei::text as amount_wei, tx_hash, created_at, confirmed_at from faucet_claims where address = $1",
+        "select amount_wei::text as amount_wei, nonce, tx_hash, raw_tx, broadcast_at, created_at, confirmed_at from faucet_claims where address = $1",
         [address.toLowerCase()],
       );
       const row = rows[0];
       if (!row) return null;
       const confirmedAt = row.confirmed_at === null ? null : new Date(row.confirmed_at);
-      return { amountWei: BigInt(row.amount_wei), txHash: row.tx_hash, createdAt: new Date(row.created_at), confirmedAt };
+      return {
+        amountWei: BigInt(row.amount_wei),
+        nonce: row.nonce,
+        txHash: row.tx_hash,
+        rawTx: row.raw_tx,
+        broadcastAt: row.broadcast_at === null ? null : new Date(row.broadcast_at),
+        createdAt: new Date(row.created_at),
+        confirmedAt,
+      };
     },
 
     /** False when the account already has a row: the primary key decides. */
@@ -39,16 +56,38 @@ export function faucetRepo(db: Db) {
       return rows.length === 1;
     },
 
-    async markSent(address: string, txHash: string): Promise<void> {
-      await db.query("update faucet_claims set tx_hash = $2 where address = $1", [address.toLowerCase(), txHash]);
+    /** False when the reservation is gone: the transfer must then not be broadcast. */
+    async markSent(address: string, signed: { nonce: number; hash: string; serialized: string }, at: Date): Promise<boolean> {
+      const rows = await db.query(
+        "update faucet_claims set nonce = $2, tx_hash = $3, raw_tx = $4, broadcast_at = $5::timestamptz where address = $1 and tx_hash is null returning address",
+        [address.toLowerCase(), signed.nonce, signed.hash, signed.serialized, at.toISOString()],
+      );
+      return rows.length === 1;
     },
 
-    async confirm(address: string, at: Date): Promise<void> {
-      await db.query("update faucet_claims set confirmed_at = $2::timestamptz where address = $1", [address.toLowerCase(), at.toISOString()]);
+    /** Takes the next broadcast of a row: false when its last one is later than `notAfter`, so two requests send once. */
+    async takeRebroadcast(address: string, txHash: string, at: Date, notAfter: Date): Promise<boolean> {
+      const rows = await db.query(
+        "update faucet_claims set broadcast_at = $3::timestamptz where address = $1 and tx_hash = $2 and broadcast_at <= $4::timestamptz returning address",
+        [address.toLowerCase(), txHash, at.toISOString(), notAfter.toISOString()],
+      );
+      return rows.length === 1;
     },
 
-    async release(address: string): Promise<void> {
-      await db.query("delete from faucet_claims where address = $1 and confirmed_at is null", [address.toLowerCase()]);
+    // confirm and release name the transfer they judged: a row that has since moved on to another one is left alone.
+    async confirm(address: string, txHash: string, at: Date): Promise<void> {
+      await db.query("update faucet_claims set confirmed_at = $3::timestamptz where address = $1 and tx_hash = $2", [
+        address.toLowerCase(),
+        txHash,
+        at.toISOString(),
+      ]);
+    },
+
+    async release(address: string, txHash: string | null): Promise<void> {
+      await db.query("delete from faucet_claims where address = $1 and confirmed_at is null and tx_hash is not distinct from $2::text", [
+        address.toLowerCase(),
+        txHash,
+      ]);
     },
 
     /** Claims in any state since `since`, of one client when `clientKey` is given. */

@@ -182,7 +182,8 @@ export class TableHub implements TableSink {
     const before = state.owner;
     state.owner = owner;
     this.#noteClosed(before); // the connection now speaks for another owner
-    state.conn.send({ type: "authed", owner, username: (await identity(owner))?.username ?? null });
+    const username = (await identity(owner))?.username ?? null;
+    state.conn.send({ type: "authed", owner, username, bot: [...loops.values()].some((loop) => loop.isBot(owner)) });
     for (const table of state.watching) {
       const loop = loops.get(table);
       if (loop === undefined) continue;

@@ -1,7 +1,7 @@
 import type { PublicSeatView } from "@telcoinpoker/shared";
 import { memo, type CSSProperties } from "react";
 import { CountryFlag } from "../CountryFlag";
-import { amountText, type AmountContext } from "../../lib/table/amounts";
+import { amountText, exactText, type AmountContext } from "../../lib/table/amounts";
 import { unitName } from "../../lib/unit";
 import { tagLabel, type ActionTag } from "../../lib/table/actionLog";
 import { TAG_GAP, type Point, type Side, type TagAnchor, type TagPlace } from "../../lib/table/layout";
@@ -11,6 +11,7 @@ import { CountText } from "./CountText";
 import { CardFace } from "./CardFace";
 import { Portrait } from "./Portrait";
 import { useTurnClock } from "./turnClock";
+import { BotTag } from "../BotTag";
 import styles from "./Table.module.css";
 
 const RING_LENGTH = 207.3;
@@ -170,7 +171,7 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
             <div className={seat.bot ? `name ${styles.botName}` : "name"}>
               {seat.bot ? <span className={styles.botNameText}>{seat.username}</span> : seat.username}
               {p.isHero ? <span className="c-3"> · you</span> : null}
-              {seat.bot ? <span className={styles.botTag} data-testid={`seat-${p.seatNo}-bot`}>BOT</span> : null}
+              {seat.bot ? <BotTag testId={`seat-${p.seatNo}-bot`} /> : null}
             </div>
             <div className="stack">
               <span data-testid={`seat-${p.seatNo}-stack`} data-wei={seat.stack} title={exact(p.shownStack ?? seat.stack)}>
@@ -216,7 +217,7 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
                 <button type="button" className="tp-btn small sit" onClick={() => p.onSit(p.seatNo)} data-testid={`sit-here-${p.seatNo}`}>
                   Sit here
                 </button>
-                <div className="t-small c-3" title={exact(p.minBuyIn)}>{p.shortTags ? "Min" : "Min buy-in"} {shownAmount(p.minBuyIn)}</div>
+                <div className="t-small c-3" title={exact(p.minBuyIn)}>{p.shortTags ? "Min" : "Min buy-in"} {inBb ? shownAmount(p.minBuyIn) : exactText(p.minBuyIn)}</div>
               </>
             )}
           </div>

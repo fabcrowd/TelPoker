@@ -2,15 +2,16 @@
 
 import { useState } from "react";
 import { STREET_NAMES, tagLabel, type ActionTracker, type LogEntry } from "../../lib/table/actionLog";
-import { amountLabel, amountText, type AmountContext } from "../../lib/table/amounts";
+import { exactLabel, amountText, type AmountContext } from "../../lib/table/amounts";
 import { compactRows } from "../../lib/table/compactRows";
 import { cardLabel } from "./CardFace";
+import { BotTag } from "../BotTag";
 import styles from "./Table.module.css";
 
 /** An action's words in the units the player chose; in big blinds the exact TEL text is the title. */
 function ActionText({ tag, amounts }: { tag: Extract<LogEntry, { type: "action" }>["tag"]; amounts?: AmountContext }) {
   if (amounts?.units !== "bb") return <>{tag.text}</>;
-  return <span title={tagLabel(tag, amountLabel)}>{tagLabel(tag, (wei) => amountText(wei, amounts).text)}</span>;
+  return <span title={tagLabel(tag, exactLabel)}>{tagLabel(tag, (wei) => amountText(wei, amounts).text)}</span>;
 }
 
 function Entries({ entries, amounts }: { entries: LogEntry[]; amounts?: AmountContext }) {
@@ -24,7 +25,7 @@ function Entries({ entries, amounts }: { entries: LogEntry[]; amounts?: AmountCo
           </li>
         ) : (
           <li key={i} data-kind={e.tag.kind}>
-            <b>{e.username}</b> <ActionText tag={e.tag} amounts={amounts} />
+            <b>{e.username}</b>{e.bot ? <BotTag /> : null} <ActionText tag={e.tag} amounts={amounts} />
           </li>
         ),
       )}
@@ -82,7 +83,7 @@ export function CompactLog({ tracker, amounts }: { tracker: ActionTracker; amoun
               </li>
             ) : (
               <li key={i} data-kind={e.tag.kind} data-newest={i === newest ? "true" : undefined}>
-                <b>{e.username}</b> <ActionText tag={e.tag} amounts={amounts} />
+                <b>{e.username}</b>{e.bot ? <BotTag /> : null} <ActionText tag={e.tag} amounts={amounts} />
               </li>
             ),
           )}

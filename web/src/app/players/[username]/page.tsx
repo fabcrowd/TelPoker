@@ -36,8 +36,9 @@ export default async function PlayerPage({ params, searchParams }: Props) {
       <SampleDataBanner show={result.meta?.sampleData} />
       <div className="card">
         <h1 data-testid="player-heading">
-          <PlayerName username={player.username} country={player.country} />
+          <PlayerName username={player.username} country={player.country} bot={player.bot} />
         </h1>
+        {player.bot ? <p>A house bot: a program the operator runs.</p> : null}
         <p className="muted">
           {countryName(player.country)} · Member since {formatDate(player.memberSince)}
         </p>

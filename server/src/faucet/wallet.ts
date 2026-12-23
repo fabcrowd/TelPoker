@@ -1,17 +1,29 @@
 // The faucet's own wallet on the chain. It shares nothing with the relayer: another key, another nonce line.
-import { createPublicClient, createWalletClient, http, TransactionReceiptNotFoundError, type Address, type Chain, type Hex } from "viem";
+import { createPublicClient, createWalletClient, http, keccak256, TransactionReceiptNotFoundError, type Address, type Chain, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { pollReceipt } from "../table/receiptPoll";
 import { sanitizeError } from "../table/viemTransport";
 
 export type TransferStatus = "success" | "reverted";
 
+/** A transfer that is signed and not yet broadcast; its hash is already known. */
+export interface SignedTransfer {
+  nonce: number;
+  hash: Hex;
+  serialized: Hex;
+}
+
 export interface FaucetWallet {
   readonly address: Address;
   balance(): Promise<bigint>;
   /** The most the gas of one plain transfer can cost now. */
   transferGasWei(): Promise<bigint>;
-  send(to: Address, value: bigint): Promise<Hex>;
+  /** Signs at the account's pending nonce. Nothing reaches the node's pool. */
+  prepare(to: Address, value: bigint): Promise<SignedTransfer>;
+  /** A rejection does not say that the node lacks the transfer. */
+  broadcast(serialized: Hex): Promise<void>;
+  /** How many of the account's nonces are used by mined transactions. */
+  minedCount(): Promise<number>;
   /** Waits for the receipt; rejects when none arrives in time. */
   receiptStatus(hash: Hex): Promise<TransferStatus>;
   /** One look: null while the chain has not included the transfer. */
@@ -45,7 +57,18 @@ export function createFaucetWallet(input: { chain: Chain; rpcUrl: string; privat
     address: account.address,
     balance: () => guard(() => reader.getBalance({ address: account.address })),
     transferGasWei: () => guard(async () => (await reader.estimateFeesPerGas()).maxFeePerGas * TRANSFER_GAS),
-    send: (to, value) => guard(() => signer.sendTransaction({ to, value })),
+    prepare: (to, value) =>
+      guard(async () => {
+        const nonce = await once.getTransactionCount({ address: account.address, blockTag: "pending" });
+        const request = await signer.prepareTransactionRequest({ to, value, nonce });
+        const serialized = await signer.signTransaction(request);
+        return { nonce, serialized, hash: keccak256(serialized) };
+      }),
+    broadcast: (serialized) =>
+      guard(async () => {
+        await signer.sendRawTransaction({ serializedTransaction: serialized });
+      }),
+    minedCount: () => guard(() => once.getTransactionCount({ address: account.address, blockTag: "latest" })),
     receiptStatus: (hash) => guard(async () => (await pollReceipt({ read: () => readReceipt(hash), pollMs, timeoutMs: receiptTimeoutMs })).status),
     findReceipt: (hash) => guard(async () => (await readReceipt(hash))?.status ?? null),
   };

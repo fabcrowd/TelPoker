@@ -6,6 +6,7 @@ import { unitText } from "../../lib/table/amounts";
 import { unitName } from "../../lib/unit";
 import type { DeckVerdict } from "../../lib/table/verifyDeck";
 import { CardFace } from "./CardFace";
+import { BotTag } from "../BotTag";
 import styles from "./Table.module.css";
 
 /** The receipt after the hand (UI-DESIGN 5.9): board, shown hands, payouts, rake and the Verify button. */
@@ -44,6 +45,7 @@ export function ResultPanel({ result, onVerify }: { result: HandResultView; onVe
             <tr key={s.seat} data-testid={`result-seat-${s.seat}`}>
               <td>
                 {s.username}
+                {s.bot ? <BotTag /> : null}
                 {s.folded ? " (folded)" : ""}
               </td>
               <td>

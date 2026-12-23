@@ -54,13 +54,15 @@ Readings taken (the owner said "you choose"):
 
 Slices:
 
-- [ ] A. Shared contracts: the claim route's types, a `bot` mark on seats and tables, the onboarding state
-- [ ] B. Server: the test-TEL claim (own key, off unless set, signed-in only, once per account, per-address and daily caps, Adiri only), with tests
-- [ ] C. Web: the "get started" steps (wallet found or an install link, Adiri added, signed in, test TEL with a Claim button, pick a table), bot labels in the lobby and at the table, with tests and the layout checks
-- [ ] C2. Web and shared: the chips display unit from the network preset, used by every amount the site shows (table, cashier, lobby, leaderboard, profiles), with the rate stated in the cashier and on `/about`
-- [ ] D. Launch tooling: add tables to the live deployment (`createTable` by the operator), several tables in `infra/launch/adiri.json`, `TABLE_IDS`, faucet and bot keys and their funding, status
-- [ ] E. House bots: a long-lived bot process for the Compose stack (own keys, sits when a visitor sits, leaves when the table is empty of visitors), with tests against a local chain
-- [ ] F. Proof on a fork: a browser run where a wallet with no TEL goes through every step (add network, claim, deposit, sit at a bot table, play, leave, withdraw) and the lobby shows tables with and without bots; layout checks pass
+- [x] A. Shared contracts: the claim route's types, a `bot` mark on seats and tables, the onboarding state
+- [x] B. Server: the test-TEL claim (own key, off unless set, signed-in only, once per account, per-address and daily caps, Adiri only), with tests
+- [x] C. Web: the "get started" steps (wallet found or an install link, Adiri added, signed in, test TEL with a Claim button, pick a table), bot labels in the lobby and at the table, with tests and the layout checks
+- [x] C2. Web and shared: the chips display unit from the network preset, used by every amount the site shows (table, cashier, lobby, leaderboard, profiles), with the rate stated in the cashier and on `/about`
+- [x] D. Launch tooling: add tables to the live deployment (`createTable` by the operator), several tables in `infra/launch/adiri.json`, `TABLE_IDS`, faucet and bot keys and their funding, status
+- [x] E. House bots: a long-lived bot process for the Compose stack (own keys, sits when a visitor sits, leaves when the table is empty of visitors), with tests against a local chain
+- [x] F. Proof on a fork: a browser run where a wallet with no TEL goes through every step (add network, claim, deposit, sit at a bot table, play, leave, withdraw) and the lobby shows tables with and without bots; layout checks pass
+- [ ] Found by the fork proof, not fixed: a username longer than about 8 characters is cut in the seat plate on a phone (390 px; names can be 16 characters), and the Sit button can be pressed before the game channel has proven the session key (the press is then refused with NOT_AUTHENTICATED and nothing tells the player)
+- [ ] Not built: `launch:sweep` does not return the faucet's and the bots' TEL (bot lobby balances need withdrawals signed by each bot)
 - [ ] G. Go live: deploy the server image, add the tables, fund the faucet and the bots, start the bots; the same browser run against telcoinpoker.com; `launch:status` clean
 - [ ] H. PLAN §3.12, `CLAUDE.md`, `docs/LAUNCH.md`, `/about` text and the handoff updated
 

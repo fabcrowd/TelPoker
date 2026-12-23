@@ -61,6 +61,25 @@ describe("formatUnitAmount in chips", () => {
   });
 });
 
+describe("formatUnitAmount, exact", () => {
+  const exact = (amount: bigint, unit = ADIRI_DISPLAY_UNIT): string => formatUnitAmount(amount, unit, { exact: true });
+
+  it("keeps every decimal the amount needs, with separators", () => {
+    expect(exact((100_005n * CHIP) / 1_000n)).toBe("100.005");
+    expect(exact(1_234n * CHIP + 1n)).toBe("1,234.00000000001");
+    expect(exact(2_000n * CHIP)).toBe("2,000");
+    expect(exact(-1n)).toBe("-0.00000000001");
+    expect(exact(TEL + 1n, MAINNET_DISPLAY_UNIT)).toBe("1.000000000000000001");
+    expect(exact(1234n * TEL, MAINNET_DISPLAY_UNIT)).toBe("1,234.00");
+  });
+
+  it("reads back to the same wei", () => {
+    for (const amount of values(2_000, 10n ** 19n)) {
+      for (const unit of [ADIRI_DISPLAY_UNIT, MAINNET_DISPLAY_UNIT]) expect(wei(exact(amount, unit), unit)).toBe(amount);
+    }
+  });
+});
+
 describe("formatUnitAmount in TEL", () => {
   it("is formatTel, for every case the TEL tests pin", () => {
     for (const amount of [0n, 1n, TEL, 1234n * TEL + 567n * 10n ** 15n, -(1234n * TEL + 569n * 10n ** 15n), -1n, 2n ** 60n, 2n ** 60n * 1_000_000n]) {

@@ -27,6 +27,8 @@
     "adiri:table:play:fork": "npm run table:play -w @telcoinpoker/adiri --",
     "adiri:table:rescue": "npm run table:rescue -w @telcoinpoker/adiri --",
     "adiri:table:rescue:proof": "npm run table:rescue-proof -w @telcoinpoker/adiri",
+    "adiri:newcomer": "npm run newcomer -w @telcoinpoker/adiri --",
+    "adiri:newcomer:fork": "npm run newcomer -w @telcoinpoker/adiri -- --fork",
     "launch:keygen": "npm run launch:keygen -w @telcoinpoker/adiri --",
     "launch:fund-operator": "npm run launch:ops -w @telcoinpoker/adiri -- fund-operator",
     "launch:deploy": "npm run launch:deploy -w @telcoinpoker/adiri -- real",

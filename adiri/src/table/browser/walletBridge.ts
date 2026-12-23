@@ -5,6 +5,7 @@ import { ADIRI } from "../../network.js";
 import type { Confirmed } from "../../rig.js";
 import { loadAllArtifacts } from "../artifacts.js";
 import type { Actor, RunLog } from "../chain.js";
+import type { WalletChains } from "./newcomer/walletChain.js";
 
 const READ_METHODS = new Set(["eth_getBalance", "eth_blockNumber", "eth_call", "eth_getLogs", "eth_getTransactionReceipt", "eth_getBlockByNumber", "eth_getTransactionByHash", "eth_getTransactionCount"]);
 const GAS_MARGIN_NUM = 3n;
@@ -45,6 +46,8 @@ export class PlayerWallet {
     readonly actor: Actor,
     private readonly account: PrivateKeyAccount,
     private readonly log: RunLog,
+    /** A wallet that starts on another chain and does not know Adiri. Absent: it is on Adiri, as in every other run. */
+    private readonly chains?: WalletChains,
   ) {
     const artifacts = loadAllArtifacts();
     this.abi = [...artifacts.PlayerVault.abi, ...artifacts.HandLedger.abi] as Abi;
@@ -81,6 +84,7 @@ export class PlayerWallet {
       case "eth_accounts":
         return [this.account.address];
       case "eth_chainId":
+        if (this.chains !== undefined) return numberToHex(this.chains.chainId);
         return numberToHex(await this.actor.signer.guard(() => client.getChainId()));
       case "personal_sign": {
         const raw = String(params[0]);
@@ -88,6 +92,7 @@ export class PlayerWallet {
       }
       case "wallet_switchEthereumChain":
       case "wallet_addEthereumChain": {
+        if (this.chains !== undefined) return this.chains.handle(method, params[0]);
         const id = (params[0] as { chainId?: string } | undefined)?.chainId;
         if (id !== numberToHex(ADIRI.chainId)) throw Object.assign(new Error("this wallet only serves the Adiri chain"), { code: UNRECOGNIZED_CHAIN });
         return null;

@@ -16,7 +16,7 @@ vi.mock("../../lib/lobby/load", () => ({ loadBalances: vi.fn() }));
 vi.mock("../../lib/wallet", async (original) => ({ ...(await original<object>()), resolveWallet: vi.fn() }));
 
 const ADDRESS = "0x00000000000000000000000000000000000000d4";
-const ME: MyAccount = { address: ADDRESS, profile: { username: "bob", country: "US", memberSince: "2026-12-01T00:00:00.000Z", showOnLeaderboards: true } };
+const ME: MyAccount = { address: ADDRESS, profile: { bot: false, username: "bob", country: "US", memberSince: "2026-12-01T00:00:00.000Z", showOnLeaderboards: true } };
 const HASH = `0x${"ab".repeat(32)}` as const;
 const EXPLORER_TX = `https://adiri.telscan.io/tx/${HASH}`;
 /** The server's smallest claim; the page takes the amount from the view. */
@@ -229,5 +229,81 @@ describe("GetStarted when finished", () => {
     cleanup();
     await show(ME, [lobbyTable(1, 2)]);
     expect(screen.queryByTestId("get-started")).toBeNull();
+  });
+});
+
+describe("a claim that is on its way", () => {
+  const PENDING_LINE = "Your TEL is on its way. This can take a minute.";
+  const GIVE_UP_LINE = "Still on its way. Reload this page in a few minutes.";
+  const reads = (): number => vi.mocked(apiRequest).mock.calls.filter(([path]) => path === "/api/faucet").length;
+  const posts = () => vi.mocked(apiRequest).mock.calls.filter(([path]) => path === "/api/faucet/claim");
+  const later = (ms: number): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  async function pressClaim(): Promise<void> {
+    post = async () => {
+      // While the transfer is unconfirmed the server has nothing more to offer this account.
+      faucet = { ...OFFER, available: false };
+      throw new ApiError("FAUCET_PENDING" satisfies ApiErrorCode, "pending", 409);
+    };
+    await show();
+    fireEvent.click(claimButton()!);
+    await settle();
+  }
+
+  it("says so, reads the faucet again, and shows the claim once it appears, with a fresh balance", async () => {
+    await pressClaim();
+    expect(screen.getByText(PENDING_LINE)).toBeTruthy();
+    expect(screen.queryByText(/out of test TEL/)).toBeNull();
+    const before = { reads: reads(), balances: vi.mocked(loadBalances).mock.calls.length };
+    await later(5_000);
+    expect(reads()).toBe(before.reads + 1);
+    faucet = { ...OFFER, claim: CLAIM };
+    await later(5_000);
+    expect(screen.getByText(`Sent ${AMOUNT}.`)).toBeTruthy();
+    expect(screen.queryByText(PENDING_LINE)).toBeNull();
+    expect(vi.mocked(loadBalances).mock.calls.length).toBeGreaterThan(before.balances);
+    const after = reads();
+    await later(60_000);
+    expect(reads()).toBe(after);
+  });
+
+  it("stops after about two minutes and says what to do", async () => {
+    await pressClaim();
+    const before = reads();
+    await later(120_000);
+    expect(reads()).toBe(before + 24);
+    expect(screen.getByText(GIVE_UP_LINE)).toBeTruthy();
+    await later(60_000);
+    expect(reads()).toBe(before + 24);
+  });
+
+  it("sends only the same request on a second press", async () => {
+    await pressClaim();
+    faucet = OFFER;
+    const button = claimButton();
+    if (button) fireEvent.click(button);
+    await settle();
+    for (const [path, options] of posts()) expect([path, options]).toEqual(["/api/faucet/claim", { method: "POST" }]);
+    expect(screen.getByText(PENDING_LINE)).toBeTruthy();
+  });
+
+  it("stops asking when the page is left", async () => {
+    await pressClaim();
+    cleanup();
+    const before = reads();
+    await later(60_000);
+    expect(reads()).toBe(before);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("still says out for today when the faucet has nothing to send", async () => {
+    post = async () => {
+      throw new ApiError("FAUCET_UNAVAILABLE" satisfies ApiErrorCode, "empty", 503);
+    };
+    await show();
+    fireEvent.click(claimButton()!);
+    await settle();
+    expect(screen.getByText("The claim is out of test TEL for today.")).toBeTruthy();
+    expect(screen.queryByText(PENDING_LINE)).toBeNull();
   });
 });

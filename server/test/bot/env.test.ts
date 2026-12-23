@@ -35,6 +35,12 @@ describe("bot env", () => {
     expect(parseBotEnv({ ...base, TABLE_RPC_URL: "http://127.0.0.1:8545" }).rpcUrl).toBe("http://127.0.0.1:8545");
   });
 
+  it("leaves an empty table after 30 s unless BOT_IDLE_LEAVE_SECONDS says otherwise", () => {
+    expect(parseBotEnv(base).idleLeaveMs).toBe(30_000);
+    expect(parseBotEnv({ ...base, BOT_IDLE_LEAVE_SECONDS: "5" }).idleLeaveMs).toBe(5_000);
+    for (const bad of ["0", "-1", "1.5", "soon"]) expect(errorOf({ ...base, BOT_IDLE_LEAVE_SECONDS: bad }).message).toContain("BOT_IDLE_LEAVE_SECONDS");
+  });
+
   it.each([
     "HOUSE_BOT_KEYS", "TELCOIN_NETWORK", "HAND_LEDGER_ADDRESS", "PLAYER_VAULT_ADDRESS", "BOT_API_ORIGIN", "BOT_WEB_ORIGIN",
   ])("needs %s", (key) => {

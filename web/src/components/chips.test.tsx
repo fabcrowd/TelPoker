@@ -2,7 +2,7 @@
 import type { LobbyTableView, MyAccount } from "@telcoinpoker/shared";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiRequest } from "../lib/api";
+import { ApiError, apiRequest } from "../lib/api";
 import { lobbyTable } from "../lib/lobby/fixtures";
 import { loadBalances, loadTables } from "../lib/lobby/load";
 import { depositCall, withdrawCall } from "../lib/table/chain";
@@ -10,6 +10,7 @@ import { CONFIG, tableState } from "../lib/table/fixtures";
 import type { WalletSession } from "../lib/table/useWalletSession";
 import { setDisplayChain } from "../lib/unit";
 import { resolveWallet } from "../lib/wallet";
+import { HowASeatWorks } from "./lobby/HowASeatWorks";
 import { Lobby } from "./lobby/Lobby";
 import { GetStarted } from "./onboarding/GetStarted";
 import { ActionBar } from "./table/ActionBar";
@@ -26,7 +27,7 @@ const CHIP = 10n ** 11n;
 const RATE = "10,000,000 chips = 1 test TEL";
 const CLAIM_WEI = 5_000_000_000_000_000n;
 const ADDRESS = "0x00000000000000000000000000000000000000d4";
-const ME: MyAccount = { address: ADDRESS, profile: { username: "zoe", country: "US", memberSince: "2026-12-01T00:00:00.000Z", showOnLeaderboards: true } };
+const ME: MyAccount = { address: ADDRESS, profile: { bot: false, username: "zoe", country: "US", memberSince: "2026-12-01T00:00:00.000Z", showOnLeaderboards: true } };
 const chips = (n: bigint): string => (n * CHIP).toString();
 
 const bigTable: LobbyTableView = lobbyTable(1, 0, { smallBlind: chips(5_000n), bigBlind: chips(10_000n), minBuyIn: chips(200_000n), maxBuyIn: chips(1_000_000n) });
@@ -62,6 +63,15 @@ describe("the lobby in chips", () => {
   });
 });
 
+describe.each([[2017, "chips"], [731, "TEL"]] as const)("how a seat works on chain %s", (chain, unit) => {
+  it(`speaks of ${unit}`, () => {
+    setDisplayChain(chain);
+    render(<HowASeatWorks />);
+    expect(document.body.textContent).toContain(`you add ${unit} to your lobby balance`);
+    expect(document.body.textContent).toContain(`The buy-in moves ${unit} from your lobby balance`);
+  });
+});
+
 describe("the claim in chips", () => {
   const show = async (): Promise<void> => {
     render(<GetStarted chainId={2017} me={ME} tables={[smallTable]} pickHref="#tables" signInHere />);
@@ -74,6 +84,17 @@ describe("the claim in chips", () => {
     expect(screen.getByText("50,000 chips (0.005 TEL in your wallet)")).toBeTruthy();
     expect(screen.getByText(RATE)).toBeTruthy();
     expect(screen.getByText("Add chips in a table's cashier and pick a free seat.")).toBeTruthy();
+  });
+
+  it("words a claim on its way in chips", async () => {
+    vi.mocked(apiRequest).mockImplementation(async (path) => {
+      if (path === "/api/faucet/claim") throw new ApiError("FAUCET_PENDING", "pending", 409);
+      return { data: { enabled: true, amountWei: CLAIM_WEI.toString(), available: true, claim: null }, meta: undefined } as never;
+    });
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: "Claim 50,000 chips" }));
+    await settle();
+    expect(screen.getByText("Your chips are on their way. This can take a minute.")).toBeTruthy();
   });
 
   it("shows neither on TEL", async () => {
@@ -141,5 +162,43 @@ describe("table inputs in chips", () => {
     type("act-raise-amount", "1,250");
     fireEvent.click(screen.getByTestId("act-raise"));
     expect(onAct).toHaveBeenCalledWith(3, 1250n * CHIP);
+  });
+});
+
+describe("limits with a fraction finer than two decimals", () => {
+  const limit = (100_005n * CHIP) / 1_000n;
+
+  it("are quoted in full, so the quoted value is accepted and one below it refused", () => {
+    const onAct = vi.fn();
+    render(<ActionBar legal={{ fold: true, check: true, call: null, raiseMin: limit.toString(), raiseMax: chips(10_000n) }} onAct={onAct} />);
+    const input = screen.getByTestId("act-raise-amount") as HTMLInputElement;
+    expect(input.value).toBe("100.005");
+    expect(input.getAttribute("placeholder")).toBe("100.005 to 10,000");
+    type("act-raise-amount", "100");
+    fireEvent.click(screen.getByTestId("act-raise"));
+    expect(screen.getByTestId("act-error").textContent).toBe("The smallest bet is 100.005 chips.");
+    expect(onAct).not.toHaveBeenCalled();
+    type("act-raise-amount", "100.005");
+    fireEvent.click(screen.getByTestId("act-raise"));
+    expect(onAct).toHaveBeenCalledWith(3, limit);
+  });
+
+  it("are quoted in full in the buy-in sheet, the cashier and the lobby list", async () => {
+    const fine = { ...rules, minBuyIn: limit.toString() };
+    const sit = render(<SitPanel seat={0} rules={fine} lobby={0n} onConfirm={vi.fn()} onCancel={vi.fn()} />);
+    expect(sit.container.textContent).toContain("Buy-in (chips, 100.005 to 10,000)");
+    expect(sit.container.textContent).toContain("Your lobby balance is 100.005 chips short.");
+    type("sit-amount", "100");
+    fireEvent.click(screen.getByTestId("sit-confirm"));
+    expect(screen.getByRole("alert").textContent).toBe("The buy-in must be from 100.005 to 10,000 chips.");
+    cleanup();
+    render(<Cashier session={session} txs={txs()} config={CONFIG} atTable={null} rules={fine} />);
+    expect(screen.getByTestId("buy-in-range").textContent).toContain("100.005 to 10,000 chips");
+    cleanup();
+    const table = { ...smallTable, minBuyIn: limit.toString() };
+    vi.mocked(loadTables).mockResolvedValue([table]);
+    render(<Lobby initialTables={[table]} me={null} networkName="Telcoin Adiri Testnet" chainId={2017} />);
+    await settle();
+    expect(screen.getByTestId("lobby-buyin").textContent).toBe("Buy-in (chips) 100.005 – 10,000");
   });
 });

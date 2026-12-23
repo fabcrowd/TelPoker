@@ -96,15 +96,19 @@ const leaderboardQuery = z.object({
   limit: z.coerce.number().int().min(1).max(MAX_LEADERBOARD_LIMIT).default(DEFAULT_LEADERBOARD_LIMIT),
 });
 
-const toPublic = (p: PlayerRow): PublicPlayer => ({
+/** Every table's house bots together: a profile and a leaderboard row belong to no one table. */
+const allHouseBots = (config: ServerConfig): ReadonlySet<string> => new Set([...(config.table?.houseBots.values() ?? [])].flatMap((bots) => [...bots]));
+
+const toPublic = (p: PlayerRow, houseBots: ReadonlySet<string>): PublicPlayer => ({
   username: p.username,
   country: p.country,
   memberSince: p.createdAt.toISOString(),
+  bot: houseBots.has(p.address.toLowerCase()),
 });
 
-const toAccount = (address: string, p: PlayerRow | null): MyAccount => ({
+const toAccount = (address: string, p: PlayerRow | null, houseBots: ReadonlySet<string>): MyAccount => ({
   address: getAddress(address),
-  profile: p ? { ...toPublic(p), showOnLeaderboards: p.showOnLeaderboards } : null,
+  profile: p ? { ...toPublic(p, houseBots), showOnLeaderboards: p.showOnLeaderboards } : null,
 });
 
 function createFaucet({ config, db, faucetWallet, now }: AppDeps, log: FaucetLogger): FaucetService | null {
@@ -129,7 +133,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger: deps.logger ?? false, trustProxy: config.trustedProxies, bodyLimit: BODY_LIMIT_BYTES });
   const players = playersRepo(db);
   const auth = authRepo(db);
-  const stats = statsRepo(db);
+  const houseBots = allHouseBots(config);
+  const stats = statsRepo(db, houseBots);
   const faucet = createFaucet(deps, app.log);
   const siwe = createSiweService({
     auth,
@@ -210,7 +215,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const { message, signature } = parse(verifyBody, req.body);
     const { address, token } = await siwe.verify(message, signature, sessionToken(req));
     setSessionCookie(reply, token);
-    return ok(toAccount(address, await players.findByAddress(address)));
+    return ok(toAccount(address, await players.findByAddress(address), houseBots));
   });
 
   app.post("/api/auth/logout", async (req, reply) => {
@@ -222,13 +227,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.get("/api/me", async (req) => {
     const address = await requireAddress(req);
-    return ok(toAccount(address, await players.findByAddress(address)));
+    return ok(toAccount(address, await players.findByAddress(address), houseBots));
   });
 
   app.post("/api/me/profile", async (req) => {
     const address = await requireAddress(req);
     const { username, country } = parse(createProfileBody, req.body);
-    return ok(toAccount(address, await players.createProfile(address, username, country)));
+    return ok(toAccount(address, await players.createProfile(address, username, country), houseBots));
   });
 
   app.patch("/api/me/profile", async (req) => {
@@ -236,7 +241,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const patch = parse(patchProfileBody, req.body);
     const updated = await players.updateProfile(address, patch);
     if (!updated) throw new HttpError(404, "NOT_FOUND", "Create a profile first.");
-    return ok(toAccount(address, updated));
+    return ok(toAccount(address, updated, houseBots));
   });
 
   app.get("/api/usernames/:name", { config: { rateLimit: USERNAME_LIMIT } }, async (req) => {
@@ -255,7 +260,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     // Excluded players (staff, self-excluded, compliance) get the same 404 as an unknown player. PLAN 3.11.
     if (!player || player.excludedReason !== null) throw new HttpError(404, "NOT_FOUND", "Player not found.");
     const view: PlayerProfileView = {
-      player: toPublic(player),
+      player: toPublic(player, houseBots),
       stats: await stats.playerStats(player.address, period as "7d" | "30d" | "all"),
     };
     return ok(view, { sampleData: await stats.hasSampleData() });

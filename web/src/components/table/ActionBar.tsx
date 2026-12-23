@@ -2,12 +2,12 @@
 
 import { parseWeiString, type LegalView } from "@telcoinpoker/shared";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { balanceText, unitText, toDecimal } from "../../lib/table/amounts";
+import { balanceText, exactText, toDecimal, unitText } from "../../lib/table/amounts";
 import { checkRaise, visibleActions } from "../../lib/table/actionBar";
 import { isAllIn, isOpenBet, raisePotPercent } from "../../lib/table/betMath";
 import { amountToSlider, presetAmount, presetLabel, presetsFor, sliderScale, sliderToAmount, type PresetKind } from "../../lib/table/sizing";
 import { parseAmount } from "../../lib/parseTel";
-import { unitName } from "../../lib/unit";
+import { showsChips, unitName } from "../../lib/unit";
 
 export interface ActionBarProps {
   legal: LegalView;
@@ -105,7 +105,7 @@ export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet
 
   function raise(): void {
     if (busy) return;
-    const check = checkRaise(raiseText, legal, balanceText, !isOpenBet(betToMatch));
+    const check = checkRaise(raiseText, legal, showsChips() ? exactText : balanceText, !isOpenBet(betToMatch));
     if (!check.ok) return setError(check.message);
     setError(null);
     if (isAllIn(check.amount, max) && confirm !== "allin") return setConfirm("allin");
@@ -219,7 +219,7 @@ export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet
             className="tp-input t-num tp-raise"
             inputMode="decimal"
             autoComplete="off"
-            placeholder={legal.raiseMin !== null && legal.raiseMax !== null ? `${unitText(parseWeiString(legal.raiseMin))} to ${unitText(parseWeiString(legal.raiseMax))}` : ""}
+            placeholder={legal.raiseMin !== null && legal.raiseMax !== null ? `${exactText(legal.raiseMin)} to ${exactText(legal.raiseMax)}` : ""}
             value={raiseText}
             onChange={(e) => {
               setRaiseText(e.target.value);

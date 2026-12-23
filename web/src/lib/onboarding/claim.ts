@@ -1,9 +1,12 @@
 // The test-TEL claim: the two calls, and what a refusal means in plain words.
 import type { FaucetClaimView, FaucetView } from "@telcoinpoker/shared";
 import { ApiError, apiRequest } from "../api";
+import { showsChips, unitName } from "../unit";
 
 export const FAUCET_OFF_VIEW: FaucetView = { enabled: false, amountWei: "0", available: false, claim: null };
 export const OUT_FOR_TODAY = "The claim is out of test TEL for today.";
+export const STILL_ON_ITS_WAY = "Still on its way. Reload this page in a few minutes.";
+export const onItsWay = (): string => `Your ${unitName()} ${showsChips() ? "are on their" : "is on its"} way. This can take a minute.`;
 
 /** A server without the route, or one that cannot answer, offers no claim: the public faucet link is still there. */
 export async function loadFaucet(): Promise<FaucetView> {

@@ -1,0 +1,119 @@
+// The newcomer run's pure checks: each takes what was read and returns the problems (none: an empty list).
+import { ADIRI_PRESET_ENV, displayUnitFor, formatUnitAmount, type TelcoinNetwork } from "@telcoinpoker/shared";
+import { numberToHex } from "viem";
+
+const UNIT = displayUnitFor(Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID));
+
+/** An amount as the lobby and the steps write it ("50,000"), with thousands separators. */
+export const shown = (wei: bigint): string => formatUnitAmount(wei, UNIT);
+
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+/** The parameters a wallet got with `wallet_addEthereumChain` against the Adiri preset. */
+export function walletAddProblems(params: unknown, network: TelcoinNetwork): string[] {
+  const got = (params ?? {}) as Record<string, unknown>;
+  const wanted: Record<string, unknown> = {
+    chainId: numberToHex(network.chainId),
+    chainName: network.chainName,
+    nativeCurrency: network.nativeCurrency,
+    rpcUrls: [...network.rpcUrls],
+    blockExplorerUrls: network.blockExplorerUrls === undefined ? undefined : [...network.blockExplorerUrls],
+  };
+  const problems = Object.entries(wanted)
+    .filter(([key, value]) => !same(got[key], value))
+    .map(([key, value]) => `${key}: the wallet got ${JSON.stringify(got[key])}, the preset has ${JSON.stringify(value)}`);
+  if (network.nativeCurrency.decimals !== 18) problems.push(`the preset's native currency has ${network.nativeCurrency.decimals} decimals, expected 18`);
+  return problems;
+}
+
+export interface TableFigures {
+  id: number;
+  smallBlind: bigint;
+  bigBlind: bigint;
+  minBuyIn: bigint;
+  maxBuyIn: bigint;
+  houseBots: number;
+}
+
+export interface RowText {
+  name: string;
+  blinds: string;
+  buyIn: string;
+}
+
+const botText = (bots: number): string => `${bots} ${bots === 1 ? "bot joins" : "bots join"} when you sit`;
+
+/** One lobby row: the figures that follow from the wei values, and a bot label on a table with bots only. */
+export function lobbyRowProblems(table: TableFigures, row: RowText): string[] {
+  const problems: string[] = [];
+  const at = `table ${table.id}`;
+  const blinds = `${shown(table.smallBlind)} / ${shown(table.bigBlind)}`;
+  const buyIn = `${shown(table.minBuyIn)} – ${shown(table.maxBuyIn)}`;
+  if (!row.blinds.includes(blinds)) problems.push(`${at}: blinds read "${row.blinds}", expected ${blinds}`);
+  if (!row.buyIn.includes(buyIn)) problems.push(`${at}: buy-in reads "${row.buyIn}", expected ${buyIn}`);
+  if (table.houseBots > 0 && !row.name.includes(botText(table.houseBots))) problems.push(`${at}: "${row.name}" lacks "${botText(table.houseBots)}"`);
+  if (table.houseBots === 0 && /\bbots?\b/i.test(row.name)) problems.push(`${at}: "${row.name}" speaks of bots, the table has none`);
+  return problems;
+}
+
+export interface ClaimReadings {
+  claimWei: bigint;
+  /** The claim transaction. */
+  value: bigint;
+  fee: bigint;
+  toIsNewcomer: boolean;
+  /** Balances at the block before the claim's and at the claim's block. */
+  faucetBefore: bigint;
+  faucetAfter: bigint;
+  newcomerBefore: bigint;
+  newcomerAfter: bigint;
+}
+
+/** The faucet pays the claim and its own gas; the newcomer gets exactly the claim. */
+export function claimProblems(r: ClaimReadings): string[] {
+  const problems: string[] = [];
+  if (r.value !== r.claimWei) problems.push(`the claim transaction sends ${r.value} wei, expected ${r.claimWei}`);
+  if (!r.toIsNewcomer) problems.push("the claim transaction does not go to the newcomer");
+  const fell = r.faucetBefore - r.faucetAfter;
+  if (fell !== r.claimWei + r.fee) problems.push(`the faucet fell by ${fell} wei, expected the claim ${r.claimWei} plus its gas ${r.fee}`);
+  const rose = r.newcomerAfter - r.newcomerBefore;
+  if (rose !== r.claimWei) problems.push(`the newcomer rose by ${rose} wei, expected ${r.claimWei}`);
+  return problems;
+}
+
+export interface SeatLog {
+  name: string;
+  args: Readonly<Record<string, unknown>>;
+}
+
+/** What the hands gave or took: every stack paid out of a seat less every buy-in of this owner (hand fees included). */
+export function netOfSeats(logs: readonly SeatLog[], owner: string): bigint {
+  return logs.reduce((net, log) => {
+    if (String(log.args.owner).toLowerCase() !== owner.toLowerCase()) return net;
+    if (log.name === "SeatPaid") return net + (log.args.amount as bigint);
+    return log.name === "BoughtIn" ? net - (log.args.amount as bigint) : net;
+  }, 0n);
+}
+
+export interface CashOutReadings {
+  claimWei: bigint;
+  /** Gas of every transaction the newcomer's wallet sent. */
+  gasPaid: bigint;
+  /** `netOfSeats` over all tables. */
+  net: bigint;
+  lobbyWei: bigint;
+  walletWei: bigint;
+  /** Transactions the wallet sent, and its nonce on the chain: they differ when something else spent from it. */
+  sent: number;
+  nonce: number;
+}
+
+/** After the withdrawal: nothing is left in the vault and the wallet holds claim - gas + the hands' net, to the wei. */
+export function cashOutProblems(r: CashOutReadings): string[] {
+  const problems: string[] = [];
+  if (r.lobbyWei !== 0n) problems.push(`PlayerVault still holds ${r.lobbyWei} wei for the newcomer`);
+  const want = r.claimWei - r.gasPaid + r.net;
+  if (r.walletWei !== want) problems.push(`the wallet holds ${r.walletWei} wei, expected claim ${r.claimWei} - gas ${r.gasPaid} + net ${r.net} = ${want}`);
+  if (r.sent !== r.nonce) problems.push(`the wallet's nonce is ${r.nonce}, but the run saw ${r.sent} transactions of it`);
+  return problems;
+}
