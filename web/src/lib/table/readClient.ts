@@ -73,10 +73,13 @@ interface RpcReply {
   error?: { message?: string };
 }
 
-/** The read methods the page sends through the public reader (chain.ts, txGuard.ts, tx.ts, seedFlow.ts, useWalletSession.ts); anything else is refused. */
+/**
+ * The read methods the page sends through the public reader (chain.ts, txGuard.ts, tx.ts, seedFlow.ts, useWalletSession.ts); anything else
+ * is refused. An estimate is one of them: it runs the call on the node and signs and sends nothing.
+ */
 export const READ_METHODS: ReadonlySet<string> = new Set([
   "eth_call", "eth_chainId", "eth_getCode", "eth_blockNumber", "eth_getLogs", "eth_getTransactionReceipt", "eth_getBalance",
-  "eth_getBlockByNumber", "eth_getTransactionByHash", "eth_getTransactionCount",
+  "eth_getBlockByNumber", "eth_getTransactionByHash", "eth_getTransactionCount", "eth_estimateGas",
 ]);
 
 interface QueuedRead {

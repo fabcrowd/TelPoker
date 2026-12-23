@@ -142,4 +142,12 @@ describe("read-only reader allow-list", () => {
     expect(fetcher).not.toHaveBeenCalled();
     for (const method of READ_METHODS) await expect(reader.request({ method })).resolves.toBe("0x1");
   });
+
+  it("passes a gas estimate, which signs and sends nothing, and still refuses to send", async () => {
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ result: "0x13336" }), { status: 200 }));
+    const reader = rpcReader("http://rpc.example", fetcher as unknown as typeof fetch);
+    await expect(reader.request({ method: "eth_estimateGas", params: [{}] })).resolves.toBe("0x13336");
+    await expect(reader.request({ method: "eth_sendTransaction" })).rejects.toThrow(/does not send/);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
 });
