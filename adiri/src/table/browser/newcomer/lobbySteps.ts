@@ -2,11 +2,14 @@
 import { metaMaskDeepLink } from "@telcoinpoker/shared";
 import type { Page } from "@playwright/test";
 import type { Address, Hex } from "viem";
+import { loadTestKey } from "../../../key.js";
 import { ADIRI } from "../../../network.js";
+import { makeActor, send } from "../../chain.js";
+import { GAS } from "../../config.js";
 import { waitUntil } from "../player.js";
 import { PHONE_CONTEXT } from "../phone.js";
 import { openPage, type Ctx } from "./context.js";
-import { claimProblems, lobbyRowProblems, shown, walletAddProblems } from "./expect.js";
+import { claimOutcome, claimProblems, lobbyRowProblems, shown, walletAddProblems } from "./expect.js";
 
 const STEP_MS = 90_000;
 const METAMASK_DOWNLOAD = "https://metamask.io/download/";
@@ -154,8 +157,35 @@ async function secondClaim(ctx: Ctx, faucet: Address): Promise<void> {
   if (before.join() !== after.join()) throw new Error(`a second claim moved something: ${before.join()} became ${after.join()}`);
 }
 
-/** Step 4: a zero balance, one claim of test TEL, and no second one. */
-export async function claim(ctx: Ctx): Promise<{ faucet: Address; hash: Hex }> {
+/** Waits for the step's answer to the Claim button: the transfer, or on a running site the refusal for the day's cap. */
+async function claimAnswer(ctx: Ctx, amount: string): Promise<"sent" | "cap"> {
+  const { page } = ctx.newcomer;
+  return waitUntil(`step tel to say "Sent ${amount} chips"`, STEP_MS, async () => {
+    const outcome = claimOutcome(ctx.mode, await textOf(page, "tel"), amount);
+    return outcome === "other" ? undefined : outcome;
+  }).catch(async (error: unknown) => {
+    throw new Error(`${error instanceof Error ? error.message : String(error)}; it says "${await textOf(page, "tel")}"`);
+  });
+}
+
+/** The site keeps its cap: check the refusal, then give the newcomer the claim's amount from the test wallet. */
+async function fundAfterRefusal(ctx: Ctx, amount: string): Promise<void> {
+  const { page, address } = ctx.newcomer;
+  const answer = await faucetCall(ctx, "POST", "/api/faucet/claim");
+  if (answer.status !== 429 || !answer.text.includes("RATE_LIMITED")) throw new Error(`the refused claim answered ${answer.status} ${answer.text}`);
+  const balance = await ctx.client.getBalance({ address });
+  if (balance !== 0n) throw new Error(`the claim was refused, yet the newcomer holds ${balance} wei`);
+  const operator = await makeActor("operator", loadTestKey(), ctx.mode);
+  await send(operator, ctx.log, { kind: "fund", to: address, abi: [], functionName: "", args: [], gas: GAS.transfer, value: ctx.claimWei });
+  await waitText(page, "tel", `Your wallet holds ${amount} chips`);
+  await waitStep(page, "tel", "done");
+  await ctx.shot("06-test-tel-from-test-wallet", page);
+  ctx.notChecked.push("step 4: the claim transfer, the second claim and the claim after a reload (the day's claims of this network are used up)");
+  ctx.ok(`4. claim: refused for the day's cap of this network (429 RATE_LIMITED, nothing sent); the newcomer got the same ${ctx.claimWei} wei (${amount} chips) from the test wallet instead and the step is done; the claim transfer itself was not checked in this run`);
+}
+
+/** Step 4: a zero balance, one claim of test TEL, and no second one. Null when a running site refused the claim for the day's cap. */
+export async function claim(ctx: Ctx): Promise<{ faucet: Address; hash: Hex } | null> {
   const { page } = ctx.newcomer;
   const amount = shown(ctx.claimWei);
   await waitText(page, "tel", `Your wallet holds ${shown(0n)} chip`);
@@ -164,7 +194,10 @@ export async function claim(ctx: Ctx): Promise<{ faucet: Address; hash: Hex }> {
   if (!label.includes(`${amount} chips`)) throw new Error(`the claim button reads "${label}", expected ${amount} chips`);
   await ctx.shot("05-test-tel-before-claim", page);
   await button.click();
-  await waitText(page, "tel", `Sent ${amount} chips`);
+  if ((await claimAnswer(ctx, amount)) === "cap") {
+    await fundAfterRefusal(ctx, amount);
+    return null;
+  }
   const hash = await claimTx(ctx);
   const faucet = await checkClaimOnChain(ctx, hash);
   await waitText(page, "tel", `Your wallet holds ${amount} chips`);

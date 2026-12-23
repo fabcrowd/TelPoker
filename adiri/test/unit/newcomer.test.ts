@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { ADIRI } from "../../src/network.js";
 import { auditTables, combinedSnapshot, logsOfTable, type TableReading } from "../../src/table/auditTables.js";
 import { parseNewcomerArgs } from "../../src/table/browser/newcomer/args.js";
-import { cashOutProblems, claimProblems, lobbyRowProblems, netOfSeats, walletAddProblems } from "../../src/table/browser/newcomer/expect.js";
+import { CAP_REFUSAL, cashOutProblems, claimOutcome, claimProblems, lobbyRowProblems, netOfSeats, walletAddProblems } from "../../src/table/browser/newcomer/expect.js";
 import { depositFor, pickTables } from "../../src/table/browser/newcomer/flow.js";
 import type { TableInfo } from "../../src/table/browser/newcomer/context.js";
 import { perTable, rolesOf } from "../../src/table/browser/newcomer/forkStack.js";
@@ -18,6 +18,23 @@ import { buildFixture } from "./tableFixture.js";
 
 const ADIRI_HEX = numberToHex(ADIRI.chainId);
 const addParams = { chainId: ADIRI_HEX, chainName: ADIRI.chainName, nativeCurrency: ADIRI.nativeCurrency, rpcUrls: [...ADIRI.rpcUrls], blockExplorerUrls: [...(ADIRI.blockExplorerUrls ?? [])] };
+
+describe("the answer to Claim", () => {
+  it("is the transfer when the step says the chips were sent, in both modes", () => {
+    expect(claimOutcome("real", "Sent 50,000 chips.", "50,000")).toBe("sent");
+    expect(claimOutcome("fork", "Sent 50,000 chips.", "50,000")).toBe("sent");
+  });
+
+  it("is the day's cap when a running site's step shows the refusal", () => {
+    expect(claimOutcome("real", `Your wallet holds 0 chips.${CAP_REFUSAL}`, "50,000")).toBe("cap");
+  });
+
+  it("is neither for any other words, and never the cap on a fork", () => {
+    expect(claimOutcome("real", "The claim failed. Please try again.", "50,000")).toBe("other");
+    expect(claimOutcome("real", "The claim is out of test TEL for today.", "50,000")).toBe("other");
+    expect(claimOutcome("fork", CAP_REFUSAL, "50,000")).toBe("other");
+  });
+});
 
 describe("a newcomer's wallet", () => {
   it("refuses a switch to a chain it does not know with 4902, and knows it after an add", () => {
