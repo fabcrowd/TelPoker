@@ -99,6 +99,10 @@ export function faucetRepo(db: Db) {
       ]);
     },
 
+    async clearReplaced(address: string, txHash: string): Promise<void> {
+      await db.query("update faucet_claims set replaced_seen_at = null where address = $1 and tx_hash = $2", [address.toLowerCase(), txHash]);
+    },
+
     async markFailed(address: string, txHash: string, at: Date): Promise<void> {
       await db.query("update faucet_claims set failed_at = $3::timestamptz where address = $1 and tx_hash = $2 and confirmed_at is null", [
         address.toLowerCase(),

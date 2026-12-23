@@ -241,6 +241,23 @@ describe("test-TEL claim", () => {
       expect(wallet.sent).toHaveLength(1);
     });
 
+    it("forgets a used nonce once a read shows it unused: only two sightings in a row release", async () => {
+      const { instance, cookie, hash } = await timedOut();
+      wallet.receiptLagMs = 100 * TIMEOUT_MS;
+      wallet.mine(hash);
+      expect(await claim(instance, cookie)).toMatchObject(pending);
+      wallet.staleCount = 0;
+      expect(await claim(instance, cookie)).toMatchObject(pending);
+      wallet.staleCount = null;
+      later(TIMEOUT_MS + 1);
+      expect(await claim(instance, cookie)).toMatchObject(pending);
+      expect(await rows()).toEqual([{ tx_hash: hash, confirmed_at: null }]);
+      wallet.receiptLagMs = 0;
+      expect(await claim(instance, cookie)).toMatchObject({ status: 200, data: { txHash: hash } });
+      expect(wallet.transfers()).toBe(1);
+      expect(wallet.received(addr(1))).toBe(CLAIM);
+    });
+
     it.each(["claim", "view"])("is confirmed, not released, when the receipt read lags the count (%s)", async (ask) => {
       const { instance, cookie, hash } = await timedOut();
       wallet.receiptLagMs = TIMEOUT_MS - 1;

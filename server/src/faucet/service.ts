@@ -152,11 +152,13 @@ export class FaucetService {
         return "failed";
       }
       if (mined <= nonce) {
+        // Only two sightings in a row release: this one breaks the row of them.
+        if (row.replacedSeenAt !== null) await repo.clearReplaced(address, txHash);
         await this.#rebroadcast(address, row);
         return "inFlight";
       }
       // The nonce is used and no receipt shows. The node answering for receipts may lag the one counting, so one sight
-      // is only noted: release needs the same again a receipt timeout later.
+      // is only noted: release needs the same again a receipt timeout later, with no other sight of the row between.
       if (row.replacedSeenAt === null || now().getTime() - row.replacedSeenAt.getTime() < receiptTimeoutMs) {
         await repo.noteReplaced(address, txHash, now());
         return "inFlight";

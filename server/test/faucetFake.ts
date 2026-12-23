@@ -33,6 +33,8 @@ export class FakeWallet implements FaucetWallet {
   /** How long the node answering receipt reads lags the one counting nonces, by `clock`. */
   receiptLagMs = 0;
   clock: () => number = () => 0;
+  /** While set, the count is answered by a node that has only seen this many mined. */
+  staleCount: number | null = null;
   readonly #receipts = new Map<Hex, { status: TransferStatus; at: number }>();
   readonly #received = new Map<string, bigint>();
   #mined = 0;
@@ -109,7 +111,7 @@ export class FakeWallet implements FaucetWallet {
 
   async minedCount(): Promise<number> {
     if (this.receiptReadFails) throw new Error("rpc down");
-    const count = this.#mined;
+    const count = this.staleCount ?? this.#mined;
     this.#moveOn();
     return count;
   }
