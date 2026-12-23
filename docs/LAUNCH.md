@@ -300,7 +300,7 @@ A contract change needs a new deployment: new contracts, a new relayer and so a 
 1. Put a server image that matches the new contracts on the host first (section 9, "Update to a new version").
 2. Tell players the time, and ask them to leave their seats by then. There is no tool for an announcement: post it in the player chat.
 
-**Empty the seats.** Do this while the server still runs. A graceful stop finishes or abandons the running hand and sweeps, and it removes nobody from a seat. The page's earlier-vault panel offers lobby balances only, so a stack left in a seat is hard to reach after the move.
+**Empty the seats.** Do this while the server still runs. A graceful stop finishes or abandons the running hand and sweeps, and it removes nobody from a seat. A stack left in a seat stays with the old contracts. After step 19 its owner can free it from the new site's cashier, and you can free every seat in step 10.
 
 3. `npm run launch:pause`. Proves: no deposit, no buy-in and no new hand. Players see that money cannot come in; leaving and withdrawing work.
 4. `dc --profile bots stop bots`. Each bot leaves its table through the running server.
@@ -337,7 +337,8 @@ A contract change needs a new deployment: new contracts, a new relayer and so a 
 - The first deposit or buy-in asks the wallet to authorize a session key again.
 - An account that already claimed test TEL cannot claim again, because the claim is remembered in the database, unless the claim amount (`FAUCET_CLAIM_WEI`) is raised: then it can claim the difference.
 - A player whose seat was cleared in step 10 finds the stack in the old vault and takes it with Withdraw under "Balance in an earlier vault".
-- A seat found on the old `HandLedger` after step 14 can still be cleared while the old relayer holds gas: `npm run launch:clear-seats -- --server-stopped --record infra/launch/deployment.adiri.<block>.json --dir <home>/.telcoinpoker/launch/adiri-old`, with `--dry-run` first. If that relayer was drained, send test TEL to its address first: `launch:fund-relayer` pays only the relayer of the current record. The owner can also call `requestLeaveDirect(table)` on the old ledger from their own wallet, with a block explorer or a script, and then withdraw.
+- A player who is still seated on the old contracts sees "Seat at table N of an earlier deployment" in the cashier, once step 19 has named the old vault. "Leave this seat" moves the stack to the old vault, and Withdraw then sends it to the wallet. For a stalled hand the same row offers the timed exits when the contract permits them. This needs no operator key: it works from the player's own wallet, also when the old relayer has no gas.
+- You can do it for everyone. A seat on the old `HandLedger` can still be cleared after step 14 while the old relayer holds gas: `npm run launch:clear-seats -- --server-stopped --record infra/launch/deployment.adiri.<block>.json --dir <home>/.telcoinpoker/launch/adiri-old`, with `--dry-run` first. If that relayer was drained, send test TEL to its address first: `launch:fund-relayer` pays only the relayer of the current record.
 
 ## 10. When something goes wrong
 
