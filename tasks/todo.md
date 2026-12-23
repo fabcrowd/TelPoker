@@ -8,6 +8,7 @@ Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 - [x] Web: chat under the lobby's tables, Chat tab and unread mark at every table, hide a player
 - [x] Tests: shared, server, web, and `web/e2e/chat.spec.ts` (two players and a visitor)
 - [x] Hosted: the server image on the API host is updated and the chat is live (2026-12-23)
+- [x] Always in view (owner, 2026-12-23): newest messages on the felt, on the phone table and in the lobby, a red unread badge, and a bubble at the portrait of a seated player who writes
 - [ ] Hosted: set `CHAT_MODERATORS` in `infra/.env` (needs the owner's wallet address)
 
 ## Goal (owner, 2026-12-22): ready to launch on telcoinpoker.com on the Adiri testnet
