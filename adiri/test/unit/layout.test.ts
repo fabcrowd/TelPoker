@@ -162,6 +162,19 @@ describe("layout rules", () => {
   });
 });
 
+// The boxes of a 1440x900 heads-up page on which "Take this seat" made the top seat's plate taller than its spot was tuned for.
+describe("a taller top-seat plate", () => {
+  it("is caught when the action tag under it reaches the pot label, above the pot amount", () => {
+    const found = rules([item("seat-0-action", ["tag"], r(504, 232, 92, 18), { seat: 0 }), item("pot-label", ["pot-label"], r(537, 246, 26, 14)), item("pot", ["pot"], r(530, 262, 40, 24))]);
+    expect(found).toEqual(["action tag over pot label"]);
+  });
+
+  it("is caught when it covers the dealer chip", () => {
+    const found = rules([item("seat-0-plate", ["seat-plate"], r(495, 141, 111, 87), { seat: 0 }), item("dealer-chip", ["dealer"], r(494, 129, 20, 20))]);
+    expect(found).toEqual(["seat plate over dealer chip"]);
+  });
+});
+
 describe("layout readings", () => {
   const raw = (id: string, groups: string[], rect: Rect, extra: Partial<RawItem> = {}): RawItem => ({ id, groups, rect, hidden: false, opacity: 1, animating: false, ...extra });
 

@@ -149,6 +149,11 @@ const COLLECT_JS = `(() => {
   const potEl = q('pot');
   const pile = potEl && potEl.parentElement ? potEl.parentElement.querySelector('.tp-chipstack') : null;
   if (pile) add(pile, 'pot-pile', ['pot']);
+  // Neither the pot's caption nor the dealer chip has a test id.
+  const potLabel = potEl && potEl.closest('.tp-pot') ? potEl.closest('.tp-pot').querySelector('.label') : null;
+  if (potLabel) add(potLabel, 'pot-label', ['pot-label']);
+  const dealerChip = stageEl ? stageEl.querySelector('.tp-dealer') : null;
+  if (dealerChip) add(dealerChip, 'dealer-chip', ['dealer']);
   one('pot-split', ['pot']);
   one('pot-chips', ['pot']);
   one('deck', ['deck']);

@@ -103,6 +103,9 @@ export const PAIR_RULES: readonly PairRule[] = [
   { rule: "action tag over seat plate", a: "tag", b: "seat-plate" },
   { rule: "action tags overlap", a: "tag", b: "tag" },
   { rule: "action tag over deck", a: "tag", b: "deck" },
+  // The word "Pot" stands above the amount, so a tag from above reaches it first and the rules on the amount stay silent.
+  { rule: "action tag over pot label", a: "tag", b: "pot-label" },
+  { rule: "seat plate over dealer chip", a: "seat-plate", b: "dealer" },
   { rule: "bet amount over deck", a: "bet", b: "deck" },
   { rule: "pot over board card", a: "pot", b: "board-card" },
   { rule: "pot over action tag", a: "pot", b: "tag" },
