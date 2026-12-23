@@ -2,12 +2,13 @@
 import { copyFileSync, cpSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import type { Abi, Address, PublicClient } from "viem";
+import { keccak256, type Abi, type Address, type PublicClient } from "viem";
 import { ADIRI } from "../network.js";
 import { loadAllArtifacts } from "../table/artifacts.js";
 import { lobbyOf, seatedAt, stackAt, type ChainReader } from "../table/browser/chainView.js";
 import { makeActor, RunLog, send, type Actor } from "../table/chain.js";
 import { GAS } from "../table/config.js";
+import type { Deployment } from "../table/deploy.js";
 import { buyIn, deposit, type MoneyEnv, type PlayerCtx } from "../table/driverMoney.js";
 import { addressOf } from "../table/keys.js";
 import { botSlots } from "./config.js";
@@ -56,11 +57,16 @@ async function seatOneBot(target: LaunchTarget, client: PublicClient, record: La
   if (slot === undefined || config === undefined) throw new Error("the launch config has no house bot to seat");
   const wallet = await makeActor("the bot", loadLaunchKey(target.keyDir, botKeyName(slot.bot)), "fork");
   const relayer = await makeActor("relayer", loadLaunchKey(target.keyDir, "relayer"), "fork");
-  const player: PlayerCtx = { index: 0, wallet, session: privateKeyToAccount(generatePrivateKey()), nextNonce: BigInt(Date.now()) };
-  const env: MoneyEnv = { deployment: deploymentOf(record, slot.tableId), relayer, players: [player], log: new RunLog(), client, chainId: ADIRI.chainId, print };
-  await deposit(env, player, 2n * config.minBuyInWei, true);
-  await buyIn(env, player, 0, config.minBuyInWei);
+  await sitWith(deploymentOf(record, slot.tableId), client, relayer, wallet, 0, config.minBuyInWei, print);
   print(`bot-${slot.bot} deposited ${2n * config.minBuyInWei} wei and sat down at table ${slot.tableId} with ${config.minBuyInWei} wei`);
+}
+
+/** Deposits twice the buy-in and buys in once, so that the owner has both a stack and a lobby balance. */
+async function sitWith(deployment: Deployment, client: PublicClient, relayer: Actor, wallet: Actor, seat: number, buyInWei: bigint, print: (line: string) => void): Promise<void> {
+  const player: PlayerCtx = { index: seat, wallet, session: privateKeyToAccount(generatePrivateKey()), nextNonce: BigInt(Date.now()) };
+  const env: MoneyEnv = { deployment, relayer, players: [player], log: new RunLog(), client, chainId: ADIRI.chainId, print };
+  await deposit(env, player, 2n * buyInWei, true);
+  await buyIn(env, player, seat, buyInWei);
 }
 
 export interface DrainProof {
@@ -145,24 +151,78 @@ export interface MoveProof {
   redeploy: () => Promise<void>;
   /** Starts a server on the new deployment, checks it and stops it. */
   serve: () => Promise<void>;
+  /** A second ordinary player. It and the holder stay seated at a table of the first deployment, with a hand open. */
+  other: Actor;
+  /** The first deployment's relayer, for seating them; `keysAfter` is where `redeploy` moves its key folder. */
+  relayer: Actor;
+  keysAfter: string;
+  /** Runs `launch:clear-seats --server-stopped` on this fork; throws unless it exits 0. */
+  clear: (flags: readonly string[]) => Promise<string>;
 }
 
-/** The server is stopped. Money left in the first vault can still be taken out after the second deployment is running. */
-export async function proveMove({ target, client, print, expect, holder, holderWei, redeploy, serve }: MoveProof): Promise<void> {
+const SEATED_TABLE = 1;
+
+/** The server is stopped. Money left in the first vault, or in a seat, can still be taken out after the second deployment is running. */
+export async function proveMove({ target, client, print, expect, holder, holderWei, redeploy, serve, other, relayer, keysAfter, clear }: MoveProof): Promise<void> {
   const first = loadRecord(target);
   const vault = { address: first.contracts.vault, abi: loadAllArtifacts().PlayerVault.abi as Abi };
+  const ledger = { address: first.contracts.ledger, abi: loadAllArtifacts().HandLedger.abi as Abi };
   const owner = holder.signer.address;
-  const lobby = async (): Promise<bigint> => (await client.readContract({ ...vault, functionName: "lobbyBalance", args: [owner] })) as bigint;
+  const lobbyOfOwner = async (of: Address): Promise<bigint> => (await client.readContract({ ...vault, functionName: "lobbyBalance", args: [of] })) as bigint;
+  const lobby = (): Promise<bigint> => lobbyOfOwner(owner);
   const log = new RunLog();
   await send(holder, log, { kind: "deposit", to: vault.address, abi: vault.abi, functionName: "deposit", args: [], gas: GAS.deposit, value: holderWei });
+
+  // Two ordinary players sit down, and a hand is opened and left open: what a server that stopped mid-hand leaves behind.
+  const players = [holder, other];
+  const buyInWei = first.tables.find((t) => t.id === SEATED_TABLE)!.config.minBuyInWei;
+  const deployment = deploymentOf(first, SEATED_TABLE);
+  for (const [seat, player] of players.entries()) await sitWith(deployment, client, relayer, player, seat, buyInWei, print);
+  const handId = 1_000_000n;
+  await send(relayer, log, { kind: "openHand", to: ledger.address, abi: ledger.abi, functionName: "openHand", args: [SEATED_TABLE, handId, keccak256(generatePrivateKey())], gas: GAS.openHand });
+  const reader: ChainReader = { client, deployment };
+
   await redeploy();
   const second = loadRecord(target);
   expect(second.contracts.vault !== first.contracts.vault && second.contracts.ledger !== first.contracts.ledger && second.roles.relayer !== first.roles.relayer, "the second deployment has new contracts and a new relayer");
   await serve();
+
+  const depositors = [...new Set(((await client.getContractEvents({ ...vault, eventName: "Deposited", fromBlock: first.deploymentBlock })) as unknown as { args: { owner: Address } }[]).map((l) => l.args.owner))];
+  const look = async (): Promise<{ lobbies: bigint[]; stacks: bigint[]; wallets: bigint[]; hand: bigint; nonce: number; heldWei: bigint }> => ({
+    lobbies: await Promise.all(depositors.map(lobbyOfOwner)),
+    stacks: await Promise.all(players.map(async (p) => {
+      const seat = await seatedAt(reader, p.signer.address);
+      return seat.seated ? await stackAt(reader, seat.seat) : 0n;
+    })),
+    wallets: await Promise.all(players.map((p) => client.getBalance({ address: p.signer.address }))),
+    hand: (await client.readContract({ ...ledger, functionName: "openHandOf", args: [SEATED_TABLE] })) as bigint,
+    nonce: await client.getTransactionCount({ address: relayer.signer.address }),
+    // Freeing a seat moves its stack from the ledger to the vault, so the two are counted together.
+    heldWei: (await client.getBalance({ address: vault.address })) + (await client.getBalance({ address: ledger.address })),
+  });
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a, (_k, v: unknown) => (typeof v === "bigint" ? String(v) : v)) === JSON.stringify(b, (_k, v: unknown) => (typeof v === "bigint" ? String(v) : v));
+  const seated = await look();
+  expect(seated.hand === handId && seated.stacks.every((s) => s === buyInWei), `before clear-seats two players hold ${buyInWei} wei each in seats of the first deployment's table ${SEATED_TABLE}, with hand ${handId} open`);
+
+  const old = ["--record", target.recordFile.replace(/\.json$/, `.${first.deploymentBlock}.json`), "--dir", keysAfter];
+  const dry = await clear([...old, "--dry-run"]);
+  expect(dry.includes(`hand ${handId} open in phase 1; voidHand is permitted in about`) && players.every((p) => dry.includes(p.signer.address)) && same(await look(), seated), "clear-seats --dry-run names the open hand and both seats and sends nothing");
+  await clear(old);
+  const cleared = await look();
+  expect(cleared.hand === 0n && cleared.stacks.every((s) => s === 0n) && !(await seatedAt(reader, owner)).seated && !(await seatedAt(reader, other.signer.address)).seated, "clear-seats voided the open hand and both seats are empty");
+  const gains = depositors.map((d, i) => ({ d, gain: cleared.lobbies[i]! - seated.lobbies[i]! }));
+  expect(players.every((p, i) => gains.find((g) => g.d === p.signer.address)?.gain === seated.stacks[i]), "each seated player's lobby balance in the first vault grew by exactly its stack");
+  expect(gains.every((g) => g.gain === 0n || players.some((p) => p.signer.address === g.d)), `no other lobby balance of the first vault changed (${depositors.length} depositors read)`);
+  expect(same([cleared.wallets, cleared.heldWei], [seated.wallets, seated.heldWei]), "clear-seats sent no TEL to a player, and the first vault and ledger together hold what they held");
+
+  const second_ = other.signer.address;
+  const othersHeld = await lobbyOfOwner(second_);
+  await send(other, log, { kind: "withdraw", to: vault.address, abi: vault.abi, functionName: "withdraw", args: [othersHeld], gas: GAS.withdraw });
+  expect(othersHeld === 2n * buyInWei && (await lobbyOfOwner(second_)) === 0n, `the second player's own withdrawal from the first vault paid ${othersHeld} wei`);
   const held = await lobby();
   const walletBefore = await client.getBalance({ address: owner });
   const { receipt } = await send(holder, log, { kind: "withdraw", to: vault.address, abi: vault.abi, functionName: "withdraw", args: [held], gas: GAS.withdraw });
   const gained = (await client.getBalance({ address: owner })) - walletBefore + receipt.gasUsed * receipt.effectiveGasPrice;
-  expect(held === holderWei && gained === holderWei && (await lobby()) === 0n, `after the move the first vault still paid its ${holderWei} wei lobby balance to the owner`);
+  expect(held === holderWei + 2n * buyInWei && gained === held && (await lobby()) === 0n, `after the move the first vault still paid its ${held} wei lobby balance, the cleared stack in it, to the owner`);
   print(`Move: first vault ${first.contracts.vault} (paused), second vault ${second.contracts.vault}`);
 }

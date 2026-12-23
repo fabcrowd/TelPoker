@@ -307,6 +307,9 @@ async function main(): Promise<number> {
       const nextEnvFile = join(secretDir, "server-next.env");
       await proveMove({
         target, client, print, expect, holder: wallets[1] as Actor, holderWei: MIN_BUY_IN_WEI,
+        // A fresh actor: the server and the commands have moved the relayer's nonce since `relayer` read it.
+        other: wallets[0] as Actor, relayer: await makeActor("relayer", loadLaunchKey(target.keyDir, "relayer"), "fork"), keysAfter: join(workDir, "keys-first"),
+        clear: (flags) => run("launch-ops", ["clear-seats", ...fork, "--server-stopped", ...flags]),
         redeploy: async () => {
           await run("launch-ops", ["pause", ...fork], { code: 0, says: /money-in is paused/ });
           // The fork's key folder is fixed, so the first keys move aside and keygen makes a new set in their place.
