@@ -68,6 +68,17 @@ const told = (s: Table, owner: Address): string[] =>
 const seated = (s: Table, seat: number): boolean => s.loop.state().seats.some((x) => x.seat === seat);
 const holds = (s: Table) => (s.loop.state().holds ?? []).map(({ seat, username, claim: c }) => ({ seat, username, claim: c }));
 const inHand = (s: Table): Promise<void> => until(() => s.loop.state().hand?.turn != null, "a turn");
+/**
+ * Called while a hand is open: resolves once it has settled and the loop is held at its last read before the next openHand, so a test
+ * acts "between two hands" for as long as it likes. The returned function lets the loop go on.
+ */
+async function gap(s: Table): Promise<() => void> {
+  const release = s.ledger.holdKeyReads();
+  const reads = vi.spyOn(s.ledger, "activeSessionKey");
+  await until(() => reads.mock.calls.length > 0, "the gap");
+  reads.mockRestore();
+  return release;
+}
 const pause = (ms = 80): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 describe("claim refusals", () => {
@@ -210,10 +221,12 @@ describe("a claim carried out", () => {
   });
 
   it("applies a claim made between two hands before the next hand opens", async () => {
-    const s = table(THREE, [2], { handGapMs: 300 });
+    const s = table(THREE, [2]);
     await s.loop.start();
-    await until(() => s.loop.state().handsPlayed === 1 && s.loop.state().hand === null, "the gap");
+    await inHand(s);
+    const release = await gap(s);
     expect(await claim(s, s.newcomer("dave"), 2)).toEqual({ ok: true });
+    release();
     await until(() => sent(s, "openHand") === 2, "the next hand");
     const kinds = s.ledger.core.sent;
     expect(sent(s, "removeSeat")).toBe(1);
@@ -263,25 +276,31 @@ describe("a claim carried out", () => {
   });
 
   it("goes straight to the hold when the bot has already gone", async () => {
-    const s = table(THREE, [2], { handGapMs: 300 });
+    const s = table(THREE, [2]);
     await s.loop.start();
-    await until(() => s.loop.state().handsPlayed === 1 && s.loop.state().hand === null, "the gap");
+    await inHand(s);
+    const release = await gap(s);
     expect(await claim(s, s.newcomer("dave"), 2)).toEqual({ ok: true });
     s.ledger.externalLeave(2);
+    release();
     await until(() => holds(s).length === 1, "the hold");
     expect(holds(s)).toEqual([{ seat: 2, username: "dave", claim: true }]);
     expect(sent(s, "removeSeat")).toBe(0);
   });
 
   it("drops the claim when a person has the seat by then", async () => {
-    const s = table(THREE, [2], { handGapMs: 300 });
+    const s = table(THREE, [2]);
     await s.loop.start();
-    await until(() => s.loop.state().handsPlayed === 1 && s.loop.state().hand === null, "the gap");
+    await inHand(s);
+    const release = await gap(s);
     const dave = s.newcomer("dave");
     expect(await claim(s, dave, 2)).toEqual({ ok: true });
     const erin = s.newcomer("erin");
+    // The bot's scripted turns end with its seat: the next player there is silent.
+    if (s.players[2]) s.players[2].spec.seat = -1;
     s.ledger.externalLeave(2);
     s.ledger.seatPlayer(2, erin.address, STACK, erin.session.address);
+    release();
     await until(() => told(s, dave.address).length === 1, "the message");
     expect(told(s, dave.address)).toEqual(["That seat was taken."]);
     expect([sent(s, "removeSeat"), s.loop.state().claims, holds(s)]).toEqual([0, [], []]);
@@ -292,7 +311,7 @@ describe("a claim carried out", () => {
     if (s.players[0]) s.players[0].online = false; // no hand opens
     await s.loop.start();
     expect(await claim(s, s.newcomer("dave"), 1)).toEqual({ ok: true });
-    await until(() => holds(s).length === 1, "the hold");
+    await until(() => states(s).some((st) => st.holds?.some((h) => h.claim === true)), "the hold");
     await until(() => holds(s).length === 0, "the hold to end");
     expect(seated(s, 1)).toBe(false);
     expect(await buyIn(s, s.newcomer("erin").address, 1)).toEqual({ ok: true });
@@ -404,6 +423,7 @@ describe("a claim that does not go through", () => {
     await stopping;
     expect(told(s, dave.address)).toEqual([STOPPED]);
     expect([holds(s), s.loop.state().claims]).toEqual([[], []]);
+    expect(states(s).filter((st) => (st.holds?.length ?? 0) > 0)).toEqual([]);
   });
 
   it("does not come again for five minutes after a bot was removed for that player", async () => {
@@ -423,6 +443,191 @@ describe("a claim that does not go through", () => {
     expect([sent(s, "removeSeat"), s.loop.state().claims]).toEqual([1, []]);
     ahead = CLAIM_COOLDOWN_MS + 1_000;
     expect(await claim(s, dave, 1)).toEqual({ ok: true });
+  });
+});
+
+describe("a claim and the rest of the table", () => {
+  it("keeps a freed claimed seat from everyone else before the hold exists", async () => {
+    const s = table(HEADS_UP, [1]);
+    const [dave, erin] = [s.newcomer("dave"), s.newcomer("erin")];
+    await s.loop.start();
+    await inHand(s);
+    const release = s.ledger.holdWrites();
+    expect(await claim(s, dave, 1)).toEqual({ ok: true });
+    s.loop.startVote(s.at(0), { type: "startVote", table: 1, motion: { kind: "removeBot", seat: 1 } });
+    // Queued while the vote's removal holds the request queue, so it runs before the claim step.
+    let stranger: ReturnType<typeof buyIn> | null = null;
+    const real = s.ledger.removeSeat.bind(s.ledger);
+    vi.spyOn(s.ledger, "removeSeat").mockImplementationOnce((id, seat) => {
+      stranger = buyIn(s, erin.address, 1);
+      return real(id, seat);
+    });
+    release();
+    await until(() => stranger !== null, "the stranger's buy-in");
+    expect(await (stranger as unknown as ReturnType<typeof buyIn>)).toEqual(REJECTED("Someone asked for that seat."));
+    await until(() => holds(s).length === 1, "the hold");
+    expect(holds(s)).toEqual([{ seat: 1, username: "dave", claim: true }]);
+  });
+
+  it("lets the claimant buy into the claimed seat that freed itself", async () => {
+    const s = table(HEADS_UP, [1]);
+    const dave = s.newcomer("dave");
+    await s.loop.start();
+    await inHand(s);
+    const release = s.ledger.holdWrites();
+    expect(await claim(s, dave, 1)).toEqual({ ok: true });
+    s.loop.startVote(s.at(0), { type: "startVote", table: 1, motion: { kind: "removeBot", seat: 1 } });
+    let own: ReturnType<typeof buyIn> | null = null;
+    const real = s.ledger.removeSeat.bind(s.ledger);
+    vi.spyOn(s.ledger, "removeSeat").mockImplementationOnce((id, seat) => {
+      // The bot's scripted turns end with its seat, now that the hand is over.
+      if (s.players[1]) s.players[1].spec.seat = -1;
+      own = buyIn(s, dave.address, 1);
+      return real(id, seat);
+    });
+    release();
+    await until(() => seated(s, 1) && s.loop.state().claims?.length === 0, "dave seated");
+    expect(await (own as unknown as ReturnType<typeof buyIn>)).toEqual({ ok: true });
+    expect(told(s, dave.address)).toEqual([]);
+  });
+
+  it("refuses a claim from a player a seat is held for", async () => {
+    const s = table([human(0, { stack: 10n }), human(1), human(2)], [1], { config: { handFee: 10n } });
+    await s.loop.start();
+    await until(() => holds(s).length === 1 && s.loop.state().hand?.turn != null, "the hold and a hand");
+    s.ledger.core.lobby.set(s.at(0).toLowerCase(), 1_000n);
+    expect(await claim(s, s.at(0), 1)).toEqual(REJECTED("A seat is held for you. Sit there."));
+    expect([s.loop.state().claims, holds(s).map((h) => h.seat), sent(s, "removeSeat")]).toEqual([[], [0], 1]);
+  });
+
+  it("refuses a claim from a wallet whose requests the chain refused too often", async () => {
+    const s = table(HEADS_UP, [1], { config: { maxSeats: 3 } });
+    if (s.players[0]) s.players[0].online = false; // no hand opens
+    const dave = s.newcomer("dave");
+    await s.loop.start();
+    for (let i = 0; i < 2; i++) {
+      s.ledger.core.failNext.add("buyIn");
+      expect(await buyIn(s, dave.address, 2)).toEqual({ ok: true });
+      await until(() => s.loop.state().pending.length === 0 && told(s, dave.address).length === i + 1, "the refusal");
+    }
+    const erin = s.newcomer("erin");
+    s.ledger.seatPlayer(2, erin.address, STACK, erin.session.address);
+    await until(() => seated(s, 2), "a full table");
+    expect(await claim(s, dave, 1)).toEqual({ ok: false, code: "RATE_LIMITED", message: "Too many of your requests were refused by the chain. Try again later." });
+    expect([s.loop.state().claims, sent(s, "removeSeat")]).toEqual([[], 0]);
+  });
+
+  it("gives the claimant a seat that came free and leaves the bot seated", async () => {
+    const s = table([human(0), human(1), human(2), human(3)], [1]);
+    const erin = s.newcomer("erin");
+    await s.loop.start();
+    await inHand(s);
+    const release = s.ledger.holdWrites();
+    expect(await claim(s, erin, 1)).toEqual({ ok: true });
+    s.ledger.externalLeave(3);
+    release();
+    await until(() => holds(s).length === 1, "the hold");
+    expect(holds(s)).toEqual([{ seat: 3, username: "erin", claim: true }]);
+    expect([sent(s, "removeSeat"), seated(s, 1), s.loop.state().claims]).toEqual([0, true, []]);
+    // No bot was removed, so the five minutes do not run.
+    s.loop.releaseSeat(erin.address);
+    s.ledger.seatPlayer(3, s.at(3), STACK, s.players[3]?.session.address ?? null);
+    await until(() => seated(s, 3), "a full table");
+    expect(await claim(s, erin, 1)).toEqual({ ok: true });
+  });
+
+  it("halts, as for a vote, when the chain refuses the removal of a bot that still sits", async () => {
+    const s = table(HEADS_UP, [1]);
+    if (s.players[0]) s.players[0].online = false;
+    const dave = s.newcomer("dave");
+    await s.loop.start();
+    s.ledger.core.failNext.add("removeSeat");
+    expect(await claim(s, dave, 1)).toEqual({ ok: true });
+    await until(() => s.loop.status === "halted", "the halt");
+    expect(told(s, dave.address)).toEqual([STOPPED]);
+    expect([s.loop.state().claims, holds(s), seated(s, 1)]).toEqual([[], [], true]);
+  });
+
+  it("drops the claim without halting when the chain cannot be read at the gap", async () => {
+    const s = table(HEADS_UP, [1]);
+    const dave = s.newcomer("dave");
+    await s.loop.start();
+    await inHand(s);
+    const release = s.ledger.holdWrites();
+    expect(await claim(s, dave, 1)).toEqual({ ok: true });
+    vi.spyOn(s.ledger, "claimBlocker").mockRejectedValueOnce(new Error("fetch failed"));
+    release();
+    await until(() => s.loop.state().handsPlayed >= 2, "more hands");
+    expect(told(s, dave.address)).toEqual(["Your claim could not be checked. Try again."]);
+    expect([s.ledger.core.halted, s.loop.state().claims, sent(s, "removeSeat")]).toEqual([null, [], 0]);
+  });
+
+  it("holds the seat of a claimed bot that busts in the hand", async () => {
+    const s = table(HEADS_UP, [1]);
+    const dave = s.newcomer("dave");
+    await s.loop.start();
+    await inHand(s);
+    // Who wins a hand is not scripted: the bust is the contract freeing the bot's seat at the settle.
+    const real = s.ledger.settle.bind(s.ledger);
+    vi.spyOn(s.ledger, "settle").mockImplementationOnce(async (handId, seed) => {
+      const done = await real(handId, seed);
+      s.ledger.core.seats.delete(1);
+      return done;
+    });
+    const release = s.ledger.holdWrites();
+    expect(await claim(s, dave, 1)).toEqual({ ok: true });
+    release();
+    await until(() => holds(s).length === 1, "the hold");
+    expect(holds(s)).toEqual([{ seat: 1, username: "dave", claim: true }]);
+    expect(sent(s, "removeSeat")).toBe(0);
+  });
+
+  it("stores nothing when the table stops while the claim is checked", async () => {
+    const s = table(HEADS_UP, [1]);
+    const dave = s.newcomer("dave");
+    await s.loop.start();
+    await inHand(s);
+    let answer = (): void => undefined;
+    const read = vi.spyOn(s.ledger, "claimBlocker").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          answer = () => resolve(null);
+        }),
+    );
+    const pending = claim(s, dave, 1);
+    await until(() => read.mock.calls.length === 1, "the check");
+    const stopping = s.loop.stop(0);
+    answer();
+    expect(await pending).toEqual(REJECTED("This table is stopping."));
+    await stopping;
+    expect([s.loop.state().claims, told(s, dave.address), sent(s, "removeSeat")]).toEqual([[], [], 0]);
+  });
+
+  it("drops the claim of a player who sits by then: in another seat with a word, in the claimed one without", async () => {
+    const s = table(THREE, [2]);
+    const [dave, erin] = [s.newcomer("dave"), s.newcomer("erin")];
+    await s.loop.start();
+    await inHand(s);
+    let release = await gap(s);
+    expect(await claim(s, dave, 2)).toEqual({ ok: true });
+    // Seat 0's scripted turns pass to dave.
+    if (s.players[0]) s.players[0].spec.seat = -1;
+    dave.spec.seat = 0;
+    s.ledger.externalLeave(0);
+    s.ledger.seatPlayer(0, dave.address, STACK, dave.session.address);
+    release();
+    await until(() => s.loop.state().claims?.length === 0, "the claim to end");
+    expect(told(s, dave.address)).toEqual(["You already have a seat or a request at this table."]);
+
+    await inHand(s);
+    release = await gap(s);
+    expect(await claim(s, erin, 2)).toEqual({ ok: true });
+    if (s.players[2]) s.players[2].spec.seat = -1;
+    s.ledger.externalLeave(2);
+    s.ledger.seatPlayer(2, erin.address, STACK, erin.session.address);
+    release();
+    await until(() => s.loop.state().claims?.length === 0, "the claim to end");
+    expect([told(s, erin.address), holds(s), sent(s, "removeSeat")]).toEqual([[], [], 0]);
   });
 });
 

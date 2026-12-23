@@ -100,6 +100,8 @@ const PENDING_POLL_MS = 20;
 /** An owner whose relayed buy-ins or leaves revert this often within the window is refused more: each revert costs the relayer gas and holds the table. */
 const MAX_REVERTS_PER_OWNER = 2;
 const REVERT_WINDOW_MS = 10 * 60_000;
+/** What a buy-in and a claim answer to such an owner. */
+const REVERT_LIMITED_MESSAGE = "Too many of your requests were refused by the chain. Try again later.";
 /** How long a stopping table waits for the players of its running hand. */
 export const STOP_HAND_GRACE_MS = 15_000;
 /** A seat that timed out on every turn it had, this many hands running, is removed before the next hand opens. */
@@ -389,12 +391,15 @@ export class TableLoop {
     return this.#serial(async () => {
       const closedInQueue = this.#closedReply();
       if (closedInQueue !== null) return closedInQueue;
-      if (this.#revertLimited(owner)) return refuse("RATE_LIMITED", "Too many of your requests were refused by the chain. Try again later.");
+      if (this.#revertLimited(owner)) return refuse("RATE_LIMITED", REVERT_LIMITED_MESSAGE);
       const config = this.#config as OnChainTableConfig;
       const amount = BigInt(msg.amount);
       if (msg.seat >= config.maxSeats) return refuse("REJECTED", "No such seat.");
       if (amount < config.minBuyIn || amount > config.maxBuyIn) return refuse("REJECTED", "The buy-in is outside the table's range.");
       if (this.#seatTaken(msg.seat)) return refuse("REJECTED", "That seat is taken.");
+      // A claimed seat can come free on its own (a bust, a vote, an idle bot) before the claim step holds it.
+      const claim = this.#claims.onSeat(msg.seat);
+      if (claim !== undefined && lower(claim.owner) !== lower(owner)) return refuse("REJECTED", "Someone asked for that seat.");
       if (this.#seatHolds.blocks(msg.seat, owner)) return refuse("REJECTED", "That seat is held for its player for a minute.");
       if (this.#holds(owner)) return refuse("REJECTED", "You already have a seat or a request at this table.");
       if (this.#pending.length >= MAX_PENDING_PER_TABLE) return refuse("RATE_LIMITED", "Too many requests are queued.");
@@ -465,6 +470,8 @@ export class TableLoop {
     return this.#serial(async () => {
       const early = this.#closedReply();
       if (early !== null) return early;
+      // Its buy-in would be refused after the bot had gone.
+      if (this.#revertLimited(owner)) return refuse("RATE_LIMITED", REVERT_LIMITED_MESSAGE);
       const why = this.#claimRefusal(owner, msg.seat) ?? (await this.#claimProblem(owner));
       if (why !== null) return refuse("REJECTED", why);
       const closedMeanwhile = this.#closedReply();
@@ -483,15 +490,27 @@ export class TableLoop {
     if (seat >= maxSeats) return "No such seat.";
     if (this.#holds(owner)) return "You already have a seat or a request at this table.";
     if (this.#claims.of(owner) !== undefined) return "You already asked for a seat at this table.";
-    const held = new Set(this.#seatHolds.view().map((h) => h.seat));
-    const free = (i: number): boolean => !this.#seatTaken(i) && !held.has(i) && this.#claims.onSeat(i) === undefined;
-    if (Array.from({ length: maxSeats }, (_, i) => i).some(free)) return "A seat is free at this table. Sit there.";
+    // A new hold would take the place of the one the owner has, and a bot would have gone for nothing.
+    if (this.#seatHolds.has(owner)) return "A seat is held for you. Sit there.";
+    if (this.#freeSeat() !== undefined) return "A seat is free at this table. Sit there.";
     if ([...this.#seats.values()].some((s) => this.#askedToLeave(s.seat, s.owner))) return "A seat frees up after this hand.";
     const bot = this.#seats.get(seat);
     if (bot === undefined || !this.isBot(bot.owner)) return "There is no bot in that seat.";
     if (this.#claims.onSeat(seat) !== undefined) return "Someone else already asked for that seat.";
     if (this.#claims.removedLately(owner)) return "You took a bot's seat here a moment ago. Try again in a few minutes.";
     return null;
+  }
+
+  /** The first seat nobody sits in, is on the way to, has held or has claimed. */
+  #freeSeat(own?: SeatClaim): number | undefined {
+    const { maxSeats } = this.#config as OnChainTableConfig;
+    return Array.from({ length: maxSeats }, (_, i) => i).find((i) => this.#isFree(i, own));
+  }
+
+  /** `own` is the claim being applied, which does not count against its own seat. */
+  #isFree(seat: number, own?: SeatClaim): boolean {
+    const claim = this.#claims.onSeat(seat);
+    return !this.#seatTaken(seat) && !this.#seatHolds.view().some((h) => h.seat === seat) && (claim === undefined || claim === own);
   }
 
   /** A read that fails refuses the claim; it must not halt the table. */
@@ -532,26 +551,29 @@ export class TableLoop {
         ? "You already have a seat or a request at this table."
         : await this.#claimProblem(owner);
     if (gone()) return;
-    const holder = this.#seats.get(seat);
-    const taken = (holder !== undefined && !this.isBot(holder.owner)) || this.#seatHolds.blocks(seat, owner);
-    const why = problem ?? (taken ? "That seat was taken." : null);
-    if (why !== null) {
-      this.#claims.drop(claim);
-      this.#tell(owner, why);
-      return this.#publish();
-    }
-    // Already free when a vote or an idle removal got there first.
-    if (holder !== undefined) {
+    if (problem !== null) return this.#refuseClaim(claim, problem);
+    // The claimed seat itself when a vote or an idle removal got there first, else one that came free since the claim was made.
+    let target = this.#isFree(seat, claim) ? seat : this.#freeSeat(claim);
+    if (target === undefined) {
+      const holder = this.#seats.get(seat);
+      if (holder === undefined || !this.isBot(holder.owner)) return this.#refuseClaim(claim, "That seat was taken.");
       if (await this.#removeSeat(holder, "A player took this seat.")) this.#claims.noteRemoval(owner);
       this.#timeouts.forget(seat);
       this.#seats.delete(seat);
       // Cancelled or stopped while it was on its way: the seat is held for nobody.
       if (gone()) return this.#reload();
+      target = seat;
     }
     // The hold exists before anything publishes the seat as free.
     this.#claims.drop(claim);
-    this.#seatHolds.add(seat, owner, username, true);
+    this.#seatHolds.add(target, owner, username, true);
     await this.#reload();
+  }
+
+  #refuseClaim(claim: SeatClaim, why: string): void {
+    this.#claims.drop(claim);
+    this.#tell(claim.owner, why);
+    this.#publish();
   }
 
   #dropClaims(): void {

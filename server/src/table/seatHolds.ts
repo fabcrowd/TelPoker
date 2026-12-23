@@ -31,6 +31,10 @@ export class SeatHolds {
     return this.#live().some((h) => h.seat === seat && h.owner !== owner.toLowerCase());
   }
 
+  has(owner: Address): boolean {
+    return this.#live().some((h) => h.owner === owner.toLowerCase());
+  }
+
   release(owner: Address): void {
     if (this.#drop(owner.toLowerCase())) this.options.changed();
   }
