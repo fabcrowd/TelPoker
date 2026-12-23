@@ -11,6 +11,30 @@ export const TX_REPLACED = "Your transaction was canceled or replaced in your wa
 export const TX_REPLACED_MONEY_IN = `${TX_REPLACED} Check your lobby balance before you send it again.`;
 /** A wallet asked for a nonce may never answer, and the receipt polling waits on the question. */
 const WALLET_NONCE_WAIT_MS = 4000;
+/** A send waits no longer than this for the reader's gas estimate. */
+const GAS_ESTIMATE_WAIT_MS = 4000;
+/** Half as much again: the state can move between the estimate and inclusion, and unused gas is not charged. */
+const withGasMargin = (estimate: bigint): bigint => (estimate * 3n) / 2n;
+
+/**
+ * The gas limit to name for a call, from the reader's own estimate. A wallet whose own estimate fails shows no fee; MetaMask uses a
+ * named limit as it is given and then does not depend on its own estimate. Null when the reader cannot tell in time, or the call would revert: the wallet then does as it always did.
+ */
+export async function gasLimitFor(reader: Eip1193Provider, from: string, call: CallData): Promise<bigint | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const late = new Promise<null>((done) => void (timer = setTimeout(() => done(null), GAS_ESTIMATE_WAIT_MS)));
+    const params = [{ from, to: call.to, data: call.data, ...(call.value !== undefined ? { value: numberToHex(call.value) } : {}) }];
+    const answer: unknown = await Promise.race([reader.request({ method: "eth_estimateGas", params }), late]);
+    if (typeof answer !== "string" || !/^0x[0-9a-f]+$/i.test(answer)) return null;
+    const estimate = BigInt(answer);
+    return estimate > 0n ? withGasMargin(estimate) : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Deposits and key requests, by the labels the cashier and renewKey.ts give them. */
 export const isMoneyIn = (label: string): boolean => label.startsWith("Add ") || label === "Renew session key";

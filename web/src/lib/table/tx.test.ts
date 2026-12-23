@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { UNPERMITTED_MESSAGE, WRONG_NETWORK_MESSAGE, type Eip1193Provider } from "../wallet";
 import { forceExitCall, requestLeaveDirectCall, turnTimeoutCall, voidHandCall, type CallData, type ChainContext } from "./chain";
 import { CONFIG } from "./fixtures";
-import { sendAndTrack, sendFailureOutcome } from "./tx";
+import { gasLimitFor, sendAndTrack, sendFailureOutcome } from "./tx";
 
 const HASH = `0x${"ab".repeat(32)}`;
 const call = { to: "0x1111111111111111111111111111111111111111", data: "0x" } as const;
@@ -118,12 +118,51 @@ describe("the gas limit of a sent call", () => {
     ["timeout", turnTimeoutCall(ctx, 7n), 500_000n],
     ["voidHand", voidHandCall(ctx, 7n), 800_000n],
     ["forceExit", forceExitCall(ctx, 1), 800_000n],
+    ["requestLeaveDirect", requestLeaveDirectCall(ctx, 1), 150_000n],
   ])("%s carries its own limit as a hex quantity, so the wallet needs no estimate", async (_name, exitCall, gas) => {
     expect((await sentRequest(exitCall)).gas).toBe(numberToHex(gas));
   });
-  it("leaves the limit to the wallet for a call without one, the leave request included", async () => {
+  it("leaves the limit to the wallet for a call without one", async () => {
     expect(await sentRequest(call)).not.toHaveProperty("gas");
-    expect(await sentRequest(requestLeaveDirectCall(ctx, 1))).not.toHaveProperty("gas");
+  });
+});
+
+describe("gasLimitFor, the limit the page names from an estimate", () => {
+  const FROM = "0x00000000000000000000000000000000000000d4";
+  const deposit: CallData = { to: "0x1111111111111111111111111111111111111111", data: "0x1234", value: 2_000_000_000_000_000n };
+  const readerThat = (estimate: () => unknown) => ({ request: vi.fn(async (_call: { method: string; params?: unknown }): Promise<unknown> => estimate()) });
+
+  it("asks for the call as it will be sent, and gives half as much again as the estimate", async () => {
+    const reader = readerThat(() => "0x13336");
+    expect(await gasLimitFor(reader as Eip1193Provider, FROM, deposit)).toBe(117_969n);
+    expect(reader.request.mock.calls).toEqual([[{ method: "eth_estimateGas", params: [{ from: FROM, to: deposit.to, data: deposit.data, value: numberToHex(deposit.value!) }] }]]);
+  });
+
+  const unusable: [string, () => unknown][] = [
+    ["throws", () => { throw new Error("execution reverted"); }],
+    ["answers an error object", () => ({ error: { code: 3 } })],
+    ["answers 0x", () => "0x"],
+    ["answers zero", () => "0x0"],
+    ["answers a number", () => 78646],
+    ["answers a decimal string", () => "78646"],
+    ["answers null", () => null],
+  ];
+  it.each(unusable)("gives null when the reader %s", async (_name, estimate) => {
+    expect(await gasLimitFor(readerThat(estimate) as Eip1193Provider, FROM, deposit)).toBeNull();
+  });
+
+  it("gives null after 4 s of silence", async () => {
+    vi.useFakeTimers();
+    try {
+      let limit: bigint | null | undefined;
+      void gasLimitFor(readerThat(() => new Promise(() => undefined)) as Eip1193Provider, FROM, deposit).then((v) => void (limit = v));
+      await vi.advanceTimersByTimeAsync(3999);
+      expect(limit).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(limit).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -4,8 +4,9 @@ pragma solidity 0.8.30;
 import {Fixture} from "./Fixture.sol";
 import {TableVault} from "../src/TableVault.sol";
 
-/// @dev Pins the gas of the three exits a player sends from a wallet with a fixed limit. The page cannot use the wallet's
-///      estimate for them, so a call that needs more than the limit runs out of gas and the player cannot get out.
+/// @dev Pins the gas of the four exits a player sends from a wallet with a fixed limit. No estimate serves them (three wait
+///      for a contract timeout, the leave request costs more if the hand ends before it is included), so a call that needs
+///      more than the limit runs out of gas and the player cannot get out.
 ///      If one of these tests fails because the contract grew, raise the limit in web/src/lib/table/chain.ts and the
 ///      server's in server/src/table/relayer.ts (DEFAULT_GAS_LIMITS), then the constants here.
 ///      Isolation makes every call its own transaction: storage is cold and `gasTotalUsed` holds the transaction's base
@@ -15,6 +16,7 @@ import {TableVault} from "../src/TableVault.sol";
 contract ExitGasTest is Fixture {
     uint256 internal constant PAGE_VOID_LIMIT = 800_000; // voidHand and forceExit
     uint256 internal constant PAGE_TIMEOUT_LIMIT = 500_000;
+    uint256 internal constant PAGE_LEAVE_LIMIT = 150_000; // requestLeaveDirect
     /// @dev Above the 21,000 base plus the calldata of a one-argument call, so the call gets no more than the page's limit leaves it.
     uint256 internal constant TX_OVERHEAD = 22_000;
 
@@ -105,6 +107,53 @@ contract ExitGasTest is Fixture {
         }
         assertEq(_phase(HAND), AWAIT_SETTLE);
         emit log_named_uint("timeout, 9 seats folding in turn, most transaction gas", most);
+    }
+
+    /// @dev Sends seat 8's own leave request with the page's limit and returns the transaction's gas.
+    function _leaveWithPageLimit(uint32 atTable, address owner) internal returns (uint256 used) {
+        vm.prank(owner);
+        ledger.requestLeaveDirect{gas: PAGE_LEAVE_LIMIT - TX_OVERHEAD}(atTable);
+        used = vm.lastFrameGas().gasTotalUsed;
+    }
+
+    /// @dev The dear path releases the seat: it is cleared and its stack is the first credit of an empty lobby balance.
+    function _assertReleasedWithinMargin(uint32 atTable, address owner, uint256 used) internal view {
+        (address seated,,) = ledger.seatOf(atTable, uint8(SEATS - 1));
+        assertEq(seated, address(0));
+        assertGt(vault.lobbyBalance(owner), 0);
+        assertLe(used * 130, PAGE_LEAVE_LIMIT * 100, "less than 30% above the dearest leave request");
+    }
+
+    /// @dev The cheap path only marks the seat. A limit above ten times its use would cost the player on Telcoin Network.
+    function test_leaveRequestDuringAHandIsNotUnderATenthOfThePageLimit() public {
+        address owner = ownerOf(SEATS - 1);
+        uint256 used = _leaveWithPageLimit(table, owner);
+        emit log_named_uint("requestLeaveDirect during a hand, transaction gas", used);
+        (,, bool leaving) = ledger.seatOf(table, uint8(SEATS - 1));
+        assertTrue(leaving);
+        assertGt(used * 10, PAGE_LEAVE_LIMIT, "the limit is ten times the cheapest leave request");
+    }
+
+    function test_leaveRequestAtATableBetweenHandsFitsThePageLimit() public {
+        uint32 idle = _table(cfg);
+        _seat(idle, 100, uint8(SEATS - 1), BUY_IN);
+        address owner = ownerOf(100);
+        assertEq(vault.lobbyBalance(owner), 0);
+        uint256 used = _leaveWithPageLimit(idle, owner);
+        emit log_named_uint("requestLeaveDirect between hands, first credit, transaction gas", used);
+        _assertReleasedWithinMargin(idle, owner, used);
+    }
+
+    /// @dev The case the page meets when a hand settles before the request is included: hand fees wait unclaimed.
+    function test_leaveRequestAfterASettledHandFitsThePageLimit() public {
+        _playOut(HAND);
+        _settle(HAND);
+        address owner = ownerOf(SEATS - 1);
+        assertGt(ledger.unclaimedHandFees(table), 0);
+        assertEq(vault.lobbyBalance(owner), 0);
+        uint256 used = _leaveWithPageLimit(table, owner);
+        emit log_named_uint("requestLeaveDirect after a settled hand, first credit, transaction gas", used);
+        _assertReleasedWithinMargin(table, owner, used);
     }
 
     /// @dev The dearest timeout: everyone called, so the big blind's check closes the street with nine seats' bets to reset.
