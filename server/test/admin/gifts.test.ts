@@ -88,13 +88,36 @@ describe("gifts", () => {
     wallet.mine(other.hash);
     await gifts.settle();
     await gifts.settle();
+    clock += 60_000;
+    await gifts.settle();
     expect(await states()).toEqual(["sent"]);
-    clock += 31_000;
+    clock += 10 * 60_000;
     await gifts.settle();
     expect(await states()).toEqual(["replaced"]);
     await gifts.give(gift(addr(2)));
     expect([wallet.received(ALICE), wallet.received(addr(2))]).toEqual([0n, 50_000n * CHIP]);
   });
+
+  it("corrects a given-up gift whose receipt shows up late", async () => {
+    wallet.clock = () => clock;
+    wallet.receiptLagMs = 20 * 60_000;
+    await gifts.give(gift());
+    await gifts.settle();
+    clock += 11 * 60_000;
+    await gifts.settle();
+    expect(await states()).toEqual(["replaced"]);
+    clock += 11 * 60_000;
+    await gifts.settle();
+    expect([await states(), wallet.received(ALICE)]).toEqual([["confirmed"], 50_000n * CHIP]);
+  });
+
+  it("does not wait long for a receipt that never comes", async () => {
+    wallet.receiptStatus = () => new Promise(() => undefined);
+    const start = Date.now();
+    await gifts.give(gift());
+    expect(Date.now() - start).toBeLessThan(8_000);
+    expect(await states()).toEqual(["sent"]);
+  }, 15_000);
 
   it("lets one of two processes send at a time, and never brings a cancelled gift back", async () => {
     const second = reopen();

@@ -160,7 +160,7 @@ const GIFT_TEXT: Record<GiftState, { text: string; look: string }> = {
   confirmed: { text: "arrived", look: "good" },
   failed: { text: "refused by the wallet", look: "bad" },
   cancelled: { text: "not sent", look: "" },
-  replaced: { text: "not sent, another transaction took its place", look: "bad" },
+  replaced: { text: "probably not sent, check the player's wallet before you give again", look: "bad" },
 };
 
 const giftsView = (rows: readonly GiftRow[] | null): Html =>

@@ -13,11 +13,14 @@ export const MAX_GIFT_WEI = 10n ** 18n;
 export const GIFTS_SHOWN = 25;
 const REBROADCAST_AFTER_MS = 30_000;
 /** A gift whose nonce was used by another transaction is given up only when this is seen twice, this far apart. */
-const REPLACED_AFTER_MS = 30_000;
+const REPLACED_AFTER_MS = 10 * 60_000;
+/** Receipts can show up late, so the newest given-up gifts are looked at again. */
+const REPLACED_LOOKED_AT = 3;
 /** Far longer than signing may take, so a row this old was left by a process that ended. */
 const RESERVED_LEFT_MS = 60_000;
 /** The web host gives up on a request after some 26 s, so every step has a limit and a late gift does not start. */
 const CHAIN_STEP_MS = 3_000;
+const RECEIPT_WAIT_MS = 5_000;
 const START_WITHIN_MS = 10_000;
 
 /** The dashboard owns this table and makes it itself, so that it can be updated without the game server. */
@@ -134,6 +137,7 @@ export class Gifts {
   /** Looks at the open gift, if there is one, and notes how it ended. Never rejects. Calls during a look share it. */
   settle(): Promise<void> {
     this.#settling ??= this.#inTurn(async () => void (await this.#settleOpen()))
+      .then(() => this.#lookAgain())
       .catch((error: unknown) => this.#deps.log(reasonOf(error), "gifts: the open gift could not be checked"))
       .finally(() => {
         this.#settling = null;
@@ -166,7 +170,10 @@ export class Gifts {
     const noAnswer = (): never => {
       throw new GiftError("The chain gives no answer. Nothing was sent.");
     };
-    if (await this.#settleOpen().catch(noAnswer)) throw new GiftError(UNDER_WAY);
+    const underWay = await this.#settleOpen().catch(() => {
+      throw new GiftError("The earlier gift could not be checked. Nothing was sent.");
+    });
+    if (underWay) throw new GiftError(UNDER_WAY);
     const [balance, gas] = await within(Promise.all([wallet.balance(), wallet.transferGasWei()])).catch(noAnswer);
     if (balance < amountWei + gas) throw new GiftError("The gift wallet does not hold enough. Nothing was sent.");
 
@@ -187,7 +194,7 @@ export class Gifts {
     if (stored.length === 0) throw new GiftError("The gift was cancelled meanwhile. Nothing was sent.");
     // After an error the node may hold the transfer all the same. The chain decides, here or at a later look.
     await within(wallet.broadcast(signed.serialized)).catch((error: unknown) => log(reasonOf(error), "gifts: the broadcast gave no answer"));
-    const status = await wallet.receiptStatus(signed.hash).catch(() => null);
+    const status = await within(wallet.receiptStatus(signed.hash), RECEIPT_WAIT_MS).catch(() => null);
     if (status !== null) await this.#mark(id, status === "success" ? "confirmed" : "failed");
   }
 
@@ -232,6 +239,16 @@ export class Gifts {
       await within(wallet.broadcast(raw)).catch((error: unknown) => log(reasonOf(error), "gifts: the repeated broadcast was not taken"));
     }
     return underWay;
+  }
+
+  /** Corrects a given-up gift that landed after all. It holds up no gift, so it runs outside the queue. */
+  async #lookAgain(): Promise<void> {
+    const { db, wallet } = this.#deps;
+    const rows = await db.query<{ id: string; tx_hash: Hex }>(`select id, tx_hash from admin_gifts where state = 'replaced' order by created_at desc limit ${REPLACED_LOOKED_AT}`);
+    for (const { id, tx_hash: hash } of rows) {
+      const status = await within(wallet.findReceipt(hash));
+      if (status !== null) await db.query("update admin_gifts set state = $2 where id = $1 and state = 'replaced'", [id, status === "success" ? "confirmed" : "failed"]);
+    }
   }
 
   async #mark(id: string, state: GiftState): Promise<void> {
