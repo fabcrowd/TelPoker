@@ -2,7 +2,7 @@
 
 import { parseWeiString, type HandResultView, type HandStage, type PublicTableState } from "@telcoinpoker/shared";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { potOddsPercent } from "../../lib/table/odds";
+import { potOddsPercent, winnableWei } from "../../lib/table/odds";
 import { bandLayout, PORTRAIT_MAX_PX } from "../../lib/table/layout";
 import { exactLabel, amountText, unitText, type AmountContext } from "../../lib/table/amounts";
 import { cannotCoverFee, STACK_UNDER_FEE_TEXT, turnDeadlineMs } from "../../lib/table/fee";
@@ -167,7 +167,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
 
   const column = band.mode === "column" && !portrait;
   const callWei = turn && mine && turn.legal.call !== null ? parseWeiString(turn.legal.call) : null;
-  const potWei = hand ? parseWeiString(hand.pot) : 0n;
+  const potWei = mySeat !== null && callWei !== null ? winnableWei(state.seats, mySeat, callWei) : 0n;
   const amounts: AmountContext = { units, bigBlind: state.rules.bigBlind };
   const shownAmount = (wei: string | bigint): string => amountText(wei, amounts).text;
   // Between hands: what the last hand paid, for a player at the table.

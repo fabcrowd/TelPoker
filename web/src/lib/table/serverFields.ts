@@ -38,12 +38,34 @@ export function readActions(hand: PublicHandView): ServerAction[] | null {
   return [...raw].sort((a, b) => a.seq - b.seq);
 }
 
-/** The pots in award order, or null when the result does not carry them. */
+const winnerSeats = (pot: ServerPot): string => pot.winners.map((w) => w.seat).sort((a, b) => a - b).join(",");
+
+/**
+ * The engine makes a pot per distinct amount put in, also when only a folded seat put in the smaller one, so two neighbours
+ * can be one pot to a player. Shown as one when the same seats won them. Display only: no seat's sum changes.
+ */
+function mergePots(pots: readonly ServerPot[]): ServerPot[] {
+  const out: ServerPot[] = [];
+  for (const pot of pots) {
+    const last = out.at(-1);
+    if (last === undefined || winnerSeats(last) !== winnerSeats(pot)) {
+      out.push(pot);
+      continue;
+    }
+    out[out.length - 1] = {
+      amount: (BigInt(last.amount) + BigInt(pot.amount)).toString(),
+      winners: last.winners.map((w) => ({ seat: w.seat, amount: pot.winners.reduce((sum, x) => (x.seat === w.seat ? sum + BigInt(x.amount) : sum), BigInt(w.amount)).toString() })),
+    };
+  }
+  return out;
+}
+
+/** The pots as shown, in award order, or null when the result does not carry them. */
 export function readPots(result: HandResultView): ServerPot[] | null {
   const raw = (result as unknown as { pots?: unknown }).pots;
   if (!Array.isArray(raw) || raw.length === 0) return null;
   const ok = raw.every(
     (p) => typeof p === "object" && p !== null && wei((p as ServerPot).amount) && Array.isArray((p as ServerPot).winners) && (p as ServerPot).winners.every((w) => int(w.seat) && wei(w.amount)),
   );
-  return ok ? (raw as ServerPot[]) : null;
+  return ok ? mergePots(raw as ServerPot[]) : null;
 }
