@@ -6,6 +6,7 @@ import { unitName } from "../../lib/unit";
 import { feeText } from "../../lib/table/fee";
 import { BarStatus, FULL_BAR_PX, useWindowAtLeast, type BarStatusProps } from "./BarStatus";
 import { MuteButton } from "./MuteButton";
+import { ChatBadge, ChatIcon } from "../chat/ChatGlance";
 import styles from "./Table.module.css";
 
 const HAND_DIGITS_SHOWN = 6;
@@ -97,7 +98,7 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
       </div>
       <div className={styles.topRight}>
         {full ? <BarStatus {...status} /> : null}
-        <button type="button" className={full ? "tp-btn small" : `tp-iconbtn ${styles.menuBtn}`} aria-label={full ? undefined : `Table menu${unread > 0 ? `, chat${unreadText}` : ""}`} onPointerDown={() => { gesture.current = !drawerOpen; }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") gesture.current = !drawerOpen; }} onClick={() => { onToggleDrawer(gesture.current ?? !drawerOpen); gesture.current = null; }} aria-expanded={drawerOpen} aria-controls="table-drawer" data-testid="toggle-drawer">
+        <button type="button" className={full ? "tp-btn small" : `tp-iconbtn ${styles.menuBtn}`} aria-label={full ? undefined : "Table menu"} onPointerDown={() => { gesture.current = !drawerOpen; }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") gesture.current = !drawerOpen; }} onClick={() => { onToggleDrawer(gesture.current ?? !drawerOpen); gesture.current = null; }} aria-expanded={drawerOpen} aria-controls="table-drawer" data-testid="toggle-drawer">
           {full ? (
             "Cashier"
           ) : (
@@ -105,14 +106,13 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
               <path d="M4 7h16M4 12h16M4 17h16" />
             </svg>
           )}
-          {!full && unread > 0 ? <span className={styles.unread} data-testid="chat-unread" /> : null}
         </button>
-        {full && chat ? (
-          <button type="button" className={`tp-btn small quiet ${styles.chatBtn}`} onClick={chat.onToggle} aria-label={`Chat${unreadText}`} aria-expanded={chat.open} aria-controls="table-drawer" data-hotkeys="off" data-testid="open-chat">
-            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 5h16v11H11l-5 4v-4H4z" />
-            </svg>
-            {unread > 0 ? <span className={styles.unread} data-testid="chat-unread" /> : null}
+        {chat ? (
+          <button type="button" className={`${full ? "tp-btn small quiet" : "tp-iconbtn"} ${styles.chatBtn}`} onClick={chat.onToggle} aria-label={`Chat${unreadText}`} aria-expanded={chat.open} aria-controls="table-drawer" data-hotkeys="off" data-testid="open-chat">
+            <span className={styles.chatIcon}>
+              <ChatIcon size={full ? 16 : 18} />
+              <ChatBadge count={unread} />
+            </span>
           </button>
         ) : null}
         {full && onToggleMuted ? <MuteButton muted={muted} onToggle={onToggleMuted} /> : null}

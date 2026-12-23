@@ -27,7 +27,9 @@ import { verifyDeckOnChain } from "../../lib/table/verifyDeck";
 import chatStyles from "../chat/Chat.module.css";
 import { ChatPanel } from "../chat/ChatPanel";
 import { connectedText } from "../chat/connectedText";
-import { useTableChat } from "../chat/useTableChat";
+import { ChatGlance } from "../chat/ChatGlance";
+import { useChatRoom } from "../chat/useChatRoom";
+import { useSpeech } from "../../lib/chat/useSpeech";
 import { ActionArea, type ActionAreaProps } from "./ActionArea";
 import { TestnetBanner, TrustFacts } from "./Banners";
 import { BarStatus, FULL_BAR_PX, useWindowAtLeast } from "./BarStatus";
@@ -149,7 +151,8 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const commitment = useCommitmentCheck(chain, hole);
 
   const username = session.me?.profile?.username ?? null;
-  const { chat, unread, hidden, hide, showAll } = useTableChat(username, drawerOpen && drawerTab === "chat");
+  const { chat, shown: chatShown, unread, markRead, hidden, hide, showAll } = useChatRoom(username, drawerOpen && drawerTab === "chat");
+  const speech = useSpeech(chatShown, chat.phase === "on");
   const mySeatView = state && username ? state.seats.find((s) => s.username === username) : undefined;
   const mySeat = mySeatView?.seat ?? null;
   const myPendingBuyIn = state && username ? state.pending.some((p) => p.kind === "buyIn" && p.username === username) : false;
@@ -278,7 +281,11 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const dismissKeyPrompt = useCallback(() => setKeyPromptDismissed(true), []);
   const openSettings = useCallback(() => openDrawerAt("settings"), [openDrawerAt]);
   const chatOpen = drawerOpen && drawerTab === "chat";
-  const onToggleChat = useCallback((): void => (chatOpen ? closeDrawer() : openDrawerAt("chat", chat.you === "ok" ? "chat-input" : undefined)), [chatOpen, closeDrawer, openDrawerAt, chat.you]);
+  // On a narrow screen the field does not take the focus: the phone's keyboard would cover the messages.
+  const chatFocus = chat.you === "ok" && fullBar ? "chat-input" : undefined;
+  const openChat = useCallback((): void => openDrawerAt("chat", chatFocus), [openDrawerAt, chatFocus]);
+  const onToggleChat = useCallback((): void => (chatOpen ? closeDrawer() : openChat()), [chatOpen, closeDrawer, openChat]);
+  const chatGlance = chat.phase === "on" ? { messages: chatShown, unread, onOpen: openChat } : null;
   const openReceipt = useCallback(() => openDrawerAt("receipt"), [openDrawerAt]);
   const openTrustFacts = useCallback(() => openDrawerAt("help", undefined, "trust-note"), [openDrawerAt]);
   // The bar's button is the cashier's; on a narrow screen it is the menu, which comes back on the tab the player left.
@@ -336,6 +343,24 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const unlisted = !remembered && config !== null && config.tables.length > 0 && !config.tables.some((t) => t.table === tableId);
   const noTable = rawState === null && (unlisted || socket.noticeCode === "UNKNOWN_TABLE");
 
+  // On the wide stage the corner belongs to the chat, so what the player must do first is asked where the action buttons are.
+  const promptInBand = !portrait && state !== null && !remembered;
+  const stepPrompt = !session.me ? (
+    <span className={styles.pickBar}>
+      <button type="button" className="tp-btn primary" onClick={() => void session.signIn()} data-testid="connect-button">
+        Sign in with your wallet
+      </button>
+      <span>{botsWait ? "to take a seat. Bots join when you sit." : "to take a seat."}</span>
+      <Link href="/login">Sign-in page</Link>
+    </span>
+  ) : session.me.profile && !session.chainOk ? (
+    <span className={styles.pickBar}>
+      Your wallet is not on {session.networkName}.
+      <button type="button" className="tp-btn chain" onClick={() => void session.switchChain()} data-testid="switch-network">
+        Switch network
+      </button>
+    </span>
+  ) : null;
   const connectionText = `${socket.connected ? "Connected to the table." : "Connecting to the table..."} ${account ? `Wallet connected${socket.authed ? " and session key proven" : ""}.` : "Watching as a spectator."}`;
   const barStatus = { me: session.me, lobby: session.lobby, decision: session.decision, keyExpiry: session.keyExpiry ?? null, onRenewKey: askForKey };
 
@@ -371,7 +396,12 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
           />
         )}
       </Ticker>
-      <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`}>
+      <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`} data-ticker={portrait && chatGlance !== null ? "true" : undefined}>
+        {portrait && chatGlance ? (
+          <div className={chatStyles.ticker}>
+            <ChatGlance {...chatGlance} testId="chat-ticker" />
+          </div>
+        ) : null}
         <div className={styles.roomWrap} data-testid={state ? "table-view" : undefined} data-status={state?.status}>
           {noTable ? (
             <NoSuchTable tableId={tableId} />
@@ -397,6 +427,9 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
                   sitting={sitting}
                   keyPending={keyPending}
                   leaving={leaving}
+                  chat={chatGlance && !chatOpen ? { ...chatGlance, onRead: markRead } : null}
+                  speech={speech}
+                  onOpenChat={openChat}
                 />
               )}
             </Ticker>
@@ -440,7 +473,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
               hidden={cashierOpen}
             />
           ) : null}
-          {!noTable && !walletOnly && (!session.me || !session.me.profile || !session.chainOk) ? (
+          {!noTable && !walletOnly && !promptInBand && (!session.me || !session.me.profile || !session.chainOk) ? (
             <div className={`tp-panel-raised ${styles.prompt}`}>
               {!session.me && remembered ? (
                 <>
@@ -474,7 +507,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={profilePrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={mySeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={(promptInBand ? stepPrompt : null) ?? profilePrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={mySeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} />

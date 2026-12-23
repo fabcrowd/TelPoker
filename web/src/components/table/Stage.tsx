@@ -16,7 +16,7 @@ import { motionMult } from "../../lib/table/motion";
 import { ChipStack } from "./ChipStack";
 import type { CommitmentCheck } from "../../lib/table/commitment";
 import { turnDeadlineMs } from "../../lib/table/fee";
-import { compactLogBox, remainingPotsBox, resultRowPlan, revealShift, fitStage, LAYOUTS, seatSlots, slotOf, tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
+import { bubbleOverRevealed, CHAT_DOCK_MAX_SEATS, chatDockBox, compactLogBox, remainingPotsBox, resultRowPlan, revealShift, fitStage, LAYOUTS, seatSlots, slotOf, tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
 import type { TableSettings } from "../../lib/table/settings";
 import type { OwnHole } from "../../lib/table/useTableSocket";
 import { CompactLog } from "./ActionLog";
@@ -26,6 +26,10 @@ import { cardsOnTable, holeDealt, isMucked, type TableCards } from "../../lib/ta
 import { SeatView } from "./SeatView";
 import { LOW_CLOCK_MS } from "./turnClock";
 import { withBotTags } from "../BotTag";
+import type { ChatMessageView } from "@telcoinpoker/shared";
+import chatStyles from "../chat/Chat.module.css";
+import { FeltChat, type GlanceProps } from "../chat/ChatGlance";
+import { SpeechBubble } from "../chat/SpeechBubble";
 import styles from "./Table.module.css";
 
 const EMPTY_TRACKER = emptyTracker();
@@ -36,6 +40,11 @@ const OVERLAP = "calc(var(--card-w) * -0.25)";
 const HERO_CARD_STYLES: readonly CSSProperties[] = [{ rotate: FAN[0] }, { rotate: FAN[1], marginLeft: OVERLAP }];
 
 export interface StageProps {
+  /** The chat in the free corner of the wide felt; null while the drawer shows it, or when there is no chat. */
+  chat?: (GlanceProps & { onRead: () => void }) | null;
+  /** What players wrote in the last seconds, by username: a bubble at their seat. */
+  speech?: ReadonlyMap<string, ChatMessageView>;
+  onOpenChat?: () => void;
   state: PublicTableState;
   mySeat: number | null;
   hole: OwnHole | null;
@@ -328,6 +337,19 @@ export function Stage(props: StageProps) {
             <CompactLog tracker={props.logTracker ?? props.tracker} amounts={amounts} />
           </div>
         ) : null}
+        {layoutName === "land" && props.chat && count <= CHAT_DOCK_MAX_SEATS ? (
+          <div className={chatStyles.feltBox} style={{ left: chatDockBox(L).x, top: chatDockBox(L).y, width: chatDockBox(L).w, height: chatDockBox(L).h }}>
+            <FeltChat {...props.chat} />
+          </div>
+        ) : null}
+        {state.seats.map((s) => {
+          const said = props.speech?.get(s.username);
+          if (!said || !props.onOpenChat) return null;
+          const at = slots.seats[slot(s.seat)] ?? L.pot;
+          const side = slots.side[slot(s.seat)] ?? "c";
+          if (revealOf(settled, s.seat, mySeat, null) !== null && bubbleOverRevealed(L, at, side, settings.cards, textScale)) return null;
+          return <SpeechBubble key={`speech${said.id}`} message={said} layout={L} at={at} side={side} isHero={mySeat === s.seat} seatNo={s.seat} fit={textScale} onOpen={props.onOpenChat} />;
+        })}
         {ownHole ? (
           <div className={`${styles.pos} ${styles.heroHand}`} style={place(L.hero)} data-testid="own-hole" data-check={commitment ?? "pending"}>
             <div className={styles.heroCards}>
