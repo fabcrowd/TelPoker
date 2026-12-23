@@ -253,6 +253,19 @@ describe("a remembered amount is spent once", () => {
     expect(status()).toBe("Seat 3 is held for you.");
   });
 
+  // After a reload the amount must last until the table and the profile have both arrived.
+  it.each([
+    ["table state", carol, null],
+    ["profile", { ...carol, me: { address: ADDRESS, profile: null } } as never, freed()],
+  ])("keeps the amount while the %s is still missing, and buys in with it", async (_, session, state) => {
+    mocks.session = session;
+    serve(state as PublicTableState);
+    const view = await show();
+    mocks.session = carol;
+    await view.next(freed());
+    expect(sent("buyIn")).toEqual([expect.objectContaining({ seat: 2, amount: (50n * TEL).toString() })]);
+  });
+
   it("forgets the amount before the automatic buy-in, so a reload does not send it again", async () => {
     const atSend: (string | null)[] = [];
     send.mockImplementation((message) => {

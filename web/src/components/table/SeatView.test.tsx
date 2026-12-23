@@ -64,7 +64,7 @@ describe("SeatView feedback", () => {
 
   it("names the Take button by its seat, as two bot seats offer two", () => {
     render(<SeatView {...base} seatNo={2} seat={{ ...seat!, bot: true }} take />);
-    expect(screen.getByRole("button", { name: "Take seat 3" }).textContent).toBe("Take this seat");
+    expect(screen.getByRole("button", { name: "Take this seat, seat 3" }).textContent).toBe("Take this seat");
   });
 
   it("draws the Take button above the bot's cards, which lie over its edge on a phone", () => {
