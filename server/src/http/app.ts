@@ -60,6 +60,8 @@ const SESSION_COOKIE = "tp_session";
 const GLOBAL_LIMIT = { max: 300, timeWindow: "1 minute" } as const;
 const AUTH_LIMIT = { max: 10, timeWindow: "1 minute" } as const;
 const USERNAME_LIMIT = { max: 30, timeWindow: "1 minute" } as const;
+// A patch can read the database once per table and broadcast table state, so it gets less than the global limit.
+const PROFILE_PATCH_LIMIT = { max: 30, timeWindow: "1 minute" } as const;
 const DEFAULT_LEADERBOARD_LIMIT = 50;
 const MAX_LEADERBOARD_LIMIT = 100;
 const MAX_MESSAGE_LENGTH = 2000;
@@ -251,7 +253,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return ok(toAccount(address, await players.createProfile(address, username, country), houseBots));
   });
 
-  app.patch("/api/me/profile", async (req) => {
+  app.patch("/api/me/profile", { config: { rateLimit: PROFILE_PATCH_LIMIT } }, async (req) => {
     const address = await requireAddress(req);
     const patch = parse(patchProfileBody, req.body);
     const updated = await players.updateProfile(address, patch);

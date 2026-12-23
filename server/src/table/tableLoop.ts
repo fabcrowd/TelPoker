@@ -332,7 +332,8 @@ export class TableLoop {
    */
   refreshIdentity(owner: Address): Promise<void> {
     const run = this.#refreshes.then(async () => {
-      const found = await this.#resolveIdentity(owner);
+      // One more try, because a failed read leaves the old value on the seat until another patch or a restart.
+      const found = await this.#resolveIdentity(owner).catch(() => this.#resolveIdentity(owner));
       if (found === null) return;
       const before = this.#names.get(lower(owner));
       this.#names.set(lower(owner), found);

@@ -8,6 +8,7 @@ import { buildApp } from "../../src/http/app";
 import { authRepo } from "../../src/repos/auth";
 import { playersRepo } from "../../src/repos/players";
 import { TableHub } from "../../src/table/hub";
+import { identityFrom } from "../../src/table/service";
 import type { TableLoop } from "../../src/table/tableLoop";
 import type { Identity } from "../../src/table/types";
 import { LEDGER } from "./fakeLedger";
@@ -29,13 +30,16 @@ describe("a player's portrait at the table", () => {
   async function start() {
     const profiles = new Map<string, Identity>();
     const reads: string[] = [];
-    let broken = false;
+    let failures = 0;
     // The idle loop re-publishes on every poll, so it is put to sleep: each publish counted below is the refresh's own.
     const s = setup([{ seat: 2, stack: 1_000n }], {
       idlePollMs: 60_000,
       identity: async (owner) => {
         reads.push(owner.toLowerCase());
-        if (broken) throw new Error("database is down");
+        if (failures > 0) {
+          failures -= 1;
+          throw new Error("database is down");
+        }
         return profiles.get(owner.toLowerCase()) ?? null;
       },
     });
@@ -49,8 +53,8 @@ describe("a player's portrait at the table", () => {
       owner,
       profiles,
       reads,
-      breakResolver: () => {
-        broken = true;
+      failNextReads: (count: number) => {
+        failures = count;
       },
     };
   }
@@ -177,12 +181,17 @@ describe("a player's portrait at the table", () => {
     });
 
   it("is refreshed at the table by a profile patch", async () => {
-    const { s, owner, profiles } = await start();
     const db = createDb("pglite:memory");
     await migrate(db);
+    // The real resolver, so the seat's portrait can only come from the stored row.
+    const s = setup([{ seat: 2, stack: 1_000n }], { idlePollMs: 60_000, identity: identityFrom(playersRepo(db)) });
+    scenario = s;
+    const owner = s.players[0]!.address;
     await playersRepo(db).createProfile(owner, "alice", "US");
+    await s.loop.start();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(s.loop.state().seats[0]).toMatchObject({ username: "alice", portrait: null });
     const built = await appFor(s, db);
-    profiles.set(owner.toLowerCase(), { username: "alice", country: "US", portrait: "3.0.5.2.9.1" });
     expect((await patch(built, db, owner)).statusCode).toBe(200);
     expect(s.sink.lastState().seats[0]?.portrait).toBe("3.0.5.2.9.1");
   });
@@ -204,15 +213,30 @@ describe("a player's portrait at the table", () => {
     expect(await readsFor({ country: "DE" })).toBe(1);
   });
 
-  it("does not fail the profile patch when the table cannot refresh", async () => {
-    const { s, owner, reads, breakResolver } = await start();
+  it("reads once more when the read after a change fails", async () => {
+    const { s, owner, profiles, reads, failNextReads } = await start();
+    profiles.set(owner.toLowerCase(), { username: "alice", country: "US", portrait: "3.0.5.2.9.1" });
+    failNextReads(1);
+    const before = reads.length;
+    await s.loop.refreshIdentity(owner);
+    expect(reads.length - before).toBe(2);
+    expect(s.sink.lastState().seats[0]?.portrait).toBe("3.0.5.2.9.1");
+  });
+
+  it("does not fail the profile patch when the table cannot refresh, and keeps the old portrait", async () => {
+    const { s, owner, profiles, reads, failNextReads } = await start();
     const db = createDb("pglite:memory");
     await migrate(db);
     await playersRepo(db).createProfile(owner, "alice", "US");
     const built = await appFor(s, db);
-    breakResolver();
+    profiles.set(owner.toLowerCase(), { username: "alice", country: "US", portrait: "3.0.5.2.9.1" });
+    failNextReads(2);
     const before = reads.length;
     expect((await patch(built, db, owner)).statusCode).toBe(200);
-    expect(reads.length).toBeGreaterThan(before);
+    expect(reads.length - before).toBe(2);
+    expect(s.loop.state().seats[0]).toMatchObject({ username: "alice", portrait: null });
+    // The failure must not stop later refreshes.
+    await s.loop.refreshIdentity(owner);
+    expect(s.sink.lastState().seats[0]?.portrait).toBe("3.0.5.2.9.1");
   });
 });

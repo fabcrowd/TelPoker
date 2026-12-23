@@ -231,6 +231,44 @@ describe("http api", () => {
     expect(me).toMatchObject({ country: "NL", portrait: "1.1.1.1.1.1" });
   });
 
+  it("limits profile patches to 30 a minute with an envelope 429", async () => {
+    const { token } = await signIn(privateKeyToAccount(generatePrivateKey()));
+    await post("/api/me/profile", { username: "Patch_Limit", country: "NL" }, withCookie(token));
+    for (let i = 0; i < 30; i++) expect((await patchProfile(token, { showOnLeaderboards: false })).statusCode).toBe(200);
+    const res = await patchProfile(token, { showOnLeaderboards: false });
+    expect(res.statusCode).toBe(429);
+    expect(json(res)).toMatchObject({ success: false, error: { code: "RATE_LIMITED" } });
+  });
+
+  it("refuses a profile patch without a session or from a foreign origin", async () => {
+    const { token } = await signIn(privateKeyToAccount(generatePrivateKey()));
+    await post("/api/me/profile", { username: "Guarded", country: "NL" }, withCookie(token));
+
+    const noSession = await patchProfile(undefined, { country: "DE" });
+    expect(noSession.statusCode).toBe(401);
+    expect(json(noSession).error?.code).toBe("UNAUTHENTICATED");
+
+    const foreign = await app.inject({
+      method: "PATCH", url: "/api/me/profile", payload: { country: "DE" },
+      headers: { origin: "http://evil.example", ...withCookie(token) },
+    });
+    expect(foreign.statusCode).toBe(403);
+    expect(json(foreign).error?.code).toBe("FORBIDDEN");
+
+    const me = json(await app.inject({ method: "GET", url: "/api/me", headers: withCookie(token) })).data.profile;
+    expect(me.country).toBe("NL");
+  });
+
+  it("ignores an unknown field of a profile patch, so a username stays", async () => {
+    const { token } = await signIn(privateKeyToAccount(generatePrivateKey()));
+    await post("/api/me/profile", { username: "Fixed_Name", country: "NL" }, withCookie(token));
+    const res = await patchProfile(token, { username: "New_Name" });
+    expect(res.statusCode).toBe(200);
+    expect(json(res).data.profile.username).toBe("Fixed_Name");
+    const me = json(await app.inject({ method: "GET", url: "/api/me", headers: withCookie(token) })).data.profile;
+    expect(me.username).toBe("Fixed_Name");
+  });
+
   it("logout invalidates the session and clears the cookie", async () => {
     const { token } = await signIn(privateKeyToAccount(generatePrivateKey()));
     const out = await post("/api/auth/logout", undefined, withCookie(token));
