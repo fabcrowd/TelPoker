@@ -56,20 +56,24 @@ export async function targetProblem(
   repair: (() => Promise<void>) | null = null,
 ): Promise<string | null> {
   if (expectedChainId === null) return WRONG_TARGET_MESSAGE;
+  const wrongChain = await chainProblem(provider, expectedChainId);
+  if (wrongChain !== null) return wrongChain;
+  if (await hasCode(provider, target, probes)) return null;
+  if (reader === null || reader === provider || !(await hasCode(reader, target, probes))) return WRONG_TARGET_MESSAGE;
+  if (repair !== null) await repair().catch(() => undefined);
+  // The public endpoint says nothing about the wallet, which may have changed network during these reads: ask it once more.
+  return chainProblem(provider, expectedChainId);
+}
+
+/** Null when the wallet says it is on the expected chain, within a few reads; otherwise what to tell the player. */
+async function chainProblem(provider: Eip1193Provider, expectedChainId: number): Promise<string | null> {
   let chainId = await chainIdOf(provider);
   for (let reads = 1; chainId !== expectedChainId && reads < CHAIN_READS; reads++) {
     await new Promise((done) => setTimeout(done, CHAIN_READ_GAP_MS));
     chainId = await chainIdOf(provider);
   }
   if (chainId === null) return NO_CHAIN_ANSWER_MESSAGE;
-  if (chainId !== expectedChainId) return wrongChainMessage(chainId, expectedChainId);
-  if (await hasCode(provider, target, probes)) return null;
-  if (reader === null || reader === provider || !(await hasCode(reader, target, probes))) return WRONG_TARGET_MESSAGE;
-  if (repair !== null) await repair().catch(() => undefined);
-  // The public endpoint says nothing about the wallet, which may have changed network during these reads: ask it once more.
-  const now = await chainIdOf(provider);
-  if (now === null) return NO_CHAIN_ANSWER_MESSAGE;
-  return now === expectedChainId ? null : wrongChainMessage(now, expectedChainId);
+  return chainId === expectedChainId ? null : wrongChainMessage(chainId, expectedChainId);
 }
 
 /** Calldata of a cheap view of each table contract, by lowercase address. An address with no code answers a view with "0x". */

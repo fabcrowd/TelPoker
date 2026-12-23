@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Eip1193Provider } from "../wallet";
 import { LEDGER } from "./fixtures";
 import { CONFIG } from "./fixtures";
+import { NETWORK_UPDATE_WAIT_MS, offerNetworkUpdate } from "./readClient";
 import { NO_CHAIN_ANSWER_MESSAGE, targetProblem, viewProbes, wrongChainMessage, WRONG_TARGET_MESSAGE } from "./txGuard";
 import { useTxList } from "./useTxList";
 
@@ -175,6 +176,45 @@ describe("useTxList with a wallet whose saved connection to the chain does not a
     });
     expect(asked).not.toContain("wallet_addEthereumChain");
     expect(asked).toContain("eth_sendTransaction");
+  });
+});
+
+describe("offerNetworkUpdate", () => {
+  const asking = (answer: () => Promise<unknown>) => {
+    const asked: string[] = [];
+    const provider: Eip1193Provider = { request: async ({ method }) => (void asked.push(method), answer()) };
+    return { provider, asked };
+  };
+
+  it("asks a wallet once for the life of the page, also after a refusal", async () => {
+    const w = asking(async () => Promise.reject(Object.assign(new Error("declined"), { code: 4001 })));
+    await offerNetworkUpdate(w.provider, 2017);
+    await offerNetworkUpdate(w.provider, 2017);
+    expect(w.asked).toEqual(["wallet_addEthereumChain"]);
+  });
+
+  it("gives two presses the same request, and lets both go on when the wallet never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      const w = asking(() => new Promise(() => undefined));
+      let done = 0;
+      void offerNetworkUpdate(w.provider, 2017).then(() => done++);
+      void offerNetworkUpdate(w.provider, 2017).then(() => done++);
+      await vi.advanceTimersByTimeAsync(NETWORK_UPDATE_WAIT_MS - 1000);
+      expect(done).toBe(0);
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(done).toBe(2);
+      expect(w.asked).toEqual(["wallet_addEthereumChain"]);
+      expect(NETWORK_UPDATE_WAIT_MS).toBeLessThan(3 * 60 * 1000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks nothing for a chain without a preset", async () => {
+    const w = asking(async () => null);
+    await offerNetworkUpdate(w.provider, 999_999);
+    expect(w.asked).toEqual([]);
   });
 });
 

@@ -26,17 +26,34 @@ export async function switchWalletToTable(wallet: Eip1193Provider, chainId: numb
   }
 }
 
-/** How long the wallet's approval sheet may stay unanswered before the page goes on without it. */
-const NETWORK_UPDATE_WAIT_MS = 3 * 60 * 1000;
+/**
+ * How long the wallet's approval sheet may stay unanswered before the page goes on without it. Well under the three minutes after
+ * which the cashier's and the exits' own locks let a button be pressed again (renewKey.ts), so a press never outlives its lock here.
+ */
+export const NETWORK_UPDATE_WAIT_MS = 60 * 1000;
+
+/** One request per wallet and chain for the life of the page: a wallet that refused, or that the update cannot help, is not asked again. */
+const offered = new WeakMap<object, Map<number, Promise<void>>>();
 
 /**
  * For a wallet that is on the table's chain but whose own connection to it (its RPC URL) does not answer: asks the wallet to add the
  * network again, with the preset's connection. MetaMask then offers to update the network and uses the new connection; a wallet that
  * already holds that connection shows nothing. Best effort and never throws: approved, refused, unsupported or unanswered, the caller goes on.
+ * Every caller of one page gets the same request: presses made while it is open wait for it, and later ones go straight on.
  */
-export async function offerNetworkUpdate(wallet: Eip1193Provider, chainId: number): Promise<void> {
+export function offerNetworkUpdate(wallet: Eip1193Provider, chainId: number): Promise<void> {
   const network = networkForChain(chainId);
-  if (!network) return;
+  if (!network) return Promise.resolve();
+  const byChain = offered.get(wallet) ?? new Map<number, Promise<void>>();
+  offered.set(wallet, byChain);
+  const earlier = byChain.get(chainId);
+  if (earlier) return earlier;
+  const offer = askForNetworkUpdate(wallet, network);
+  byChain.set(chainId, offer);
+  return offer;
+}
+
+async function askForNetworkUpdate(wallet: Eip1193Provider, network: TelcoinNetwork): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const waitedLongEnough = new Promise<void>((done) => {
