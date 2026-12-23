@@ -155,6 +155,23 @@ describe("page", () => {
     expect(body).toContain("&quot;&gt;&lt;script&gt;x");
   });
 
+  it("reaches every registered player, page by page, and keeps the search on the way", async () => {
+    const many = await freshDb();
+    await many.exec(`insert into players (address, username, username_key, country, created_at)
+      select '0x' || lpad(to_hex(n), 40, '0'), 'User_' || n, 'user_' || n, 'US', now() - n * interval '1 minute' from generate_series(1, 120) n`);
+    const seen = new Set<string>();
+    for (const page of [1, 2, 3]) {
+      const { body } = await get(`/admin?q=user&page=${page}`, healthy, many);
+      for (const [, name] of body.matchAll(/<th>(User_\d+)<\/th>/g)) seen.add(name as string);
+      expect(body).toContain("of 120 registered that match");
+      expect(body.includes(`q=user&amp;page=${page + 1}#players`)).toBe(page < 3);
+      expect(body.includes(`q=user&amp;page=${page - 1}#players`)).toBe(page > 1);
+    }
+    expect(seen.size).toBe(120);
+    expect((await get("/admin?page=0", healthy, many)).statusCode).toBe(400);
+    await many.close();
+  });
+
   it("shows nothing without the password, on any path", async () => {
     const wrong = [undefined, "", "Basic", "Basic !!!", `Bearer ${PASSWORD}`, basic("admin", ""), basic(PASSWORD, ""), basic("admin", `${PASSWORD}x`), basic("admin", PASSWORD.slice(1)), `Basic ${Buffer.from(PASSWORD).toString("base64")}`];
     for (const url of ["/admin", "/admin/", "/admin?q=a", "/admin/style.css", "/admin/app.js", "/nowhere", "/healthz/x"]) {
@@ -166,7 +183,26 @@ describe("page", () => {
     }
   });
 
-  it("takes any user name, and a password with a colon in it", async () => {
+  it("asks for the user name too once one is set", async () => {
+    const named = buildAdminApp({ db, username: "Owner1", password: PASSWORD, serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => healthy });
+    const code = async (name: string, word = PASSWORD) => (await named.inject({ url: "/admin", headers: { authorization: basic(name, word) } })).statusCode;
+    expect([await code("Owner1"), await code("owner1"), await code(""), await code("admin"), await code("Owner1", "wrong")]).toEqual([200, 401, 401, 401, 401]);
+  });
+
+  it("stops looking after 20 wrong tries, also at the right login, until 10 minutes have passed", async () => {
+    let time = 0;
+    const guarded = buildAdminApp({ db, password: PASSWORD, serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => healthy, now: () => time });
+    const code = async (word: string | null) => (await guarded.inject({ url: "/admin", headers: word === null ? {} : { authorization: basic("a", word) } })).statusCode;
+    for (let i = 0; i < 30; i++) expect(await code(null)).toBe(401); // a browser's first request, which carries no login
+    for (let i = 0; i < 30; i++) expect(await code("guess-0")).toBe(401); // a page left open with an old password
+    for (let i = 0; i < 20; i++) expect(await code(`guess-${i}`)).toBe(401);
+    expect([await code("guess"), await code(PASSWORD)]).toEqual([429, 429]);
+    expect((await guarded.inject({ url: "/healthz" })).statusCode).toBe(200);
+    time += 10 * 60_000;
+    expect(await code(PASSWORD)).toBe(200);
+  });
+
+  it("takes any user name when none is set, and a password with a colon in it", async () => {
     const odd = buildAdminApp({ db, password: "with:colons:in:it:123", serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => healthy });
     expect((await odd.inject({ url: "/admin", headers: { authorization: basic("me", "with:colons:in:it:123") } })).statusCode).toBe(200);
   });
@@ -204,8 +240,8 @@ describe("page", () => {
 
 describe("alerts", () => {
   const totals = { claimsStuck: 0, claimsFailed: 0 } as never;
-  const data = { totals, players: [], claims: [], days: [] };
-  const texts = (change: Partial<Ready>): string[] => alertsOf({ server: { ready: { ...ready, ...change }, tables: [], claimWei: CLAIM_WEI }, data }).map((a) => `${a.level} ${a.text}`);
+  const data = { totals, found: 0, players: [], claims: [], days: [] };
+  const texts = (change: Partial<Ready>): string[] => alertsOf({ at: new Date(), gifts: null, server: { ready: { ...ready, ...change }, tables: [], claimWei: CLAIM_WEI }, data }).map((a) => `${a.level} ${a.text}`);
 
   it("is silent when all is well", () => expect(texts({})).toEqual([]));
   it("names a halted table before a stopping one", () => {
@@ -215,8 +251,8 @@ describe("alerts", () => {
   });
   it("accepts a server without tables, and not one whose table list is missing", () => {
     const off = { ...ready, tables: [] };
-    expect(alertsOf({ server: { ready: off, tables: null, claimWei: null }, data })).toEqual([]);
-    expect(alertsOf({ server: { ready, tables: null, claimWei: null }, data })).toHaveLength(1);
+    expect(alertsOf({ at: new Date(), gifts: null, server: { ready: off, tables: null, claimWei: null }, data })).toEqual([]);
+    expect(alertsOf({ at: new Date(), gifts: null, server: { ready, tables: null, claimWei: null }, data })).toHaveLength(1);
   });
   it("warns while the faucet can still pay a few claims, and says how many", () => {
     expect(texts({ faucetBalanceWei: "19999999999999999999" })).toEqual(["warn The faucet can pay only 19 more claims: npm run launch:fund-faucet -- --amount <TEL>."]);
@@ -264,20 +300,20 @@ describe("settings", () => {
 describe("separation", () => {
   const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
 
-  it("imports nothing of the dealer, the relayer, the faucet, the bots or the server's config", () => {
+  it("imports nothing of the dealer, the relayer, the claim, the bots or the server's config", () => {
     const dir = fileURLToPath(new URL("../../src/admin", import.meta.url));
     const imports = readdirSync(dir).flatMap((f) => [...readFileSync(join(dir, f), "utf8").matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1] as string));
-    const allowed = /^(\.\/\w+|\.\.\/db(\/types)?|fastify|zod|node:crypto|@telcoinpoker\/shared)$/;
+    const allowed = /^(\.\/\w+|\.\.\/db(\/types)?|fastify|zod|viem(\/accounts)?|node:crypto|\.\.\/faucet\/wallet|\.\.\/table\/viemTransport|@telcoinpoker\/shared)$/;
     expect(imports.length).toBeGreaterThan(10);
     expect(imports.filter((i) => !allowed.test(i))).toEqual([]);
   });
 
-  it("publishes no port, holds no key, and gets only its own path from Caddy", () => {
+  it("publishes no port, holds no key of the game server, and gets only its own path from Caddy", () => {
     const compose = read("../../../infra/docker-compose.yml").replaceAll("\r\n", "\n");
     const service = /\n {2}admin:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? "";
     expect(service).not.toMatch(/env_file|ports:/);
     const names = [...(/environment:\n([\s\S]*?)\n {4}healthcheck/.exec(service)?.[1] ?? "").matchAll(/^ {6}(\w+):/gm)].map((m) => m[1]);
-    expect(names).toEqual(["NODE_ENV", "ADMIN_HOST", "ADMIN_PORT", "ADMIN_PASSWORD", "ADMIN_SERVER_URL", "DATABASE_URL", "HOUSE_BOTS"]);
+    expect(names).toEqual(["NODE_ENV", "ADMIN_HOST", "ADMIN_PORT", "ADMIN_USERNAME", "ADMIN_PASSWORD", "ADMIN_SERVER_URL", "ADMIN_GIFT_KEY", "WEB_ORIGIN", "TELCOIN_NETWORK", "PLAYER_VAULT_ADDRESS", "TABLE_RPC_URL", "DATABASE_URL", "HOUSE_BOTS"]);
     expect(read("../../../infra/Caddyfile").match(/.*admin.*/g)?.map((l) => l.trim())).toEqual(["@admin path /admin /admin/*", "reverse_proxy @admin admin:4300"]);
   });
 });
