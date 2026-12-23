@@ -77,6 +77,14 @@ export async function fundFaucet(target: LaunchTarget, amountWei: bigint, print:
   await sendTel(l.actor, faucet, amountWei, print);
 }
 
+/** The wallet from which the admin dashboard gives chips. */
+export async function fundGifts(target: LaunchTarget, amountWei: bigint, print: Print): Promise<void> {
+  const gifts = helperAddress(target, "gifts");
+  const l = await open(target, "operator");
+  await printHeld(l.actor, "gift wallet", gifts, print);
+  await sendTel(l.actor, gifts, amountWei, print);
+}
+
 /** The same amount to every house bot of the record's tables. Nothing is sent unless the operator can pay them all. */
 export async function fundBots(target: LaunchTarget, amountWei: bigint, print: Print): Promise<void> {
   const bots = botSlots(loadRecord(target).tables).map((slot) => ({ ...slot, address: helperAddress(target, botKeyName(slot.bot)) }));
