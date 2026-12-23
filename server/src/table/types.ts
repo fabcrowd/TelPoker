@@ -335,6 +335,7 @@ export interface LoopOptions {
   offlineGraceMs: number;
   /** How long the seat of a player who ran out of chips is kept for them. */
   seatHoldMs: number;
+  seatReadLimitMs: number;
 }
 
 /**
@@ -345,6 +346,8 @@ export const OFFLINE_GRACE_MS = 60_000;
 
 /** A minute to decide between topping up and leaving. The popup's countdown reads the hold's own deadline. */
 export const SEAT_HOLD_MS = 60_000;
+/** How long a settle waits for the read that says whether a seat was leaving; without an answer no seat is held. */
+export const SEAT_READ_LIMIT_MS = 2_000;
 
 /** The contract's deadlines count the block producer's clock; stay this far behind it before sending a timeout. */
 export const TIMEOUT_SAFETY_MARGIN_MS = 3_000;
@@ -365,4 +368,5 @@ export const DEFAULT_LOOP_OPTIONS: LoopOptions = {
   tooEarlyRetryMs: TOO_EARLY_RETRY_MS,
   offlineGraceMs: OFFLINE_GRACE_MS,
   seatHoldMs: SEAT_HOLD_MS,
+  seatReadLimitMs: SEAT_READ_LIMIT_MS,
 };

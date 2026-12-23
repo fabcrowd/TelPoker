@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { PublicTableState } from "@telcoinpoker/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CONFIG, tableState } from "../../lib/table/fixtures";
+import { chainOf, CONFIG, fakeProvider, tableState } from "../../lib/table/fixtures";
 import type { TableSocket } from "../../lib/table/useTableSocket";
 import type { WalletSession } from "../../lib/table/useWalletSession";
 
@@ -263,6 +263,45 @@ describe("after I pressed a way of leaving", () => {
     expect(send.mock.calls).toEqual([[{ type: "releaseSeat", table: 1 }]]);
   });
 
+  const dealt = (handId: string): PublicTableState =>
+    tableState({ seats: [...seats, { ...carol, inHand: true }], hand: { handId, stage: "betting", buttonSeat: 0, street: 0, board: [], pot: "0", betToMatch: "0", turn: null } });
+  const withChain = (): void => {
+    mocks.session = { ...session, chain: chainOf(fakeProvider({ openHand: 0n, phase: 0 })) };
+  };
+  const notSent = async (): Promise<void> => {
+    send.mockReturnValueOnce(false);
+    await press("leave-table");
+  };
+
+  it.each([
+    ["Leave from my wallet, then a later hand", async (): Promise<void> => press("leave-direct"), false],
+    ["Leave from my wallet, then a later hand, auto on", async (): Promise<void> => press("leave-direct"), true],
+    ["a Leave that was not sent", notSent, false],
+    ["a Leave that was not sent, auto on", notSent, true],
+  ])("is not held against a later bust: %s", async (name, leave, auto) => {
+    if (auto) autoOn();
+    withChain();
+    await show(tableState({ seats: [...seats, carol], holds: [] }));
+    await leave();
+    // A Leave that was not sent is forgotten at once, so no later hand is needed.
+    if (leave !== notSent) await next(dealt("10"));
+    send.mockClear();
+    await next(held());
+    expect(sent("releaseSeat")).toHaveLength(0);
+    if (auto) expect(sent("buyIn")).toHaveLength(1);
+    else expect(query("top-up-panel")).not.toBeNull();
+  });
+
+  it("holds for the hand it was pressed in", async () => {
+    await show(dealt("9"));
+    await press("leave-table");
+    await next(dealt("9"));
+    send.mockClear();
+    await next(held());
+    expect(query("top-up-panel")).toBeNull();
+    expect(send.mock.calls).toEqual([[{ type: "releaseSeat", table: 1 }]]);
+  });
+
   it("is forgotten once I take a seat again", async () => {
     await show(tableState({ seats: [...seats, carol], holds: [] }));
     await press("leave-table");
@@ -296,6 +335,22 @@ describe("while the hand that emptied my seat is still on the felt", () => {
     await next(held({ hand: { ...playing().hand!, handId: "10" } }), { result });
     await next(held(), { result: { ...result, handId: "10" } });
     expect(query("top-up-panel")).not.toBeNull();
+  });
+});
+
+describe("one buy-in sheet at a time", () => {
+  it("replaces an open sit sheet with the popup when my hold surfaces", async () => {
+    await show(tableState());
+    await press("sit-here-2");
+    expect(query("sit-panel")).not.toBeNull();
+    await next(held());
+    expect(query("top-up-panel")).not.toBeNull();
+    expect(query("sit-panel")).toBeNull();
+    expect(document.querySelectorAll("#sit-amount")).toHaveLength(1);
+    // It was closed, not only hidden: it does not come back under a dismissed popup.
+    fireEvent.click(screen.getByTestId("sit-backdrop"));
+    await wait();
+    expect(query("sit-panel")).toBeNull();
   });
 });
 

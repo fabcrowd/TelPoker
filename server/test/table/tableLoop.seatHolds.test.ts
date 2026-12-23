@@ -169,6 +169,21 @@ describe("a seat that lost every chip", () => {
     expect(s.loop.status).not.toBe("halted");
   }, 25_000);
 
+  it("is not held when the chain never answers, and the hand's result does not wait for it", async () => {
+    const s = (current = setup(shovers, { seatReadLimitMs: 100 }));
+    let asked = 0;
+    s.ledger.seatOf = () => {
+      asked += 1;
+      return new Promise(() => undefined);
+    };
+    await s.loop.start();
+    await until(() => s.ledger.core.seats.size === 1 && s.loop.state().seats.length === 1, "a bust and its result", 4_000);
+    expect(asked).toBeGreaterThan(0);
+    expect(s.sink.results().length).toBeGreaterThan(0);
+    expect(holds(s)).toEqual([]);
+    expect(s.loop.status).not.toBe("halted");
+  }, 25_000);
+
   it("stays held when its player's buy-in reverts", async () => {
     const { s, loser, seat } = await bust();
     player(s, loser).online = false;

@@ -669,10 +669,13 @@ export class HandPlay {
     const stays = snap.seats.map((seat, pos) => {
       const owner = snap.owners[pos] as Address;
       if (engine.stacks[pos] !== 0n || this.ctx.askedToLeave(seat, owner)) return false;
-      return this.ctx.chain.seatOf(this.ctx.table, seat).then(
+      // A read that does not answer soon counts as a failed one, so it never holds back the result.
+      const limit = timer(this.ctx.options.seatReadLimitMs);
+      const read = this.ctx.chain.seatOf(this.ctx.table, seat).then(
         (now) => !now.leaving && now.owner.toLowerCase() === owner.toLowerCase(),
         () => false,
       );
+      return Promise.race([read, limit.promise.then(() => false)]).finally(limit.cancel);
     });
     const done = await this.ctx.chain.settle(this.handId, this.#dealer.revealSeed());
     const settledAtMs = this.ctx.now();

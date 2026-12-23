@@ -20,8 +20,8 @@ export interface TopUpInput {
   auto: boolean;
   /** The page has not finished showing the hand: saying "out of chips" now would cover or give away the result. */
   waiting: boolean;
-  /** The player pressed a way of leaving since taking the seat. */
-  left: RefObject<boolean>;
+  /** The hand a way of leaving was pressed in ("" between hands); null when none was. */
+  left: RefObject<string | null>;
   saveAuto: (auto: boolean) => void;
   actions: RefObject<{ sit: (seat: number, wei: bigint) => Promise<boolean>; releaseSeat: () => void }>;
 }
@@ -87,23 +87,30 @@ export function useTopUp(input: TopUpInput) {
   const key = mine === null ? null : `${mine.seat}:${mine.untilMs}`;
   // Once a hold has been shown, the later hands of the others do not take it off the screen again.
   const surfaced = useRef<string | null>(null);
-  if (key !== null && !input.waiting && !left.current) surfaced.current = key;
+  if (key !== null && !input.waiting && left.current === null) surfaced.current = key;
   const hold = key !== null && surfaced.current === key ? mine : null;
   // Each is the key of the hold it was done for, so a new bust starts afresh.
   const [closed, setClosed] = useState<string | null>(null);
   const [released, setReleased] = useState<string | null>(null);
   const autoTried = useRef<string | null>(null);
-  const open = hold !== null && key !== released && !sending && !left.current;
+  const open = hold !== null && key !== released && !sending && left.current === null;
   const amount = state ? clampBuyIn(readBuyIn(tableId), state.rules) : 0n;
 
   const seated = state?.seats.some((s) => s.username === username) === true;
   useEffect(() => {
-    if (seated) left.current = false;
+    if (seated) left.current = null;
   }, [seated, left]);
+
+  // Dealt into a later hand: the leave did not happen, so it says nothing about a later bust.
+  const handId = state?.hand?.handId;
+  const dealtIn = state?.seats.some((s) => s.username === username && s.inHand) === true;
+  useEffect(() => {
+    if (dealtIn && handId !== undefined && handId !== left.current) left.current = null;
+  }, [dealtIn, handId, left]);
 
   // The player wanted out: the held seat is given up at once.
   useEffect(() => {
-    if (key === null || !left.current || key === released) return;
+    if (key === null || left.current === null || key === released) return;
     setReleased(key);
     actions.current.releaseSeat();
   }, [key, released, left, actions]);

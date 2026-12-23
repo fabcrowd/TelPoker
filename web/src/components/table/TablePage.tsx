@@ -183,14 +183,22 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   actRef.current = act;
   const onAct = useCallback<ActionAreaProps["onAct"]>((a, n, shown, queued) => actRef.current.act(a, n, shown, queued), []);
   // Set by Leave, Leave from my wallet and Force exit: a seat then held for me is given up, not bought into.
-  const choseToLeave = useRef(false);
+  // It holds the hand the press was made in ("" between hands), until I am dealt into a later one.
+  const choseToLeave = useRef<string | null>(null);
+  const handRef = useRef("");
+  handRef.current = noticeHand ?? "";
   const saveAutoTopUp = useCallback((autoTopUp: boolean): void => update({ autoTopUp }), [update]);
   const topUp = useTopUp({ tableId, state: rawState, username, ready: signer !== null && socket.authed, lobby: session.lobby, noticeSeq: socket.noticeSeq, auto: settings.autoTopUp, waiting: held.runout || held.holding || held.state?.hand?.handId !== rawState?.hand?.handId, left: choseToLeave, saveAuto: saveAutoTopUp, actions: actRef });
   const rememberAmount = topUp.remember;
+  // One buy-in sheet at a time: the popup takes the place of an open sit sheet.
+  useEffect(() => {
+    if (topUp.popup) closeSit();
+  }, [topUp.popup, closeSit]);
   const onLeave = useCallback((): void => {
-    choseToLeave.current = true;
+    choseToLeave.current = handRef.current;
     void actRef.current.leave().then((sent) => {
       if (sent) setLeaving(true);
+      else choseToLeave.current = null;
     });
   }, []);
   const onConfirmSit = useCallback((seat: number, wei: bigint): void => {
@@ -201,7 +209,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     });
   }, [rememberAmount]);
   const onLeaveDirect = useCallback((): void => {
-    choseToLeave.current = true;
+    choseToLeave.current = handRef.current;
     clearLocal();
     void actRef.current.leaveDirect();
   }, [clearLocal]);
@@ -221,7 +229,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   // Votes are never held back with the finished hand: they run on the newest state.
   const votes = rawState?.votes ?? null;
   const onForceExit = useCallback((): void => {
-    choseToLeave.current = true;
+    choseToLeave.current = handRef.current;
     void actRef.current.forceExit();
   }, []);
 
@@ -647,7 +655,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         }}
       />
       {menuFor !== null && votes !== null ? <BotMenu key={`${menuFor.seat}:${menuFor.x}:${menuFor.y}`} at={menuFor} votes={votes} seated={mySeat !== null} onStart={onStartVote} onClose={closeBotMenu} /> : null}
-      {state && sitSeat !== null && mySeat === null && !topUp.busy ? (
+      {state && sitSeat !== null && mySeat === null && !topUp.busy && !topUp.popup ? (
         <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} keyPending={keyPending} onConfirm={onConfirmSit} onCancel={closeSit} onOpenCashier={sitToCashier} />
       ) : null}
       {rawState && topUp.popup ? <TopUpPanel topUp={topUp} rules={rawState.rules} lobby={session.lobby} onOpenCashier={openCashier} /> : null}
