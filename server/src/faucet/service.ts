@@ -37,8 +37,9 @@ const unavailable = (): FaucetError => new FaucetError(503, "FAUCET_UNAVAILABLE"
 const claimed = (): FaucetError => new FaucetError(409, "FAUCET_CLAIMED", "This account has already claimed its test TEL.");
 const pending = (): FaucetError => new FaucetError(409, "FAUCET_PENDING", "Your test TEL is on its way. Please check again in a few minutes.");
 
+// No word about the public faucet: the page puts its own line with the link under every refusal.
 const failed = (): FaucetError =>
-  new FaucetError(409, "FAUCET_CLAIMED", "The transfer of test TEL to this wallet failed and will not be tried again. You can use the public faucet instead.");
+  new FaucetError(409, "FAUCET_CLAIMED", "The transfer of test TEL to this wallet failed and will not be tried again.");
 
 const claimView = (amountWei: bigint, txHash: Hex, createdAt: Date): FaucetClaimView => ({
   amountWei: amountWei.toString(),

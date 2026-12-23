@@ -140,7 +140,8 @@ describe("test-TEL claim", () => {
     expect(wallet.sent).toHaveLength(1);
   });
 
-  const failed = { status: 409, code: "FAUCET_CLAIMED", message: expect.stringContaining("public faucet") };
+  // The page adds its own line about the public faucet, so the server's sentence does not name it a second time.
+  const failed = { status: 409, code: "FAUCET_CLAIMED", message: "The transfer of test TEL to this wallet failed and will not be tried again." };
 
   it("gives a recipient whose transfer reverts one attempt, counted in the caps", async () => {
     const instance = await build({ ...on, FAUCET_DAILY_CLAIMS: "2", FAUCET_IP_DAILY_CLAIMS: "1" });

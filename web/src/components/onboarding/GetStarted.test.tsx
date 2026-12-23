@@ -275,15 +275,15 @@ describe("GetStarted test TEL", () => {
   });
 
   it("shows the server's words when the claim is spent but no transfer arrived (it failed and is not tried again)", async () => {
-    const words = "The transfer of test TEL to this wallet failed and will not be tried again. You can use the public faucet instead.";
+    const words = "The transfer of test TEL to this wallet failed and will not be tried again.";
     post = async () => {
       throw new ApiError("FAUCET_CLAIMED", words, 409);
     };
     await show();
     fireEvent.click(claimButton()!);
     await settle();
-    expect(step("tel").getByText(words)).toBeTruthy();
-    // The server's words point to the public faucet, so the page must not say the opposite, and it gives the link.
+    expect(step("tel").getByText("The transfer of test TEL to this wallet failed and will not be tried again.")).toBeTruthy();
+    // The page points to the public faucet itself, once, so it must not say the opposite, and it gives the link.
     expect(step("tel").queryByText("This site sends them to your wallet. You do not need a faucet.")).toBeNull();
     secondSource();
   });
