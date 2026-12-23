@@ -45,6 +45,7 @@
     "launch:flag": "npm run launch:ops -w @telcoinpoker/adiri -- flag",
     "launch:sweep": "npm run launch:ops -w @telcoinpoker/adiri -- sweep",
     "launch:drain": "npm run launch:ops -w @telcoinpoker/adiri -- drain",
+    "launch:clear-seats": "npm run launch:ops -w @telcoinpoker/adiri -- clear-seats",
     "launch:rehearse:fork": "npm run launch:rehearse -w @telcoinpoker/adiri --"
   }
 }
