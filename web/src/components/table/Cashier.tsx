@@ -30,6 +30,8 @@ export interface CashierProps {
   atTableUnknown?: boolean;
   /** The table's rules, once the table state has arrived; the Add TEL field starts from them. */
   rules?: TableRulesView | null;
+  /** Leads back to the empty seats, once the lobby balance covers a buy-in. */
+  onPickSeat?: () => void;
 }
 
 interface WithdrawalInFlight {
@@ -45,9 +47,12 @@ interface WithdrawalInFlight {
 
 const hasLeft = (w: WithdrawalInFlight, lobby: bigint): boolean => w.leftAt !== null && lobby <= w.leftAt;
 
+/** Deposits and key requests, by the labels this file and renewKey.ts give them. */
+const isMoneyIn = (tx: TxRecord): boolean => tx.label.startsWith("Add ") || tx.label === "Renew session key";
+
 const EARLIER_VAULTS =parseEarlierVaults(process.env.NEXT_PUBLIC_EARLIER_VAULTS);
 
-export function Cashier({ session, txs, config, atTable, atTableUnknown = false, rules = null }: CashierProps) {
+export function Cashier({ session, txs, config, atTable, atTableUnknown = false, rules = null, onPickSeat }: CashierProps) {
   const [addText, setAddText] = useState("");
   const [touched, setTouched] = useState(false);
   const maxBuyIn = rules ? parseWeiString(rules.maxBuyIn) : null;
@@ -59,7 +64,9 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   const [withdrawText, setWithdrawText] = useState("");
   const [error, setError] = useState<string | null>(null);
   // Which button started the transaction in flight: it shows what is happening and every other cashier button but Withdraw stays off until it ends.
-  const [busyState, setBusy] = useState<{ key: "add" | "renew"; since: number } | null>(null);
+  const [busyState, setBusy] = useState<{ key: "add" | "renew"; since: number; afterId: number } | null>(null);
+  // The last deposit the chain confirmed, until the next one starts.
+  const [added, setAdded] = useState<bigint | null>(null);
   // Withdraw is money out, so nothing turns it off. Its own list only stops the same withdrawal from being sent twice.
   const [withdrawals, setWithdrawals] = useState<WithdrawalInFlight[]>([]);
   // A request whose wallet prompt never answers stops counting as busy after the key request timeout (same rule as the key guard).
@@ -89,7 +96,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   async function tracked(key: "add" | "renew", run: () => Promise<unknown>): Promise<void> {
     if (othersOff) return;
     const since = Date.now();
-    setBusy({ key, since });
+    setBusy({ key, since, afterId: Math.max(0, ...txs.txs.map((t) => t.id)) });
     try {
       await run();
     } finally {
@@ -116,11 +123,14 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   async function add(): Promise<void> {
     const wei = amountOf(addText);
     if (wei === null || !chain || !account) return;
+    setAdded(null);
+    let included: boolean;
     if (decision === "first-time") {
-      await withCandidateKey(chain, account, (candidate) => txs.runOutcome(`Add ${unitName()} and authorize session key`, depositAndAuthorizeCall(chain, candidate, expiryFromNow(), wei)));
+      included = await withCandidateKey(chain, account, (candidate) => txs.runOutcome(`Add ${unitName()} and authorize session key`, depositAndAuthorizeCall(chain, candidate, expiryFromNow(), wei)));
     } else {
-      await txs.run(`Add ${unitName()}`, depositCall(chain, wei));
+      included = await txs.run(`Add ${unitName()}`, depositCall(chain, wei));
     }
+    if (included) setAdded(wei);
   }
 
   async function renew(): Promise<void> {
@@ -153,6 +163,14 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
     ) : null;
   };
   const rate = rateText();
+  const firstTime = decision === "first-time";
+  // The newest deposit or key request, so its refusal or failure shows beside the buttons and not only under the Receipt tab.
+  // While one is under way, only its own record counts: the last one's message says nothing about it.
+  const newerThan = busy !== null && busyState !== null ? busyState.afterId : 0;
+  const lastMoneyIn = txs.txs.find((t) => t.id > newerThan && isMoneyIn(t));
+  // The chain shows the key, so a wallet that never confirmed sending it no longer matters.
+  const landed = lastMoneyIn?.status === "sent" && decision === "ready" && lastMoneyIn.label.endsWith("session key");
+  const canPickSeat = onPickSeat !== undefined && busy === null && decision === "ready" && atTable === null && !atTableUnknown && minBuyIn !== null && lobbyNow !== null && lobbyNow >= minBuyIn;
   return (
     <section className={`tp-panel ${styles.section}`} data-testid="cashier" aria-label="Cashier">
       <h2 className="t-h3">Cashier</h2>
@@ -186,14 +204,47 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
       </dl>
       {chain && account && EARLIER_VAULTS.length > 0 ? <EarlierVaults owner={account} reader={chain.reader} vaults={EARLIER_VAULTS} txs={txs} /> : null}
       {rate ? <p className="t-small c-2">{rate}</p> : null}
-      <div className="tp-field">
+      <div className="tp-field" data-testid="add-tel-field">
+        {firstTime ? (
+          <p className="t-small" data-testid="first-deposit-steps">
+            To take a seat: press Add {unitName()}, confirm in your wallet, then pick an empty seat.
+          </p>
+        ) : null}
         <label htmlFor="add-amount">Add {unitName()} (wallet to lobby balance)</label>
         <div className={styles.inline}>
           <input id="add-amount" className="tp-input t-num" inputMode="decimal" value={addText} onChange={(e) => { setTouched(true); setAddText(e.target.value); }} data-testid="add-tel-amount" />
-          <button type="button" className="tp-btn chain" onClick={() => void tracked("add", add)} disabled={othersOff} aria-busy={busy === "add"} data-testid="add-tel-button">
+          <button type="button" className={`tp-btn ${firstTime ? "primary" : "chain"}`} onClick={() => void tracked("add", add)} disabled={othersOff} aria-busy={busy === "add"} data-testid="add-tel-button">
             {label("add", `Add ${unitName()}`)}
           </button>
         </div>
+        {added !== null ? (
+          <p className="t-small c-mint" role="status" data-testid="add-confirmed">
+            {exactLabel(added)} added to your lobby balance.
+          </p>
+        ) : null}
+        {canPickSeat ? (
+          <div className={styles.inline} data-testid="cashier-pick-seat">
+            <span className="t-small">Your lobby balance covers a buy-in.</span>
+            <button type="button" className="tp-btn primary" onClick={onPickSeat} data-testid="pick-seat-button">
+              Pick a seat
+            </button>
+          </div>
+        ) : null}
+        {busy === "add" && lastMoneyIn?.hash == null ? (
+          <span className="t-small c-2" role="status" data-testid="add-wallet-wait">
+            No request on your screen? Open your wallet app and look for it there.
+          </span>
+        ) : null}
+        {lastMoneyIn?.message && !landed ? (
+          <p className={`t-small ${lastMoneyIn.status === "failed" ? "c-coral" : "c-amber"}`} role="alert" data-testid="add-tx-message">
+            {lastMoneyIn.label}: {lastMoneyIn.message}
+          </p>
+        ) : null}
+        {session.error ? (
+          <p className="t-small c-amber" data-testid="cashier-wallet-error">
+            {session.error}
+          </p>
+        ) : null}
         {walletLine(addText, "add-wallet-note")}
         {minBuyIn !== null && maxBuyIn !== null ? (
           <span className="t-small c-2" data-testid="buy-in-range">
@@ -201,7 +252,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
           </span>
         ) : null}
         <span className="t-small c-3">
-          {decision === "first-time" ? "The first deposit also registers your session key in the same transaction. " : ""}
+          {firstTime ? "The first deposit also registers your session key in the same transaction. " : ""}
           This room uses TEL on {session.networkName} only.
           {testnet ? (
             <>
