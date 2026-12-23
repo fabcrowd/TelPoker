@@ -167,6 +167,11 @@ contract SliceHandler is Fixture {
         }
     }
 
+    function setBlinds(uint8 t, uint8 level) external {
+        vm.prank(relayer);
+        try ledger.setBlindLevel(_t(t), level % 5) {} catch {}
+    }
+
     function sweep(uint8 t) external {
         vm.prank(relayer);
         try ledger.sweepRake(_t(t)) {
@@ -448,7 +453,7 @@ contract SliceInvariantTest is StdInvariant, Test {
         h = new SliceHandler();
         ledger = h.ledgerAddr();
         targetContract(address(h));
-        bytes4[] memory sel = new bytes4[](20);
+        bytes4[] memory sel = new bytes4[](21);
         sel[0] = SliceHandler.deposit.selector;
         sel[1] = SliceHandler.withdraw.selector;
         sel[2] = SliceHandler.seat.selector;
@@ -470,6 +475,7 @@ contract SliceInvariantTest is StdInvariant, Test {
         sel[17] = SliceHandler.wait.selector;
         sel[18] = SliceHandler.wait.selector;
         sel[19] = SliceHandler.claimFees.selector;
+        sel[20] = SliceHandler.setBlinds.selector;
         targetSelector(FuzzSelector({addr: address(h), selectors: sel}));
     }
 

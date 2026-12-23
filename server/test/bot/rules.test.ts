@@ -155,3 +155,13 @@ describe("names and retries", () => {
     expect([0, 1, 2, 10, 1_000].map(retryDelayMs)).toEqual([1_000, 2_000, 4_000, 30_000, 30_000]);
   });
 });
+
+describe("a bot the players voted out", () => {
+  const votes = (botsOut: string[]) => ({ open: null, last: null, blinds: "open" as const, nextBlinds: null, botsOut });
+
+  it("does not sit again, and other bots still do", () => {
+    const visitor = { seats: [seat(0, "alice")] };
+    expect(shouldSit(view({ ...visitor, votes: votes(["bot_lin"]) }))).toBe(true);
+    expect(shouldSit(view({ ...visitor, votes: votes([ME]) }))).toBe(false);
+  });
+});

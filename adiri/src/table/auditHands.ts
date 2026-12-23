@@ -51,9 +51,50 @@ const HAND_EVENTS = new Set(["HandOpened", "HandStarted", "BlindPosted", "Street
 
 const sameList = (a: readonly bigint[], b: readonly bigint[]): boolean => a.length === b.length && a.every((v, i) => v === b[i]);
 
-function handConfig(input: AuditInput): HandConfig {
-  const { smallBlind, bigBlind, rakeBps, rakeCap, handFee } = input.config;
-  return { smallBlind, bigBlind, rakeBps, rakeCap, handFee };
+const before = (a: ChainLog, b: ChainLog): boolean => (a.blockNumber === b.blockNumber ? a.logIndex < b.logIndex : a.blockNumber < b.blockNumber);
+
+const BLIND_CHECK_EVENTS = new Set(["HandOpened", "HandSettled", "HandVoided", "BlindsChanged"]);
+/** The contract's MIN_BIG_BLINDS. */
+const MIN_BIG_BLINDS = 20n;
+
+/** The blinds in force when the hand opened. `input.config` holds those of the last block, which a later vote may have changed. */
+function blindsAt(input: AuditInput, opened: ChainLog): { smallBlind: bigint; bigBlind: bigint } {
+  const changes = input.logs.filter((l) => l.name === "BlindsChanged" && Number(l.args.table) === input.table).sort((a, b) => (before(a, b) ? -1 : 1));
+  const last = changes.filter((l) => before(l, opened)).at(-1);
+  if (last !== undefined) return { smallBlind: last.args.smallBlind as bigint, bigBlind: last.args.bigBlind as bigint };
+  // Before the first change: its level says how often the blinds of creation were doubled.
+  const level = BigInt((changes[0]?.args.level as number | undefined) ?? 0);
+  const { smallBlind, bigBlind } = (changes[0]?.args as { smallBlind: bigint; bigBlind: bigint } | undefined) ?? input.config;
+  return { smallBlind: smallBlind >> level, bigBlind: bigBlind >> level };
+}
+
+/** Every change of the blinds: a doubling of the blinds of creation within the contract's bounds, between two hands, and the last one is what the table has now. */
+function checkBlindChanges(input: AuditInput, problems: string[]): void {
+  const ofTable = input.logs.filter((l) => BLIND_CHECK_EVENTS.has(l.name)).sort((a, b) => (before(a, b) ? -1 : 1));
+  const changes = ofTable.filter((l) => l.name === "BlindsChanged" && Number(l.args.table) === input.table);
+  const { config } = input;
+  const finalLevel = BigInt((changes.at(-1)?.args.level as number | undefined) ?? 0);
+  let level = 0;
+  let open = false;
+  for (const log of ofTable) {
+    if (log.name !== "BlindsChanged") {
+      open = log.name === "HandOpened";
+      continue;
+    }
+    if (!changes.includes(log)) continue;
+    const next = Number(log.args.level);
+    const label = `blinds changed to level ${next} in block ${log.blockNumber}`;
+    const at = (blind: bigint): bigint => (blind >> finalLevel) << BigInt(next);
+    if (log.args.smallBlind !== at(config.smallBlind) || log.args.bigBlind !== at(config.bigBlind)) problems.push(`${label}: ${String(log.args.smallBlind)}/${String(log.args.bigBlind)} is not the blinds of creation doubled ${next} times`);
+    if (open) problems.push(`${label}: a hand was open`);
+    if (next > level && (log.args.bigBlind as bigint) * MIN_BIG_BLINDS > config.maxBuyIn) problems.push(`${label}: the largest buy-in is under ${MIN_BIG_BLINDS} big blinds`);
+    level = next;
+  }
+}
+
+function handConfig(input: AuditInput, opened: ChainLog): HandConfig {
+  const { rakeBps, rakeCap, handFee } = input.config;
+  return { ...blindsAt(input, opened), rakeBps, rakeCap, handFee };
 }
 
 /** The revealed seed against the committed hash, the posted board and the hole commitments; then the engine's payouts. */
@@ -145,7 +186,7 @@ function replayOne(input: AuditInput, logs: readonly ChainLog[], prevButton: num
     handId, outcome: "open", seatNumbers: seats.map((s) => s.seat), startStacks: seats.map((s) => s.stack), boardCount: 0, folded: [], committed: [], payouts: [], rake: 0n,
     finalStacks: [], pots: null, timeoutFolded: false, endedAt: null, txHashes: [...new Set(logs.map((l) => l.txHash))],
   };
-  const r: Replay = { state: openHand(handConfig(input), seats, prevButton), opened, seeds: [], commitments: [], board: [], timeoutFolded: false, scores: [] };
+  const r: Replay = { state: openHand(handConfig(input, opened), seats, prevButton), opened, seeds: [], commitments: [], board: [], timeoutFolded: false, scores: [] };
   const fee = input.config.handFee;
   for (const s of seats) {
     if (s.stack <= fee) problems.push(`hand ${handId}: seat ${s.seat} was dealt in with a stack of ${s.stack}, not above the hand fee ${fee}`);
@@ -177,6 +218,7 @@ function replayOne(input: AuditInput, logs: readonly ChainLog[], prevButton: num
 
 /** Rebuilds every hand from its events, in log order, through the shared engine and the deck and ranking reference. */
 export function replayHands(input: AuditInput, problems: string[]): HandRecord[] {
+  checkBlindChanges(input, problems);
   const byHand = new Map<bigint, ChainLog[]>();
   for (const log of input.logs) {
     if (!HAND_EVENTS.has(log.name)) continue;

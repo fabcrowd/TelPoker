@@ -2,6 +2,16 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Goal (owner, 2026-12-23): votes at the table
+
+Owner's words: "make it so if i right click on a bot i can vote to remove it. also make a section where i can start a vote to increase blinds. this is votes for live users only".
+
+- [x] Contract: `setBlindLevel`, bounded and between hands only; code size test
+- [x] Server: votes, bot removal, blinds, reset when no person is left; proved against a real contract and a real bot process on anvil
+- [x] Page: right-click menu, Votes tab, vote bar
+- [ ] On the host: a server image with the votes
+- [ ] On Adiri: a new `HandLedger` deployment, for votes on blinds
+
 ## Goal (owner, 2026-12-22): a chat room for all live players
 
 - [x] Server: messages, posting limits, text rule, moderation, 30-day retention, send-only `/ws/chat`
