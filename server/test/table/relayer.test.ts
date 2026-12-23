@@ -125,12 +125,24 @@ describe("Relayer", () => {
     expect(r.halted).toContain("paid no fee");
   });
 
+  it("fails a reverted openHand alone: a player's own leave can land before it", async () => {
+    const t = new FakeTransport();
+    const r = await make(t);
+    t.receiptFor = (tx) => (tx.nonce === 42 ? { status: "reverted" } : {});
+    const open = r.submit("openHand", TO, "0x01");
+    const next = r.submit("openHand", TO, "0x02");
+    await expect(open).rejects.toBeInstanceOf(CallRevertedError);
+    await expect(next).resolves.toMatchObject({ status: "success" });
+    expect(r.halted).toBeNull();
+    expect(r.pending).toBe(0);
+  });
+
   it("still halts when a hand-flow call reverts", async () => {
     const t = new FakeTransport();
     const r = await make(t);
     t.receiptFor = () => ({ status: "reverted" });
-    await expect(r.submit("openHand", TO, "0x01")).rejects.toBeInstanceOf(HaltedError);
-    expect(r.halted).toContain("openHand reverted");
+    await expect(r.submit("startHand", TO, "0x01")).rejects.toBeInstanceOf(HaltedError);
+    expect(r.halted).toContain("startHand reverted");
   });
 
   it("does not halt on a reverted timeout or voidHand: it reports the block, the caller decides", async () => {

@@ -16,7 +16,7 @@ async function expectVisibleFlag(flag: ReturnType<Page["locator"]>): Promise<voi
   expect(box?.height ?? 0).toBeGreaterThan(0);
 }
 
-test("new player signs in, picks a username and country, and lands on the account page", async ({ page }) => {
+test("new player signs in, picks a username and country, and lands in the lobby", async ({ page }) => {
   const wallet = await signIn(page);
   await page.waitForURL("**/welcome");
 
@@ -29,6 +29,8 @@ test("new player signs in, picks a username and country, and lands on the accoun
 
   const name = freshName();
   await createProfile(page, name, "NL");
+  await expect(page.getByTestId("get-started")).toBeVisible();
+  await page.goto("/account");
 
   await expect(page.getByTestId("account-heading")).toContainText(name);
   const flag = page.getByTestId("account-heading").locator("[data-testid=country-flag][data-country=NL]");
@@ -104,6 +106,7 @@ test("usernames are unique on the server, case-insensitively", async ({ browser 
 test("hiding from leaderboards persists after reload", async ({ page }) => {
   await signIn(page);
   await createProfile(page, freshName());
+  await page.goto("/account");
   const toggle = page.getByTestId("show-on-leaderboards");
   await expect(toggle).toBeChecked();
   const patched = page.waitForResponse((r) => r.url().includes("/api/me/profile") && r.request().method() === "PATCH");
@@ -119,6 +122,7 @@ test("a portrait chosen in settings is saved, shows on the public profile, and c
   await signIn(page);
   const name = freshName();
   await createProfile(page, name);
+  await page.goto("/account");
   const profilePatched = () => page.waitForResponse((r) => r.url().includes("/api/me/profile") && r.request().method() === "PATCH");
 
   await expect(page.getByTestId("portrait-editor")).toBeVisible();
@@ -158,6 +162,7 @@ test("a portrait chosen in settings is saved, shows on the public profile, and c
 test("signing out returns to Sign in and protects /account", async ({ page }) => {
   await signIn(page);
   await createProfile(page, freshName());
+  await page.goto("/account");
   await page.getByTestId("sign-out").click();
   await page.waitForURL("**/login");
   await expect(page.getByTestId("header-sign-in")).toBeVisible();

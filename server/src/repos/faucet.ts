@@ -19,6 +19,13 @@ export interface FaucetClaimRow {
   confirmedAt: Date | null;
 }
 
+/** A confirmed transfer that was set aside so the account could claim more. */
+export interface FaucetSettledRow {
+  amountWei: bigint;
+  txHash: `0x${string}`;
+  createdAt: Date;
+}
+
 interface Raw {
   amount_wei: string;
   nonce: number | null;
@@ -118,10 +125,36 @@ export function faucetRepo(db: Db) {
       ]);
     },
 
-    /** Claims in any state since `since`, of one client when `clientKey` is given. */
+    /** Moves a confirmed row to the history, in one statement and so in one transaction. */
+    async setAside(address: string, txHash: string): Promise<void> {
+      await db.query(
+        `with moved as (
+           delete from faucet_claims where address = $1 and tx_hash = $2 and confirmed_at is not null
+           returning address, amount_wei, nonce, tx_hash, client_key, created_at, confirmed_at
+         )
+         insert into faucet_claims_settled (address, amount_wei, nonce, tx_hash, client_key, created_at, confirmed_at)
+         select address, amount_wei, nonce, tx_hash, client_key, created_at, confirmed_at from moved`,
+        [address.toLowerCase(), txHash],
+      );
+    },
+
+    /** The account's transfers in the history, latest first. */
+    async settled(address: string): Promise<FaucetSettledRow[]> {
+      const rows = await db.query<Pick<Raw, "amount_wei" | "created_at"> & { tx_hash: `0x${string}` }>(
+        "select amount_wei::text as amount_wei, tx_hash, created_at from faucet_claims_settled where address = $1 order by confirmed_at desc",
+        [address.toLowerCase()],
+      );
+      return rows.map((row) => ({ amountWei: BigInt(row.amount_wei), txHash: row.tx_hash, createdAt: new Date(row.created_at) }));
+    },
+
+    /** Claims in any state since `since`, of one client when `clientKey` is given, those in the history included. */
     async countSince(since: Date, clientKey?: string): Promise<number> {
       const rows = await db.query<{ n: number }>(
-        "select count(*)::int as n from faucet_claims where created_at >= $1::timestamptz and ($2::text is null or client_key = $2)",
+        `select count(*)::int as n from (
+           select created_at, client_key from faucet_claims
+           union all
+           select created_at, client_key from faucet_claims_settled
+         ) c where created_at >= $1::timestamptz and ($2::text is null or client_key = $2)`,
         [since.toISOString(), clientKey ?? null],
       );
       return rows[0]?.n ?? 0;

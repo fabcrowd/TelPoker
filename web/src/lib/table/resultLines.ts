@@ -2,11 +2,13 @@ import { parseWeiString, type HandResultView } from "@telcoinpoker/shared";
 import { botName } from "../botMark";
 import { unitText } from "./amounts";
 import { handDescription } from "./handName";
+import { potWinners } from "./heldResult";
 import { readPots } from "./serverFields";
+import { wholeHandShown } from "./shownCards";
 
 /**
  * The lines under the pot after a hand ("Main pot: bob wins 4.00 with a flush"), one per pot when the server names the pots,
- * else one line from the payouts. A single pot carries no "Main pot:" in front. Hand names use only cards public to everyone at the result: the revealed hands and the board.
+ * else one line from the payouts. A single pot carries no "Main pot:" in front. A hand is named only when it lies face up at the table: a mucked winner keeps it a secret here.
  */
 export function resultLines(result: HandResultView, mySeat: number | null, format: (wei: string | bigint) => string = unitText): string[] {
   if (result.voided) return ["The hand was voided and everyone was refunded."];
@@ -16,7 +18,8 @@ export function resultLines(result: HandResultView, mySeat: number | null, forma
     return found ? botName(found.username, found.bot) : `Seat ${seat + 1}`;
   };
   const nameOf = (seat: number): string | null => {
-    const hole = result.seats.find((s) => s.seat === seat)?.hole ?? null;
+    const row = result.seats.find((s) => s.seat === seat);
+    const hole = row !== undefined && wholeHandShown(row) ? row.hole : null;
     return hole && result.board.length === 5 ? handDescription([...hole, ...result.board]) : null;
   };
   const wins = (seat: number): string => (seat === mySeat ? "You win" : `${name(seat)} wins`);
@@ -33,14 +36,14 @@ export function resultLines(result: HandResultView, mySeat: number | null, forma
       return `${label}${pot.winners.map((w) => name(w.seat)).join(" and ")} split ${format(total)}`;
     });
   }
-  const won = result.seats.filter((s) => parseWeiString(s.payout) > 0n);
+  const won = potWinners(result);
   const [first] = won;
   if (!first) return [];
   if (won.length === 1) {
     const hand = nameOf(first.seat);
-    return [`${wins(first.seat)} ${format(first.payout)}${hand ? ` with ${hand}` : ""}`];
+    return [`${wins(first.seat)} ${format(first.amount)}${hand ? ` with ${hand}` : ""}`];
   }
-  const total = won.reduce((a, s) => a + parseWeiString(s.payout), 0n);
+  const total = won.reduce((a, s) => a + s.amount, 0n);
   return [`${won.map((s) => name(s.seat)).join(" and ")} split ${format(total)}`];
 }
 

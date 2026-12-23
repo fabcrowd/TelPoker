@@ -31,8 +31,11 @@ export function neededWei(tables: readonly LobbyTableView[]): bigint {
 }
 
 function telState(f: OnboardingFacts): StepState {
-  if (f.seated || (f.lobbyWei !== null && f.lobbyWei > 0n)) return "done";
-  if (f.walletWei !== null && f.walletWei >= f.neededWei) return "done";
+  if (f.seated) return "done";
+  // The lobby balance pays a buy-in without gas; anything still in the wallet has to be deposited first.
+  const lobby = f.lobbyWei ?? 0n;
+  if (f.lobbyWei !== null && lobby >= f.neededWei - GAS_MARGIN_WEI) return "done";
+  if (f.walletWei !== null && lobby + f.walletWei >= f.neededWei) return "done";
   // Short of TEL and nothing left for this page to send: the player has to get it elsewhere.
   const stuck = f.signedIn && f.walletWei !== null && (f.claimed || f.claimable === false);
   return stuck ? "attention" : "todo";

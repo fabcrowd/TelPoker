@@ -1,7 +1,8 @@
-// The test-TEL claim: one per account, capped per UTC day, sent from the faucet's own wallet one at a time.
+// The test-TEL claim: at most the claim amount per account in total, capped per UTC day, sent from the faucet's own
+// wallet one at a time.
 import type { ApiErrorCode, FaucetClaimView, FaucetView } from "@telcoinpoker/shared";
 import { getAddress, type Address, type Hex } from "viem";
-import type { FaucetClaimRow, FaucetRepo } from "../repos/faucet";
+import type { FaucetClaimRow, FaucetRepo, FaucetSettledRow } from "../repos/faucet";
 import { safeReason } from "../table/types";
 import type { FaucetWallet, SignedTransfer } from "./wallet";
 
@@ -56,12 +57,18 @@ export class FaucetService {
     this.#deps = deps;
   }
 
-  async view(caller: Address | null): Promise<FaucetView> {
-    const { claimWei } = this.#deps;
+  async view(caller: Address | null, clientKey: string | null = null): Promise<FaucetView> {
+    const { claimWei, repo } = this.#deps;
     // Before the counts: a row that is released here no longer counts.
-    const claim = caller ? await this.#ownClaim(caller) : null;
-    const available = (await this.#claimsLeftToday()) && (await this.#funded());
-    return { enabled: true, amountWei: claimWei.toString(), available, claim };
+    const { claim, amountWei } = caller ? await this.#ownStanding(caller) : { claim: null, amountWei: claimWei };
+    const available = (await this.#claimsLeftToday()) && (await this.#funded(amountWei));
+    const view: FaucetView = { enabled: true, amountWei: amountWei.toString(), available, claim };
+    if (!available || claim || clientKey === null || !(await this.#networkUsedUp(clientKey, this.#deps.now()))) return view;
+    // A claim already in flight is settled before the cap is looked at, so its account may still ask. A confirmed row
+    // means a top-up, which the cap refuses like a first claim.
+    const row = caller ? await repo.find(caller) : null;
+    if (row && !row.confirmedAt) return view;
+    return { ...view, available: false, networkLimited: true };
   }
 
   async health(): Promise<{ address: Address; balanceWei: bigint | null }> {
@@ -74,52 +81,82 @@ export class FaucetService {
   }
 
   async claim(address: Address, clientKey: string): Promise<FaucetClaimView> {
-    // Before the queue: an account that has claimed need not wait for other people's transfers.
+    // Before the queue: an account that can have no more need not wait for other people's transfers.
     const known = await this.#deps.repo.find(address);
-    if (known?.confirmedAt) throw claimed();
     if (known?.failedAt) throw failed();
+    if (known?.confirmedAt && (await this.#standing(address, known)).owed <= 0n) throw claimed();
     const turn = this.#queue.then(() => this.#claimInTurn(address, clientKey));
     this.#queue = turn.catch(() => undefined);
     return turn;
   }
 
   async #claimInTurn(address: Address, clientKey: string): Promise<FaucetClaimView> {
-    const { repo, claimWei, ipDailyClaims, now } = this.#deps;
+    const { repo, now } = this.#deps;
     const row = await repo.find(address);
-    const resolved = row ? await this.#resolve(address, row) : null;
+    const confirmed = row?.confirmedAt ? row : null;
+    const resolved = row && !confirmed ? await this.#resolve(address, row) : null;
     if (resolved) return resolved;
+    const { owed } = await this.#standing(address, confirmed);
+    if (owed <= 0n) throw claimed();
     const createdAt = now();
     // Other accounts' rows in flight are counted as they stand: asking the chain about each one here is not worth it,
     // and counting a row that will turn out released only makes the caps stricter.
-    if ((await repo.countSince(utcDayStart(createdAt), clientKey)) >= ipDailyClaims) {
+    if (await this.#networkUsedUp(clientKey, createdAt)) {
       throw new FaucetError(429, "RATE_LIMITED", "Too many claims from your network today. Please try again tomorrow.");
     }
-    if (!(await this.#claimsLeftToday()) || !(await this.#funded())) throw unavailable();
-    if (!(await repo.reserve({ address, amountWei: claimWei, clientKey, createdAt }))) throw claimed();
-    const txHash = await this.#send(address);
+    if (!(await this.#claimsLeftToday()) || !(await this.#funded(owed))) throw unavailable();
+    // Only now, so a refused top-up leaves the confirmed row where it is.
+    if (confirmed?.txHash) await repo.setAside(address, confirmed.txHash);
+    if (!(await repo.reserve({ address, amountWei: owed, clientKey, createdAt }))) throw claimed();
+    const txHash = await this.#send(address, owed);
     await this.#awaitReceipt(address, txHash);
     await repo.confirm(address, txHash, now());
-    return claimView(claimWei, txHash, createdAt);
+    return claimView(owed, txHash, createdAt);
   }
 
-  /** The caller's confirmed claim, after settling a row in flight. A chain that cannot be read leaves the row as it is. */
-  async #ownClaim(address: Address): Promise<FaucetClaimView | null> {
-    const row = await this.#deps.repo.find(address);
-    if (row === null || row.failedAt) return null;
-    if (row.confirmedAt && row.txHash) return claimView(row.amountWei, row.txHash, row.createdAt);
-    const outcome = await this.#settle(address, row).catch((error: unknown) => {
-      this.#deps.log.error({ reason: safeReason(error), to: address, txHash: row.txHash }, "faucet: the claim could not be checked");
-      return "inFlight" as const;
-    });
-    return typeof outcome === "string" ? null : outcome;
+  /**
+   * What the account received in confirmed transfers, and what it may still have of the claim amount. `row` is its
+   * current row; `latest` is the last transfer set aside.
+   */
+  async #standing(address: Address, row: FaucetClaimRow | null): Promise<{ owed: bigint; received: bigint; latest: FaucetSettledRow | undefined }> {
+    const { repo, claimWei } = this.#deps;
+    // The row was read first and may have been set aside since: it must not count twice.
+    const settled = (await repo.settled(address)).filter((s) => s.txHash !== row?.txHash);
+    const received = settled.reduce((sum, s) => sum + s.amountWei, row?.confirmedAt ? row.amountWei : 0n);
+    return { owed: claimWei - received, received, latest: settled[0] };
+  }
+
+  /**
+   * For the view, after settling a row in flight: what a claim would give, or, when the account can have no more, all it
+   * received with its last confirmed transfer. A chain that cannot be read leaves the row as it is.
+   */
+  async #ownStanding(address: Address): Promise<{ claim: FaucetClaimView | null; amountWei: bigint }> {
+    const { repo, claimWei, log } = this.#deps;
+    const full = { claim: null, amountWei: claimWei };
+    let row = await repo.find(address);
+    if (row && !row.confirmedAt && !row.failedAt) {
+      const { txHash } = row;
+      await this.#settle(address, row).catch((error: unknown) => {
+        log.error({ reason: safeReason(error), to: address, txHash }, "faucet: the claim could not be checked");
+      });
+      row = await repo.find(address);
+    }
+    const confirmed = row?.confirmedAt ? row : null;
+    const unfinished = row !== null && confirmed === null;
+    const { owed, received, latest } = await this.#standing(address, confirmed);
+    // A first claim that failed or is in flight: the claim itself says which.
+    if (unfinished && !latest) return full;
+    // A failed top-up is final, so nothing is offered for it.
+    if (!(unfinished && row?.failedAt) && owed > 0n) return { claim: null, amountWei: owed };
+    const shown = confirmed ?? latest;
+    return shown?.txHash ? { claim: claimView(received, shown.txHash, shown.createdAt), amountWei: unfinished ? 0n : claimWei } : full;
   }
 
   /**
    * What an earlier attempt left behind, for a claim: the claim when its transfer has landed, null when a new transfer
-   * may be sent.
+   * may be sent. The row is not confirmed.
    */
   async #resolve(address: Address, row: FaucetClaimRow): Promise<FaucetClaimView | null> {
-    if (row.confirmedAt) throw claimed();
     if (row.failedAt) throw failed();
     const outcome = await this.#settle(address, row).catch((error: unknown) => {
       this.#deps.log.error({ reason: safeReason(error), to: address, txHash: row.txHash }, "faucet: the claim could not be checked");
@@ -189,11 +226,11 @@ export class FaucetService {
    * Signs, stores the nonce, hash and bytes, then broadcasts, in that order: whatever the node was given can be looked up.
    * Nothing is broadcast when a step before it fails.
    */
-  async #send(address: Address): Promise<Hex> {
-    const { repo, wallet, claimWei, log, now } = this.#deps;
+  async #send(address: Address, amountWei: bigint): Promise<Hex> {
+    const { repo, wallet, log, now } = this.#deps;
     let signed: SignedTransfer;
     try {
-      signed = await wallet.prepare(getAddress(address), claimWei);
+      signed = await wallet.prepare(getAddress(address), amountWei);
       if (!(await repo.markSent(address, signed, now()))) throw new Error("the reservation was released");
     } catch (error) {
       log.error({ reason: safeReason(error), to: address }, "faucet: the transfer could not be prepared");
@@ -227,17 +264,21 @@ export class FaucetService {
     await repo.markFailed(address, txHash, now());
   }
 
+  async #networkUsedUp(clientKey: string, at: Date): Promise<boolean> {
+    return (await this.#deps.repo.countSince(utcDayStart(at), clientKey)) >= this.#deps.ipDailyClaims;
+  }
+
   async #claimsLeftToday(): Promise<boolean> {
     const { repo, dailyClaims, now } = this.#deps;
     return (await repo.countSince(utcDayStart(now()))) < dailyClaims;
   }
 
   /** False also when the chain cannot be asked. */
-  async #funded(): Promise<boolean> {
-    const { wallet, claimWei, log } = this.#deps;
+  async #funded(amountWei: bigint): Promise<boolean> {
+    const { wallet, log } = this.#deps;
     try {
       const [balance, gas] = await Promise.all([wallet.balance(), wallet.transferGasWei()]);
-      return balance >= claimWei + gas;
+      return balance >= amountWei + gas;
     } catch (error) {
       log.error({ reason: safeReason(error) }, "faucet: the chain could not be read");
       return false;

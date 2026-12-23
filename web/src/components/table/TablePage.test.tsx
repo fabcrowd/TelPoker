@@ -136,7 +136,7 @@ describe("TablePage", () => {
 
 describe("Cashier defaults and stage text", () => {
   it("starts the Add TEL field at twice the table's largest buy-in and states the range", async () => {
-    setup(seated, tableState());
+    setup({ ...seated, wallet: 10n ** 21n }, tableState());
     render(<TablePage tableId={1} />);
     await vi.waitFor(() => expect((screen.getByTestId("add-tel-amount") as HTMLInputElement).value).toBe("400"));
     expect(screen.getByTestId("buy-in-range").textContent).toContain("40.00 to 200.00 TEL");
@@ -193,7 +193,8 @@ describe("prompts that open by themselves", () => {
     setup({ ...seated, decision: "first-time", sessionKey: null }, tableState());
     render(<TablePage tableId={1} />);
     const prompt = await screen.findByTestId("session-key-prompt");
-    expect(prompt.textContent).toContain("Add TEL to start; that also authorizes your session key.");
+    expect(prompt.textContent).toContain("Press Add TEL, then confirm in your wallet.");
+    expect(screen.getByTestId("prompt-open-cashier").textContent).toBe("Add TEL");
     expect(screen.queryByTestId("prompt-renew-key")).toBeNull();
   });
 

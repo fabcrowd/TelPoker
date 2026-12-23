@@ -59,6 +59,18 @@ describe("sit rule", () => {
     expect(v.freeSeats).toEqual([1]);
   });
 
+  const held = (username: string, n = 0) => [{ seat: n, username, untilMs: 1 }];
+
+  it("does not offer a held seat", () => {
+    expect(view({ seats: [seat(1, "alice")], holds: held("dan", 0) }).freeSeats).toEqual([2]);
+  });
+
+  it("counts a person a seat is held for as a visitor, so a bot stays", () => {
+    expect(view({ holds: held("dan") }).visitorPresent).toBe(true);
+    expect(view({ holds: held("bot_lin") }).visitorPresent).toBe(false);
+    expect(view({}).visitorPresent).toBe(false);
+  });
+
   it.each([
     ["it is already seated", { seats: [seat(0, "alice"), meSeated()] }],
     ["its buy-in is pending", { seats: [seat(0, "alice")], pending: [{ id: "1", kind: "buyIn" as const, username: ME, seat: 1, amount: "80", bot: true }] }],
@@ -153,5 +165,15 @@ describe("names and retries", () => {
 
   it("waits longer after each failure, never under a second and never over thirty", () => {
     expect([0, 1, 2, 10, 1_000].map(retryDelayMs)).toEqual([1_000, 2_000, 4_000, 30_000, 30_000]);
+  });
+});
+
+describe("a bot the players voted out", () => {
+  const votes = (botsOut: string[]) => ({ open: null, last: null, blinds: "open" as const, nextBlinds: null, botsOut });
+
+  it("does not sit again, and other bots still do", () => {
+    const visitor = { seats: [seat(0, "alice")] };
+    expect(shouldSit(view({ ...visitor, votes: votes(["bot_lin"]) }))).toBe(true);
+    expect(shouldSit(view({ ...visitor, votes: votes([ME]) }))).toBe(false);
   });
 });

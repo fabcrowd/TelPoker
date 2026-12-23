@@ -139,7 +139,7 @@ export function TableScene() {
 
       <rect className={styles.tableShadow} {...ring(6)} transform="translate(0 46)" />
       <rect {...ring(0)} fill="#0c0807" transform="translate(0 20)" />
-      <rect {...ring(0)} fill="url(#ls-rail)" />
+      <rect data-testid="landing-table" {...ring(0)} fill="url(#ls-rail)" />
       <rect {...ring(2)} fill="none" stroke="#fff" strokeOpacity="0.1" strokeWidth="2" />
       <rect {...ring(36)} fill="url(#ls-walnut)" stroke="#0c0807" strokeWidth="3" />
       <rect {...ring(47)} fill="none" stroke="var(--brass-600)" strokeWidth="4" />

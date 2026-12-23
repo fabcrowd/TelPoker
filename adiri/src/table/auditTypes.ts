@@ -37,7 +37,7 @@ export interface ChainTx {
   act?: { handId: bigint; seq: number };
   /** Only for a `buyIn` or `requestLeave` call: the player it was relayed for (and the seat and amount of a buy-in), from its calldata. */
   relayed?: { player: Address; seat?: number; amount?: bigint };
-  /** Only for a reverted `timeout`, `voidHand`, `buyIn` or `requestLeave`: what a replay at its block answered (see replayRevert). Absent: the node could not replay it. */
+  /** Only for a reverted `openHand`, `timeout`, `voidHand`, `buyIn` or `requestLeave`: what a replay at its block answered (see replayRevert). Absent: the node could not replay it. */
   revertReason?: string;
 }
 
@@ -64,6 +64,7 @@ export interface AuditConfig {
   bigBlind: bigint;
   rakeBps: number;
   rakeCap: bigint;
+  maxBuyIn: bigint;
   maxSeats: number;
   /** Hand fee per dealt-in seat, wei. */
   handFee: bigint;

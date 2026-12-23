@@ -161,11 +161,15 @@ export const TEST_LOOP_OPTIONS: LoopOptions = {
   idlePollMs: 15,
   voidBackoffMs: 10,
   handGapMs: 0,
+  runoutStreetMs: 0,
+  showCardsMs: 0,
   minDeadlineSeconds: 60,
   sweepEveryRakedHands: 10,
   timeoutMarginMs: 0,
   tooEarlyRetryMs: 20,
   offlineGraceMs: 60_000,
+  seatHoldMs: 60_000,
+  seatReadLimitMs: 2_000,
 };
 
 /** Loop options, plus overrides of the fake chain's table config (timeouts are seconds of chain time, the fee is wei). */

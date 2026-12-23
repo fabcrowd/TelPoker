@@ -17,7 +17,7 @@ function snap(over: Partial<PageSnap> = {}): PageSnap {
   };
 }
 
-const card = (area: CardSnap["area"], revealedHand: string | null = null, value = 1): CardSnap => ({ value, area, revealedHand });
+const card = (area: CardSnap["area"], revealedHand: string | null = null, value = 1, seat: number | null = null): CardSnap => ({ value, area, revealedHand, seat });
 
 describe("page amounts: data-wei only, never the visible text", () => {
   it("reads the exact confirmed wei", () => {
@@ -50,6 +50,25 @@ describe("privacy: revealed hands at seats", () => {
   it("fails a revealed card of the hand in play, even when a result for it is listed", () => {
     const s = snap({ hand: "200", resultHand: "100", cards: [card("revealed", "200")] });
     expect(privacyViolations("player0", s, false, new Set(["100", "200"])).join("\n")).toMatch(/hand 200 is shown while that hand is still running/);
+  });
+
+  it("allows the tabled hands of an all-in before its settle, and only with the whole board, an all-in and no turn", () => {
+    const board = [1, 2, 3, 4, 5].map((v) => card("board", null, v));
+    const seat = (n: number, over: Partial<SeatSnap> = {}): SeatSnap => ({ n, mine: false, folded: false, allIn: true, ...over }) as SeatSnap;
+    const hands = [card("revealed", "200", 9, 0), card("revealed", "200", 10, 1)];
+    const tabled = snap({ hand: "200", turnSeat: "", seats: [seat(0), seat(1, { allIn: false })], cards: [...board, ...hands] });
+    expect(privacyViolations("player0", tabled, false, new Set(), "200")).toEqual([]);
+    const wrongs: Partial<PageSnap>[] = [
+      { turnSeat: "1" },
+      { seats: [] },
+      { cards: [...board.slice(1), ...hands] },
+      { cards: [...board, card("revealed", "199", 9, 0)] },
+      { seats: [seat(0), seat(1, { folded: true })] },
+      { seats: [seat(0, { allIn: false }), seat(1, { allIn: false })] },
+    ];
+    for (const wrong of wrongs) {
+      expect(privacyViolations("player0", { ...tabled, ...wrong }, false, new Set(), "200"), JSON.stringify(wrong)).not.toEqual([]);
+    }
   });
 
   it("fails a revealed card of a hand with no received result", () => {

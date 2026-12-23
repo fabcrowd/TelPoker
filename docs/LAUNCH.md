@@ -20,7 +20,7 @@ Commands on the host run from the repository folder. `dc` stands for `docker com
                                        |   +--> Telcoin Network RPC (Adiri, chain 2017)
                                      postgres  accounts and statistics
                                      backup    a database dump every day
-                                     admin     the operator's dashboard; loopback only, no public address
+                                     admin     the operator's dashboard at /admin, behind a password
 
  GitHub Actions: tests every change; builds the server image and puts it in ghcr.io
 ```
@@ -89,7 +89,7 @@ The server file now also holds:
 |---|---|
 | `TABLE_IDS` | every table of the record, such as `1,2,3,4` |
 | `FAUCET_PRIVATE_KEY` | secret: the key that pays the test-TEL claim, never the relayer key |
-| `FAUCET_CLAIM_WEI` | what one claim sends, from `funding.faucetClaimWei` in `infra/launch/adiri.json`: `5000000000000000` (0.005 TEL) |
+| `FAUCET_CLAIM_WEI` | what one claim sends, from `funding.faucetClaimWei` in `infra/launch/adiri.json`: `1000000000000000000` (1 TEL, shown as 10,000,000 chips) |
 | `HOUSE_BOTS` | the bots' addresses by table: `2:0xAbc...,0xDef...;3:0x123...` |
 
 `infra/docker-compose.yml` passes the server only the names it lists. `FAUCET_PRIVATE_KEY`, `FAUCET_CLAIM_WEI` and `HOUSE_BOTS` must be listed there before the hosted server sees them.
@@ -97,6 +97,8 @@ The server file now also holds:
 The bots file is for the bot process only. It holds `TELCOIN_NETWORK`, `HAND_LEDGER_ADDRESS`, `PLAYER_VAULT_ADDRESS`, `TABLE_RPC_URL`, `BOT_API_ORIGIN`, `BOT_WEB_ORIGIN` and `HOUSE_BOT_KEYS` (secret; the same shape as `HOUSE_BOTS`, with private keys in place of addresses).
 
 `launch:sweep` does not return TEL from the faucet or the bots. It stays in their wallets and lobby balances.
+
+**Table votes.** Players can vote to remove a house bot and to double the blinds (PLAN §3.12 "Votes"). They appear when the host runs a server image that has them. Votes on bots work with the present contracts. Votes on blinds need a `HandLedger` deployed on 2026-12-23 or later: on an earlier one the page says that the blinds cannot change. A new `HandLedger` means a new deployment (section 3) with a new `PlayerVault`, so pause the old one first and leave its withdraw path open to its owners. The held seat after a lost stack and the out-of-chips popup (PLAN §3.12 "Out of chips") also appear only when the host runs a server image that has them.
 
 ## 4. DNS records at Spaceship
 
@@ -160,7 +162,7 @@ On 2026-12-22 the package could be pulled without a login, so the VPS needs no t
    ```
    cp infra/.env.example infra/.env
    chmod 600 infra/.env
-   openssl rand -hex 32    # once for POSTGRES_PASSWORD, once for SSR_SHARED_SECRET
+   openssl rand -hex 32    # once each for POSTGRES_PASSWORD, SSR_SHARED_SECRET and ADMIN_PASSWORD
    nano infra/.env
    ```
 
@@ -211,11 +213,18 @@ If the certificate does not arrive, read `dc logs caddy`. The usual causes are a
 
 ## 9. Day-to-day
 
-**The admin dashboard.** `npm run admin` on the operator's own computer opens an SSH tunnel to the host and then http://127.0.0.1:4300 in the browser. Ctrl+C closes it. The page shows what needs attention, the tables, the last 14 days, the players and the test-TEL claims, and refreshes every 15 seconds.
+**The admin dashboard.** Open https://telcoinpoker.com/admin. The browser asks for the user name and the password, `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `infra/.env` on the host (an empty user name accepts any). The page shows what needs attention, the tables, every registered player with their chips in the wallet, in the lobby and at the tables, the last 14 days and the test-TEL claims, and refreshes every 15 seconds. Somebody who signed in and never chose a username is not registered and is not listed.
 
-- It has no public address and no login: the SSH key is the login. The port is published on the host's loopback address only. Never change `127.0.0.1:4300:4300` in `infra/docker-compose.yml`, and never give Caddy a route to it.
-- It is read-only: it has no route that writes, and it opens every database transaction read-only. It holds no key, so pausing, flagging and funding stay with the `launch:` commands. It shows wallets beside usernames, which the public site never does: keep screenshots private.
-- First start, or an update of the dashboard alone, without touching the running tables. On the host, with the SHA of a commit that has an image: `git pull`, then `SERVER_IMAGE=ghcr.io/fabcrowd/telcoinpoker-server:<SHA> docker compose -f infra/docker-compose.yml up -d --no-deps admin`. Until `infra/.env` names an image at least that new, a plain `dc up -d` puts the dashboard on the older image, where it cannot start.
+- The web app forwards `/admin` to the API host (`web/next.config.ts`), and Caddy forwards it to the `admin` service.
+- **Give chips.** "Give chips" beside a player sends test TEL from the gift wallet to that player's own wallet, at most 10,000,000 chips (1 TEL) at a time. The player then adds the chips to the lobby. Every gift is kept in the database table `admin_gifts` and shown on the page.
+- **Chips cannot be taken away**, and a balance cannot be set to a number. Only the owner of a wallet can move what is in it, and only the owner of a lobby balance can withdraw it. The contracts give the operator no such power, on purpose.
+- To turn giving on: `npm run launch:keygen` adds the key `gifts`, `npm run launch:fund-gifts -- --amount <TEL>` fills the wallet, and the key goes into `infra/.env` as `ADMIN_GIFT_KEY`. Then start the service again with the command below. The key must be this one, never the relayer's or the faucet's: two programs that send from one account get in each other's way. Without the key the page only shows things. It works on the testnet only.
+- One gift is sent at a time. If one stays "on its way" for long, the chain has not taken it: the page keeps offering the same transfer again, never a second one. Any other transaction from the gift wallet with the same nonce ends the wait, and after 10 minutes the page then shows the gift as probably not sent.
+- Whoever has the password can give away what the gift wallet holds, so keep little in it.
+- Apart from gifts it changes nothing: everything else it asks the database runs in read-only transactions. Pausing, flagging and other funding stay with the `launch:` commands. It shows wallets beside usernames, which the public site never does: keep screenshots private.
+- After 20 different wrong tries within 10 minutes nobody can open the page, the owner included, until 10 minutes have passed or `dc restart admin`. The password needs 12 characters or more; a long random one is safest: `openssl rand -hex 32`. To change it, edit `infra/.env` and run `dc up -d --no-deps admin`.
+- First start on a host that ran without it: `git pull`, add `ADMIN_PASSWORD` to `infra/.env`, start it with the command below, then `dc restart caddy` (open game channels drop and the pages connect again).
+- An update of the dashboard alone, without touching the running tables: `SERVER_IMAGE=ghcr.io/fabcrowd/telcoinpoker-server:<SHA> docker compose -f infra/docker-compose.yml up -d --no-deps admin`. A later plain `dc up -d` puts it back on the image that `infra/.env` names.
 - No answer: `dc ps admin` and `dc logs admin`.
 
 **Logs.** `dc logs -f --tail 200 server`, and the same for `caddy`, `postgres` and `backup`. Docker keeps the last 100 MB of each.
@@ -231,7 +240,7 @@ If the certificate does not arrive, read `dc logs caddy`. The usual causes are a
 
 **The relayer runs low on gas.** Below `RELAYER_MIN_BALANCE_WEI` the server logs a warning and `/readyz` says `"relayerLow":true`, still with status 200. Send test TEL with `npm run launch:fund-relayer -- --amount <TEL>`; the server may keep running. If the relayer ran dry and the table halted, restart the server afterwards.
 
-**Pause money coming in.** `npm run launch:pause`. Deposits and buy-ins are refused, and the contract also refuses to open a new hand. A hand that is already open can finish. Leaving and withdrawing always work. The table waits while money-in is paused and goes on by itself after `npm run launch:unpause`. In the rare case that the pause lands at the very moment a hand is being opened, the table halts; then run `dc restart server` after you unpause.
+**Pause money coming in.** `npm run launch:pause`. Deposits and buy-ins are refused, and the contract also refuses to open a new hand. A hand that is already open can finish. Leaving and withdrawing always work. The table waits while money-in is paused and goes on by itself after `npm run launch:unpause`. In the rare case that the pause lands at the very moment a hand is being opened, that hand is not opened and the table waits in the same way, unless it is the third reverted opening in a row at that table: then the tables halt, and `dc restart server` after you unpause brings them back.
 
 **Backups.** The database holds usernames, the country each player gave, sign-in sessions and hand statistics. It holds no money, no keys and no cards of a running hand. Losing it means that everybody signs in again and picks a username again, and that the statistics are gone.
 

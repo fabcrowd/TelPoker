@@ -62,14 +62,26 @@ describe("a relayed player call that reverts after its simulation passed", () =>
     await until(() => s.sink.results().length >= 1, "a hand still opens");
   });
 
+  it("halts the table and the relayer when the adapter gives up on openHand", async () => {
+    const s = (current = setup([
+      { seat: 0, stack: 500n },
+      { seat: 1, stack: 500n },
+    ]));
+    s.ledger.openHand = () => Promise.reject(new Error("openHand reverted 3 times in a row at table 1"));
+    await s.loop.start();
+    await until(() => s.loop.status === "halted", "the table to halt");
+    expect(s.sink.lastState().haltReason).toContain("3 times in a row");
+    expect(s.ledger.core.halted).toContain("3 times in a row");
+  });
+
   it("still halts the table when a hand call reverts", async () => {
     const s = (current = setup([
       { seat: 0, stack: 500n },
       { seat: 1, stack: 500n },
     ]));
-    s.ledger.core.failNext.add("openHand");
+    s.ledger.core.failNext.add("startHand");
     await s.loop.start();
     await until(() => s.loop.status === "halted", "the table to halt");
-    expect(s.sink.lastState().haltReason).toContain("openHand reverted");
+    expect(s.sink.lastState().haltReason).toContain("startHand reverted");
   });
 });

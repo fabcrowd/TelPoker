@@ -168,6 +168,14 @@ export class TableHub implements TableSink {
         return this.#reply(state, await loop.requestBuyIn(owner, msg));
       case "leave":
         return this.#reply(state, await loop.requestLeave(owner, msg));
+      case "showCards":
+        return this.#reply(state, loop.showCards(owner, msg));
+      case "startVote":
+        return this.#reply(state, loop.startVote(owner, msg));
+      case "castVote":
+        return this.#reply(state, loop.castVote(owner, msg));
+      case "releaseSeat":
+        return this.#reply(state, loop.releaseSeat(owner));
     }
   }
 

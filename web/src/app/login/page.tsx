@@ -8,7 +8,7 @@ import styles from "./Login.module.css";
 
 export default async function LoginPage() {
   const [me, chainId] = await Promise.all([getMe(), getTableChainId()]);
-  if (me) redirect(me.profile ? "/account" : "/welcome");
+  if (me) redirect(me.profile ? "/" : "/welcome");
   return (
     <div className="stack">
       <FeltPanel>

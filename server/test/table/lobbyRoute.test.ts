@@ -150,7 +150,9 @@ describe("GET /api/tables", () => {
       { seat: 0, stack: 100_000n },
       { seat: 1, stack: 100_000n },
     ]);
-    await until(() => s.loop.state().handsPlayed >= 11, "eleven hands", 20_000);
+    // Counted from here: the lobby does not see the hands that settled before its app was built.
+    const before = s.loop.state().handsPlayed;
+    await until(() => s.loop.state().handsPlayed >= before + 11, "eleven hands", 20_000);
     const stats = (await read()).tables[0]?.stats;
     expect(stats?.handsSettled).toBeGreaterThanOrEqual(11);
     expect(stats?.handsPerHour).toBeGreaterThanOrEqual(10);

@@ -39,11 +39,12 @@ services:
   admin:
     image: telcoinpoker-server:rehearse
     pull_policy: never
-    # Not 4300: that is where `npm run admin` opens the real dashboard on this machine.
-    ports: !override
-      - "127.0.0.1:4301:4301"
     environment:
-      ADMIN_PORT: "4301"
+      ADMIN_PASSWORD: rehearsal-password-only
+      WEB_ORIGIN: http://localhost:3200
+      TABLE_RPC_URL: http://host.docker.internal:8547
+    extra_hosts:
+      - host.docker.internal:host-gateway
 
   # Not started in a rehearsal unless asked for with `--profile backup`, and never writes to infra/backups/.
   backup:

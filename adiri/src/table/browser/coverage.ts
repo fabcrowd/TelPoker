@@ -40,7 +40,7 @@ export async function coverageNow(r: ChainReader): Promise<CoverageState> {
     expectedChainId: ADIRI.chainId,
     table: d.table,
     config: { smallBlind: d.config.smallBlind, bigBlind: d.config.bigBlind, rakeBps: d.config.rakeBps, rakeCap: d.config.rakeCap, maxSeats: d.config.maxSeats,
-      handFee: d.config.handFee, actTimeout: d.config.actTimeout, seedTimeout: d.config.seedTimeout, settleTimeout: d.config.settleTimeout },
+      maxBuyIn: d.config.maxBuyIn, handFee: d.config.handFee, actTimeout: d.config.actTimeout, seedTimeout: d.config.seedTimeout, settleTimeout: d.config.settleTimeout },
     addresses: { ledger: d.ledger, vault: d.vault, treasury: d.treasury, relayer: d.relayer, operator: d.operator, players: [] },
     logs,
     txs: [],

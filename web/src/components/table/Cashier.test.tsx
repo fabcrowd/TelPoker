@@ -3,7 +3,7 @@ import { playerVaultAbi } from "@telcoinpoker/shared";
 import { encodeFunctionResult } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CallData } from "../../lib/table/chain";
-import { CONFIG } from "../../lib/table/fixtures";
+import { CONFIG, tableState } from "../../lib/table/fixtures";
 import type { TxOutcome, TxRecord } from "../../lib/table/tx";
 import type { TxList } from "../../lib/table/useTxList";
 import type { WalletSession } from "../../lib/table/useWalletSession";
@@ -24,7 +24,7 @@ const provider = { request: async () => "0x0" };
 const CHAIN = { provider, reader: provider, config: CONFIG, owner: "0x00000000000000000000000000000000000000d4" };
 const sessionWith =(lobby: bigint): WalletSession =>
   ({
-    account: "0x00000000000000000000000000000000000000d4", decision: "ready", networkName: "Telcoin Adiri Testnet", wallet: 5n, lobby,
+    account: "0x00000000000000000000000000000000000000d4", decision: "ready", networkName: "Telcoin Adiri Testnet", wallet: 1_000n * TEL, lobby, refresh: async () => undefined,
     chain: CHAIN,
   }) as unknown as WalletSession;
 
@@ -70,6 +70,91 @@ function setup() {
     },
   };
 }
+
+describe("the way from the wallet to a seat", () => {
+  const show = (over: Partial<WalletSession>, records: TxRecord[] = [], onPickSeat = vi.fn(), atTable: bigint | null = null) => {
+    const txs = { txs: records, run: vi.fn(), runOutcome: vi.fn(() => new Promise<TxOutcome>(() => undefined)) } as unknown as TxList;
+    render(<Cashier session={{ ...sessionWith(50n * TEL), ...over }} txs={txs} config={CONFIG} atTable={atTable} rules={tableState().rules} onPickSeat={onPickSeat} />);
+    return { onPickSeat };
+  };
+
+  it("says why a deposit did not go through, beside the Add button", () => {
+    show({ decision: "first-time", lobby: 0n }, [{ id: 1, label: "Add TEL and authorize session key", hash: null, status: "failed", message: "You declined." }]);
+    expect(screen.getByTestId("add-tx-message").textContent).toContain("You declined.");
+    expect(screen.queryByTestId("pick-seat-button")).toBeNull();
+  });
+
+  it("shows a refused network switch, which on a phone would be hidden behind the sheet", () => {
+    show({ decision: "first-time", error: "You declined switching your wallet." });
+    expect(screen.getByTestId("cashier-wallet-error").textContent).toContain("You declined");
+  });
+
+  it.each(["Withdraw", "Withdraw from earlier vault", "Leave from my wallet", "Force exit"])("does not show the message of %s there", (label) => {
+    show({}, [{ id: 1, label, hash: null, status: "failed", message: "You declined." }]);
+    expect(screen.queryByTestId("add-tx-message")).toBeNull();
+  });
+
+  it("forgets the last try's message when a new one starts, and asks for the wallet again", () => {
+    show({}, [{ id: 1, label: "Add TEL", hash: HASH, status: "failed", message: "The chain rejected this transaction." }]);
+    expect(screen.getByTestId("add-tx-message")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    expect(screen.queryByTestId("add-tx-message")).toBeNull();
+    expect(screen.getByTestId("add-wallet-wait")).toBeTruthy();
+  });
+
+  it("drops the unconfirmed warning once the chain shows the key", () => {
+    const sent: TxRecord = { id: 1, label: "Add TEL and authorize session key", hash: null, status: "sent", message: "The wallet did not confirm." };
+    show({ decision: "first-time", lobby: 0n }, [sent]);
+    expect(screen.getByTestId("add-tx-message")).toBeTruthy();
+    cleanup();
+    show({}, [sent]);
+    expect(screen.queryByTestId("add-tx-message")).toBeNull();
+  });
+
+  it("confirms the amount once the chain has the deposit, and not when it failed", async () => {
+    const t = setup();
+    type("add-tel-amount", "3");
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    t.refresh();
+    expect(screen.queryByTestId("add-confirmed")).toBeNull();
+    await t.end(0, "included");
+    expect(screen.getByTestId("add-confirmed").textContent).toMatch(/^3(.00)? TEL added to your lobby balance/);
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    t.refresh();
+    expect(screen.queryByTestId("add-confirmed")).toBeNull();
+    await t.end(1, "failed");
+    expect(screen.queryByTestId("add-confirmed")).toBeNull();
+  });
+
+  it("stops asking for the wallet once the deposit has a hash", () => {
+    const t = setup();
+    type("add-tel-amount", "3");
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    t.refresh();
+    expect(screen.getByTestId("add-wallet-wait")).toBeTruthy();
+    t.mine(0);
+    expect(screen.queryByTestId("add-wallet-wait")).toBeNull();
+  });
+
+  it("points to the wallet app while it waits for the player to confirm", () => {
+    show({ decision: "ready" });
+    expect(screen.queryByTestId("add-wallet-wait")).toBeNull();
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    expect(screen.getByTestId("add-wallet-wait").textContent).toContain("Open your wallet app");
+  });
+
+  it("leads back to the seats once the balance covers a buy-in, and not for a seated player or a short balance", () => {
+    const { onPickSeat } = show({});
+    fireEvent.click(screen.getByTestId("pick-seat-button"));
+    expect(onPickSeat).toHaveBeenCalledTimes(1);
+    cleanup();
+    show({}, [], vi.fn(), 5n);
+    expect(screen.queryByTestId("pick-seat-button")).toBeNull();
+    cleanup();
+    show({ lobby: 0n });
+    expect(screen.queryByTestId("pick-seat-button")).toBeNull();
+  });
+});
 
 describe("Withdraw in the cashier", () => {
   it("stays enabled and works while a deposit is pending", () => {

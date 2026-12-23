@@ -7,7 +7,7 @@ export const SPEEDS: Record<MotionMode, number> = { off: 0, fast: 0.5, normal: 1
 export const EASE = { out: "cubic-bezier(0.22, 1, 0.36, 1)", inOut: "cubic-bezier(0.65, 0, 0.35, 1)" } as const;
 
 // Timings taken from the prototype's choreography.
-export const TIMES = { blindFly: 280, actionFly: 280, streetEnd: 360, streetEndStagger: 40, payoutFly: 520, payoutStagger: 50, flip: 220, boardFlip: 260, boardStagger: 90, flopFly: 600, cardFly: 300, arc: 36 } as const;
+export const TIMES = { blindFly: 280, actionFly: 280, streetEnd: 360, streetEndStagger: 40, payoutFly: 520, payoutStagger: 50, flip: 220, arc: 36, dealFly: 240, dealStagger: 70, boardStagger: 160, cardTurn: 260, tableStagger: 120 } as const;
 
 let mode: MotionMode = "normal";
 let reducedOverride: boolean | null = null;
@@ -15,6 +15,8 @@ let reducedOverride: boolean | null = null;
 export function setMotionMode(next: MotionMode): void {
   mode = next;
 }
+
+export const motionSpeed = (): MotionMode => mode;
 
 /** The speed multiplier: zero when motion is off or the browser asks for reduced motion. */
 export function motionMult(): number {

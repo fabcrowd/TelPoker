@@ -26,6 +26,7 @@ import {
   type ActedEvent,
   type ActResult,
   type BlindEvent,
+  type Blinds,
   type BuyInCall,
   type ChainAdapter,
   type ChainSeat,
@@ -104,6 +105,8 @@ interface Core {
   sentAt: number[];
   /** Runs just before an act is processed, to model another submission winning the seq. */
   beforeAct: (() => void) | null;
+  /** Null: a ledger deployed before the blinds could change. */
+  blindLevel: number | null;
 }
 
 const key = (a: string): string => a.toLowerCase();
@@ -141,6 +144,7 @@ export class FakeLedger implements ChainAdapter {
       sent: [],
       sentAt: [],
       beforeAct: null,
+      blindLevel: 0,
     };
   }
 
@@ -201,8 +205,8 @@ export class FakeLedger implements ChainAdapter {
     core.sent.push(kind);
     core.sentAt.push(Date.now());
     if (core.failNext.delete(kind)) {
-      // Like the relayer: a player-signed buy-in or leave that reverts after its simulation passed fails alone, and so does removeSeat.
-      if (kind === "buyIn" || kind === "requestLeave" || kind === "removeSeat") return Promise.reject(new CallRevertedError(kind));
+      // Like the relayer: a player-signed buy-in or leave that reverts after its simulation passed fails alone, and so do removeSeat and openHand.
+      if (kind === "openHand" || kind === "buyIn" || kind === "requestLeave" || kind === "removeSeat") return Promise.reject(new CallRevertedError(kind));
       return this.#fail(`${kind} reverted`);
     }
     core.block += 1n;
@@ -212,7 +216,7 @@ export class FakeLedger implements ChainAdapter {
       const sentAtMs = Date.now();
       const openBefore = core.openHandId;
       const value = run();
-      const outside = kind === "buyIn" || kind === "requestLeave" || kind === "removeSeat" || kind === "sweepRake" || kind === "claimHandFees";
+      const outside = kind === "buyIn" || kind === "requestLeave" || kind === "removeSeat" || kind === "sweepRake" || kind === "claimHandFees" || kind === "setBlindLevel";
       const tx = { kind, handId: outside ? null : openBefore || core.openHandId, sentAtMs, blockNumber: core.block, blockTimestamp: this.#blockTime() };
       return new Promise<T>((resolve) =>
         setTimeout(() => {
@@ -223,8 +227,8 @@ export class FakeLedger implements ChainAdapter {
     } catch (error) {
       // Like the real adapter: a time-gated call that came too early is retriable and halts nothing.
       if (error instanceof TooEarlyError || error instanceof SupersededError) return Promise.reject(error);
-      if (kind === "removeSeat") return Promise.reject(new CallRevertedError(kind));
-      return this.#fail(`${kind} reverted: ${error instanceof Error ? error.message : String(error)}`);
+      if (kind === "removeSeat" || kind === "openHand") return Promise.reject(new CallRevertedError(kind));
+      return this.#fail(`${kind} reverted:${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -294,6 +298,11 @@ export class FakeLedger implements ChainAdapter {
     return Promise.resolve(this.core.block);
   }
 
+  seatOf(_table: number, seat: number): Promise<ChainSeat> {
+    const held = this.core.seats.get(seat);
+    return Promise.resolve(held === undefined ? { seat, owner: "0x0000000000000000000000000000000000000000", stack: 0n, leaving: false } : { ...held });
+  }
+
   loadTable(): Promise<TableChainState> {
     const { core } = this;
     return Promise.resolve({
@@ -302,6 +311,7 @@ export class FakeLedger implements ChainAdapter {
       openHandId: core.openHandId,
       unsweptRake: core.unswept,
       unclaimedFees: core.unclaimed,
+      blindLevel: core.blindLevel,
     });
   }
 
@@ -364,7 +374,7 @@ export class FakeLedger implements ChainAdapter {
         .filter((s) => !s.leaving && s.stack > core.config.handFee && core.keys.has(key(s.owner)))
         .sort((a, b) => a.seat - b.seat);
     if (eligibleNow().length < 2 || core.openHandId !== 0n) return Promise.resolve(null);
-    return this.#write("openHand", () => {
+    return this.#write<HandSnapshot | null>("openHand", () => {
       // Like the contract: the seats are read when the transaction runs, not when it was simulated.
       const eligible = eligibleNow();
       if (eligible.length < 2) throw new Error("NotEnoughPlayers");
@@ -396,6 +406,10 @@ export class FakeLedger implements ChainAdapter {
       core.hands.set(handId, { snapshot, seedHash, started: false, seeds: [], commitments: null, posted: [], engine, lastProgress: this.#nowS(), done: null });
       core.openHandId = handId;
       return snapshot;
+    }).catch((error: unknown) => {
+      // Like the real adapter: a reverted openHand opens no hand.
+      if (error instanceof CallRevertedError) return null;
+      throw error;
     });
   }
 
@@ -608,6 +622,20 @@ export class FakeLedger implements ChainAdapter {
     return this.#write("removeSeat", () => {
       this.#leave(seat);
       return this.#included();
+    });
+  }
+
+  setBlindLevel(_table: number, level: number): Promise<Blinds | null> {
+    const { core } = this;
+    const current = core.blindLevel;
+    if (current === null || core.openHandId !== 0n) return Promise.resolve(null);
+    const to = (blind: bigint): bigint => ((blind >> BigInt(current)) << BigInt(level));
+    const blinds = { level, smallBlind: to(core.config.smallBlind), bigBlind: to(core.config.bigBlind) };
+    if (level === current || (level > current && blinds.bigBlind * 20n > core.config.maxBuyIn)) return Promise.resolve(null);
+    return this.#write("setBlindLevel", () => {
+      core.blindLevel = level;
+      core.config = { ...core.config, smallBlind: blinds.smallBlind, bigBlind: blinds.bigBlind };
+      return blinds;
     });
   }
 

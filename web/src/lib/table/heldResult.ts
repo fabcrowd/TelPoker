@@ -32,6 +32,14 @@ export interface SeatOutcome {
   amount: bigint;
 }
 
+/** The part of the highest bet that nobody matched, and the seat it went back to. It is inside that seat's payout but was never in a pot. Null when every chip was matched, and after a void. */
+export function uncalledReturn(result: HandResultView): { seat: number; amount: bigint } | null {
+  const amount = parseWeiString(result.uncalled);
+  if (result.voided || amount <= 0n) return null;
+  const top = result.seats.find((s) => result.seats.every((o) => o.seat === s.seat || parseWeiString(o.committed) < parseWeiString(s.committed)));
+  return top === undefined ? null : { seat: top.seat, amount };
+}
+
 /** Null when the seat was paid nothing, and after a void. A server without `pots` still names the uncalled part, which goes back to the highest bettor. */
 export function seatOutcome(result: HandResultView, seat: number): SeatOutcome | null {
   const row = result.seats.find((s) => s.seat === seat);
@@ -39,8 +47,16 @@ export function seatOutcome(result: HandResultView, seat: number): SeatOutcome |
   const payout = parseWeiString(row.payout);
   if (payout <= 0n) return null;
   const pots = readPots(result);
-  const committed = parseWeiString(row.committed);
-  const back = result.seats.every((s) => s.seat === seat || parseWeiString(s.committed) < committed) ? parseWeiString(result.uncalled) : 0n;
+  const uncalled = uncalledReturn(result);
+  const back = uncalled?.seat === seat ? uncalled.amount : 0n;
   const won = pots !== null ? pots.flatMap((p) => p.winners).reduce((sum, w) => (w.seat === seat ? sum + parseWeiString(w.amount) : sum), 0n) : payout - back;
   return won > 0n ? { kind: "won", amount: won } : { kind: "returned", amount: payout };
+}
+
+/** The seats that won chips from a pot, each with what it won. A seat that only got its uncalled bet back is not among them. */
+export function potWinners(result: HandResultView): { seat: number; amount: bigint }[] {
+  return result.seats.flatMap(({ seat }) => {
+    const outcome = seatOutcome(result, seat);
+    return outcome?.kind === "won" ? [{ seat, amount: outcome.amount }] : [];
+  });
 }

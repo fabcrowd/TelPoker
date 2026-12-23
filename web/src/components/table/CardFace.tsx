@@ -1,4 +1,5 @@
 import { memo, type CSSProperties } from "react";
+import styles from "./Table.module.css";
 
 const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
 const RANK_NAMES = ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "jack", "queen", "king", "ace"];
@@ -12,6 +13,17 @@ const SUIT_PATHS = {
   c: "M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z",
   d: "M12 1.8 20 12 12 22.2 4 12z",
 } as const;
+
+/** Rank and suit in one line of text, for a button. It carries no data-card: it is no card on the table. */
+export function CardText({ card }: { card: number }) {
+  const suit = SUITS[Math.floor(card / 13)] ?? "s";
+  return (
+    <span className={styles.cardText}>
+      {RANKS[card % 13]}
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d={SUIT_PATHS[suit]} /></svg>
+    </span>
+  );
+}
 
 export function cardLabel(card: number): string {
   const suit = SUITS[Math.floor(card / 13)] ?? "s";

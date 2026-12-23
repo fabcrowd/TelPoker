@@ -153,7 +153,7 @@
 .tp-card .rk { position: absolute; left: 9%; top: 3%; font-weight: 800; font-stretch: 80%; font-size: calc(var(--card-w) * 0.46); line-height: 1; letter-spacing: -0.03em; }
 .tp-card .st { position: absolute; left: 9%; top: 40%; width: 30%; height: auto; fill: currentColor; }
 .tp-card .pip { position: absolute; right: 8%; bottom: 7%; width: 50%; height: auto; fill: currentColor; opacity: 0.92; }
-/* A run-out card's back while it waits (runout.ts): it covers the card's face and goes when the card is edge-on. */
+/* A dealt card's back until the card turns (dealCard.ts): it covers the card's face and goes when the card is edge-on. */
 .tp-sweat-card { position: absolute; inset: -1px; border-radius: inherit; }
 .tp-card.back, .tp-sweat-card {
   border: 1px solid #0a2c33;
@@ -389,10 +389,6 @@
 .mode-off .tp-flight-chip { display: none; }
 @media (prefers-reduced-motion: reduce) { .tp-flight-chip { display: none; } }
 
-.a-flip { animation: tp-flipin 220ms ease-out both; }
-@keyframes tp-flipin { from { transform: scaleX(0); } }
-.mode-off .a-flip { animation: none; }
-@media (prefers-reduced-motion: reduce) { .a-flip { animation: none; } }
 .tp-flight-card { position: absolute; width: 28px; height: 40px; margin: -20px 0 0 -14px; border-radius: 4px; background: repeating-linear-gradient(45deg, var(--tel-600, #1f6f5c), var(--tel-600, #1f6f5c) 4px, var(--tel-500, #2a8a72) 4px, var(--tel-500, #2a8a72) 8px); border: 1px solid rgba(255, 255, 255, 0.6); pointer-events: none; z-index: 30; }
 .mode-off .tp-flight-card { display: none; }
 @media (prefers-reduced-motion: reduce) { .tp-flight-card { display: none; } }
@@ -413,10 +409,13 @@
 .tp-stage[data-tight="true"] .tp-seat:not(.is-hero) .tp-plate { padding-inline: 4px; }
 /* On a phone: 11 px or more on screen, in the room of an 80 px seat. */
 .tp-stage.portrait .tp-plate .name { font-size: max(11px, calc(11.2px / var(--fit, 1))); line-height: 1.25; }
+/* The vote bar makes the stage smaller and so its text larger: the name may use the plate's side padding. */
+.tp-stage.portrait .tp-seat:not(.is-hero) .tp-plate .name { margin-inline: -3px; max-width: none; }
 .tp-stage.portrait .tp-plate .stack { font-size: max(13px, calc(12px / var(--fit, 1))); }
 .tp-stage.portrait .tp-seat.is-hero .tp-plate .stack { font-size: max(20px, calc(16px / var(--fit, 1))); }
 .tp-stage.portrait .tp-act { font-size: max(11px, calc(11.1px / var(--fit, 1))); }
-.tp-stage.portrait .tp-bet .amt { font-size: 12px; padding: 1px 3px; }
+.tp-stage.portrait .tp-bet .amt { font-size: max(12px, calc(11.1px / var(--fit, 1))); padding: 1px 3px; }
+.tp-stage.portrait .tp-dealer { font-size: max(13px, calc(11.2px / var(--fit, 1))); }
 .tp-stage.portrait .tp-pot .label { font-size: max(12px, calc(11.1px / var(--fit, 1))); line-height: 1.2; }
 .tp-stage.portrait .tp-plate .t-small { font-size: max(11px, calc(11.2px / var(--fit, 1))); line-height: 1.2; }
 

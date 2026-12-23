@@ -1,5 +1,5 @@
 // The real ChainAdapter: reads through a viem public client, writes through the relayer.
-import { handLedgerAbi, playerVaultAbi } from "@telcoinpoker/shared";
+import { canChangeBlinds, handLedgerAbi, playerVaultAbi } from "@telcoinpoker/shared";
 import {
   BaseError,
   ContractFunctionRevertedError,
@@ -10,7 +10,6 @@ import {
   RawContractError,
   type Address,
   type Hex,
-  type PublicClient,
 } from "viem";
 import { TimeGatedRevertError, type CallKind, type Relayer, type TxReceipt } from "./relayer";
 import {
@@ -24,6 +23,7 @@ import {
   type BlindEvent,
   type BuyInCall,
   type ChainAdapter,
+  type ChainSeat,
   type HandSnapshot,
   type HandStart,
   type HandStarted,
@@ -38,6 +38,7 @@ import {
 } from "./types";
 import type { PhaseValue } from "@telcoinpoker/shared";
 import { ClockSkew, SupersededError } from "./timeGate";
+import type { ReadClient } from "./viemTransport";
 
 const NO_ACTOR = 255;
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
@@ -45,13 +46,13 @@ const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 type LedgerLog = ReturnType<typeof decodeEventLog<typeof handLedgerAbi>>;
 
 export interface ChainAdapterDeps {
-  publicClient: PublicClient;
+  publicClient: ReadClient;
   relayer: Relayer;
   relayerAddress: Address;
   handLedger: Address;
   playerVault: Address;
   chainId: number;
-  /** Told once when the server's clock is more than the cap ahead of the chain's. */
+  /** Told once when the server's clock is more than the cap ahead of the chain's, and about every openHand that reverted. */
   warn?: (message: string) => void;
   /** Wait before the replay of a reverted time-gated call is tried again after an RPC error. */
   replayRetryMs?: number;
@@ -59,6 +60,8 @@ export interface ChainAdapterDeps {
 
 /** Tries after the first one when the replay of a reverted time-gated call fails on an RPC error. */
 const REPLAY_MAX_RETRIES = 5;
+/** A lost race reverts an openHand once. This many in a row at one table is a lasting cause, and each one costs gas: halt. */
+const OPEN_HAND_MAX_REVERTS = 3;
 
 /** The reason of a reverted call: the decoded ledger error, or its selector when the ABI does not know it. Null when the error is not a revert. */
 export function revertReason(error: unknown): string | null {
@@ -87,12 +90,21 @@ export function revertReason(error: unknown): string | null {
 export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
   const { publicClient, relayer, relayerAddress, handLedger, playerVault, chainId } = deps;
   const openedAt = new Map<bigint, bigint>();
+  /** Per table: openHands that reverted since its last one that did not. */
+  const openReverts = new Map<number, number>();
 
-  const read = <F extends "tableConfig" | "seatOf" | "openHandOf" | "unsweptRake" | "unclaimedHandFees" | "handView" | "handMeta">(
+  const read = <F extends "tableConfig" | "seatOf" | "openHandOf" | "unsweptRake" | "unclaimedHandFees" | "blindLevelOf" | "handView" | "handMeta">(
     functionName: F,
     args: readonly unknown[],
   ) =>
     publicClient.readContract({ address: handLedger, abi: handLedgerAbi, functionName, args } as never) as Promise<unknown>;
+
+  let changeable: boolean | null = null;
+  /** Null for a ledger deployed before the blinds could change. */
+  const readBlindLevel = async (table: number): Promise<number | null> => {
+    changeable ??= canChangeBlinds(await publicClient.getCode({ address: handLedger }));
+    return changeable ? Number(await read("blindLevelOf", [table])) : null;
+  };
 
   const skew = new ClockSkew(deps.warn);
   /** Best effort: a block that could not be read only means no sample, and timeouts then rely on the fixed margin alone. */
@@ -190,9 +202,9 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
       args: [call.handId, call.seq, call.action, call.amount, call.deadline, call.signature],
     });
 
-  const simulateData = async (data: Hex, blockNumber?: bigint): Promise<string | null> => {
+  const simulateData = async (data: Hex, blockNumber?: bigint, client = publicClient): Promise<string | null> => {
     try {
-      await publicClient.call({ account: relayerAddress, to: handLedger, data, ...(blockNumber === undefined ? {} : { blockNumber }) });
+      await client.call({ account: relayerAddress, to: handLedger, data, ...(blockNumber === undefined ? {} : { blockNumber }) });
       return null;
     } catch (error) {
       const reason = revertReason(error);
@@ -244,6 +256,11 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
 
     clockOffsetMs: () => skew.offsetMs(Date.now()),
 
+    async seatOf(table: number, seat: number): Promise<ChainSeat> {
+      const [owner, stack, leaving] = (await read("seatOf", [table, seat])) as readonly [Address, bigint, boolean];
+      return { seat, owner, stack, leaving };
+    },
+
     async loadTable(table: number): Promise<TableChainState> {
       const raw = (await read("tableConfig", [table])) as OnChainTableConfig;
       const config: OnChainTableConfig = {
@@ -270,10 +287,11 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
           return { seat, owner, stack, leaving };
         }),
       );
-      const [openHandId, unsweptRake, unclaimedFees] = await Promise.all([
+      const [openHandId, unsweptRake, unclaimedFees, blindLevel] = await Promise.all([
         read("openHandOf", [table]),
         read("unsweptRake", [table]),
         read("unclaimedHandFees", [table]),
+        readBlindLevel(table),
       ]);
       return {
         config,
@@ -281,6 +299,7 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
         openHandId: openHandId as bigint,
         unsweptRake: unsweptRake as bigint,
         unclaimedFees: unclaimedFees as bigint,
+        blindLevel,
       };
     },
 
@@ -311,12 +330,26 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
         .sort((a, b) => a.seq - b.seq);
     },
 
-    simulate: (call: PlayerCall) => simulateData(callData(call)),
+    // A player's request waits for this one, so it does not get the table loop's long retries.
+    simulate: (call: PlayerCall) => simulateData(callData(call), undefined, publicClient.forPlayers),
 
     async openHand(table: number, handId: bigint, seedHash: Hex): Promise<HandSnapshot | null> {
       const data = encodeFunctionData({ abi: handLedgerAbi, functionName: "openHand", args: [table, handId, seedHash] });
       if ((await simulateData(data)) !== null) return null;
-      const receipt = await send("openHand", data, handId);
+      // A player's own leave or key change can land between the simulation and the block: a revert opens no hand either.
+      let receipt: TxReceipt;
+      try {
+        receipt = await send("openHand", data, handId);
+      } catch (error) {
+        if (!(error instanceof CallRevertedError)) throw error;
+        const count = (openReverts.get(table) ?? 0) + 1;
+        openReverts.set(table, count);
+        // Thrown out of the hand, this halts the table and the relayer.
+        if (count >= OPEN_HAND_MAX_REVERTS) throw new Error(`openHand reverted ${count} times in a row at table ${table}`);
+        deps.warn?.(`openHand reverted at table ${table}, ${count} in a row: no hand was opened`);
+        return null;
+      }
+      openReverts.delete(table);
       for (const log of logsOf(receipt)) {
         if (log.eventName === "HandOpened" && log.args.handId === handId) {
           openedAt.set(handId, receipt.blockNumber);
@@ -438,6 +471,17 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
       // A seat its player already left costs no reverted transaction. A node that cannot answer says nothing about the seat.
       if ((await simulateData(data).catch(() => null)) !== null) throw new CallRevertedError("removeSeat");
       return included(await send("removeSeat", data));
+    },
+
+    async setBlindLevel(table, level) {
+      const data = encodeFunctionData({ abi: handLedgerAbi, functionName: "setBlindLevel", args: [table, level] });
+      if ((await simulateData(data)) !== null) return null;
+      for (const log of logsOf(await send("setBlindLevel", data))) {
+        if (log.eventName === "BlindsChanged" && log.args.table === table) {
+          return { level: log.args.level, smallBlind: log.args.smallBlind, bigBlind: log.args.bigBlind };
+        }
+      }
+      return missing("BlindsChanged");
     },
   };
 }

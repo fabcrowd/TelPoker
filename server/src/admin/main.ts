@@ -1,19 +1,50 @@
 // The admin dashboard process (npm run admin -w @telcoinpoker/server). Separate from the game server on purpose: it never
-// holds the relayer key, a seed or a card.
+// holds the relayer key, a seed or a card. Its own key opens the gift wallet and nothing else.
 import { createDb } from "../db";
+import { createFaucetWallet } from "../faucet/wallet";
+import { chainFor, DEFAULT_RECEIPT_POLL_MS } from "../table/viemTransport";
 import { buildAdminApp } from "./app";
+import { createBalanceReader } from "./balances";
 import { loadAdminEnv } from "./env";
+import { Gifts } from "./gifts";
+import { readServerStatus } from "./serverStatus";
+
+/** Shorter than the web host waits for a page. A gift that takes longer is settled at a later look. */
+const RECEIPT_TIMEOUT_MS = 5_000;
 
 const env = loadAdminEnv(process.env);
 const db = createDb(env.databaseUrl);
-const app = buildAdminApp({ db, port: env.port, serverUrl: env.serverUrl, houseBots: env.houseBots, logger: true });
+const writer = env.gifts === null ? null : createDb(env.gifts.databaseUrl);
+const log = (reason: string, msg: string): void => void process.stderr.write(`${JSON.stringify({ level: "error", msg, reason })}\n`);
+const chain = env.chain === null ? null : chainFor(env.chain.network, env.chain.rpcUrl);
+
+function openGifts(): { gifts: Gifts; webOrigin: string } | undefined {
+  if (env.gifts === null || env.chain === null || chain === null || writer === null) return undefined;
+  const wallet = createFaucetWallet({ chain, rpcUrl: env.chain.rpcUrl, privateKey: env.gifts.key, receiptTimeoutMs: RECEIPT_TIMEOUT_MS, pollMs: DEFAULT_RECEIPT_POLL_MS });
+  const busyAccounts = async () => {
+    const { ready } = await readServerStatus(env.serverUrl);
+    return ready === null ? null : [ready.relayerAddress, ready.faucetAddress];
+  };
+  return { gifts: new Gifts({ db: writer, wallet, busyAccounts, log }), webOrigin: env.gifts.webOrigin };
+}
+
+const app = buildAdminApp({
+  db,
+  username: env.username,
+  password: env.password,
+  serverUrl: env.serverUrl,
+  houseBots: env.houseBots,
+  balances: env.chain === null || chain === null ? undefined : createBalanceReader(chain, env.chain.rpcUrl, env.chain.vault),
+  gifting: openGifts(),
+  logger: true,
+});
 
 let stopping = false;
 const stop = async (): Promise<void> => {
   if (stopping) return;
   stopping = true;
   await app.close();
-  await db.close();
+  await Promise.all([db.close(), writer?.close()]);
   process.exit(0);
 };
 process.once("SIGINT", () => void stop());

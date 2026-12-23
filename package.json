@@ -9,7 +9,6 @@
     "adiri"
   ],
   "scripts": {
-    "admin": "node infra/admin/open.mjs",
     "adiri:keygen": "npm run keygen -w @telcoinpoker/adiri",
     "adiri:wallet": "npm run wallet -w @telcoinpoker/adiri",
     "adiri:read": "npm run live:read -w @telcoinpoker/adiri",
@@ -39,6 +38,7 @@
     "launch:fund-relayer": "npm run launch:ops -w @telcoinpoker/adiri -- fund-relayer",
     "launch:add-tables": "npm run launch:ops -w @telcoinpoker/adiri -- add-tables",
     "launch:fund-faucet": "npm run launch:ops -w @telcoinpoker/adiri -- fund-faucet",
+    "launch:fund-gifts": "npm run launch:ops -w @telcoinpoker/adiri -- fund-gifts",
     "launch:fund-bots": "npm run launch:ops -w @telcoinpoker/adiri -- fund-bots",
     "launch:pause": "npm run launch:ops -w @telcoinpoker/adiri -- pause",
     "launch:unpause": "npm run launch:ops -w @telcoinpoker/adiri -- unpause",

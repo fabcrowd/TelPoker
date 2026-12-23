@@ -69,7 +69,7 @@ export interface PhoneReading {
 /** The top bar's elements measured by their own box. The key chip, the lobby balance and the hand number are collected apart. */
 export const TOP_CONTROL_IDS = ["back-link", "table-meta-head", "header-account", "header-sign-in", "mute-toggle", "how-it-works", "testnet-banner", "connection-state", "toggle-drawer", "open-chat", "open-settings", "leave-table"] as const;
 /** The head of the side drawer; a closed drawer has no size, so these count only while it is open. */
-export const DRAWER_CONTROL_IDS = ["drawer-tab-cashier", "drawer-tab-chat", "drawer-tab-receipt", "drawer-tab-settings", "drawer-tab-help", "drawer-close"] as const;
+export const DRAWER_CONTROL_IDS = ["drawer-tab-cashier", "drawer-tab-chat", "drawer-tab-receipt", "drawer-tab-votes", "drawer-tab-settings", "drawer-tab-help", "drawer-close"] as const;
 
 // Plain JavaScript run in the page, as a string like the snapshot, so no bundler helper is injected into it.
 const COLLECT_JS = `(() => {
@@ -153,6 +153,8 @@ const COLLECT_JS = `(() => {
   one('result-line', ['result']);
   one('receipt-chip', ['result']);
   one('compact-log', ['compact-log']);
+  one('chat-dock', ['compact-log']);
+  for (let n = 0; n < 9; n++) { const e = q('seat-' + n + '-speech'); if (e) add(e, 'seat-' + n + '-speech', ['speech'], { seat: n }); }
   one('action-log', ['hand-log']);
   one('action-bar', ['action-bar']);
   one('turn-indicator', ['turn-line']);

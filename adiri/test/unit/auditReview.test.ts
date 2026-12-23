@@ -26,6 +26,7 @@ describe("a reverted relayer transaction the server is built to survive", () => 
   it.each([
     ["timeout", "TooEarly"], ["timeout", "BadPhase"], ["voidHand", "NotVoidable"], ["buyIn", "SeatTaken"], ["buyIn", "InsufficientBalance"], ["buyIn", "BadSigner"],
     ["requestLeave", "NotSeated"], ["requestLeave", "AlreadyLeaving"], ["requestLeave", "NonceAlreadyUsed"],
+    ["openHand", "NotEnoughPlayers"], ["openHand", "PausedError"],
   ])("%s refused with %s: passes, and the report lists it with its reason", (fn, revertReason) => {
     const report = auditRun(withReverted(fn, { revertReason }));
     expect(report.problems).toEqual([]);
@@ -33,19 +34,19 @@ describe("a reverted relayer transaction the server is built to survive", () => 
     expect(report.notes?.join("\n")).toContain(`1 tolerated reverted relayer transactions: ${fn} ${HASH} (${revertReason})`);
   });
 
-  it.each(["timeout", "voidHand", "buyIn", "requestLeave"])("%s that the node could not replay: passes, listed as not checked", (fn) => {
+  it.each(["openHand", "timeout", "voidHand", "buyIn", "requestLeave"])("%s that the node could not replay: passes, listed as not checked", (fn) => {
     const report = auditRun(withReverted(fn));
     expect(report.problems).toEqual([]);
     expect(report.summary.toleratedReverts).toEqual([{ hash: HASH, fn, reason: "reason not checked" }]);
   });
 
-  it.each([["timeout", "UnknownHand"], ["voidHand", "TooEarly"], ["buyIn", "BadAmount"], ["requestLeave", "NotRelayer"], ["requestLeave", "no revert"]])("%s refused with %s: fails", (fn, revertReason) => {
+  it.each([["timeout", "UnknownHand"], ["voidHand", "TooEarly"], ["buyIn", "BadAmount"], ["requestLeave", "NotRelayer"], ["requestLeave", "no revert"], ["openHand", "HandAlreadyOpen"], ["openHand", "SeedHashUsed"]])("%s refused with %s: fails", (fn, revertReason) => {
     const report = auditRun(withReverted(fn, { revertReason }));
     expect(report.problems).toEqual([`transaction ${HASH} (${fn}) reverted for a reason the server is not built to survive: ${revertReason}`]);
     expect(report.summary.toleratedReverts).toEqual([]);
   });
 
-  it.each(["timeout", "voidHand", "buyIn", "requestLeave"])("%s that used its whole gas limit: fails, whatever the replay says", (fn) => {
+  it.each(["openHand", "timeout", "voidHand", "buyIn", "requestLeave"])("%s that used its whole gas limit: fails, whatever the replay says", (fn) => {
     const report = auditRun(withReverted(fn, { gasUsed: FIXTURE.gasLimit }));
     expect(report.problems).toEqual([`transaction ${HASH} (${fn}) ran out of gas: it used its whole limit of ${FIXTURE.gasLimit}`]);
     expect(report.summary.toleratedReverts).toEqual([]);
@@ -84,7 +85,7 @@ describe("a reverted relayer transaction the server is built to survive", () => 
     for (const fn of ["buyIn", "requestLeave"]) expect(revertProblems(withReverted(fn, { relayed: undefined })).join("\n")).toMatch(/names no player/);
   });
 
-  it.each(["settle", "startHand", "openHand", "act", "claimHandFees", "removeSeat"])("%s: still fails", (fn) => {
+  it.each(["settle", "startHand", "act", "claimHandFees", "removeSeat"])("%s: still fails", (fn) => {
     const report = auditRun(withReverted(fn));
     expect(report.problems.join("\n")).toContain(`transaction ${HASH} (${fn}) did not succeed`);
     expect(report.summary.toleratedReverts).toEqual([]);

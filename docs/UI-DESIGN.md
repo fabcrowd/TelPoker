@@ -210,9 +210,11 @@ The ring drains around the avatar of the seat to act and as a bar on the top edg
 
 Top bar, left to right: back to lobby, table name, game and stakes, hand number. Then on the right: session key time left, lobby balance, a Cashier button (this slice has no top-up at the table), a mute button, Sit out (a menu: next hand, next big blind, all tables; not in this slice), settings, and Leave table, separated from the rest.
 
-- **Table drawer** (right on a wide window, a sheet from the bottom on a narrow one), with four tabs. **Cashier**: balances, Add TEL, Withdraw and the session key. **Receipt**: the last hand's receipt with Verify deck, and the player's own wallet transactions. **Settings**: the table's display and sound settings. **Help**: the exits (leave from the wallet, void a stalled hand, force exit) for a seated player, and the trust facts.
+- **Table drawer** (right on a wide window, a sheet from the bottom on a narrow one), with six tabs. **Cashier**: balances, Add TEL, Withdraw and the session key. **Receipt**: the last hand's receipt with Verify deck, and the player's own wallet transactions. **Votes**: raise the blinds, or remove a bot (hidden when the server has no votes). **Settings**: the table's display and sound settings. **Help**: the exits (leave from the wallet, void a stalled hand, force exit) for a seated player, and the trust facts.
 
-- **Player chat** (built 2026-12-22): one room for the whole site, as the Chat tab of the table drawer (now five tabs) and under the lobby's tables. A bar button opens it and carries a dot for unread messages; on a narrow window the menu button carries the dot. PLAN §3.11 has the rules. The next line is the later design for talk at one table.
+- **Votes** (PLAN §3.12). A right-click on a bot's seat opens a menu with one entry, "Vote to remove <name>"; the Votes tab does the same for keyboards and phones. A running vote is a bar in a row of its own above the table, so it never covers a card or a control: who asks for what, the count, the seconds left, and Yes and No for a player who has not voted. The result stays there for 8 seconds.
+
+- **Player chat** (built 2026-12-22, always in view since 2026-12-23): one room for the whole site. The newest message never leaves the screen. On the wide stage a panel in the felt's bottom-left corner, across from "This hand", shows the last four messages (`chatDockBox`; up to six seats), and a visitor's sign-in request moved from that corner into the action band. On the narrow stage one line stands between the bar and the felt, away from the action buttons. In the lobby a bar stays at the bottom edge and opens the whole chat over the page. A red badge with a white count, as on a phone's home screen, sits on each of these and on the bar's chat button. It counts messages of others since this browser last read the chat, on any page, also while the browser tab is in the background; opening the chat clears it, and so does the pointer over the felt's panel. PLAN §3.11 has the rules. A seated player's message also pops up as a bubble at their portrait for six seconds: the first three words, then "..." (`bubblePlace`, `speechPreview`). A bubble that would cover the cards its seat has just shown stays away (`bubbleOverRevealed`; the phone's side seats). Pressing any of these opens the Chat tab of the drawer. The next line is the later design for talk at one table.
 - **Chat and reactions** (left, collapsed to one line): table talk in speech bubbles from the seat, six quick phrases ("nh", "gg", "ty", "wp", "gl", "ul"), and five small drawn reactions. One reaction per player every ten seconds. Mute one player or everyone. Focus mode hides all of it.
 - **Hand ledger** (right, collapsed to the last three lines): every transaction of this hand with its seal and a Telscan link. Collapsed by default on tables after the first.
 - **Players** (inside the chat drawer): the seats, the rail (spectators) and the waitlist.
@@ -225,8 +227,8 @@ Top bar, left to right: back to lobby, table name, game and stakes, hand number.
 - **Chips have weight.** A bet is a stack that leaves the player's side and lands on the felt with a sound panned to that seat. Stacks beside the plates grow and shrink with the money.
 - **The lamp reacts.** When players are all-in the room dims and the lamp narrows to the board. A pot of 100 big blinds or more gets a longer push and a low thump. A walk gets almost nothing. Feedback scales with the pot, measured in big blinds.
 - **Everyone cuts the deck.** Before each deal, every seat's seed is mixed into the shuffle (PLAN §3.5). The table shows it as a half-second ritual: a brass dot lands on the deck from each seat, the deck is squared, the deal begins. It is the real mechanism, shown once per hand.
-- **A rail.** Spectators and waitlisted players are listed, and their count shows in the top bar. Spectators never see hole cards before the hand settles.
-- **Table talk.** Chat bubbles come from the seat that spoke, and fade after four seconds.
+- **A rail.** Spectators and waitlisted players are listed, and their count shows in the top bar. Spectators never see hole cards before the hand settles, except the tabled hands of an all-in with no more betting (5.8), which everyone sees.
+- **Table talk.** Chat bubbles come from the seat that spoke, and go after six seconds.
 
 ### 5.8 All-in and showdown
 
@@ -238,7 +240,7 @@ Top bar, left to right: back to lobby, table name, game and stakes, hand number.
 
 **Side pots.** When stacks are unequal the middle shows the total and, under it, one labelled chip row per pot: "Main 3,000", "Side 4,000" (Side 1, Side 2 when there are several). At the end the pots are awarded one at a time, each with its own result line ("Main pot: Sven wins 3,000 with a flush") and its own amount tag on the winner. The receipt lists every pot with its amount, the players eligible for it and who won it. Amounts on the table show up to two decimals whenever they are not whole, so the parts always add up to the total shown.
 
-The cards shown in step 2 arrive from the dealer over the game channel. The contract checks them against the deck when the hand settles (PLAN §3.4, step 7). The receipt states the result of that check.
+The cards shown in step 2 arrive from the dealer over the game channel, together with the rest of the board (PLAN §3.12 "Show and muck"). The contract checks them against the deck when the hand settles (PLAN §3.4, step 7). The receipt states the result of that check.
 
 A click or tap on the felt during steps 2 to 5 finishes the sequence at once. Keys and clicks elsewhere (mute, settings, chat) never skip it. In Fast mode the sweat is 250 ms. In Off mode the board and the result appear together.
 
@@ -252,7 +254,7 @@ When `settle` is final the brass inlay carries one pulse of light around the rai
 - The count of transactions for this hand and one line: "Settled by the contract".
 - **Verify.** One button. The browser takes the revealed server seed and the players' seeds, rebuilds the deck with the shared deck code, and compares the board and the shown hands. It reports "Deck matches" with the seed values and a Telscan link, or it reports the mismatch and what the player can do next.
 - **Rabbit hunt, free.** If the hand ended early, the receipt shows the cards that would have come. They are derived from the same public deck. No other room can give this away, and paid rabbit hunts are resented.
-- **All cards.** Every card becomes public after the hand settles, so the receipt can show the folded hands too. This is the same for every player. It is off on the table by default to keep the pace, and always available in the replayer.
+- **All cards.** Every card becomes public after the hand settles, so the receipt can show the folded and mucked hands too, behind "Show mucked cards". This is the same for every player. It is off on the table by default to keep the pace, and always available in the replayer.
 
 ### 5.10 Chain states at the table
 
@@ -288,15 +290,15 @@ Operators do not publish their timings, so these are our own starting values at 
 | Moment | Duration | Easing | Detail |
 |---|---|---|---|
 | Cut (seeds mixed) | 500 ms | out | One brass dot per seat lands on the deck, 40 ms apart |
-| Deal | 240 ms per card, 70 ms stagger | out | From the deck to each seat, one card at a time starting left of the button. Hero cards turn face up on landing (220 ms). |
+| Deal | 240 ms per card, 70 ms stagger | out | From the deck to each seat, one card at a time starting left of the button. Hero cards turn face up on landing (260 ms). |
 | Bet, call, raise | 280 ms | out | Chips leave the stack and land on the bet spot. The stack counts down over the same time. |
 | Check | 120 ms | settle | Two quick knocks: the plate dips 3 px twice |
 | Fold | 200 ms | in-out | Cards slide to the muck and fade. The seat dims over 150 ms. |
 | Street ends | 360 ms, 40 ms stagger | in-out | Bets slide to the pot. The pot total counts up over 300 ms. |
-| Flop | 600 ms | out | Three cards slide out as one, then turn over 90 ms apart |
-| Turn, river | 300 ms | out | One card slides in and turns |
+| Flop | 240 ms slide plus 260 ms turn per card, 160 ms apart | out | The dealer deals and turns each card by itself |
+| Turn, river | 240 ms slide plus 260 ms turn | out | One card slides in from the deck and turns |
 | Your turn | 200 ms | out | The action bar rises 10 px into place, the plate border turns brass, the lamp leans toward your seat, your two cards lift 6 px and settle, one chime |
-| All-in run-out | 700 ms wait plus 300 ms turn, per card | in-out | Section 5.8 |
+| All-in run-out | 700 ms wait plus 260 ms turn, per card | in-out | Section 5.8 |
 | Winner | 180 ms lift, 520 ms pot push, 600 ms count-up | out, then settle | Chips arc to the winner, 50 ms apart |
 | Big pot (100 BB or more) | adds 800 ms | in-out | The lamp warms and widens once. No shake, no confetti. |
 | Seal step | 150 ms | out | The seal changes shape |
@@ -469,7 +471,7 @@ Status is one of four values. **v1**: in the first release and backed by a call 
 | Hand-strength label | partypoker, 888poker, CoinPoker | v1 client-only | none | `mainstream_benchmarks.md` |
 | Win percentages when all-in | partypoker, Natural8 | v1 client-only | none | `visual_references_library.md` |
 | Rabbit hunt, free | GGPoker (paid elsewhere, resented) | v1 client-only | none (the deck is public after `settle`) | `player_forum_voice.md` |
-| Auto-muck and show cards | All rooms | v1 client-only | none (cosmetic: every card is public after `settle`) | `mainstream_benchmarks.md` |
+| Auto-muck and show cards | All rooms | v1, built (PLAN §3.12 "Show and muck") | none (cosmetic: every card is public after `settle`) | `mainstream_benchmarks.md` |
 | Per-hand verification screen | BCPoker BC Shield, Stake | v1 client-only | none (reads `settle`) | `visual_references_library.md` |
 | Stream mode (hide your cards on screen) | Stake | v1 client-only | none | `visual_assets.md` |
 | Spectating (the rail) | All rooms | v1 client-only | none | `mainstream_benchmarks.md` |

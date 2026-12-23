@@ -14,7 +14,7 @@ async function player(browser: Browser, options: Parameters<Browser["newContext"
   await expect(page.getByTestId("username-availability")).toContainText("Available");
   await page.getByTestId("country-select").selectOption("NL");
   await page.getByTestId("welcome-submit").click();
-  await page.waitForURL("**/account");
+  await page.waitForURL((url) => url.pathname === "/");
   return { page, name };
 }
 
@@ -24,8 +24,8 @@ test("two players and a visitor share one live chat, in the lobby and at a table
   await visitor.goto("/");
   await a.page.goto("/");
   await b.page.goto("/table/1");
-  await b.page.getByTestId("toggle-drawer").click();
-  await b.page.getByTestId("drawer-tab-chat").click();
+  for (const p of [visitor, a.page]) await p.getByTestId("lobby-chat-open").click();
+  await b.page.getByTestId("open-chat").click();
   for (const p of [visitor, a.page, b.page]) await expect(p.getByTestId("chat-panel")).toHaveAttribute("data-live", "true");
   await expect(visitor.getByRole("link", { name: "Sign in to write" })).toBeVisible();
   await expect(visitor.getByTestId("chat-connected")).toContainText("3 connected");
@@ -38,7 +38,27 @@ test("two players and a visitor share one live chat, in the lobby and at a table
     await expect(p.getByTestId("chat-message").filter({ hasText: a.name })).toContainText("hello from the lobby");
     await expect(p.getByTestId("chat-message").filter({ hasText: b.name })).toContainText("hello from the table");
   }
+  // The line above the phone's felt and the lobby's bar show the newest message; both badges count what was not read.
+  await b.page.getByTestId("drawer-close").click();
+  await visitor.getByTestId("lobby-chat-close").click();
+  await a.page.getByTestId("chat-input").fill("nice hand everyone");
+  await a.page.getByTestId("chat-send").click();
+  await expect(b.page.getByTestId("chat-ticker")).toContainText("nice hand everyone");
+  await expect(b.page.getByTestId("open-chat").getByTestId("chat-unread")).toHaveText("1");
+  await expect(visitor.getByTestId("lobby-chat-open")).toContainText("nice hand everyone");
+  await expect(visitor.getByTestId("chat-unread")).toHaveText("1");
+  await b.page.screenshot({ path: "test-results/chat-ticker-phone.png" });
+  await visitor.screenshot({ path: "test-results/chat-lobby-bar.png" });
+  await visitor.setViewportSize({ width: 390, height: 844 });
+  await visitor.screenshot({ path: "test-results/chat-lobby-bar-phone.png" });
+  await visitor.getByTestId("lobby-chat-open").click();
+  await visitor.screenshot({ path: "test-results/chat-lobby-sheet-phone.png" });
+  await b.page.getByTestId("chat-ticker").click();
+  await expect(b.page.getByTestId("drawer-panel-chat")).toBeVisible();
+  await expect(b.page.getByTestId("chat-unread")).toHaveCount(0);
+
   await a.page.reload();
+  await a.page.getByTestId("lobby-chat-open").click();
   await expect(a.page.getByTestId("chat-message").filter({ hasText: b.name })).toContainText("hello from the table");
 
   // On the phone the sheet holds the whole chat: nothing sideways, and the field and its button are on the screen.
@@ -51,6 +71,5 @@ test("two players and a visitor share one live chat, in the lobby and at a table
   expect(Math.max(...tabs.map(([, right]) => right ?? 0))).toBeLessThanOrEqual(close?.x ?? 0);
   expect(await b.page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await b.page.screenshot({ path: "test-results/chat-table-phone.png" });
-  await a.page.getByTestId("lobby-chat").scrollIntoViewIfNeeded();
   await a.page.screenshot({ path: "test-results/chat-lobby.png" });
 });

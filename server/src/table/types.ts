@@ -34,6 +34,8 @@ export interface TableChainState {
   unsweptRake: bigint;
   /** Hand fees the relayer has not claimed yet. */
   unclaimedFees: bigint;
+  /** How many times the blinds of creation are doubled now; null when the table's contract cannot change its blinds. */
+  blindLevel: number | null;
 }
 
 /** The block a transaction was included in: where the contract stores block.timestamp as lastProgress, this is that value. */
@@ -73,6 +75,13 @@ export interface ActedEvent {
   amount: bigint;
   moved: bigint;
   timedOut: boolean;
+}
+
+/** The table's blinds after a change. */
+export interface Blinds {
+  level: number;
+  smallBlind: bigint;
+  bigBlind: bigint;
 }
 
 export interface BlindEvent {
@@ -164,6 +173,8 @@ export interface ChainAdapter {
   readonly handLedger: Address;
   blockNumber(): Promise<bigint>;
   loadTable(table: number): Promise<TableChainState>;
+  /** One seat as the chain holds it now; an empty seat has the zero address as owner. */
+  seatOf(table: number, seat: number): Promise<ChainSeat>;
   handStatus(handId: bigint): Promise<HandStatus>;
   /** How far the server's clock is ahead of the chain's, in ms, from recent blocks of this table's own transactions. Added to every due time. */
   clockSkewMs(): number;
@@ -201,6 +212,8 @@ export interface ChainAdapter {
   activeSessionKey(owner: Address): Promise<Address | null>;
   /** Relayer-only leave of a seat: paid at once between hands, at hand end otherwise. Rejects with CallRevertedError, without halting, when the chain refuses it. */
   removeSeat(table: number, seat: number): Promise<Included>;
+  /** Relayer-only, between hands: the blinds of creation times 2^level. Null, with nothing sent, when the chain would refuse it. */
+  setBlindLevel(table: number, level: number): Promise<Blinds | null>;
 }
 
 /** Outbound side of the connections. */
@@ -308,6 +321,10 @@ export interface LoopOptions {
   voidBackoffMs: number;
   /** Least time from the settle to the next openHand, so players see the showdown. Not applied after a void. */
   handGapMs: number;
+  /** Added to that pause for every street an all-in hand ran out, because the page turns those cards one by one. */
+  runoutStreetMs: number;
+  /** After a player shows cards the next hand waits at least this long, at most once this long over the pause. */
+  showCardsMs: number;
   /** A signed action or relayed call must expire at least this many seconds from now, or it may expire in the queue. */
   minDeadlineSeconds: number;
   /** Rake and hand fees are swept and claimed after this many hands that earned either. */
@@ -318,6 +335,9 @@ export interface LoopOptions {
   tooEarlyRetryMs: number;
   /** A seat whose player is offline this long without a break is removed when no hand can open. */
   offlineGraceMs: number;
+  /** How long the seat of a player who ran out of chips is kept for them. */
+  seatHoldMs: number;
+  seatReadLimitMs: number;
 }
 
 /**
@@ -325,6 +345,11 @@ export interface LoopOptions {
  * clocks of 45 s, so a closed page holds the table up for less time than an idle one. The message to the player says a minute.
  */
 export const OFFLINE_GRACE_MS = 60_000;
+
+/** A minute to decide between topping up and leaving. The popup's countdown reads the hold's own deadline. */
+export const SEAT_HOLD_MS = 60_000;
+/** How long a settle waits for the read that says whether a seat was leaving; without an answer no seat is held. */
+export const SEAT_READ_LIMIT_MS = 2_000;
 
 /** The contract's deadlines count the block producer's clock; stay this far behind it before sending a timeout. */
 export const TIMEOUT_SAFETY_MARGIN_MS = 3_000;
@@ -337,9 +362,13 @@ export const DEFAULT_LOOP_OPTIONS: LoopOptions = {
   idlePollMs: 3_000,
   voidBackoffMs: 5_000,
   handGapMs: 4_000,
+  runoutStreetMs: 1_000,
+  showCardsMs: 2_500,
   minDeadlineSeconds: 600,
   sweepEveryRakedHands: 10,
   timeoutMarginMs: TIMEOUT_SAFETY_MARGIN_MS,
   tooEarlyRetryMs: TOO_EARLY_RETRY_MS,
   offlineGraceMs: OFFLINE_GRACE_MS,
+  seatHoldMs: SEAT_HOLD_MS,
+  seatReadLimitMs: SEAT_READ_LIMIT_MS,
 };

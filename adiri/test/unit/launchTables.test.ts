@@ -34,6 +34,7 @@ const chainWith = (count: number): OnChainIdentity => ({
   complianceSigner: roles.compliance, vaultOperator: roles.operator, vaultRegistry: addr(1), tableVault: addr(3), ledgerOperator: roles.operator, ledgerVault: addr(2), ledgerTreasury: roles.treasury,
   tableCount: count, flags: { operator: 4, compliance: 4, relayer: 4, treasury: 4 },
   tables: Object.fromEntries(config.tables.slice(0, count).map((t, i) => [i + 1, tableInput(t, roles.relayer)])),
+  blindLevels: {},
 });
 const targetIn = (name: string): LaunchTarget => ({ mode: "real", keyDir: join(dir, name, "keys"), recordFile: join(dir, name, "deployment.adiri.json"), resultsDir: join(dir, name, "results") });
 
@@ -137,9 +138,9 @@ describe("the faucet and house-bot keys", () => {
     const before = LAUNCH_ROLES.map((role) => readFileSync(keyFile(keyDir, role), "utf8"));
     const added = addMissingKeys(keyDir, 3);
     expect(added.core).toBeNull();
-    expect(added.extra.map((k) => k.name)).toEqual(["faucet", "bot-1", "bot-2", "bot-3"]);
+    expect(added.extra.map((k) => k.name)).toEqual(["faucet", "gifts", "bot-1", "bot-2", "bot-3"]);
     expect(LAUNCH_ROLES.map((role) => readFileSync(keyFile(keyDir, role), "utf8"))).toEqual(before);
-    expect(readdirSync(keyDir).sort()).toEqual(["bot-1.key", "bot-2.key", "bot-3.key", "compliance.key", "faucet.key", "operator.key", "relayer.key", "treasury.key"]);
+    expect(readdirSync(keyDir).sort()).toEqual(["bot-1.key", "bot-2.key", "bot-3.key", "compliance.key", "faucet.key", "gifts.key", "operator.key", "relayer.key", "treasury.key"]);
     for (const k of added.extra) expect(addressOf(loadLaunchKey(keyDir, k.name))).toBe(k.address);
     const printed = missingKeyLines(keyDir, added).join("\n");
     for (const k of added.extra) {
@@ -186,7 +187,7 @@ describe("the env files", () => {
     expect(server).toEqual({
       TELCOIN_NETWORK: "adiri", TABLE_IDS: "1,2,3,4", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), COMPLIANCE_REGISTRY_ADDRESS: addr(1),
       RELAYER_PRIVATE_KEY: key("relayer"), TABLE_RPC_URL: rpcUrlFor("real"), RELAYER_MIN_BALANCE_WEI: String(low),
-      FAUCET_PRIVATE_KEY: key("faucet"), FAUCET_CLAIM_WEI: "5000000000000000", HOUSE_BOTS: `2:${botAddress(1)},${botAddress(2)};3:${botAddress(3)}`,
+      FAUCET_PRIVATE_KEY: key("faucet"), FAUCET_CLAIM_WEI: "1000000000000000000", HOUSE_BOTS: `2:${botAddress(1)},${botAddress(2)};3:${botAddress(3)}`,
     });
     expect(parseEnvFile(readFileSync(botsOut, "utf8"))).toEqual({
       TELCOIN_NETWORK: "adiri", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), TABLE_RPC_URL: rpcUrlFor("real"),
@@ -223,7 +224,7 @@ describe("the env files", () => {
 
 describe("the faucet's claim amount", () => {
   it("is optional in the config, and without it the server keeps its own default", () => {
-    expect(config.funding.faucetClaimWei).toBe(5_000_000_000_000_000n);
+    expect(config.funding.faucetClaimWei).toBe(1_000_000_000_000_000_000n);
     const raw = JSON.parse(readFileSync(LAUNCH_CONFIG_FILE, "utf8")) as { funding: Record<string, unknown> };
     delete raw.funding.faucetClaimWei;
     expect(parseLaunchConfig(JSON.stringify(raw)).funding.faucetClaimWei).toBeUndefined();

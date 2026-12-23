@@ -155,6 +155,22 @@ describe("TableHub", () => {
     expect(JSON.stringify(spectator.inbox).toLowerCase()).not.toContain(a.owner.address.toLowerCase().slice(2));
   });
 
+  it("gives up a held seat for its own player only", async () => {
+    const { hub, ledger, loop } = build();
+    ledger.core.config = { ...ledger.core.config, handFee: 10n };
+    const c = new Client(hub);
+    ledger.seatPlayer(2, c.owner.address as Address, 10n, c.session.address);
+    const other = new Client(hub);
+    await loop.start();
+    await until(() => (loop.state().holds ?? []).length === 1, "the hold");
+    await c.auth();
+    await other.auth();
+    await other.send({ type: "releaseSeat", table: 1 });
+    expect(loop.state().holds).toHaveLength(1);
+    await c.send({ type: "releaseSeat", table: 1 });
+    expect(loop.state().holds).toEqual([]);
+  });
+
   it("replays state to a reconnecting owner and counts it online again", async () => {
     const { hub, loop, a } = build();
     await loop.start();

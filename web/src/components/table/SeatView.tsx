@@ -6,6 +6,7 @@ import { unitName } from "../../lib/unit";
 import { tagLabel, type ActionTag } from "../../lib/table/actionLog";
 import { TAG_GAP, type Point, type Side, type TagAnchor, type TagPlace } from "../../lib/table/layout";
 import { sameValue } from "../../lib/table/sameValue";
+import type { TableCards } from "../../lib/table/shownCards";
 import { clockText } from "../../lib/table/topBarInfo";
 import { CountText } from "./CountText";
 import { CardFace } from "./CardFace";
@@ -39,6 +40,8 @@ export interface SeatViewProps {
   seconds?: number | null;
   pendingLeave: boolean;
   canSit: boolean;
+  /** The free seat is kept for another player. */
+  held?: boolean;
   keyPending?: boolean;
   minBuyIn: string;
   /** What the seat won in the hand just settled, as wei text, or null. */
@@ -48,6 +51,8 @@ export interface SeatViewProps {
   /** The units the player chose for amounts on the table. */
   amounts?: AmountContext;
   onSit: (seatNo: number) => void;
+  /** A right-click on a bot's seat, at these window coordinates. Absent when the table has no votes. */
+  onBotMenu?: (seatNo: number, x: number, y: number) => void;
   /** Shift (stage px) that keeps the revealed cards inside the stage; see `revealShift`. */
   revealShift?: readonly [number, number];
   /** The seat's last action on this street (derived from consecutive states); stays until the next street. */
@@ -60,8 +65,15 @@ export interface SeatViewProps {
   shortTags?: boolean;
   /** The stack to show while the finished hand is held (stack plus payout, wei); `data-wei` keeps the confirmed stack. */
   shownStack?: string;
-  /** The seat's hole cards from the hand's result, to turn over at the seat after the hand settles. `lit` names the winning cards; null when no hand was ranked. */
-  reveal?: { handId: string; cards: [number, number]; lit?: readonly number[] | null } | null;
+  /**
+   * The seat's hole cards that lie face up: tabled in an all-in, or shown once the hand settled. A null card is still face down.
+   * `lit` names the winning cards; null when no hand was ranked.
+   */
+  reveal?: { handId: string; cards: TableCards; lit?: readonly number[] | null } | null;
+  /** The seat went to the end of the settled hand and its cards were not shown. */
+  mucked?: boolean;
+  /** False until the hole cards of this hand are dealt: no backs lie at the seat yet. */
+  dealt?: boolean;
 }
 
 const actionClass = (kind: ActionTag["kind"]): string => (kind === "raise" || kind === "bet" ? "raise" : kind === "allin" ? "allin" : kind === "call" ? "call" : "check");
@@ -115,7 +127,9 @@ function DrainRing({ deadlineMs, totalMs, low }: { deadlineMs: number; totalMs: 
 
 export const SeatView = memo(function SeatView(p: SeatViewProps) {
   const { seat } = p;
-  const live = seat !== undefined && seat.inHand && !seat.folded;
+  const outcome = p.won ? { won: true, wei: p.won } : p.returned ? { won: false, wei: p.returned } : null;
+  const mucked = p.mucked === true && outcome?.won !== true;
+  const live = seat !== undefined && seat.inHand && !seat.folded && p.dealt !== false && !mucked;
   const lit = p.reveal?.lit ?? null;
   // One tag for what the seat did: "All in" replaces a blind that took the last chips.
   const action = p.action && p.action.kind !== "fold" && (!seat?.allIn || p.action.kind === "allin") ? p.action : null;
@@ -124,7 +138,6 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
   const shownAmount = (wei: string): string => amountText(wei, amounts).text;
   // The exact TEL value, when the text is in big blinds.
   const exact = (wei: string): string | undefined => (inBb ? amountText(wei, amounts).title : undefined);
-  const outcome = p.won ? { won: true, wei: p.won } : p.returned ? { won: false, wei: p.returned } : null;
   const leaving = seat !== undefined && (seat.leaving || p.pendingLeave);
   // The top seat has the pot under its one row of tags, so there the leave gives way to what the seat did.
   const leavingHidden = p.side === "t" && seat !== undefined && (seat.folded || action !== null || seat.allIn || outcome !== null);
@@ -137,20 +150,28 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
       data-testid={`seat-${p.seatNo}`}
       data-mine={p.isHero ? "true" : "false"}
       data-turn={p.isTurn ? "true" : "false"}
+      onContextMenu={
+        seat?.bot && p.onBotMenu
+          ? (e) => {
+              e.preventDefault();
+              p.onBotMenu?.(p.seatNo, e.clientX, e.clientY);
+            }
+          : undefined
+      }
     >
       {p.reveal && !p.isHero ? (
         <div className={`${styles.cardsBox} ${styles.revealBox}`} data-testid={`seat-${p.seatNo}-cards`} style={p.revealShift ? { translate: `${p.revealShift[0]}px ${p.revealShift[1]}px` } : undefined}>
           <div className={`${styles.cardsRow} ${styles.cardsRowRevealed}`} data-testid={`seat-${p.seatNo}-revealed`}>
-            {p.reveal.cards.map((c) => (
-              <CardFace key={c} card={c} className="a-flip" revealedHand={p.reveal?.handId} win={lit?.includes(c)} dim={lit !== null && !lit.includes(c)} />
+            {p.reveal.cards.map((c, i) => (
+              <CardFace key={i} card={c} revealedHand={p.reveal?.handId} win={c !== null && lit?.includes(c)} dim={c !== null && lit !== null && !lit.includes(c)} />
             ))}
           </div>
         </div>
       ) : live && !p.isHero ? (
         <div className={styles.cardsBox} data-testid={`seat-${p.seatNo}-cards`}>
           <div className={styles.cardsRow}>
-            <CardFace card={null} className="a-deal" />
-            <CardFace card={null} className="a-deal" />
+            <CardFace card={null} />
+            <CardFace card={null} />
           </div>
         </div>
       ) : null}
@@ -203,7 +224,8 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
               {seat.folded ? <span className="tp-act fold a-rise">Fold<span className="sr-only">ed</span></span> : action ? <span className={`tp-act ${actionClass(action.kind)} a-rise`} data-testid={`seat-${p.seatNo}-action`} data-kind={action.kind} key={action.text}>{tagText(action, p.shortTags === true, amounts)}</span> : null}
               {/* What the hand paid takes the place of "All in", which stays for screen readers. */}
               {seat.allIn && action === null ? <span className={outcome ? "sr-only" : "tp-act allin a-rise"}>All in</span> : null}
-              {outcome ? <span className={`tp-act ${outcome.won ? "win" : "returned"} a-rise`} title={exact(outcome.wei)}>{outcome.won ? "Won" : "Returned"} {shownAmount(outcome.wei)}</span> : null}
+              {outcome ? <span className={`tp-act ${outcome.won ? "win" : "returned"} a-rise`} title={outcome.won ? exact(outcome.wei) : `Uncalled bet returned: ${exact(outcome.wei) ?? shownAmount(outcome.wei)}`}>{/* One child, so the flex tag wraps as text on the narrow stage. */}<span>{outcome.won ? "Won" : <>Uncalled<span className="sr-only"> bet returned</span></>} {shownAmount(outcome.wei)}</span></span> : null}
+              {mucked && outcome === null && !seat.folded ? <span className="tp-act fold a-rise" data-testid={`seat-${p.seatNo}-mucked`}>Muck<span className="sr-only">ed</span></span> : null}
             </div>
             {leaving ? <span className={leavingHidden ? "sr-only" : "tp-act a-rise"}>Leaving<span className="sr-only"> after this hand</span></span> : null}
           </div>
@@ -222,6 +244,10 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
             ) : p.pendingBuyIn ? (
               <div className="name" data-testid={`seat-${p.seatNo}-pending`}>
                 <span className="tp-spinner" aria-hidden="true" /> Joining…
+              </div>
+            ) : p.held ? (
+              <div className="name" data-testid={`seat-${p.seatNo}-held`}>
+                Held<span className="sr-only"> for another player, seat {p.seatNo + 1}</span>
               </div>
             ) : (
               <>

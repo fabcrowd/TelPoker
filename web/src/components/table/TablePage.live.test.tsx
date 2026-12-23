@@ -156,6 +156,7 @@ describe("local notices", () => {
   });
 });
 
+const configReads = (): number => mocks.api.mock.calls.filter(([path]) => path !== "/api/faucet").length;
 describe("the table config", () => {
   it("is retried by itself with a backoff, and the error goes away", async () => {
     mocks.api.mockRejectedValueOnce(new Error("down")).mockRejectedValueOnce(new Error("down"));
@@ -163,11 +164,11 @@ describe("the table config", () => {
     await settle();
     expect(screen.getByTestId("connection-card").textContent).toContain("The table service is not reachable right now.");
     await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
-    expect(mocks.api).toHaveBeenCalledTimes(2);
+    expect(configReads()).toBe(2);
     await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
-    expect(mocks.api).toHaveBeenCalledTimes(2);
+    expect(configReads()).toBe(2);
     await act(async () => void (await vi.advanceTimersByTimeAsync(1000)));
-    expect(mocks.api).toHaveBeenCalledTimes(3);
+    expect(configReads()).toBe(3);
     expect(screen.queryByTestId("connection-card")).toBeNull();
     expect(screen.getByTestId("cashier")).toBeTruthy();
   });
@@ -178,7 +179,7 @@ describe("the table config", () => {
     await settle();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await settle();
-    expect(mocks.api).toHaveBeenCalledTimes(2);
+    expect(configReads()).toBe(2);
     expect(screen.queryByTestId("connection-card")).toBeNull();
   });
 });

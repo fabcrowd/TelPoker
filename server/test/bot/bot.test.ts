@@ -59,6 +59,90 @@ async function answer(...before: ServerMessage[]): Promise<{ action?: number; lo
 const ACES: [number, number] = [12, 25];
 const hole = (handId: string, table = 1): ServerMessage => ({ type: "hole", table, handId, seat: 0, cards: ACES, salt: "0x00" });
 
+const RETRY_MS = 20;
+/** Long enough for a retry that should not happen to have happened. */
+const QUIET_MS = 200;
+const quiet = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, QUIET_MS));
+const actions = () => wire.sent.filter((m) => m.type === "action") as { type: string; handId?: string; seq?: number; action?: number }[];
+const refusal = (code: "REJECTED" | "STALE" = "REJECTED"): ServerMessage => ({ type: "error", code, message: "The chain did not answer. Try again." });
+const sent = (count: number) => vi.waitFor(() => expect(actions()).toHaveLength(count));
+
+/** A bot that has sent its first action of a turn that is still its own. */
+async function acted() {
+  wire.receive = null;
+  wire.sent.length = 0;
+  const env = parseBotEnv({
+    HOUSE_BOT_KEYS: `1:${generatePrivateKey()}`, TELCOIN_NETWORK: "adiri", BOT_API_ORIGIN: "http://127.0.0.1:1", BOT_WEB_ORIGIN: "http://127.0.0.1:2",
+    HAND_LEDGER_ADDRESS: "0x00000000000000000000000000000000000000a1", PLAYER_VAULT_ADDRESS: "0x00000000000000000000000000000000000000a2",
+  });
+  const options = { thinkMs: () => 0, retryMs: RETRY_MS, tickMs: 60_000, roll: () => 0.5 };
+  const bot = createHouseBot({ env, spec: env.bots[0] as BotSpec, index: 0, botNames: new Set(), log: createLogger(() => undefined), options });
+  bot.start();
+  await vi.waitFor(() => expect(wire.receive).not.toBeNull());
+  deliver(hole("1"));
+  const state = new Table([6_000n, 6_000n], [0, 1, 2, 3, 4]).view();
+  deliver({ type: "state", state });
+  await sent(1);
+  stop = async () => {
+    deliver({ type: "state", state: { ...state, hand: null, seats: [] } });
+    await bot.stop();
+  };
+  return state;
+}
+
+describe("a refused action of the bot process", () => {
+  it("is sent again for the same turn", async () => {
+    await acted();
+    deliver(refusal());
+    await sent(2);
+    expect(actions()[1]).toMatchObject({ handId: actions()[0]?.handId, seq: actions()[0]?.seq });
+  });
+
+  it("is sent twice more at most, the last time as a fold where it cannot check", async () => {
+    await acted();
+    deliver(refusal());
+    await sent(2);
+    deliver(refusal());
+    await sent(3);
+    deliver(refusal());
+    await quiet();
+    expect(actions().map((a) => a.action)).toEqual([3, 3, 0]);
+  });
+
+  it("is not sent again after a STALE answer", async () => {
+    await acted();
+    deliver(refusal());
+    await sent(2);
+    deliver(refusal("STALE"));
+    await quiet();
+    expect(actions()).toHaveLength(2);
+  });
+
+  it("is not sent again when a STALE answer comes before the retry", async () => {
+    await acted();
+    deliver(refusal());
+    deliver(refusal("STALE"));
+    await quiet();
+    expect(actions()).toHaveLength(1);
+  });
+
+  it("is not sent again once it is no longer the bot's turn", async () => {
+    const state = await acted();
+    deliver({ type: "state", state: { ...state, hand: null } });
+    deliver(refusal());
+    await quiet();
+    expect(actions()).toHaveLength(1);
+  });
+
+  it("is in flight once however many refusals arrive before the retry", async () => {
+    await acted();
+    deliver(refusal());
+    deliver(refusal());
+    await quiet();
+    expect(actions()).toHaveLength(2);
+  });
+});
+
 describe("the cards of the bot process", () => {
   it("raises the aces the server sent it, and logs no card", async () => {
     const { action, logs } = await answer(hole("1"));

@@ -21,9 +21,9 @@ const DEBOUNCE_MS = 400;
 
 type Availability = { name: string; status: "checking" | "available" | "taken" | "invalid" | "error" };
 
-/** Where to go once the profile exists: the page that sent the player here (?next=, a same-origin path), else the account page. */
+/** Where to go once the profile exists: the page that sent the player here (?next=, a same-origin path), else the lobby, whose steps lead to chips and a seat. */
 function afterWelcome(): string {
-  return safeNextPath(new URLSearchParams(window.location.search).get("next"), "/account");
+  return safeNextPath(new URLSearchParams(window.location.search).get("next"), "/");
 }
 
 /** A verdict on the username. The mark differs in shape, so the answer does not rest on colour. */

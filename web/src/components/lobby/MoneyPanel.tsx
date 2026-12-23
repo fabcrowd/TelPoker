@@ -1,32 +1,26 @@
-import type { LobbyTableView, MyAccount } from "@telcoinpoker/shared";
+import type { LobbyTableView } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { EMPTY_VALUE } from "../../lib/format";
-import { loadBalances, type Balances } from "../../lib/lobby/load";
+import type { Balances } from "../../lib/lobby/load";
 import { stackAtTables } from "../../lib/lobby/tables";
-import { usePolled } from "../../lib/lobby/usePolled";
 import { balanceText, exactLabel } from "../../lib/table/amounts";
 import { unitName } from "../../lib/unit";
 import styles from "./Lobby.module.css";
 
-/** Slower than the table list: these reads go to the chain's public endpoint. */
-const BALANCES_MS = 15_000;
-
 export interface MoneyPanelProps {
-  owner: MyAccount["address"];
+  /** Null when they are not known, `lost` when that is because the last read failed. */
+  balances: Balances | null;
+  lost: boolean;
   username: string | null;
   tables: LobbyTableView[];
   /** The table list is from before the connection dropped, so the stack in it is not known to be current. */
   tablesLost: boolean;
   /** The cashier is a drawer of the table page. */
   cashierTable: number;
-  /** Goes up when something is known to have moved the balances, so they are read again at once. */
-  round?: number;
 }
 
 /** The player's three balances, each under its own name (UI-DESIGN 9.1). A balance that cannot be read is a dash, never an old number. */
-export function MoneyPanel({ owner, username, tables, tablesLost, cashierTable, round = 0 }: MoneyPanelProps) {
-  const { value, lost } = usePolled<Balances | null>(() => loadBalances(owner), { initial: null, intervalMs: BALANCES_MS, round });
-  const known = lost ? null : value;
+export function MoneyPanel({ balances: known, lost, username, tables, tablesLost, cashierTable }: MoneyPanelProps) {
   return (
     <section className={`${styles.panel} ${styles.money}`} aria-label="Your money" data-testid="lobby-money">
       <div className={styles.previewHead}>

@@ -2,7 +2,7 @@
 
 import { parseWeiString, type HandResultView, type HandStage, type PublicTableState } from "@telcoinpoker/shared";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { potOddsPercent } from "../../lib/table/odds";
+import { potOddsPercent, winnableWei } from "../../lib/table/odds";
 import { bandLayout, PORTRAIT_MAX_PX } from "../../lib/table/layout";
 import { exactLabel, amountText, unitText, type AmountContext } from "../../lib/table/amounts";
 import { cannotCoverFee, STACK_UNDER_FEE_TEXT, turnDeadlineMs } from "../../lib/table/fee";
@@ -38,6 +38,8 @@ export interface ActionAreaProps {
   resultVoided?: boolean;
   /** The finished hand's result, for the line between hands. Without it the state's last result is used. */
   result?: HandResultView | null;
+  /** My choice to show or muck the finished hand; stands under its result. */
+  afterHand?: ReactNode;
   /** The units for the amounts to read (to win, the result). What is sent, typed or pressed stays in TEL. */
   units?: TableSettings["units"];
   /** `shown` is the (hand, turn seq) this action bar was rendered for; the handler refuses a click whose turn is no longer the raw one. False means nothing was sent. */
@@ -74,7 +76,7 @@ function RunningClockBar({ deadlineMs, totalMs }: { deadlineMs: number; totalMs:
 }
 
 /** The bottom band: the turn line, the clock bar and, on the player's own turn only, the action bar. Its height never changes. */
-export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal = null, refusalSeq = 0, log = null, ownHandName = null, resultShowing = false, resultVoided = false, result = null, units = "tel", onAct }: ActionAreaProps) {
+export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal = null, refusalSeq = 0, log = null, ownHandName = null, resultShowing = false, resultVoided = false, result = null, afterHand = null, units = "tel", onAct }: ActionAreaProps) {
   const hand = state.hand;
   const turn = hand?.turn ?? null;
   const mine = turn !== null && mySeat === turn.seat;
@@ -165,7 +167,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
 
   const column = band.mode === "column" && !portrait;
   const callWei = turn && mine && turn.legal.call !== null ? parseWeiString(turn.legal.call) : null;
-  const potWei = hand ? parseWeiString(hand.pot) : 0n;
+  const potWei = mySeat !== null && callWei !== null ? winnableWei(state.seats, mySeat, callWei) : 0n;
   const amounts: AmountContext = { units, bigBlind: state.rules.bigBlind };
   const shownAmount = (wei: string | bigint): string => amountText(wei, amounts).text;
   // Between hands: what the last hand paid, for a player at the table.
@@ -246,6 +248,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
             {betweenHands ? (
               <div className={styles.handSummary} data-testid="hand-summary">
                 {summary ? <p className={styles.handTitle}>{withBotTags(summary)}</p> : null}
+                {afterHand}
                 {state.status !== "running" ? null : <p className="t-small c-2">{cannotCoverFee(me.stack, state.rules) && hand === null ? STACK_UNDER_FEE_TEXT : "Next hand starts shortly"}</p>}
               </div>
             ) : (

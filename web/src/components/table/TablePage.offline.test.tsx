@@ -60,6 +60,7 @@ const wallet = {
     }
     if (method === "eth_call") {
       if (world.readsFail) throw new Error("down");
+      if (world.code === "0x") return "0x"; // An address with no contract answers a view with nothing.
       const { functionName } = decodeFunctionData({ abi, data: call.data });
       return encodeFunctionResult({ abi, functionName, result: answer(functionName, call.to.toLowerCase()) as never });
     }

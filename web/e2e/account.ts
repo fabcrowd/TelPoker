@@ -18,5 +18,5 @@ export async function createProfile(page: Page, name: string, country = "NL"): P
   await expect(page.getByTestId("username-availability")).toContainText("Available");
   await page.getByTestId("country-select").selectOption(country);
   await page.getByTestId("welcome-submit").click();
-  await page.waitForURL("**/account");
+  await page.waitForURL((url) => url.pathname === "/");
 }

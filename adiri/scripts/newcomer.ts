@@ -56,6 +56,7 @@ interface Run {
   newcomer?: Player;
   watcher?: HandWatcher;
   oks: string[];
+  notChecked: string[];
   records: TxRecord[];
   layout: LayoutLog;
   auditProblems: number | null;
@@ -106,18 +107,18 @@ async function context(run: Run, site: Site, headed: boolean, failAfterSit: bool
   const actor = await makeActor("newcomer", site.newcomerKey, site.mode);
   const newcomer = await openNewcomer(browser, site.mode, `new_${Date.now().toString(36).slice(-4)}`, { actor, account, chains }, run.log);
   run.newcomer = newcomer;
-  const probe = async () => {
+  const probe = async ({ phone = false }: { phone?: boolean } = {}) => {
     const probeChains = new WalletChains(OTHER_CHAIN_ID);
     const wallet = { actor: await makeActor("probe", site.probeKey, site.mode), account: privateKeyToAccount(site.probeKey), chains: probeChains };
-    const second = await openNewcomer(browser, site.mode, "unused", wallet, run.log);
+    const second = await openNewcomer(browser, site.mode, `via_${Date.now().toString(36).slice(-4)}`, wallet, run.log, phone);
     watchPage(second.page);
-    return { page: second.page, chains: probeChains };
+    return { page: second.page, chains: probeChains, player: second };
   };
   const ok = (line: string): void => {
     run.oks.push(line);
     print(`ok: ${line}`);
   };
-  return { ...site, browser, newcomer, chains, layout: run.layout, probe, print, ok, shot, failAfterSit };
+  return { ...site, browser, newcomer, chains, layout: run.layout, probe, print, ok, shot, failAfterSit, notChecked: run.notChecked, log: run.log };
 }
 
 /** One spectator page per table, so every hand of the run is seen by some page. */
@@ -134,15 +135,16 @@ async function watchTables(run: Run, ctx: Ctx): Promise<Set<string>> {
 }
 
 async function auditStep(run: Run, ctx: Ctx, proof: Awaited<ReturnType<typeof runSteps>>, seen: ReadonlySet<string>): Promise<void> {
+  if (proof === null) throw new Error("the fork audit needs the claim transaction");
   const chain = run.chain as ForkChain;
   await run.watcher?.scan();
   run.watcher?.stop();
   stopChild(run.stack.bots);
   if (run.stack.server !== undefined) await stopAtClose(run.stack.server, "open", "fork", print);
   await waitForRelayerIdle(chain.relayer);
-  const failures = await settleWallets([ctx.newcomer.wallet]);
+  const failures = await settleWallets([ctx.newcomer.wallet, ...(proof.straight === null ? [] : [proof.straight.player.wallet])]);
   if (failures.length > 0) throw new Error(failures.join("; "));
-  const { report, input } = await auditFork({ chain, newcomer: ctx.newcomer.address, faucet: proof.faucet, claimHash: proof.claimHash, handsSeen: seen.size });
+  const { report, input } = await auditFork({ chain, newcomer: ctx.newcomer.address, faucet: proof.faucet, claimHashes: [proof.claimHash, ...(proof.straight === null ? [] : [proof.straight.claimHash])], others: proof.straight === null ? [] : [proof.straight.address], handsSeen: seen.size });
   run.records = allRecords(input, chain.log);
   run.auditProblems = report.problems.length;
   const perTable = Object.entries(report.settledByTable).map(([id, n]) => `table ${id}: ${n}`).join(", ");
@@ -227,6 +229,7 @@ function record(run: Run, mode: Mode, suite: string, failure: string | undefined
   const entries = [
     ...run.oks.map((line, i) => entry(`newcomer.check.${i + 1}`, "Passed check", line, 1, "browser run")),
     entry("newcomer.layout", "Layout problems", String(run.layout.problems.length), run.layout.measured.size, JSON.stringify(run.layout.problems)),
+    ...(mode === "fork" ? [] : [entry("newcomer.notChecked", "Checks not made", String(run.notChecked.length), 1, JSON.stringify(run.notChecked))]),
     ...(run.auditProblems === null ? [] : [entry("newcomer.audit", "Audit problems", String(run.auditProblems), 1, "chain-only audit over all tables")]),
     entry("newcomer.transactions", "Transactions of the run", String(run.records.length), run.records.length, "every transaction found on the chain", run.records),
   ];
@@ -254,7 +257,7 @@ async function main(): Promise<number> {
   let recovered = false;
   const mode: Mode = args.mode === "fork" ? "fork" : "real";
   const started = Date.now();
-  const run: Run = { startedAt: new Date().toISOString(), stack: {}, log: new RunLog(), oks: [], records: [], layout: new LayoutLog(), auditProblems: null };
+  const run: Run = { startedAt: new Date().toISOString(), stack: {}, log: new RunLog(), oks: [], notChecked: [], records: [], layout: new LayoutLog(), auditProblems: null };
   let failure: string | undefined;
   try {
     const site = args.mode === "fork" ? await forkSite(run) : await realSite(run, args);
@@ -279,12 +282,15 @@ async function main(): Promise<number> {
   if (path !== null) print(`Results written to ${path}`);
   if (run.shotsDir !== undefined) print(`Screenshots in ${run.shotsDir}`);
   print(`Run time ${Math.round((Date.now() - started) / 1000)} s`);
-  if (failure !== undefined || (failAfterSit && !recovered)) {
-    print(failure ?? "the recovery was not proven");
+  const failed = failure !== undefined || (failAfterSit && !recovered);
+  if (failed) print(failure ?? "the recovery was not proven");
+  for (const line of run.notChecked) print(`not checked in this run: ${line}`);
+  if (failed) {
     print(`ADIRI newcomer ${label}: FAIL`);
     return 1;
   }
-  print(`ADIRI newcomer ${label}: PASS`);
+  const skipped = run.notChecked.length;
+  print(`ADIRI newcomer ${label}: PASS${skipped === 0 ? "" : ` with ${skipped} check(s) not made`}`);
   return 0;
 }
 

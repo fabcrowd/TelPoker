@@ -18,6 +18,7 @@ const chat = (ids: number[], phase: Chat["phase"] = "on"): Chat => ({ phase, liv
 const settle = (): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(100)));
 
 beforeEach(() => {
+  localStorage.clear();
   vi.useFakeTimers();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
   vi.stubGlobal("ResizeObserver", class { observe(): void {} disconnect(): void {} });
@@ -37,16 +38,19 @@ describe("the chat at a table", () => {
     const page = render(<TablePage tableId={1} />);
     await settle();
     expect(screen.queryByTestId("chat-unread")).toBeNull();
+    expect(screen.getByTestId("chat-dock").textContent).toContain("bob m1");
     mocks.chat = chat([1, 2, 3]);
     page.rerender(<TablePage tableId={1} />);
     fireEvent.click(screen.getByTestId("drawer-tab-help"));
     await settle();
     expect(screen.getByTestId("open-chat").getAttribute("aria-label")).toBe("Chat, 2 unread");
+    expect(screen.getAllByTestId("chat-unread").map((b) => b.textContent)).toEqual(["2", "2"]);
 
     fireEvent.click(screen.getByTestId("open-chat"));
     await settle();
     expect(screen.getByTestId("table-drawer").dataset.open).toBe("true");
     expect(screen.getByTestId("drawer-panel-chat").hidden).toBe(false);
+    expect(screen.queryByTestId("chat-dock")).toBeNull();
     expect(screen.queryByTestId("chat-unread")).toBeNull();
     expect(screen.getByRole("link", { name: "Sign in to write" }).getAttribute("href")).toBe("/login?next=%2Ftable%2F1");
 
@@ -55,11 +59,39 @@ describe("the chat at a table", () => {
     expect(screen.getByTestId("table-drawer").dataset.open).toBe("false");
   });
 
-  it("has no tab and no button when the server has no chat", async () => {
-    mocks.chat = chat([], "off");
+  it("clears the badge when the pointer goes over the panel on the felt", async () => {
+    const page = render(<TablePage tableId={1} />);
+    await settle();
+    mocks.chat = chat([1, 2]);
+    page.rerender(<TablePage tableId={1} />);
+    fireEvent.click(screen.getByTestId("drawer-tab-help"));
+    await settle();
+    expect(screen.getAllByTestId("chat-unread")).toHaveLength(2);
+    fireEvent.pointerEnter(screen.getByTestId("chat-dock"));
+    expect(screen.queryByTestId("chat-unread")).toBeNull();
+  });
+
+  it("puts a bubble at the seat of a player who writes, and not at a seat of someone else", async () => {
+    const seated = tableState().seats[0]!;
+    const page = render(<TablePage tableId={1} />);
+    await settle();
+    mocks.chat = { ...chat([1]), messages: [msg(1), { ...msg(2), username: seated.username, text: "nice hand well played" }, { ...msg(3), username: "not_seated" }] };
+    page.rerender(<TablePage tableId={1} />);
+    fireEvent.click(screen.getByTestId("drawer-tab-help"));
+    await settle();
+    expect(document.querySelectorAll('[data-testid$="-speech"]')).toHaveLength(1);
+    fireEvent.click(screen.getByTestId(`seat-${seated.seat}-speech`));
+    expect(screen.getByTestId(`seat-${seated.seat}-speech`).textContent).toBe("nice hand well...");
+    await settle();
+    expect(screen.getByTestId("drawer-panel-chat").hidden).toBe(false);
+  });
+
+  it.each(["off", "loading"] as const)("has no tab, no button and no panel while the chat is %s", async (phase) => {
+    mocks.chat = chat([], phase);
     render(<TablePage tableId={1} />);
     await settle();
     expect(screen.queryByTestId("drawer-tab-chat")).toBeNull();
     expect(screen.queryByTestId("open-chat")).toBeNull();
+    expect(screen.queryByTestId("chat-dock")).toBeNull();
   });
 });

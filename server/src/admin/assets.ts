@@ -34,6 +34,9 @@ form { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-item
 input, button { min-height: 40px; padding: 0 12px; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line-strong); border-radius: 8px; }
 input { width: min(320px, 100%); }
 button { cursor: pointer; }
+.pages { display: flex; gap: 16px; margin-top: 8px; }
+form.gift { flex-direction: column; align-items: flex-start; }
+form.gift button { background: #e9b44c; border-color: #f6d48a; color: #1a1206; font-weight: 650; }
 @media (max-width: 700px) { main { padding: 16px; } }
 `;
 
@@ -54,7 +57,7 @@ async function refresh() {
     }
     note.textContent = "";
   } catch {
-    note.textContent = "Refresh failed. The figures below are old. Is the tunnel still open?";
+    note.textContent = "Refresh failed. The figures below are old. Reload the page.";
   } finally {
     busy = false;
   }

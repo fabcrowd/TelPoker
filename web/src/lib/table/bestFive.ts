@@ -1,5 +1,7 @@
-import { parseWeiString, rank7, type HandResultView } from "@telcoinpoker/shared";
+import { rank7, type HandResultView } from "@telcoinpoker/shared";
 import { readPots } from "./serverFields";
+import { wholeHandShown } from "./shownCards";
+import { potWinners } from "./heldResult";
 
 const BOARD_SIZE = 5;
 
@@ -26,11 +28,11 @@ export function bestFive(hole: readonly number[], board: readonly number[]): num
   return null;
 }
 
-/** The cards that won the hand: the best five of every pot's winner. Null when no hand was made (no full board, or a void). */
+/** The cards that won the hand: the best five of every pot's winner that lies face up. Null when there is none: no full board, a void, or a mucked winner. */
 export function winningCards(result: HandResultView): ReadonlySet<number> | null {
   if (result.voided || result.board.length !== BOARD_SIZE) return null;
   const pots = readPots(result);
-  const winners = new Set(pots ? pots.flatMap((p) => p.winners.map((x) => x.seat)) : result.seats.filter((s) => parseWeiString(s.payout) > 0n).map((s) => s.seat));
-  const cards = result.seats.flatMap((s) => (winners.has(s.seat) && s.hole ? (bestFive(s.hole, result.board) ?? []) : []));
+  const winners = new Set(pots ? pots.flatMap((p) => p.winners.map((x) => x.seat)) : potWinners(result).map((w) => w.seat));
+  const cards = result.seats.flatMap((s) => (winners.has(s.seat) && s.hole && wholeHandShown(s) ? (bestFive(s.hole, result.board) ?? []) : []));
   return cards.length > 0 ? new Set(cards) : null;
 }

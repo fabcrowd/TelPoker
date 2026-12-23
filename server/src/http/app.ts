@@ -312,7 +312,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.get("/api/faucet", async (req) => {
     const off: FaucetView = { enabled: false, amountWei: "0", available: false, claim: null };
-    return ok(faucet ? await faucet.view(await callerAddress(req)) : off);
+    return ok(faucet ? await faucet.view(await callerAddress(req), clientKey(req)) : off);
   });
 
   // No body is read: the TEL goes to the signed-in wallet and nowhere else.

@@ -16,7 +16,7 @@ function snap(over: Partial<PageSnap> = {}): PageSnap {
     lobbyText: null, txStatuses: [], sitPanel: false, bodyText: "", ...over,
   };
 }
-const cards = (area: CardSnap["area"], n: number): CardSnap[] => Array.from({ length: n }, (_, i) => ({ value: i, area, revealedHand: null }));
+const cards = (area: CardSnap["area"], n: number): CardSnap[] => Array.from({ length: n }, (_, i) => ({ value: i, area, revealedHand: null, seat: null }));
 const TABLE = "http://localhost:3100/table/1";
 
 describe("film: moments from consecutive snapshots", () => {

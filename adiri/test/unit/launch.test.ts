@@ -217,11 +217,19 @@ describe("the read-back of a deployment", () => {
   const onTable = deploymentOf(record, 1).config;
   const good: OnChainIdentity = {
     complianceSigner: roles.compliance, vaultOperator: roles.operator, vaultRegistry: addr(1), tableVault: addr(3), ledgerOperator: roles.operator, ledgerVault: addr(2), ledgerTreasury: roles.treasury,
-    tableCount: 1, flags: { operator: 4, compliance: 4, relayer: 4, treasury: 4 }, tables: { 1: onTable },
+    tableCount: 1, flags: { operator: 4, compliance: 4, relayer: 4, treasury: 4 }, tables: { 1: onTable }, blindLevels: { 1: 0 },
   };
 
   it("accepts the state that was asked for", () => {
     expect(identityProblems(record, good)).toEqual([]);
+  });
+
+  it("accepts blinds that the players' votes doubled, and no other blinds", () => {
+    const at = (small: bigint, big: bigint, level: number): string[] => identityProblems(record, { ...good, blindLevels: { 1: level }, tables: { 1: { ...onTable, smallBlind: onTable.smallBlind * small, bigBlind: onTable.bigBlind * big } } });
+    expect(at(4n, 4n, 2)).toEqual([]);
+    expect(at(2n, 2n, 0)).toHaveLength(2);
+    expect(at(3n, 3n, 1)).toHaveLength(2);
+    expect(at(1n, 2n, 1)).toEqual([expect.stringMatching(/table 1 smallBlind/)]);
   });
 
   it.each<[string, Partial<OnChainIdentity>, RegExp]>([
@@ -252,7 +260,7 @@ describe("the server's env file", () => {
     expect(parseEnvFile(readFileSync(out, "utf8"))).toEqual({
       TELCOIN_NETWORK: "adiri", TABLE_IDS: "1", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), COMPLIANCE_REGISTRY_ADDRESS: addr(1),
       RELAYER_PRIVATE_KEY: key, TABLE_RPC_URL: rpcUrlFor("real"), RELAYER_MIN_BALANCE_WEI: String(config.funding.relayerLowWei),
-      FAUCET_PRIVATE_KEY: loadLaunchKey(target.keyDir, "faucet"), FAUCET_CLAIM_WEI: "5000000000000000",
+      FAUCET_PRIVATE_KEY: loadLaunchKey(target.keyDir, "faucet"), FAUCET_CLAIM_WEI: "1000000000000000000",
     });
     expect(lines.join("\n")).not.toContain(key.slice(2));
     expect(() => writeServerEnv(target, out, 1n)).toThrow(/refusing to overwrite/);

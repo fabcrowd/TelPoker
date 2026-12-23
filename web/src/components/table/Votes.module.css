@@ -1,0 +1,23 @@
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; min-height: 52px; padding: 7px 16px; background: var(--ink-750); border-bottom: 1px solid var(--line-strong); font-size: 14px; }
+.barText { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.clock { min-width: 32px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.barButtons { display: flex; gap: 8px; }
+.section { padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+.blinds { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 0; font-size: 14px; }
+.blinds dt { color: var(--text-3); }
+.blinds dd { margin: 0; text-align: right; font-weight: 650; }
+.botRow { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.botName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.botRow > button { flex: none; margin-left: auto; }
+.menu { position: fixed; z-index: 50; padding: 6px; background: var(--ink-700); border: 1px solid var(--line-strong); border-radius: var(--r-m); box-shadow: var(--shadow-3); }
+.menu button { display: block; width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: var(--r-s); background: none; color: var(--text); font-size: 14px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.menu button:hover, .menu button:focus-visible { background: var(--ink-600); outline: none; }
+.menu button[aria-disabled="true"] { color: var(--text-3); cursor: not-allowed; }
+.menu p { margin: 2px 10px 6px; }
+/* Phone: one row, so the table keeps most of its size. */
+@media (max-width: 760px) {
+  .bar { flex-wrap: nowrap; justify-content: space-between; gap: 8px; padding: 4px 10px; font-size: 13px; line-height: 1.3; }
+  .clock { min-width: 28px; font-size: 12px; }
+}
+/* On the narrow stage the chat line shares this row; both would take too much from the table. */
+.bar ~ * { display: none; }

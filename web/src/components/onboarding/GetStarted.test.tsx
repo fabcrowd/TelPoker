@@ -109,7 +109,7 @@ describe("GetStarted network and sign-in", () => {
     await show(null);
     expect(screen.getByTestId("login-button")).toBeTruthy();
     expect(claimButton()).toBeNull();
-    expect(step("tel").getByText("Sign in first to see your balance and claim test TEL.")).toBeTruthy();
+    expect(step("tel").getByText("Sign in first, then get your free TEL here.")).toBeTruthy();
   });
 
   it("shows nothing for a chain that is not Adiri", async () => {
@@ -127,7 +127,7 @@ describe("GetStarted test TEL", () => {
     vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: TEL });
     fireEvent.click(claimButton()!);
     await settle();
-    expect(step("tel").getByRole("button", { name: "Sending your test TEL…" }).hasAttribute("disabled")).toBe(true);
+    expect(step("tel").getByRole("button", { name: "Sending your TEL…" }).hasAttribute("disabled")).toBe(true);
     expect(step("tel").getByRole("status").getAttribute("aria-live")).toBe("polite");
     await act(async () => finish(CLAIM));
     await settle();
@@ -181,6 +181,14 @@ describe("GetStarted test TEL", () => {
     expect(step("tel").getByText("The claim is out of test TEL for today.")).toBeTruthy();
     expect(step("tel").getByRole("link", { name: "Get test TEL at the Adiri faucet" }).getAttribute("href")).toBe(ADIRI_FAUCET_URL);
     expect(stateOf("tel")).toBe("attention");
+  });
+
+  it("says that the network has used its claims, and offers no button that would be refused", async () => {
+    faucet = { ...OFFER, available: false, networkLimited: true };
+    await show();
+    expect(claimButton()).toBeNull();
+    expect(step("tel").getByText("Too many claims from your network today. You can claim again after 00:00 UTC.")).toBeTruthy();
+    expect(step("tel").getByRole("link", { name: "Get test TEL at the Adiri faucet" })).toBeTruthy();
   });
 
   it("shows the earlier claim when the server says this account has claimed", async () => {
@@ -237,7 +245,23 @@ describe("GetStarted test TEL", () => {
     vi.mocked(loadBalances).mockResolvedValue({ lobby: TEL, wallet: 0n });
     await show();
     expect(stateOf("tel")).toBe("done");
-    expect(step("tel").getByText("You have TEL in your lobby balance.")).toBeTruthy();
+    expect(step("tel").getByText(/^You have [\d,.]+ TEL in your lobby balance\.$/)).toBeTruthy();
+  });
+});
+
+describe("GetStarted right after signing in", () => {
+  it("offers the claim before the wallet and the balances have answered", async () => {
+    vi.mocked(resolveWallet).mockReturnValue(new Promise(() => undefined));
+    vi.mocked(loadBalances).mockReturnValue(new Promise(() => undefined));
+    await show();
+    expect(claimButton()).not.toBeNull();
+    expect(step("tel").getByText("Checking your balance…")).toBeTruthy();
+  });
+
+  it("a seated player sees no steps flash by while the facts come in", async () => {
+    vi.mocked(resolveWallet).mockReturnValue(new Promise(() => undefined));
+    await show(ME, [lobbyTable(1, 2)]);
+    expect(screen.queryByTestId("get-started")).toBeNull();
   });
 });
 
@@ -247,6 +271,9 @@ describe("GetStarted when finished", () => {
     await show(ME, [lobbyTable(1, 0)]);
     expect(step("signIn").getByText("Signed in as bob.")).toBeTruthy();
     expect(step("play").getByRole("link", { name: "Pick a table" }).getAttribute("href")).toBe("#tables");
+    // Signing in took a wallet on the right network, so those two steps are out of the way of the chips.
+    expect(screen.queryByTestId("step-wallet")).toBeNull();
+    expect(screen.queryByTestId("step-network")).toBeNull();
     cleanup();
     await show(ME, [lobbyTable(1, 2)]);
     expect(screen.queryByTestId("get-started")).toBeNull();

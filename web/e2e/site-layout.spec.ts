@@ -22,7 +22,7 @@ interface Measured {
 
 /** Runs in the page, so it can use nothing from this file but its argument. */
 function measure({ minHit, minText }: { minHit: number; minText: number }): Measured {
-  const CONTROLS = "a[href], button, input, select, [role=tab]";
+  const CONTROLS = "a[href], button, input, select, summary, [role=tab]";
   const SLACK = 1;
   const STEP = 0.5;
   const problems: string[] = [];
@@ -133,6 +133,16 @@ for (const { name, viewport, hasTouch, minHit } of SCREENS) {
         await expectLayoutRules(page, minHit);
       });
     }
+    test("/ with every common question open", async ({ page }, testInfo) => {
+      await page.goto("/");
+      const faq = page.getByRole("region", { name: "Common questions" });
+      await faq.getByText("How do I get chips to play?").click();
+      await expect(faq.getByRole("link", { name: "public Adiri faucet" })).toBeVisible();
+      await faq.screenshot({ path: testInfo.outputPath("faq.png") });
+      await faq.locator("details").evaluateAll((all) => all.forEach((one) => one.setAttribute("open", "")));
+      await expectLayoutRules(page, minHit);
+      await faq.screenshot({ path: testInfo.outputPath("faq-open.png") });
+    });
     for (const path of STEPS_PAGES) {
       test(`${path} with a wallet`, async ({ page }) => {
         await installWallet(page);
@@ -204,6 +214,24 @@ for (const width of [PHONE_WIDTH, 761, 901, 1081, 1241, 1440]) {
         await expect(row.getByRole("link", { name: "Open table" })).toBeVisible();
         await expect(row.locator(`:text-is("${LONG_NAME}"):visible`)).toHaveCount(1);
       }
+    });
+  });
+}
+
+// 1101 is the narrowest window with the table beside the words: one pixel above the breakpoint of Landing.module.css.
+for (const { width, height } of [{ width: 1101, height: 800 }, { width: 1280, height: 720 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }]) {
+  test.describe(`the landing's picture in a ${width} px window`, () => {
+    test.use({ viewport: { width, height } });
+    test("shows the whole table beside the words", async ({ page }) => {
+      await page.goto("/");
+      const table = await page.getByTestId("landing-table").boundingBox();
+      const words = await page.getByRole("heading", { level: 1 }).boundingBox();
+      if (!table || !words) throw new Error("the landing shows no table or no headline");
+      const windowWidth = await page.evaluate(() => document.documentElement.clientWidth);
+      expect(table.x + table.width, "the table's right edge").toBeLessThanOrEqual(windowWidth);
+      expect(table.x, "the table's left edge").toBeGreaterThanOrEqual(words.x + words.width);
+      // The narrowest window still shows a table of about 530 px.
+      expect(table.width, "the table's width").toBeGreaterThan(500);
     });
   });
 }
