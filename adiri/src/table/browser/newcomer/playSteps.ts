@@ -145,13 +145,20 @@ async function playHands(ctx: Ctx, table: TableInfo, wanted: number, measure: bo
   return [...settled];
 }
 
-async function botsGone(ctx: Ctx, table: TableInfo): Promise<number> {
+/**
+ * Seconds until the bots left. Null on a live site when another player is seated: the bots stay for that player, so their leaving cannot
+ * be seen in this run. A fork has no other player, so there the bots must leave.
+ */
+async function botsGone(ctx: Ctx, table: TableInfo): Promise<number | null> {
   const started = Date.now();
-  await waitUntil(`table ${table.id}: the bots to leave`, BOTS_LEAVE_MS, async () => {
-    const snap = await snapshotOf(ctx.newcomer.page);
-    return snap.seats.every((s) => !s.occupied) && (await openHandId(table.reader)) === 0n ? true : undefined;
+  const { page } = ctx.newcomer;
+  const outcome = await waitUntil(`table ${table.id}: the bots to leave`, BOTS_LEAVE_MS, async () => {
+    const others = (await snapshotOf(page)).seats.filter((s) => s.occupied && !s.mine);
+    if (others.length === 0) return (await openHandId(table.reader)) === 0n ? "gone" : undefined;
+    // Read from the same snapshot as the seats, so a bot that leaves between two reads is not taken for a player.
+    return ctx.mode === "real" && others.some((s) => !s.bot) ? "stay" : undefined;
   });
-  return (Date.now() - started) / 1000;
+  return outcome === "gone" ? (Date.now() - started) / 1000 : null;
 }
 
 /** Steps 7 and 8: the bots join, hands settle with the newcomer acting, and the bots leave after it. */
@@ -161,7 +168,7 @@ export async function botTable(ctx: Ctx, table: TableInfo, hands: number, option
   const settled = await playHands(ctx, table, hands, options.measure, options.shots);
   await leave(ctx, table);
   const seconds = await botsGone(ctx, table);
-  ctx.ok(`${options.number}. table ${table.id}: ${table.houseBots} bot(s) sat with the BOT tag, the newcomer's seat had none, hands ${settled.join(", ")} settled with the newcomer acting, it left, and the bots left ${seconds.toFixed(0)} s later`);
+  ctx.ok(`${options.number}. table ${table.id}: ${table.houseBots} bot(s) sat with the BOT tag, the newcomer's seat had none, hands ${settled.join(", ")} settled with the newcomer acting, it left, and ${seconds === null ? "another player was seated, so the bots stayed for that player: their leaving was not checked in this run" : `the bots left ${seconds.toFixed(0)} s later`}`);
 }
 
 async function shootCashier(ctx: Ctx, name: string): Promise<void> {

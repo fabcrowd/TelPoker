@@ -1,8 +1,10 @@
 import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
+import websocket from "@fastify/websocket";
 import {
   isPortraitCode,
   LEADERBOARD_METRICS,
+  MAX_CLIENT_FRAME_BYTES,
   MAX_PORTRAIT_CODE_LENGTH,
   STATS_PERIODS,
   validateUsername,
@@ -20,11 +22,14 @@ import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, 
 import { getAddress, isAddress } from "viem";
 import { ZodError, z } from "zod";
 import { AuthError, createSiweService, type ContractWalletVerifier } from "../auth/siwe";
+import { registerChatRoutes } from "../chat/routes";
+import { ChatError, ChatService } from "../chat/service";
 import type { ServerConfig } from "../config";
 import type { Db } from "../db/types";
 import { FaucetError, FaucetService, type FaucetLogger } from "../faucet/service";
 import { createFaucetWallet, type FaucetWallet } from "../faucet/wallet";
 import { authRepo, SESSION_TTL_SECONDS } from "../repos/auth";
+import { chatRepo } from "../repos/chat";
 import { faucetRepo } from "../repos/faucet";
 import { CountryInvalidError, ProfileExistsError, UsernameInvalidError, UsernameTakenError } from "../repos/errors";
 import { playersRepo, type PlayerRow } from "../repos/players";
@@ -170,6 +175,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       Object.assign(new Error(`Too many requests. Try again in ${ctx.after}.`), { statusCode: 429 }),
   });
 
+  await app.register(websocket, { options: { maxPayload: MAX_CLIENT_FRAME_BYTES } });
+
   // CSRF guard alongside SameSite=Lax: state-changing requests must come from the web origin.
   app.addHook("onRequest", async (req) => {
     if (SAFE_METHODS.has(req.method)) return;
@@ -181,6 +188,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     const send = (status: number, code: ApiErrorCode, message: string) => reply.code(status).send(fail(code, message));
     if (err instanceof HttpError) return send(err.status, err.code, err.message);
     if (err instanceof AuthError) return send(401, err.code, err.message);
+    if (err instanceof ChatError) return send(err.status, err.code, err.message);
     if (err instanceof FaucetError) return send(err.status, err.code, err.message);
     if (err instanceof ZodError) return send(400, "BAD_REQUEST", "Invalid request.");
     if (err instanceof UsernameInvalidError) return send(400, "USERNAME_INVALID", err.message);
@@ -314,7 +322,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   registerHealthRoutes(app, db, deps.health, faucet);
-  if (deps.tables) await registerTableRoutes(app, deps.tables, { ...config.ws, clientKey });
+  const limits = { ...config.ws, clientKey };
+  const chat = new ChatService({
+    repo: chatRepo(db),
+    players,
+    moderators: config.chatModerators,
+    houseBots,
+    warn: (obj, msg) => app.log.warn(obj, msg),
+  });
+  registerChatRoutes(app, { chat, webOrigin: config.webOrigin, publicWsUrl: config.table?.publicWsUrl ?? null, limits, callerAddress, requireAddress });
+  if (deps.tables) registerTableRoutes(app, deps.tables, limits);
 
   return app;
 }

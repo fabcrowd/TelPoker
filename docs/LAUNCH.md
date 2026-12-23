@@ -20,6 +20,7 @@ Commands on the host run from the repository folder. `dc` stands for `docker com
                                        |   +--> Telcoin Network RPC (Adiri, chain 2017)
                                      postgres  accounts and statistics
                                      backup    a database dump every day
+                                     admin     the operator's dashboard; loopback only, no public address
 
  GitHub Actions: tests every change; builds the server image and puts it in ghcr.io
 ```
@@ -210,6 +211,13 @@ If the certificate does not arrive, read `dc logs caddy`. The usual causes are a
 
 ## 9. Day-to-day
 
+**The admin dashboard.** `npm run admin` on the operator's own computer opens an SSH tunnel to the host and then http://127.0.0.1:4300 in the browser. Ctrl+C closes it. The page shows what needs attention, the tables, the last 14 days, the players and the test-TEL claims, and refreshes every 15 seconds.
+
+- It has no public address and no login: the SSH key is the login. The port is published on the host's loopback address only. Never change `127.0.0.1:4300:4300` in `infra/docker-compose.yml`, and never give Caddy a route to it.
+- It is read-only: it has no route that writes, and it opens every database transaction read-only. It holds no key, so pausing, flagging and funding stay with the `launch:` commands. It shows wallets beside usernames, which the public site never does: keep screenshots private.
+- First start, or an update of the dashboard alone, without touching the running tables. On the host, with the SHA of a commit that has an image: `git pull`, then `SERVER_IMAGE=ghcr.io/fabcrowd/telcoinpoker-server:<SHA> docker compose -f infra/docker-compose.yml up -d --no-deps admin`. Until `infra/.env` names an image at least that new, a plain `dc up -d` puts the dashboard on the older image, where it cannot start.
+- No answer: `dc ps admin` and `dc logs admin`.
+
 **Logs.** `dc logs -f --tail 200 server`, and the same for `caddy`, `postgres` and `backup`. Docker keeps the last 100 MB of each.
 
 **Restart.** `dc restart server`. The running hand gets a short time to end. A hand that does not end stays open on the chain; after the restart the server waits out its timeout, cancels it and every player gets their bets back. Restart between hands when you can.
@@ -249,6 +257,8 @@ dc start server
 ```
 
 The script refuses while the server runs. The old database stays under another name, which the script prints, until you drop it.
+
+**The player chat.** Set `CHAT_MODERATORS` in `infra/.env` to the wallet addresses that may moderate, comma-separated, and run `dc up -d server`. Signed in with such a wallet, the "..." beside a message offers "Remove message" and "Mute for 24 hours"; the mute also removes everything that player wrote. While the value is empty nobody can remove a message from the site. Messages are deleted from the database after 30 days; the dumps keep them until the dump itself is gone.
 
 **Update to a new version.**
 

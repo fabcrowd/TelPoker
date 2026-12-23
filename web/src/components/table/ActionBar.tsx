@@ -3,6 +3,7 @@
 import { parseWeiString, type LegalView } from "@telcoinpoker/shared";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { balanceText, exactText, toDecimal, unitText } from "../../lib/table/amounts";
+import { isTyping } from "../../lib/table/typing";
 import { checkRaise, visibleActions } from "../../lib/table/actionBar";
 import { isAllIn, isOpenBet, raisePotPercent } from "../../lib/table/betMath";
 import { amountToSlider, presetAmount, presetLabel, presetsFor, sliderScale, sliderToAmount, type PresetKind } from "../../lib/table/sizing";
@@ -34,10 +35,6 @@ export const ALL_IN_CONFIRM_MS = 3000;
 
 const RAISE_FIELD_ID = "raise-amount";
 const SENT = " sent, waiting for the chain";
-
-/** Typing goes to a text field; the raise slider is an input too, but takes no text. */
-const isTyping = (target: EventTarget | null): boolean =>
-  target instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) && !(target instanceof HTMLInputElement && target.type === "range");
 
 /** Rendered only on the player's own turn. Fold, Check or Call and Raise keep fixed places (UI-DESIGN 5.4). */
 export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet = 0n, street = 0, smallBlind = 1n, bigBlind = 1n, refusal = null, refusalSeq = 0, lockedText = null }: ActionBarProps) {

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { motionMult } from "./motion";
 import { readPots } from "./serverFields";
 import type { OwnHole } from "./useTableSocket";
+import { isTyping } from "./typing";
 
 // The result sequence's length, from the prototype's choreography: reveals and the winner chips, one 1040 ms step per further pot, then time to read.
 const RESULT_BASE_MS = 1700;
@@ -71,11 +72,15 @@ export function useHeldTable(state: PublicTableState | null, hole: OwnHole | nul
 
   useEffect(() => {
     if (!holding) return;
-    window.addEventListener("pointerdown", release);
-    window.addEventListener("keydown", release);
+    // Using the chat never cuts a result short (UI-DESIGN 5.8).
+    const onInput = (event: Event): void => {
+      if (!isTyping(event.target)) release();
+    };
+    window.addEventListener("pointerdown", onInput);
+    window.addEventListener("keydown", onInput);
     return () => {
-      window.removeEventListener("pointerdown", release);
-      window.removeEventListener("keydown", release);
+      window.removeEventListener("pointerdown", onInput);
+      window.removeEventListener("keydown", onInput);
     };
   }, [holding, release]);
 

@@ -1,0 +1,213 @@
+"use client";
+
+import { CHAT_MAX_LENGTH, checkChatText, type ChatMessageView, type ChatStanding } from "@telcoinpoker/shared";
+import Link from "next/link";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import type { Chat } from "../../lib/chat/useChat";
+import { PlayerName } from "../PlayerName";
+import styles from "./Chat.module.css";
+
+/** The room is left this many characters before the count shows. */
+const COUNT_FROM = CHAT_MAX_LENGTH - 40;
+/** Closer to the end than this, the list follows new messages. */
+const FOLLOW_PX = 60;
+const TIME = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
+
+const CLOSED: Record<Exclude<ChatStanding, "ok" | "signed-out" | "no-profile">, string> = {
+  muted: "A moderator has paused your chat. You can still read along.",
+  blocked: "This account cannot write in the chat.",
+};
+
+export interface ChatPanelProps {
+  chat: Chat;
+  /** The signed-in player's name, or null. */
+  me: string | null;
+  hidden: ReadonlySet<string>;
+  onHide: (username: string) => void;
+  onShowAll: () => void;
+  /** Where signing in or picking a name leads back to. */
+  returnTo: string;
+}
+
+/** The messages and the line to write one. The heading is the caller's. */
+export function ChatPanel({ chat, me, hidden, onHide, onShowAll, returnTo }: ChatPanelProps) {
+  const [openId, setOpenId] = useState<number | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const shown = useMemo(() => chat.messages.filter((m) => !hidden.has(m.username)), [chat.messages, hidden]);
+  const list = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  const newest = shown.at(-1)?.id ?? 0;
+
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (el && following.current) el.scrollTop = el.scrollHeight;
+  }, [newest]);
+  // A list that was hidden has no height to scroll to: it goes to the end when it first gets one.
+  useEffect(() => {
+    const el = list.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      if (following.current) el.scrollTop = el.scrollHeight;
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const moderate = (id: number, action: "remove" | "mute"): void => {
+    setOpenId(null);
+    void chat.moderate(id, action).then(setProblem);
+  };
+
+  return (
+    <div className={styles.chat} data-hotkeys="off" data-testid="chat-panel" data-live={chat.live}>
+      <div
+        ref={list}
+        className={styles.list}
+        role="log"
+        aria-label="Chat messages"
+        tabIndex={0}
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          if (el.clientHeight > 0) following.current = el.scrollHeight - el.scrollTop - el.clientHeight < FOLLOW_PX;
+        }}
+        data-testid="chat-list"
+      >
+        {shown.length === 0 ? <p className={styles.empty}>{chat.phase === "loading" ? "Loading the chat..." : "Nobody has written anything yet. Say hello."}</p> : null}
+        {shown.map((m) => (
+          <Message key={m.id} message={m} mine={m.username === me} open={openId === m.id} onToggle={() => setOpenId(openId === m.id ? null : m.id)}>
+            {m.username === me ? null : (
+              <button type="button" className={styles.small} onClick={() => onHide(m.username)}>
+                Hide {m.username}
+              </button>
+            )}
+            {chat.moderator ? (
+              <>
+                <button type="button" className={styles.small} onClick={() => moderate(m.id, "remove")} data-testid="chat-remove">
+                  Remove message
+                </button>
+                <button type="button" className={styles.small} onClick={() => moderate(m.id, "mute")} data-testid="chat-mute">
+                  Mute for 24 hours
+                </button>
+              </>
+            ) : null}
+          </Message>
+        ))}
+      </div>
+      {hidden.size > 0 ? (
+        <p className={styles.note}>
+          {hidden.size === 1 ? "1 player is hidden." : `${hidden.size} players are hidden.`}{" "}
+          <button type="button" className={styles.textButton} onClick={onShowAll} data-testid="chat-show-all">
+            Show everyone
+          </button>
+        </p>
+      ) : null}
+      {chat.phase === "on" && !chat.live ? <p className={styles.note}>Connecting to the chat. New messages may be missing.</p> : null}
+      {chat.phase !== "on" ? null : chat.you === "ok" ? (
+        <Composer send={chat.send} />
+      ) : (
+        <p className={styles.note} data-testid="chat-closed">
+          {chat.you === "signed-out" ? (
+            <Link href={`/login?next=${encodeURIComponent(returnTo)}`} className={styles.join}>
+              Sign in to write
+            </Link>
+          ) : chat.you === "no-profile" ? (
+            <Link href={`/welcome?next=${encodeURIComponent(returnTo)}`} className={styles.join}>
+              Pick a username to write
+            </Link>
+          ) : (
+            CLOSED[chat.you]
+          )}
+        </p>
+      )}
+      <p role="alert" className={styles.problem}>
+        {problem}
+      </p>
+      <p className={styles.rule}>Everyone can read this. Do not talk about a hand that is still being played, and never share a key or recovery phrase.</p>
+    </div>
+  );
+}
+
+function Message({ message, mine, open, onToggle, children }: { message: ChatMessageView; mine: boolean; open: boolean; onToggle: () => void; children: ReactNode }) {
+  const hasActions = Array.isArray(children) ? children.some(Boolean) : Boolean(children);
+  return (
+    <div className={styles.message} data-mine={mine} data-testid="chat-message">
+      <div className={styles.head}>
+        <PlayerName username={message.username} country={message.country} bot={message.bot} />
+        <time dateTime={message.sentAt} title={new Date(message.sentAt).toLocaleString("en-US")}>
+          {TIME.format(new Date(message.sentAt))}
+        </time>
+        {hasActions ? (
+          <button type="button" className={styles.more} onClick={onToggle} aria-expanded={open} aria-label={`Options for the message of ${message.username}`} data-testid="chat-more">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="currentColor">
+              <circle cx="5" cy="12" r="2" />
+              <circle cx="12" cy="12" r="2" />
+              <circle cx="19" cy="12" r="2" />
+            </svg>
+          </button>
+        ) : null}
+      </div>
+      <p className={styles.text}>{message.text}</p>
+      {open && hasActions ? <div className={styles.actions}>{children}</div> : null}
+    </div>
+  );
+}
+
+function Composer({ send }: { send: Chat["send"] }) {
+  const id = useId();
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  const length = [...text].length;
+
+  async function onSubmit(event: FormEvent): Promise<void> {
+    event.preventDefault();
+    // Pressing Send takes the focus: the next word belongs in the field again.
+    field.current?.focus();
+    if (sending) return;
+    const checked = checkChatText(text);
+    if (!checked.ok) return setProblem(checked.message);
+    setSending(true);
+    const refusal = await send(checked.text);
+    setSending(false);
+    setProblem(refusal);
+    // What was typed while the message was on its way stays.
+    if (refusal === null) setText((now) => (now === text ? "" : now));
+  }
+
+  return (
+    <form className={styles.composer} onSubmit={(e) => void onSubmit(e)}>
+      <label htmlFor={id} className="sr-only">
+        Message to everyone
+      </label>
+      <div className={styles.line}>
+        <input
+          ref={field}
+          id={id}
+          type="text"
+          className={styles.input}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setProblem(null);
+          }}
+          placeholder="Message to everyone"
+          autoComplete="off"
+          enterKeyHint="send"
+          data-testid="chat-input"
+        />
+        <button type="submit" className={styles.send} aria-disabled={sending} data-testid="chat-send">
+          Send
+        </button>
+      </div>
+      {length >= COUNT_FROM ? (
+        <p className={styles.count} data-over={length > CHAT_MAX_LENGTH}>
+          {length} of {CHAT_MAX_LENGTH}
+        </p>
+      ) : null}
+      <p role="alert" className={styles.problem} data-testid="chat-problem">
+        {problem}
+      </p>
+    </form>
+  );
+}

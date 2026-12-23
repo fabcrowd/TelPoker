@@ -8,7 +8,6 @@ import { reason, type Logger } from "./log";
 import {
   absentSince,
   buyInAmount,
-  chooseMove,
   fundingPlan,
   IDLE_LEAVE_MS,
   nameCandidates,
@@ -20,6 +19,7 @@ import {
   type TableView,
 } from "./rules";
 import { createSigner, newPlayerSeed, newSessionKey, type Signer } from "./signer";
+import { chooseMove } from "./strategy";
 import { createBotWallet, type BotWallet } from "./wallet";
 
 const SESSION_KEY_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -40,7 +40,7 @@ export interface BotOptions {
   thinkMs?: () => number;
   idleLeaveMs?: number;
   tickMs?: number;
-  /** Uniform in [0, 1), for the policy. */
+  /** Uniform in [0, 1), for the strategy: the hands it samples and its bluffs. */
   roll?: () => number;
 }
 
@@ -94,6 +94,8 @@ class Bot implements HouseBot {
   /** Turns already answered, and the seed of each hand, on this connection. */
   readonly #answered = new Set<string>();
   readonly #seeds = new Map<string, `0x${string}`>();
+  /** This bot's own two cards, as the server sends them to the owner of a seat, and the hand they belong to. */
+  #hole: { handId: string; cards: [number, number] } | null = null;
 
   constructor(deps: HouseBotDeps) {
     const { env, spec } = deps;
@@ -259,6 +261,9 @@ class Bot implements HouseBot {
         this.#tick();
         this.#takeTurn();
         return;
+      case "hole":
+        if (message.table === this.#deps.spec.table) this.#hole = { handId: message.handId, cards: message.cards };
+        return;
       case "seedRequest":
         this.#guard("seed", async () => {
           const playerSeed = this.#seeds.get(message.handId) ?? newPlayerSeed();
@@ -297,8 +302,9 @@ class Bot implements HouseBot {
     const state = this.#state;
     const hand = state?.hand;
     if (!state || !hand?.turn || `${hand.handId}:${hand.turn.seq}` !== id) return;
-    const roll = (this.#deps.options?.roll ?? Math.random)();
-    const move = chooseMove(hand.turn.legal, hand.board.length, state.seats.some((s) => s.allIn), roll);
+    const hole = this.#hole?.handId === hand.handId ? this.#hole.cards : null;
+    if (hole === null) this.#log.warn({ handId: hand.handId }, "the bot has not received its cards; it checks or folds");
+    const move = chooseMove(state, hand.turn.seat, hole, this.#deps.options?.roll ?? Math.random);
     this.#send(await this.#signer.action(hand.handId, hand.turn.seq, move));
   }
 

@@ -16,5 +16,6 @@ export * from "./engine/index.js";
 export * from "./api/table.js";
 export * from "./api/lobby.js";
 export * from "./api/faucet.js";
+export * from "./api/chat.js";
 export * from "./play/policy.js";
 export * from "./contracts/index.js";

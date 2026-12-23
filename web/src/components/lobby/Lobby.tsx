@@ -2,7 +2,7 @@
 
 import type { LobbyTableView, MyAccount } from "@telcoinpoker/shared";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { loadTables } from "../../lib/lobby/load";
 import { filterTables, quickSeat, summary, type LobbyFilter } from "../../lib/lobby/tables";
 import { usePolled } from "../../lib/lobby/usePolled";
@@ -28,10 +28,12 @@ export interface LobbyProps {
   chainId: number | null;
   /** 2 when something above the lobby holds the page's h1. */
   titleLevel?: 1 | 2;
+  /** The chat room, under the tables. */
+  chat?: ReactNode;
 }
 
 /** The cash-games page: only what the server's tables really are, refreshed while the tab is visible. */
-export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 }: LobbyProps) {
+export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1, chat = null }: LobbyProps) {
   const Title = titleLevel === 1 ? "h1" : "h2";
   const { value: tables, lost } = usePolled<LobbyTableView[] | null>(loadTables, { initial: initialTables, intervalMs: REFRESH_MS });
   const [filter, setFilter] = useState(NO_FILTER);
@@ -105,6 +107,7 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
           ) : (
             <TableList tables={visible} selected={selected} onSelect={setSelectedId} username={username} />
           )}
+          {chat}
         </div>
 
         <aside className={styles.aside}>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
+import { isTyping } from "../../lib/table/typing";
 import type { TableSettings } from "../../lib/table/settings";
 
 const isTextField = (target: EventTarget | null): boolean =>
@@ -19,7 +20,7 @@ export function useMuted(settings: TableSettings, update: (patch: Partial<TableS
   }, [toggleMuted]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
-      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.key.toLowerCase() !== "m" || isTextField(event.target)) return;
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || event.key.toLowerCase() !== "m" || isTextField(event.target) || isTyping(event.target)) return;
       latest.current();
     };
     window.addEventListener("keydown", onKey);

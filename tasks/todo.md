@@ -15,6 +15,13 @@ Owner's words: "enable customizable PFPs in settings".
 - [ ] Cold review of the diff, pull request, merge after CI
 - [ ] Not done by the session (deploy is outside its grant): the API host needs the new server image (it applies migration 005 at start). Until then the site hides the Portrait row, because the older server sends no `portrait` field.
 
+## Goal (owner, 2026-12-22): a chat room for all live players
+
+- [x] Server: messages, posting limits, text rule, moderation, 30-day retention, send-only `/ws/chat`
+- [x] Web: chat under the lobby's tables, Chat tab and unread mark at every table, hide a player
+- [x] Tests: shared, server, web, and `web/e2e/chat.spec.ts` (two players and a visitor)
+- [ ] Hosted: update the server image on the API host (`docs/LAUNCH.md` section 9), set `CHAT_MODERATORS`. Until then the site shows no chat, because the API answers 404
+
 ## Goal (owner, 2026-12-22): ready to launch on telcoinpoker.com on the Adiri testnet
 
 Owner's words: "prepare for launching on telcoinpoker.com via adiri. be fully ready to launch", then "we will use netlify to deploy via github", "i own telcoinpoker", the Spaceship DNS panel, GitHub and Netlify are open in the owner's Chrome ("go ahead and do whatever you need to do"), repository https://github.com/fabcrowd/TelPoker (public).
@@ -96,7 +103,10 @@ Two visitors could not sign in on the live site. The wallet refused `personal_si
 - [x] Show the wallet's own reason instead of "Sign-in failed" and send the message as hex (pull request 13)
 - [x] Cause found: MetaMask mobile 8.18 and later permits a network the site added with no account on it (MetaMask/metamask-mobile issue 40127, open)
 - [x] Reconnect the wallet once on that refusal and retry, for sign-in and for transactions (pull request 14)
-- [ ] A sign-in from the MetaMask phone app on the live site, seen by the owner or a player (no phone here to test on)
+- [x] A browser test with a wallet that imitates the MetaMask phone bug, at phone size (`web/e2e/mobile-wallet.spec.ts`)
+- [x] The page shows the server's own words when a claim is refused for the day's per-network cap
+- [x] Claim caps: the owner decided on 2026-12-23 that they stay as they are (`tasks/handoff.md`)
+- [x] A sign-in from the MetaMask phone app on the live site: the owner reported "someone joined from their mobile" on 2026-12-23, and the server log shows the reconnection pattern at 04:36:56 to 04:37:02 UTC (`tasks/handoff.md`)
 
 ## Goal done: UI/UX design from the poker-room research (2026-12-20)
 
@@ -445,6 +455,8 @@ Owner: "we need to explore tronbet where people can mine another token 'ante'. r
 - [ ] Onboard, lobby, table, cashier, history; Playwright E2E on Adiri
 
 ## Phase 5: compliance and back office
+- [x] Private read-only operator dashboard (`server/src/admin/`, `npm run admin`), 2026-12-22. Checked in the container stack: loopback only, unreachable from Caddy, a write refused by Postgres, a foreign host name refused
+- [ ] Start the `admin` service on the API host (`docs/LAUNCH.md` section 9)
 - [ ] Geo-IP, KYC tiers, wallet screening, responsible-gambling limits, admin
 
 ## Phase 6: audit and launch

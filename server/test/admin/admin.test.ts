@@ -1,0 +1,232 @@
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildAdminApp } from "../../src/admin/app";
+import { loadAdminEnv } from "../../src/admin/env";
+import { alertsOf } from "../../src/admin/page";
+import { adminQueries, DAYS_SHOWN } from "../../src/admin/queries";
+import { readServerStatus, type LiveTable, type Ready, type ServerStatus } from "../../src/admin/serverStatus";
+import type { Db } from "../../src/db/types";
+import { addr, freshDb } from "../helpers";
+
+const PORT = 4300;
+const HOST = `localhost:${PORT}`;
+const BOT = addr(0xb07);
+const RELAYER = addr(0xaaa);
+
+const ready: Ready = {
+  database: true,
+  tables: [{ table: 1, state: "running" }],
+  relayerAddress: RELAYER,
+  relayerBalanceWei: "50000000000000000",
+  relayerLow: false,
+  faucetAddress: addr(0xfa),
+  faucetBalanceWei: "25000000000000000000",
+};
+const table: LiveTable = {
+  id: 1, name: "Table 1", smallBlind: "500000000000000", bigBlind: "1000000000000000", maxSeats: 6, status: "running", handInPlay: true, pot: "3000000000000000",
+  seats: [{ seat: 0, username: "Alice", stack: "20000000000000000", bot: false }, { seat: 1, username: "Robo", stack: "20000000000000000", bot: true }],
+  stats: { handsSettled: 12, handsPerHour: null },
+};
+const healthy: ServerStatus = { ready, tables: [table] };
+
+async function seed(db: Db): Promise<void> {
+  const player = (address: string, name: string, age: string): Promise<unknown> =>
+    db.query(`insert into players (address, username, username_key, country, created_at) values ($1, $2, lower($2), 'US', now() - $3::interval)`, [address, name, age]);
+  await player(addr(1), "Alice", "1 hour");
+  await player(addr(2), "Bob", "40 days");
+  await player(BOT, "Robo", "2 hours");
+  const hand = async (id: string, source: string, age: string, nets: [string, string][]): Promise<void> => {
+    await db.query(`insert into hands values ($1, '1', now() - $2::interval, 1000, $3)`, [id, age, source]);
+    for (const [address, net] of nets) {
+      await db.query(
+        `insert into player_hand_facts values ($1, $2, now() - $3::interval, false, false, false, false, false, false, 0, 0, false, false, false, false, $4::numeric, 0)`,
+        [id, address, age, net],
+      );
+    }
+  };
+  await hand("h1", "chain", "1 minute", [[addr(1), "100000000000"], [BOT, "-100000000000"]]);
+  await hand("h2", "chain", "3 days", [[addr(1), "200000000000"], [addr(2), "-200000000000"]]);
+  await hand("s1", "seed", "1 minute", [[addr(2), "999000000000000"]]);
+  await db.query("insert into sessions values ('live-token-hash', $1, now(), now() + interval '1 hour'), ('old-token-hash', $2, now(), now() - interval '1 hour')", [addr(1), addr(2)]);
+  await db.query(
+    `insert into faucet_claims (address, amount_wei, nonce, tx_hash, raw_tx, broadcast_at, client_key, created_at, confirmed_at, failed_at) values
+     ($1, 5000000000000000, 1, '0xok', '0x', now(), 'secret-client-ip', now(), now(), null),
+     ($2, 5000000000000000, 2, '0xsent', '0x', now(), 'secret-client-ip', now() - interval '20 minutes', null, null),
+     ($3, 5000000000000000, null, null, null, null, 'secret-client-ip', now(), null, null)`,
+    [addr(1), addr(2), addr(3)],
+  );
+}
+
+let db: Db;
+beforeAll(async () => {
+  db = await freshDb();
+  await seed(db);
+});
+afterAll(() => db.close());
+
+describe("queries", () => {
+  it("counts people without the bots, and never the sample hands", async () => {
+    expect(await adminQueries(db, new Set([BOT])).totals()).toEqual({
+      players: 2, newPlayers7d: 1, hands: 2, hands24h: 1, active24h: 1, signedIn: 1, claims: 3, claimsStuck: 1, claimsFailed: 0,
+    });
+  });
+
+  it("lists players newest first with their totals and claim", async () => {
+    const rows = await adminQueries(db, new Set()).players("");
+    expect(rows.map((r) => [r.username, r.hands, r.net_wei, r.claim])).toEqual([
+      ["Alice", 2, "300000000000", "confirmed"],
+      ["Robo", 1, "-100000000000", null],
+      ["Bob", 1, "-200000000000", "sent"],
+    ]);
+  });
+
+  it("searches by part of a name or the start of a wallet, with no wildcards", async () => {
+    const { players } = adminQueries(db, new Set());
+    const names = async (q: string): Promise<string[]> => (await players(q)).map((r) => r.username);
+    expect(await names("LIC")).toEqual(["Alice"]);
+    expect(await names(BOT.toUpperCase())).toEqual(["Robo"]);
+    expect(await names("%")).toEqual([]);
+    expect(await names("' or 1=1 --")).toEqual([]);
+  });
+
+  it("gives every day, with zeros", async () => {
+    const days = await adminQueries(db, new Set([BOT])).days();
+    expect(days).toHaveLength(DAYS_SHOWN);
+    const sum = (key: "signups" | "hands" | "active" | "claims"): number => days.reduce((n, d) => n + d[key], 0);
+    expect([sum("signups"), sum("hands"), sum("active"), sum("claims")]).toEqual([1, 2, 3, 3]);
+    expect(days.map((d) => d.day)).toEqual([...days.map((d) => d.day)].sort().reverse());
+  });
+
+  it("works on an empty database", async () => {
+    const empty = await freshDb();
+    const q = adminQueries(empty, new Set());
+    expect((await q.totals()).players).toBe(0);
+    expect([await q.players(""), await q.claims()]).toEqual([[], []]);
+    await empty.close();
+  });
+});
+
+describe("page", () => {
+  const app = (status: ServerStatus = healthy, from: Db = db) =>
+    buildAdminApp({ db: from, port: PORT, serverUrl: "http://unused", houseBots: new Set([BOT]), serverStatus: async () => status });
+  const get = (url: string, status?: ServerStatus, from?: Db) => app(status, from).inject({ url, headers: { host: HOST } });
+
+  it("shows tables, players and claims, and no session or client address", async () => {
+    const { statusCode, body, headers } = await get("/");
+    expect(statusCode).toBe(200);
+    for (const text of ["Alice 200,000 · Robo (bot) 200,000", "0.0500 TEL", "25.0000 TEL", addr(1), "house bot", "0xsent"]) expect(body).toContain(text);
+    for (const secret of ["token-hash", "secret-client-ip"]) expect(body).not.toContain(secret);
+    expect(headers["content-security-policy"]).toContain("default-src 'none'");
+    expect(headers["access-control-allow-origin"]).toBeUndefined();
+  });
+
+  it("escapes what it is given", async () => {
+    const attack = `"><script>x</script>`;
+    const evil = { ...healthy, tables: [{ ...table, name: attack }] };
+    const { body } = await get(`/?q=${encodeURIComponent(attack)}`, evil);
+    expect(body).not.toContain("<script>x");
+    expect(body).toContain("&quot;&gt;&lt;script&gt;x");
+  });
+
+  it("answers only under its own local names", async () => {
+    for (const host of ["evil.example", `evil.example:${PORT}`, "localhost", "api.telcoinpoker.com"]) {
+      const res = await app().inject({ url: "/", headers: { host } });
+      expect([host, res.statusCode, res.body]).toEqual([host, 403, "Forbidden."]);
+    }
+  });
+
+  it("has no way to write", async () => {
+    for (const method of ["POST", "PUT", "PATCH", "DELETE"] as const) {
+      expect((await app().inject({ method, url: "/", headers: { host: HOST } })).statusCode).toBe(404);
+    }
+  });
+
+  it("keeps searches out of the log", async () => {
+    const lines: string[] = [];
+    const logged = buildAdminApp({ db, port: PORT, serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => healthy, logger: { stream: { write: (line: string) => void lines.push(line) } } });
+    await logged.inject({ url: "/?q=private-name", headers: { host: HOST } });
+    expect(lines.join("")).not.toContain("private-name");
+  });
+
+  it("refuses an overlong search", async () => {
+    expect((await get(`/?q=${"a".repeat(65)}`)).statusCode).toBe(400);
+  });
+
+  it("still opens, and says so, when the server and the database are down", async () => {
+    const broken: Db = { ...db, query: () => Promise.reject(new Error("down")) };
+    const { statusCode, body } = await get("/", { ready: null, tables: null }, broken);
+    expect(statusCode).toBe(200);
+    expect(body).toContain("This dashboard cannot read the database.");
+    expect(body).toContain("no usable answer on /readyz");
+    expect(body).not.toContain("All good");
+  });
+});
+
+describe("alerts", () => {
+  const totals = { claimsStuck: 0, claimsFailed: 0 } as never;
+  const data = { totals, players: [], claims: [], days: [] };
+  const texts = (change: Partial<Ready>): string[] => alertsOf({ server: { ready: { ...ready, ...change }, tables: [] }, data }).map((a) => `${a.level} ${a.text}`);
+
+  it("is silent when all is well", () => expect(texts({})).toEqual([]));
+  it("names a halted table before a stopping one", () => {
+    const found = texts({ tables: [{ table: 1, state: "stopping" }, { table: 2, state: "halted" }] });
+    expect(found[0]).toMatch(/^bad Table 2 is halted/);
+    expect(found[1]).toMatch(/^warn Table 1 is stopping/);
+  });
+  it("accepts a server without tables, and not one whose table list is missing", () => {
+    const off = { ...ready, tables: [] };
+    expect(alertsOf({ server: { ready: off, tables: null }, data })).toEqual([]);
+    expect(alertsOf({ server: { ready, tables: null }, data })).toHaveLength(1);
+  });
+  it("reports low gas, an empty faucet and a lost database", () => {
+    expect(texts({ relayerLow: true, faucetBalanceWei: "0", database: false })).toHaveLength(3);
+  });
+});
+
+describe("server status", () => {
+  const answer = (status: number, body: unknown): typeof fetch => async () => new Response(JSON.stringify(body), { status });
+
+  it("reads the body of a 503 too", async () => {
+    expect((await readServerStatus("http://s", answer(503, { ...ready, ok: false }))).ready).toMatchObject({ relayerAddress: RELAYER });
+  });
+  it("gives null for a strange answer or none", async () => {
+    expect(await readServerStatus("http://s", answer(200, { hello: 1 }))).toEqual({ ready: null, tables: null });
+    expect(await readServerStatus("http://s", async () => Promise.reject(new Error("refused")))).toEqual({ ready: null, tables: null });
+  });
+});
+
+describe("settings", () => {
+  it("listens on loopback unless told otherwise", () => {
+    expect(loadAdminEnv({ DATABASE_URL: "postgres://u:p@h/d" })).toMatchObject({ host: "127.0.0.1", port: 4300 });
+  });
+  it("never repeats a bad database address", () => {
+    expect(() => loadAdminEnv({ DATABASE_URL: "mysql://u:hunter2@h/d" })).toThrow(/^Invalid config key DATABASE_URL$/);
+  });
+  it("asks Postgres for read-only transactions", () => {
+    expect(new URL(loadAdminEnv({ DATABASE_URL: "postgres://u:p@h:5432/d" }).databaseUrl).searchParams.get("options")).toBe("-c default_transaction_read_only=on");
+  });
+});
+
+describe("separation", () => {
+  const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
+
+  it("imports nothing of the dealer, the relayer, the faucet, the bots or the server's config", () => {
+    const dir = fileURLToPath(new URL("../../src/admin", import.meta.url));
+    const imports = readdirSync(dir).flatMap((f) => [...readFileSync(join(dir, f), "utf8").matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1] as string));
+    const allowed = /^(\.\/\w+|\.\.\/db(\/types)?|fastify|zod|@telcoinpoker\/shared)$/;
+    expect(imports.length).toBeGreaterThan(10);
+    expect(imports.filter((i) => !allowed.test(i))).toEqual([]);
+  });
+
+  it("is published on the host's loopback only, holds no key, and is unknown to Caddy", () => {
+    const compose = read("../../../infra/docker-compose.yml").replaceAll("\r\n", "\n");
+    const service = /\n {2}admin:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? "";
+    expect(service).toContain(`ports:\n      - "127.0.0.1:4300:4300"\n    environment`);
+    expect(service).not.toMatch(/env_file|- edge/);
+    const names = [...(/environment:\n([\s\S]*?)\n {4}healthcheck/.exec(service)?.[1] ?? "").matchAll(/^ {6}(\w+):/gm)].map((m) => m[1]);
+    expect(names).toEqual(["NODE_ENV", "ADMIN_HOST", "ADMIN_PORT", "ADMIN_SERVER_URL", "DATABASE_URL", "HOUSE_BOTS"]);
+    expect(read("../../../infra/Caddyfile")).not.toMatch(/4300|admin:/);
+  });
+});
