@@ -1,8 +1,11 @@
 /* The landing above the lobby, for a visitor with no session. Colours, radii and type are the tokens of globals.css. */
 .landing {
   --page-top: 28px; /* .page's own padding, which the hero cancels to meet the header */
-  --hero-h: clamp(600px, calc(100svh - 69px), 860px);
-  --scene-h: var(--hero-h);
+  /* The tallest picture whose whole table still fits between the words and the window's right edge: the table ends at 95.6% of
+     the picture's width, and the picture is 1280 / 840 as wide as it is high. Without it the table was cut below about 2000px. */
+  --fit-h: calc((100vw - max(50vw - 156px, 528px)) * 0.66);
+  --hero-h: clamp(600px, min(calc(100svh - 69px), var(--fit-h)), 860px);
+  --scene-h: min(var(--hero-h), var(--fit-h));
   --scene-left: max(calc(50% - 156px), 528px);
   margin-top: calc(-1 * var(--page-top));
   margin-bottom: 56px;
@@ -22,7 +25,8 @@
 }
 /* The room goes dark before the next section, so the picture has no lower edge. */
 .art::before { content: ""; position: absolute; inset: auto 0 0; height: 240px; background: linear-gradient(transparent, var(--ink-900)); }
-.scene { position: absolute; left: var(--scene-left); bottom: 0; height: var(--scene-h); width: auto; aspect-ratio: 1280 / 840; overflow: visible; }
+/* From the top, so the lamp's cord still meets the header when the picture is lower than the hero. */
+.scene { position: absolute; left: var(--scene-left); top: 0; height: var(--scene-h); width: auto; aspect-ratio: 1280 / 840; overflow: visible; }
 .pitch { position: relative; max-width: 500px; }
 .landing .brand { margin-bottom: 28px; color: var(--text); }
 .headline { margin: 0 0 20px; font-size: 52px; line-height: 1.05; font-weight: 800; font-stretch: 118%; letter-spacing: -0.015em; color: var(--text); }
@@ -72,6 +76,7 @@
 @media (max-width: 1100px) {
   .landing { --hero-h: 940px; --scene-h: 460px; --scene-left: calc(50% - 0.7619 * var(--scene-h)); }
   .hero { align-items: flex-start; padding-top: 48px; }
+  .scene { top: auto; bottom: 0; }
   .art { background: radial-gradient(ellipse 90% 50% at 50% 70%, #1b262c 0%, var(--ink-900) 100%); }
   .section { padding: 64px 0; }
   .split { grid-template-columns: minmax(0, 1fr); }
