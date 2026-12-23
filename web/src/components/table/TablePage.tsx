@@ -284,13 +284,16 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   }, [closeSit, openCashier]);
   // The chips have arrived: show the seats, which the drawer covers on a narrow screen.
   const lobbyBefore = session.lobby;
+  // Only the first deposit brings its session key along; a key that ended has to be renewed before any seat is free to press.
+  const keyEnded = session.decision !== null && session.decision !== "ready" && session.decision !== "first-time";
   const onAdded = useCallback((wei: bigint): void => {
     if (mySeat !== null) return;
     // Too little for this table: the cashier stays open and says how much is missing.
     if (minBuyIn !== undefined && lobbyBefore !== null && lobbyBefore + wei < parseWeiString(minBuyIn)) return;
     if (!fullBar) closeDrawer();
-    notify(`Your ${unitName()} are in. Pick an empty seat to sit.`);
-  }, [mySeat, minBuyIn, lobbyBefore, fullBar, closeDrawer, notify]);
+    if (keyEnded) setKeyPromptDismissed(false);
+    notify(`Your ${unitName()} are in. ${keyEnded ? "Renew your session key to sit." : "Pick an empty seat to sit."}`);
+  }, [mySeat, minBuyIn, lobbyBefore, keyEnded, fullBar, closeDrawer, notify]);
   // The prompt stays out of sight while the drawer with the cashier is open, so asking for it then leads to the cashier's own button.
   const askForKey = useCallback((): void => {
     setKeyPromptDismissed(false);

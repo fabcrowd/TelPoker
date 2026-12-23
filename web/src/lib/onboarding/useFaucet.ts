@@ -65,7 +65,8 @@ export function useFaucet(address: string | null, { enabled = true, onClaimed }:
     const ask = async (left: number): Promise<void> => {
       const view = await loadFaucet();
       if (!live) return;
-      setFaucet(view);
+      // An answer from before a claim that has arrived since must not take it back.
+      setFaucet((now) => (now?.claim ? { ...view, claim: view.claim ?? now.claim } : view));
       if (view === FAUCET_OFF_VIEW && left > 0) timer = setTimeout(() => void ask(left - 1), FAUCET_RETRY_MS);
     };
     void ask(FAUCET_RETRIES);

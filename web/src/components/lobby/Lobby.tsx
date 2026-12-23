@@ -154,7 +154,10 @@ interface Money {
 /** The player's balances, for the money panel and for Quick seat. A balance that cannot be read, or that is another account's, is null. */
 function useMoney(owner: MyAccount["address"] | null, enabled: boolean, round: number): Money {
   const load = async (): Promise<{ owner: string; balances: Balances } | null> => (owner === null ? null : { owner, balances: await loadBalances(owner) });
-  const { value, lost } = usePolled(load, { initial: null, intervalMs: BALANCES_MS, enabled: enabled && owner !== null, round });
+  // Another account is another question: it is asked at once.
+  const asked = useRef({ owner, count: 0 });
+  if (asked.current.owner !== owner) asked.current = { owner, count: asked.current.count + 1 };
+  const { value, lost } = usePolled(load, { initial: null, intervalMs: BALANCES_MS, enabled: enabled && owner !== null, round: round + asked.current.count });
   return { balances: lost || value === null || value.owner !== owner ? null : value.balances, lost };
 }
 

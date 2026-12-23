@@ -226,7 +226,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
         <span className="t-small c-3">
           {decision === "first-time" ? "The first deposit also registers your session key in the same transaction. " : ""}
           This room uses TEL on {session.networkName} only.
-          {testnet && claim === null ? (
+          {testnet && (claim === null || (!canClaim && missing === 0n)) ? (
             <>
               {" "}
               Need test TEL?{" "}

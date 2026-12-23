@@ -94,6 +94,21 @@ describe("the free claim at a table", () => {
     expect(screen.getByTestId("table-notice").textContent).toContain("Pick an empty seat to sit.");
   });
 
+  it("a top-up with an ended session key leads to renewing it, not to seats that cannot be pressed", async () => {
+    await show(390, { wallet: 500n * TEL, decision: "missing" });
+    fireEvent.click(screen.getByTestId("toggle-drawer"));
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    await settle();
+    expect(screen.getByTestId("table-notice").textContent).toContain("Renew your session key to sit.");
+    expect(screen.getByTestId("prompt-renew-key")).toBeTruthy();
+  });
+
+  it("a player who has used the claim still finds the public faucet in the cashier", async () => {
+    faucet = { enabled: true, amountWei: CLAIM.amountWei, available: true, claim: CLAIM };
+    await show(1280, { lobby: 100n * TEL });
+    expect(screen.getByRole("link", { name: "Open the faucet" })).toBeTruthy();
+  });
+
   it("the advice to pick a seat goes away once the player sits", async () => {
     const again = await show(390, { wallet: 500n * TEL, decision: "ready" });
     fireEvent.click(screen.getByTestId("toggle-drawer"));
