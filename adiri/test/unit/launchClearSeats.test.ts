@@ -4,14 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getAddress, zeroAddress, type Address, type PublicClient } from "viem";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { clearSeats, type ClearSeatsDeps } from "../../src/launch/clearSeats.js";
+import { callOf, clearSeats, senderOf, type ClearSeatsDeps } from "../../src/launch/clearSeats.js";
 import type { ClearSeatsOptions } from "../../src/launch/clearSeatsPlan.js";
 import { configHash, loadLaunchConfig } from "../../src/launch/config.js";
 import { createLaunchKeys, type LaunchAddresses } from "../../src/launch/keys.js";
 import { LAUNCH_CONFIG_FILE, type LaunchTarget } from "../../src/launch/paths.js";
 import { recordText, type LaunchRecord } from "../../src/launch/record.js";
 import { ADIRI } from "../../src/network.js";
-import type { Call } from "../../src/table/chain.js";
+import { Rig } from "../../src/rig.js";
+import type { Signer } from "../../src/signer.js";
+import type { Actor, Call } from "../../src/table/chain.js";
 
 const dir = mkdtempSync(join(tmpdir(), "adiri-clear-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -45,6 +47,8 @@ interface Seat {
 interface Hand {
   phase: number;
   lastProgress?: number;
+  /** The hand's id when it is not the table's usual one. */
+  id?: bigint;
 }
 interface Table {
   seats: Seat[];
@@ -55,7 +59,14 @@ interface World {
   now: number;
   balance: bigint;
   chainId?: number;
+  /** The relayer's nonce counts; pending follows mined unless it is set. */
+  mined?: number;
   pending?: number;
+  /** Runs after each call the chain took: what somebody else does meanwhile. */
+  after?: (w: World) => void;
+  /** Tables whose calls revert after the node took them, and tables whose calls fail their simulation. */
+  reverts?: number[];
+  unsimulated?: number[];
   sent: Call[];
   signers: number;
   waited: number;
@@ -64,10 +75,12 @@ interface World {
 const world = (tables: Record<number, Table>, over: Partial<World> = {}): World => ({ tables, now: NOW, balance: RICH, sent: [], signers: 0, waited: 0, ...over });
 const tableOf = (w: World, id: number): Table => w.tables[id] ?? { seats: [] };
 const handId = (table: number): bigint => BigInt(100 + table);
+const idOf = (w: World, table: number): bigint => (tableOf(w, table).hand === undefined ? 0n : (tableOf(w, table).hand?.id ?? handId(table)));
+const tableOfHand = (w: World, id: unknown): number => Number(Object.keys(w.tables).find((t) => idOf(w, Number(t)) === id) ?? 0);
 
 function chain(w: World): PublicClient {
   const reads: Record<string, (args: readonly unknown[]) => unknown> = {
-    openHandOf: (a) => (tableOf(w, a[0] as number).hand === undefined ? 0n : handId(a[0] as number)),
+    openHandOf: (a) => idOf(w, a[0] as number),
     tableConfig: () => ({ actTimeout: 30, seedTimeout: 40, settleTimeout: 45 }),
     unsweptRake: () => 5n,
     unclaimedHandFees: () => 7n,
@@ -76,16 +89,19 @@ function chain(w: World): PublicClient {
       return s === undefined ? [zeroAddress, 0n, false] : [s.owner, s.stack, s.leaving ?? false];
     },
     lobbyBalance: () => 9n,
-    handView: (a) => [tableOf(w, Number(a[0]) - 100).hand?.phase, 0, 0, 0n, 0],
-    handMeta: (a) => [0, BigInt(tableOf(w, Number(a[0]) - 100).hand?.lastProgress ?? NOW), 0, 0, 0, 0, 0, []],
+    handView: (a) => [tableOf(w, tableOfHand(w, a[0])).hand?.phase, 0, 0, 0n, 0],
+    handMeta: (a) => [0, BigInt(tableOf(w, tableOfHand(w, a[0])).hand?.lastProgress ?? NOW), 0, 0, 0, 0, 0, []],
   };
   const fake = {
     getChainId: async () => w.chainId ?? ADIRI.chainId,
-    getTransactionCount: async ({ blockTag }: { blockTag?: string }) => (blockTag === "pending" ? (w.pending ?? 0) : 0),
+    getTransactionCount: async ({ blockTag }: { blockTag?: string }) => (blockTag === "pending" ? (w.pending ?? w.mined ?? 0) : (w.mined ?? 0)),
     getBalance: async () => w.balance,
     getBlock: async () => ({ baseFeePerGas: 7n, timestamp: BigInt(w.now) }),
     estimateMaxPriorityFeePerGas: async () => 1n,
-    simulateContract: async () => ({}),
+    simulateContract: async ({ args }: { args: readonly unknown[] }) => {
+      if (w.unsimulated?.includes(args[0] as number)) throw new Error("execution reverted: NotSeated");
+      return {};
+    },
     readContract: async ({ functionName, args }: { functionName: string; args: readonly unknown[] }) => {
       const read = reads[functionName];
       if (read === undefined) throw new Error(`the fake chain has no ${functionName}`);
@@ -103,16 +119,25 @@ function apply(w: World, call: Call): void {
     table.seats = table.seats.filter((s) => s.seat !== call.args[1]);
     return;
   }
-  const table = tableOf(w, Number(call.args[0]) - 100);
+  const table = tableOf(w, tableOfHand(w, call.args[0]));
   if (call.functionName === "voidHand") table.hand = undefined;
-  if (call.functionName === "timeout") table.hand = { phase: 3, lastProgress: w.now };
+  if (call.functionName === "timeout") table.hand = { ...table.hand, phase: 3, lastProgress: w.now };
 }
 
 const deps = (w: World): ClearSeatsDeps => ({
   client: chain(w),
   connect: async () => {
     w.signers += 1;
-    return async (call) => apply(w, call);
+    return async (call, accepted) => {
+      accepted();
+      w.mined = (w.mined ?? 0) + 1;
+      if (call.functionName === "removeSeat" && w.reverts?.includes(call.args[0] as number)) {
+        w.sent.push(call);
+        throw new Error("removeSeat (removeSeat) reverted: 0xdead");
+      }
+      apply(w, call);
+      w.after?.(w);
+    };
   },
   wait: async (seconds) => {
     w.now += seconds;
@@ -217,5 +242,132 @@ describe("launch:clear-seats refuses before anything is sent", () => {
     const w = world(twoSeats(), { chainId: 1 });
     await expect(run(w)).rejects.toThrow(/the RPC reports chain 1.*Nothing was sent/);
     expect(w.signers).toBe(0);
+  });
+});
+
+describe("launch:clear-seats, what a hand's end does", () => {
+  const ENDING = [
+    "  Ending it: in Betting each seat to act in turn checks where a check is legal and otherwise folds, as a live table's timeout does.",
+    "  The hand is then voided: every chip committed to the hand, and the hand fee if it was charged, returns to its seat. Nobody wins the pot.",
+  ].join("\n");
+
+  it.each([1, 4, 5])("the dry run says it for a hand open in phase %i", async (phase) => {
+    const { out } = await run(world({ 1: { seats: [{ seat: 0, owner: ALICE, stack: 1n }], hand: { phase } } }), { dryRun: true });
+    expect(out).toContain(ENDING);
+  });
+
+  it("the dry run does not say it when no hand is open", async () => {
+    const { out } = await run(world(twoSeats()), { dryRun: true });
+    expect(out).not.toContain("Ending it");
+  });
+});
+
+describe("launch:clear-seats, another sender of the relayer key", () => {
+  it("stops before the next send when the mined nonce moves by more than the run's own sends", async () => {
+    const w = world(twoSeats(), { mined: 4 });
+    w.after = (x) => void (x.mined = (x.mined ?? 0) + 1);
+    await expect(run(w)).rejects.toThrow(/another sender uses the relayer key.*Nothing more is sent/);
+    expect(calls(w)).toEqual(["removeSeat 1 0"]);
+  });
+
+  it("stops before the next send when a transaction appears that waits for a block", async () => {
+    const w = world(twoSeats());
+    w.after = (x) => void (x.pending = (x.mined ?? 0) + 1);
+    await expect(run(w)).rejects.toThrow(/another sender uses the relayer key.*Nothing more is sent/);
+    expect(calls(w)).toEqual(["removeSeat 1 0"]);
+  });
+
+  it("stops before the next send when a hand is opened that the first reading did not show", async () => {
+    const w = world(twoSeats());
+    // Once only, so that a run which missed it would still come to an end.
+    w.after = (x) => {
+      x.tables[2] = { seats: [], hand: { phase: 1, id: 999n } };
+      x.after = () => undefined;
+    };
+    await expect(run(w)).rejects.toThrow(/hand 999 was opened at table 2 after this run began.*Nothing more is sent/);
+    expect(calls(w)).toEqual(["removeSeat 1 0"]);
+  });
+
+  it("goes on when the hand was already open at the first reading", async () => {
+    const w = world({ 1: { seats: [{ seat: 0, owner: ALICE, stack: 1n }], hand: { phase: 4, id: 999n } } });
+    const { done } = await run(w);
+    expect(calls(w)).toEqual(["timeout 999", "voidHand 999", "removeSeat 1 0"]);
+    expect(done).toBe(true);
+  });
+});
+
+describe("launch:clear-seats, a call that is refused", () => {
+  it("gives a table up after six reverts in a row, counts them as its own sends and clears the others", async () => {
+    const w = world(twoSeats(), { reverts: [1] });
+    const { done, out } = await run(w);
+    expect(calls(w)).toEqual([...Array<string>(6).fill("removeSeat 1 0"), "removeSeat 3 1"]);
+    expect(out).toContain("refused (removeSeat): removeSeat (removeSeat) reverted: 0xdead");
+    expect(out).toMatch(/Table 1: NOT cleared: no hand open; 6 refusals in a row\n {2}seat 0/);
+    expect(out).toContain("Not everything is cleared");
+    expect(done).toBe(false);
+  });
+
+  it("sends nothing for a call whose simulation is refused", async () => {
+    const w = world(twoSeats(), { unsimulated: [1] });
+    const { done, out } = await run(w);
+    expect(calls(w)).toEqual(["removeSeat 3 1"]);
+    expect(out).toContain("6 refusals in a row");
+    expect(done).toBe(false);
+  });
+
+  it.each(["leave", "withdraw", "sweepRake", "claimFees"] as const)("never builds a %s call", (kind) => {
+    const reader = { client: chain(world({})), deployment: { ledger: addr(3), vault: addr(2), table: 1 } } as unknown as Parameters<typeof callOf>[0];
+    expect(() => callOf(reader, { kind, label: "x", amount: 1n }, 0n)).toThrow(`does not send a ${kind} step`);
+  });
+});
+
+/** The command's own sender over a real Rig; only the node behind it is fake. */
+async function actorWith(node: { send: () => Promise<`0x${string}`>; status?: "success" | "reverted" }): Promise<Actor> {
+  const hash = `0x${"11".repeat(32)}` as const;
+  const publicClient = {
+    getTransactionCount: async () => 0,
+    getBlock: async () => ({ baseFeePerGas: 7n }),
+    estimateMaxPriorityFeePerGas: async () => 1n,
+    getTransaction: async () => ({ hash, from: addr(0xf0), to: addr(3), nonce: 0 }),
+  };
+  const signer = {
+    address: addr(0xf0),
+    publicClient,
+    guard: <T>(fn: () => Promise<T>) => fn(),
+    send: node.send,
+    waitForReceipt: async () => ({ status: node.status ?? "success", gasUsed: 1n, effectiveGasPrice: 1n, blockNumber: 1n, transactionIndex: 0 }),
+  } as unknown as Signer;
+  const actor: Actor = { name: "relayer", signer, rig: new Rig(signer) };
+  await actor.rig.refreshFees();
+  return actor;
+}
+
+describe("launch:clear-seats, the relayer's sender", () => {
+  const call: Call = { kind: "timeout", to: addr(3), abi: [{ type: "function", name: "timeout", stateMutability: "nonpayable", inputs: [{ name: "handId", type: "uint64" }], outputs: [] }], functionName: "timeout", args: [1n], gas: 100_000n };
+  const HASH = `0x${"11".repeat(32)}` as const;
+
+  it.each(["success", "reverted"] as const)("reports a transaction the node took (%s), and a revert does not stop the run", async (status) => {
+    const actor = await actorWith({ send: async () => HASH, status });
+    let taken = 0;
+    const sending = senderOf(actor)(call, () => void (taken += 1));
+    if (status === "success") await sending;
+    else await expect(sending).rejects.toThrow(/reverted: 0x11/);
+    expect(taken).toBe(1);
+  });
+
+  it("stops the whole run at the first failed send, with one message", async () => {
+    let attempts = 0;
+    const actor = await actorWith({
+      send: async () => {
+        attempts += 1;
+        throw new Error("socket hang up");
+      },
+    });
+    const w = world(twoSeats());
+    const lines: string[] = [];
+    const running = clearSeats(options, "--fork here", (line) => lines.push(line), { ...deps(w), connect: async () => senderOf(actor) });
+    await expect(running).rejects.toThrow(/sends nothing more.*socket hang up.*Run the command again/);
+    expect(attempts).toBe(1);
+    expect(lines.join("\n")).not.toContain("refused");
   });
 });

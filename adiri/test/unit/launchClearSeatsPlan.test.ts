@@ -34,6 +34,7 @@ describe("the arguments of launch:clear-seats", () => {
     ["a wait of no minutes", { "--max-wait-minutes": "0" }, /--max-wait-minutes needs a whole number/, "--max-wait-minutes"],
     ["a wait that is not a number", { "--max-wait-minutes": "1.5" }, /--max-wait-minutes needs a whole number/, "--max-wait-minutes"],
     ["a fork run with keys from outside its folder", { "--dir": resolve(REPO_ROOT, "..", "keys-old") }, /--dir with --fork must be inside the fork folder/, "--dir"],
+    ["a fork run whose --dir climbs out of its folder with ..", { "--dir": `${forkDir}/../keys-old` }, /--dir with --fork must be inside the fork folder/, "--dir"],
   ])("refuses %s, and the help text names the argument", (_label, over, message, named) => {
     expect(() => clearSeatsOptions(flags(over))).toThrow(message);
     expect(CLEAR_SEATS_HELP.join("\n")).toContain(named);

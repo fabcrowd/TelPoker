@@ -7,7 +7,7 @@ import { ADIRI } from "../network.js";
 import { loadAllArtifacts } from "../table/artifacts.js";
 import { outsideSeats } from "../table/browser/playClose.js";
 import type { ChainReader } from "../table/browser/chainView.js";
-import { forkTestClient, makeActor, RunLog, send, transportFor, type Call } from "../table/chain.js";
+import { forkTestClient, makeActor, RunLog, send, transportFor, type Actor, type Call } from "../table/chain.js";
 import { advanceChainTime, type RpcRequester } from "../table/chainTime.js";
 import { GAS } from "../table/config.js";
 import { addressOf } from "../table/keys.js";
@@ -21,10 +21,13 @@ const MAX_REFUSALS = 6;
 /** A real-chain wait sleeps at most this long at a time, so the state is read again. */
 const MAX_SLEEP_SECONDS = 30;
 
+/** Sends one call and waits for its receipt; `accepted` is called when the node took the transaction, so that its nonce is used. */
+export type Submit = (call: Call, accepted: () => void) => Promise<void>;
+
 export interface ClearSeatsDeps {
   client?: PublicClient;
   /** Builds the relayer's signer and returns how it sends one call; a dry run never asks for it. */
-  connect?: (key: Hex) => Promise<(call: Call) => Promise<void>>;
+  connect?: (key: Hex) => Promise<Submit>;
   wait?: (seconds: number) => Promise<void>;
 }
 
@@ -42,13 +45,18 @@ async function survey(reader: ChainReader, options: ClearSeatsOptions): Promise<
 
 const moveOf = (phase: number): "timeout" | "voidHand" => (phase === 4 ? "timeout" : "voidHand");
 
+const ENDING = [
+  "  Ending it: in Betting each seat to act in turn checks where a check is legal and otherwise folds, as a live table's timeout does.",
+  "  The hand is then voided: every chip committed to the hand, and the hand fee if it was charged, returns to its seat. Nobody wins the pot.",
+];
+
 const seatLines = (seats: Survey["seats"]): string[] =>
   seats.length === 0 ? ["  every seat is empty"] : seats.map((s) => `  seat ${s.seat} ${s.owner}: stack ${formatEther(s.stack)} test TEL${s.leaving ? " (marked leaving)" : ""}`);
 
 function planLines({ reader, state, seats }: Survey): string[] {
   const hand = state.hand;
   const head = hand === null ? "no hand open" : `hand ${hand.id} open in phase ${hand.phase}; ${moveOf(hand.phase)} is permitted in about ${secondsToWait(state)} s`;
-  return [`Table ${reader.deployment.table}: ${head}`, ...seatLines(seats)];
+  return [`Table ${reader.deployment.table}: ${head}`, ...(hand === null ? [] : ENDING), ...seatLines(seats)];
 }
 
 /** What is left to send, at the gas limits. A Betting hand may need several timeouts, which this counts as one void. */
@@ -66,7 +74,7 @@ async function shortfall(client: PublicClient, relayer: Address, gas: bigint, al
   return `the relayer ${relayer} holds ${formatEther(balance)} test TEL and clearing what is left needs about ${formatEther(need)}: ${missing} test TEL is missing. Send it with: ${command} (that pays the relayer of the current record; an earlier deployment's relayer is paid by sending the TEL to its address).`;
 }
 
-function callOf(reader: ChainReader, step: RescueStep, handId: bigint): Call {
+export function callOf(reader: ChainReader, step: RescueStep, handId: bigint): Call {
   const abi = loadAllArtifacts().HandLedger.abi as Abi;
   const to = reader.deployment.ledger;
   switch (step.kind) {
@@ -82,11 +90,28 @@ function callOf(reader: ChainReader, step: RescueStep, handId: bigint): Call {
   }
 }
 
-async function connectRelayer(options: ClearSeatsOptions, key: Hex): Promise<(call: Call) => Promise<void>> {
-  const actor = await makeActor("relayer", key, options.target.mode);
+/** Somebody else is sending with the relayer key: the run ends at once. */
+class OtherSender extends Error {}
+
+/** After a failed send or receipt the rig refuses every later send, so trying again in this run is useless. */
+class RelayerUnusable extends Error {}
+
+export function senderOf(actor: Actor): Submit {
   const log = new RunLog();
-  return async (call) => void (await send(actor, log, call));
+  return async (call, accepted) => {
+    const before = actor.rig.gasLimitCommitted;
+    try {
+      await send(actor, log, call);
+    } catch (error) {
+      if (actor.rig.poisoned === undefined) throw error;
+      throw new RelayerUnusable(`a transaction of the relayer could not be sent or confirmed, so this run sends nothing more: ${actor.rig.poisoned}. Run the command again to continue.`);
+    } finally {
+      if (actor.rig.gasLimitCommitted > before) accepted();
+    }
+  };
 }
+
+const connectRelayer = async (options: ClearSeatsOptions, key: Hex): Promise<Submit> => senderOf(await makeActor("relayer", key, options.target.mode));
 
 const firstLine = (e: unknown): string => (e instanceof Error ? (e.message.split("\n")[0] ?? "error") : String(e)).slice(0, 200);
 
@@ -104,8 +129,16 @@ export async function clearSeats(options: ClearSeatsOptions, targetArgs: string,
   if (chainId !== ADIRI.chainId) throw new Error(`the RPC reports chain ${chainId}, the Adiri preset is ${ADIRI.chainId}. Nothing was sent.`);
 
   const readers: ChainReader[] = record.tables.map((t) => ({ client, deployment: deploymentOf(record, t.id) }));
-  const surveyAll = (): Promise<Survey[]> => Promise.all(readers.map((r) => survey(r, options)));
-  const first = await surveyAll();
+  const first = await Promise.all(readers.map((r) => survey(r, options)));
+  const known = new Set(first.map((s) => s.state.hand?.id));
+  // Only the relayer can open a hand, and this command opens none: a new one is another sender's.
+  const look = async (reader: ChainReader): Promise<Survey> => {
+    const seen = await survey(reader, options);
+    const id = seen.state.hand?.id;
+    if (id !== undefined && !known.has(id)) throw new Error(`hand ${id} was opened at table ${reader.deployment.table} after this run began: only the relayer can open one, so a server is probably running. Nothing more is sent.`);
+    return seen;
+  };
+  const surveyAll = (): Promise<Survey[]> => Promise.all(readers.map(look));
   print(`Ledger ${record.contracts.ledger}, vault ${record.contracts.vault}, relayer ${relayer}`);
   for (const s of first) for (const line of planLines(s)) print(line);
   if (options.dryRun) {
@@ -119,9 +152,16 @@ export async function clearSeats(options: ClearSeatsOptions, targetArgs: string,
     return true;
   }
 
-  const [mined, pending] = await Promise.all([client.getTransactionCount({ address: relayer }), client.getTransactionCount({ address: relayer, blockTag: "pending" })]);
+  const counts = (): Promise<[number, number]> => Promise.all([client.getTransactionCount({ address: relayer }), client.getTransactionCount({ address: relayer, blockTag: "pending" })]);
+  const [mined, pending] = await counts();
   if (pending !== mined) throw new Error(`${pending - mined} transaction(s) of the relayer wait for a block, so a server may still be running. Nothing was sent.`);
   const submit = await (deps.connect ?? ((k: Hex) => connectRelayer(options, k)))(key);
+  let own = 0;
+  const assertOwnKey = async (): Promise<void> => {
+    const [now, waiting] = await counts();
+    if (now === waiting && now === mined + own) return;
+    throw new OtherSender(`another sender uses the relayer key (${now} of its transactions are mined and ${waiting - now} wait; this run accounts for ${mined + own} and 0), so a server is probably running. Nothing more is sent.`);
+  };
   // No block is mined to pass the time. Real: sleep wall-clock seconds. Fork: move the chain's clock and mine one block.
   const wait = deps.wait ?? (async (seconds: number): Promise<void> => {
     if (target.mode === "fork") await advanceChainTime(forkTestClient() as unknown as RpcRequester, seconds);
@@ -135,7 +175,7 @@ export async function clearSeats(options: ClearSeatsOptions, targetArgs: string,
     let refusals = 0;
     let lastWait = "";
     let stopped: string | null = null;
-    let current = await survey(reader, options);
+    let current = await look(reader);
     for (let step = nextStep(current.state); step.kind !== "done" && stopped === null; step = nextStep(current.state)) {
       if (step.kind === "wait") {
         if (waited + step.seconds > maxWait) {
@@ -157,16 +197,18 @@ export async function clearSeats(options: ClearSeatsOptions, targetArgs: string,
           // A time-gated call is not simulated: an eth_call is stamped with the latest block, which on Adiri is older than
           // the block the call itself makes.
           if (step.kind === "removeSeat") await client.simulateContract({ account: relayer, address: call.to, abi: call.abi, functionName: call.functionName, args: call.args });
-          await submit(call);
+          await assertOwnKey();
+          await submit(call, () => void (own += 1));
           refusals = 0;
         } catch (error) {
+          if (error instanceof OtherSender || error instanceof RelayerUnusable) throw error;
           refusals += 1;
           print(`refused (${call.functionName}): ${firstLine(error)}`);
           if (refusals >= MAX_REFUSALS) stopped = `${MAX_REFUSALS} refusals in a row`;
           await wait(2);
         }
       }
-      current = await survey(reader, options);
+      current = await look(reader);
     }
     const table = reader.deployment.table;
     if (current.state.hand === null && current.seats.length === 0) print(`Table ${table}: every seat is empty`);
