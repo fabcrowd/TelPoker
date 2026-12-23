@@ -47,7 +47,7 @@ export function buildResults(args: ResultsArgs): ResultsFile {
       entry("table.perHand", "Transactions per hand by kind", JSON.stringify(s.perHand), "json", Math.max(s.hands, 1), "transactions that emitted a hand event, grouped by function and hand id", conditions),
     );
     if (s.toleratedReverts.length > 0) {
-      entries.push(entry("table.toleratedReverts", "Tolerated reverted relayer transactions", JSON.stringify(s.toleratedReverts), "json", s.toleratedReverts.length, "reverted timeout, voidHand, buyIn or requestLeave calls of the relayer; they changed no state and are in neither count", conditions));
+      entries.push(entry("table.toleratedReverts", "Tolerated reverted relayer transactions", JSON.stringify(s.toleratedReverts), "json", s.toleratedReverts.length, "reverted openHand, timeout, voidHand, buyIn or requestLeave calls of the relayer; they changed no state and are in neither count", conditions));
     }
     const byTimeout = s.lateActs.filter((a) => a.by === "timeout");
     if (byTimeout.length > 0) {
