@@ -1,5 +1,5 @@
 import { formatPortrait, type MyProfile } from "@telcoinpoker/shared";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "../../lib/api";
 import { AccountSettings } from "../AccountSettings";
@@ -87,7 +87,7 @@ describe("the portrait setting", () => {
     expect(screen.queryByTestId("portrait-reset")).toBeNull();
   });
 
-  it("shows an API error where the other settings do, and keeps the choice", async () => {
+  it("shows an API error and keeps the choice", async () => {
     vi.mocked(apiRequest).mockRejectedValue(new Error("That portrait was refused."));
     render(<AccountSettings profile={profile} />);
     fireEvent.click(radio("hair", otherHair));
@@ -116,6 +116,64 @@ describe("the portrait setting", () => {
     fireEvent.click(screen.getByTestId("portrait-reset"));
     expect((await screen.findByTestId("account-error")).textContent).toBe("Your portrait could not be saved. Try again later.");
     expect(screen.queryByText("Automatic portrait restored.")).toBeNull();
+  });
+
+  const row = () => within(screen.getByTestId("portrait-editor"));
+
+  it("says a portrait was saved inside the portrait row, and only there", async () => {
+    render(<AccountSettings profile={profile} />);
+    fireEvent.click(radio("hair", otherHair));
+    fireEvent.click(save());
+    await screen.findByText("Portrait saved.");
+    expect(row().getByTestId("account-message").textContent).toBe("Portrait saved.");
+    expect(screen.getAllByTestId("account-message")).toHaveLength(1);
+  });
+
+  it("shows a portrait error inside the portrait row, and only there", async () => {
+    vi.mocked(apiRequest).mockRejectedValue(new Error("That portrait was refused."));
+    render(<AccountSettings profile={profile} />);
+    fireEvent.click(radio("hair", otherHair));
+    fireEvent.click(save());
+    await screen.findByTestId("account-error");
+    expect(row().getByTestId("account-error").textContent).toBe("That portrait was refused.");
+    expect(screen.getAllByTestId("account-error")).toHaveLength(1);
+  });
+
+  it("takes the saved message away when the choice changes again", async () => {
+    render(<AccountSettings profile={profile} />);
+    fireEvent.click(radio("hair", otherHair));
+    fireEvent.click(save());
+    await screen.findByText("Portrait saved.");
+    fireEvent.click(radio("hair", automaticPortrait("night_owl").hair));
+    expect(screen.queryByTestId("account-message")).toBeNull();
+  });
+
+  it("says a country or leaderboard save outside the portrait row, also after a portrait save", async () => {
+    render(<AccountSettings profile={profile} />);
+    fireEvent.click(radio("hair", otherHair));
+    fireEvent.click(save());
+    await screen.findByText("Portrait saved.");
+    fireEvent.change(screen.getByTestId("account-country-select"), { target: { value: "US" } });
+    fireEvent.click(screen.getByTestId("account-country-save"));
+    await screen.findByText("Country saved.");
+    expect(row().queryByTestId("account-message")).toBeNull();
+    expect(screen.getAllByTestId("account-message")).toHaveLength(1);
+    fireEvent.click(screen.getByTestId("show-on-leaderboards"));
+    await screen.findByText("Leaderboard setting saved.");
+    expect(row().queryByTestId("account-message")).toBeNull();
+    expect(screen.getAllByTestId("account-message")).toHaveLength(1);
+  });
+
+  it("shows a sign-out error outside the portrait row, without moving an earlier portrait message there", async () => {
+    render(<AccountSettings profile={profile} />);
+    fireEvent.click(radio("hair", otherHair));
+    fireEvent.click(save());
+    await screen.findByText("Portrait saved.");
+    vi.mocked(apiRequest).mockRejectedValue(new Error("Sign out failed."));
+    fireEvent.click(screen.getByTestId("sign-out"));
+    await screen.findByText("Sign out failed.");
+    expect(row().queryByTestId("account-error")).toBeNull();
+    expect(screen.queryByTestId("account-message")).toBeNull();
   });
 
   it("has no row when the server is older than the feature", () => {

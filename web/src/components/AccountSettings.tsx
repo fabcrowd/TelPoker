@@ -16,9 +16,12 @@ export function AccountSettings({ profile }: { profile: MyProfile }) {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The portrait row is tall, so its result is shown beside its own buttons and not below the other rows.
+  const [atPortrait, setAtPortrait] = useState(false);
 
   async function patch(body: { country?: string; showOnLeaderboards?: boolean; portrait?: string | null }, done: string): Promise<boolean> {
     setBusy(true);
+    setAtPortrait(body.portrait !== undefined);
     setError(null);
     setMessage(null);
     try {
@@ -51,14 +54,24 @@ export function AccountSettings({ profile }: { profile: MyProfile }) {
       router.replace("/login");
       router.refresh();
     } catch (cause) {
+      // The sign-out error belongs to the shared area; an earlier portrait result must not move there with it.
+      setAtPortrait(false);
+      setMessage(null);
       setError(cause instanceof Error ? cause.message : "Could not sign out.");
       setBusy(false);
     }
   }
 
+  const notice = (
+    <>
+      {message ? <p className="status-ok" data-testid="account-message">{message}</p> : null}
+      {error ? <p className="error" role="alert" data-testid="account-error">{error}</p> : null}
+    </>
+  );
+
   return (
     <div>
-      {profile.portrait !== undefined ? <PortraitEditor profile={profile} busy={busy} onPatch={patch} /> : null}
+      {profile.portrait !== undefined ? <PortraitEditor profile={profile} busy={busy} onPatch={patch} notice={atPortrait ? notice : null} onEdit={() => (atPortrait ? setMessage(null) : undefined)} /> : null}
 
       <div className={styles.row}>
         <div>
@@ -120,8 +133,7 @@ export function AccountSettings({ profile }: { profile: MyProfile }) {
       </div>
 
       <div className={styles.message} aria-live="polite">
-        {message ? <p className="status-ok" data-testid="account-message">{message}</p> : null}
-        {error ? <p className="error" role="alert" data-testid="account-error">{error}</p> : null}
+        {atPortrait ? null : notice}
       </div>
 
       <div className={styles.row}>

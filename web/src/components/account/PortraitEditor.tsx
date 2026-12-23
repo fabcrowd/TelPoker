@@ -1,7 +1,7 @@
 "use client";
 
 import { formatPortrait, parsePortrait, PORTRAIT_PARTS, type MyProfile, type PortraitChoice, type PortraitPart } from "@telcoinpoker/shared";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import settings from "../AccountSettings.module.css";
 import { automaticPortrait, Portrait, PORTRAIT_OPTIONS } from "../table/Portrait";
 import styles from "./PortraitEditor.module.css";
@@ -12,10 +12,14 @@ export interface PortraitEditorProps {
   profile: MyProfile;
   busy: boolean;
   onPatch: (body: { portrait: string | null }, done: string) => Promise<boolean>;
+  /** The result of the last portrait save or reset. */
+  notice?: ReactNode;
+  /** The choice changed, so a "saved" beside the buttons no longer describes what is shown. */
+  onEdit: () => void;
 }
 
 /** The account setting for the drawn portrait: a preview, one group of choices per part, and Save. */
-export function PortraitEditor({ profile, busy, onPatch }: PortraitEditorProps) {
+export function PortraitEditor({ profile, busy, onPatch, notice, onEdit }: PortraitEditorProps) {
   // Null follows what is stored, so the row shows the new state when the page is refreshed.
   const [draft, setDraft] = useState<PortraitChoice | null>(null);
   const stored = profile.portrait ? parsePortrait(profile.portrait) : null;
@@ -28,8 +32,8 @@ export function PortraitEditor({ profile, busy, onPatch }: PortraitEditorProps) 
   }
 
   return (
-    <div className={settings.row} data-testid="portrait-editor">
-      <div className={styles.about}>
+    <div className={`${settings.row} ${styles.row}`} data-testid="portrait-editor">
+      <div>
         <p className={settings.name}>Portrait</p>
         <p className={settings.help}>Shown at the table, in the lobby, on leaderboards and on your profile.</p>
       </div>
@@ -50,7 +54,10 @@ export function PortraitEditor({ profile, busy, onPatch }: PortraitEditorProps) 
                       name={`portrait-${part}`}
                       value={n}
                       checked={choice[part] === n}
-                      onChange={() => setDraft({ ...choice, [part]: n })}
+                      onChange={() => {
+                        setDraft({ ...choice, [part]: n });
+                        onEdit();
+                      }}
                       aria-label={option.name}
                       data-testid={`portrait-${part}-${n}`}
                     />
@@ -78,6 +85,9 @@ export function PortraitEditor({ profile, busy, onPatch }: PortraitEditorProps) 
               Use the automatic portrait
             </button>
           ) : null}
+          <div className={styles.notice} aria-live="polite">
+            {notice}
+          </div>
         </div>
       </div>
     </div>

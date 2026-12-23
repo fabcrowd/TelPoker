@@ -1,5 +1,5 @@
-/* The row is tall, so its title stays at the top beside the choices. */
-.about { align-self: start; }
+/* The choices need the full width, so this row puts them under its title. The element name lets this outrank .row of the settings. */
+div.row { grid-template-columns: minmax(0, 1fr); }
 .editor {
   display: flex;
   flex-direction: column;
@@ -87,8 +87,25 @@
 .actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-3);
 }
+.notice p { margin: 0; font-weight: 600; }
+/* The preview stands at the left, and the groups flow in two columns in their DOM order. */
+@media (min-width: 900px) {
+  .editor {
+    display: grid;
+    grid-template-columns: 96px repeat(2, minmax(0, 1fr));
+    gap: var(--space-5) var(--space-6);
+  }
+  .preview {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    align-self: start;
+  }
+  .actions { grid-column: 2 / -1; }
+}
 @media (max-width: 700px) {
-  .actions > button { flex: 1 0 100%; }
+  .actions > button,
+  .notice:not(:empty) { flex: 1 0 100%; }
 }
