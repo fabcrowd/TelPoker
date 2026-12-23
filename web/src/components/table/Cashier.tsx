@@ -47,6 +47,9 @@ interface WithdrawalInFlight {
 
 const hasLeft = (w: WithdrawalInFlight, lobby: bigint): boolean => w.leftAt !== null && lobby <= w.leftAt;
 
+/** Deposits and key requests, by the labels this file and renewKey.ts give them. */
+const isMoneyIn = (tx: TxRecord): boolean => tx.label.startsWith("Add ") || tx.label === "Renew session key";
+
 const EARLIER_VAULTS =parseEarlierVaults(process.env.NEXT_PUBLIC_EARLIER_VAULTS);
 
 export function Cashier({ session, txs, config, atTable, atTableUnknown = false, rules = null, onPickSeat }: CashierProps) {
@@ -61,7 +64,9 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   const [withdrawText, setWithdrawText] = useState("");
   const [error, setError] = useState<string | null>(null);
   // Which button started the transaction in flight: it shows what is happening and every other cashier button but Withdraw stays off until it ends.
-  const [busyState, setBusy] = useState<{ key: "add" | "renew"; since: number } | null>(null);
+  const [busyState, setBusy] = useState<{ key: "add" | "renew"; since: number; afterId: number } | null>(null);
+  // The last deposit the chain confirmed, until the next one starts.
+  const [added, setAdded] = useState<bigint | null>(null);
   // Withdraw is money out, so nothing turns it off. Its own list only stops the same withdrawal from being sent twice.
   const [withdrawals, setWithdrawals] = useState<WithdrawalInFlight[]>([]);
   // A request whose wallet prompt never answers stops counting as busy after the key request timeout (same rule as the key guard).
@@ -91,7 +96,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   async function tracked(key: "add" | "renew", run: () => Promise<unknown>): Promise<void> {
     if (othersOff) return;
     const since = Date.now();
-    setBusy({ key, since });
+    setBusy({ key, since, afterId: Math.max(0, ...txs.txs.map((t) => t.id)) });
     try {
       await run();
     } finally {
@@ -118,11 +123,14 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   async function add(): Promise<void> {
     const wei = amountOf(addText);
     if (wei === null || !chain || !account) return;
+    setAdded(null);
+    let included: boolean;
     if (decision === "first-time") {
-      await withCandidateKey(chain, account, (candidate) => txs.runOutcome(`Add ${unitName()} and authorize session key`, depositAndAuthorizeCall(chain, candidate, expiryFromNow(), wei)));
+      included = await withCandidateKey(chain, account, (candidate) => txs.runOutcome(`Add ${unitName()} and authorize session key`, depositAndAuthorizeCall(chain, candidate, expiryFromNow(), wei)));
     } else {
-      await txs.run(`Add ${unitName()}`, depositCall(chain, wei));
+      included = await txs.run(`Add ${unitName()}`, depositCall(chain, wei));
     }
+    if (included) setAdded(wei);
   }
 
   async function renew(): Promise<void> {
@@ -157,7 +165,11 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   const rate = rateText();
   const firstTime = decision === "first-time";
   // The newest deposit or key request, so its refusal or failure shows beside the buttons and not only under the Receipt tab.
-  const lastMoneyIn = txs.txs.find((t) => t.label !== "Withdraw");
+  // While one is under way, only its own record counts: the last one's message says nothing about it.
+  const newerThan = busy !== null && busyState !== null ? busyState.afterId : 0;
+  const lastMoneyIn = txs.txs.find((t) => t.id > newerThan && isMoneyIn(t));
+  // The chain shows the key, so a wallet that never confirmed sending it no longer matters.
+  const landed = lastMoneyIn?.status === "sent" && decision === "ready" && lastMoneyIn.label.endsWith("session key");
   const canPickSeat = onPickSeat !== undefined && busy === null && decision === "ready" && atTable === null && !atTableUnknown && minBuyIn !== null && lobbyNow !== null && lobbyNow >= minBuyIn;
   return (
     <section className={`tp-panel ${styles.section}`} data-testid="cashier" aria-label="Cashier">
@@ -192,14 +204,6 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
       </dl>
       {chain && account && EARLIER_VAULTS.length > 0 ? <EarlierVaults owner={account} reader={chain.reader} vaults={EARLIER_VAULTS} txs={txs} /> : null}
       {rate ? <p className="t-small c-2">{rate}</p> : null}
-      {canPickSeat ? (
-        <div className={styles.inline} data-testid="cashier-pick-seat">
-          <span className="t-small">Your lobby balance covers a buy-in.</span>
-          <button type="button" className="tp-btn primary" onClick={onPickSeat} data-testid="pick-seat-button">
-            Pick a seat
-          </button>
-        </div>
-      ) : null}
       <div className="tp-field" data-testid="add-tel-field">
         {firstTime ? (
           <p className="t-small" data-testid="first-deposit-steps">
@@ -213,12 +217,25 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
             {label("add", `Add ${unitName()}`)}
           </button>
         </div>
+        {added !== null ? (
+          <p className="t-small c-mint" role="status" data-testid="add-confirmed">
+            {exactLabel(added)} added to your lobby balance.
+          </p>
+        ) : null}
+        {canPickSeat ? (
+          <div className={styles.inline} data-testid="cashier-pick-seat">
+            <span className="t-small">Your lobby balance covers a buy-in.</span>
+            <button type="button" className="tp-btn primary" onClick={onPickSeat} data-testid="pick-seat-button">
+              Pick a seat
+            </button>
+          </div>
+        ) : null}
         {busy === "add" && lastMoneyIn?.hash == null ? (
           <span className="t-small c-2" role="status" data-testid="add-wallet-wait">
             No request on your screen? Open your wallet app and look for it there.
           </span>
         ) : null}
-        {lastMoneyIn?.message ? (
+        {lastMoneyIn?.message && !landed ? (
           <p className={`t-small ${lastMoneyIn.status === "failed" ? "c-coral" : "c-amber"}`} role="alert" data-testid="add-tx-message">
             {lastMoneyIn.label}: {lastMoneyIn.message}
           </p>

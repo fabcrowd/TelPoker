@@ -89,9 +89,51 @@ describe("the way from the wallet to a seat", () => {
     expect(screen.getByTestId("cashier-wallet-error").textContent).toContain("You declined");
   });
 
-  it("does not show a withdrawal's message there", () => {
-    show({}, [{ id: 1, label: "Withdraw", hash: null, status: "failed", message: "You declined." }]);
+  it.each(["Withdraw", "Withdraw from earlier vault", "Leave from my wallet", "Force exit"])("does not show the message of %s there", (label) => {
+    show({}, [{ id: 1, label, hash: null, status: "failed", message: "You declined." }]);
     expect(screen.queryByTestId("add-tx-message")).toBeNull();
+  });
+
+  it("forgets the last try's message when a new one starts, and asks for the wallet again", () => {
+    show({}, [{ id: 1, label: "Add TEL", hash: HASH, status: "failed", message: "The chain rejected this transaction." }]);
+    expect(screen.getByTestId("add-tx-message")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    expect(screen.queryByTestId("add-tx-message")).toBeNull();
+    expect(screen.getByTestId("add-wallet-wait")).toBeTruthy();
+  });
+
+  it("drops the unconfirmed warning once the chain shows the key", () => {
+    const sent: TxRecord = { id: 1, label: "Add TEL and authorize session key", hash: null, status: "sent", message: "The wallet did not confirm." };
+    show({ decision: "first-time", lobby: 0n }, [sent]);
+    expect(screen.getByTestId("add-tx-message")).toBeTruthy();
+    cleanup();
+    show({}, [sent]);
+    expect(screen.queryByTestId("add-tx-message")).toBeNull();
+  });
+
+  it("confirms the amount once the chain has the deposit, and not when it failed", async () => {
+    const t = setup();
+    type("add-tel-amount", "3");
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    t.refresh();
+    expect(screen.queryByTestId("add-confirmed")).toBeNull();
+    await t.end(0, "included");
+    expect(screen.getByTestId("add-confirmed").textContent).toMatch(/^3(.00)? TEL added to your lobby balance/);
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    t.refresh();
+    expect(screen.queryByTestId("add-confirmed")).toBeNull();
+    await t.end(1, "failed");
+    expect(screen.queryByTestId("add-confirmed")).toBeNull();
+  });
+
+  it("stops asking for the wallet once the deposit has a hash", () => {
+    const t = setup();
+    type("add-tel-amount", "3");
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    t.refresh();
+    expect(screen.getByTestId("add-wallet-wait")).toBeTruthy();
+    t.mine(0);
+    expect(screen.queryByTestId("add-wallet-wait")).toBeNull();
   });
 
   it("points to the wallet app while it waits for the player to confirm", () => {

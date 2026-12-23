@@ -132,6 +132,16 @@ describe("each control opens its own tab", () => {
     expect(byId("first-deposit-steps").textContent).toContain("confirm in your wallet");
   });
 
+  it("offers Pick a seat from the cashier, but not while a buy-in is on its way", async () => {
+    mocks.session = { ...unseated, lobby: 10n ** 21n };
+    const view = await show();
+    expect(byId("pick-seat-button")).toBeTruthy();
+    view.unmount();
+    mocks.socket = socketOf(tableState({ pending: [{ kind: "buyIn", username: "carol", seat: 2 }] as never }));
+    await show();
+    expect(screen.queryByTestId("pick-seat-button")).toBeNull();
+  });
+
   it("shows no first-deposit bar once the key is ready", async () => {
     mocks.session = unseated;
     await show();
