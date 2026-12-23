@@ -627,7 +627,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
             </>
           ),
           votes: rawState !== null && votes !== null ? <VotesPanel state={rawState} votes={votes} seated={mySeat !== null} onStart={onStartVote} /> : undefined,
-          settings: <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} />,
+          settings: <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} autoTopUpOffered={rawState?.holds !== undefined} />,
           help: (
             <>
               {mySeat !== null || (chain !== null && account !== null) ? (

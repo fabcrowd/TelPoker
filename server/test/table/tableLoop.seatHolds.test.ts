@@ -91,12 +91,12 @@ describe("a seat that lost every chip", () => {
     expect(holds(s)).toHaveLength(1);
     expect(s.loop.releaseSeat(player(s, loser).address)).toEqual({ ok: true });
     expect(holds(s)).toEqual([]);
-    expect(s.sink.lastState().holds).toBeUndefined();
+    expect(s.sink.lastState().holds).toEqual([]);
   }, 25_000);
 
   it("is let go when the time is over, and the state is published", async () => {
     const { s } = await bust({ seatHoldMs: 300 });
-    await until(() => s.sink.lastState().holds === undefined && s.sink.publicLog.some((m) => m.type === "state" && m.state.holds !== undefined), "the hold to end", 2_000);
+    await until(() => (s.sink.lastState().holds ?? []).length === 0 && s.sink.publicLog.some((m) => m.type === "state" && (m.state.holds ?? []).length > 0), "the hold to end", 2_000);
     expect(holds(s)).toEqual([]);
   }, 25_000);
 

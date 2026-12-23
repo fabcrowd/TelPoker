@@ -343,7 +343,7 @@ export interface PublicTableState {
   houseBots: number;
   seats: PublicSeatView[];
   pending: PendingView[];
-  /** Seats held for players who ran out of chips. Absent when there are none, and from an older server. */
+  /** Seats held for players who ran out of chips; empty when there are none. Absent only from an older table service, which holds no seat. */
   holds?: SeatHoldView[];
   hand: PublicHandView | null;
   lastResult: HandResultView | null;

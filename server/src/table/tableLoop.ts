@@ -314,7 +314,8 @@ export class TableLoop {
       houseBots: [...this.#houseBots].filter((bot) => !this.#botsOut.has(bot)).length,
       seats,
       pending: this.#pending.map(({ owner: _owner, ...view }) => view),
-      ...this.#holdsView(),
+      // Always sent, also when empty: its presence tells the page that this table service holds seats.
+      holds: this.#seatHolds.view(),
       hand: this.#play?.publicView() ?? null,
       lastResult: this.#lastResult,
       handsPlayed: this.#handsPlayed,
@@ -543,12 +544,6 @@ export class TableLoop {
   releaseSeat(owner: Address): Reply {
     this.#seatHolds.release(owner);
     return OK;
-  }
-
-  /** Absent without a hold, so a table without one publishes what it always did. */
-  #holdsView(): Pick<PublicTableState, "holds"> {
-    const holds = this.#seatHolds.view();
-    return holds.length === 0 ? {} : { holds };
   }
 
   #holdSeat(seat: number, owner: Address): void {

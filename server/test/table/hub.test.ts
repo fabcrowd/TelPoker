@@ -168,7 +168,7 @@ describe("TableHub", () => {
     await other.send({ type: "releaseSeat", table: 1 });
     expect(loop.state().holds).toHaveLength(1);
     await c.send({ type: "releaseSeat", table: 1 });
-    expect(loop.state().holds).toBeUndefined();
+    expect(loop.state().holds).toEqual([]);
   });
 
   it("replays state to a reconnecting owner and counts it online again", async () => {
