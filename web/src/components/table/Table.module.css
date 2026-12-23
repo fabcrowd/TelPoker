@@ -110,10 +110,13 @@
 .takeSeat { z-index: 2; }
 /* "Take this seat" is longer than a phone's 80 px plate is wide, so there it takes two lines. */
 :global(.tp-stage.portrait) .takeSeat { white-space: normal; line-height: 1.15; }
-/* The taller plate is centred on the seat's spot, which at the top of the felt pushed the bot's tag above it. The seat moves down,
-   and the button takes the stack line's room, so that the action tag under the plate still clears the pot. */
+/* Every seat, tag, bet and dealer position is tuned to the plate as it is without the button, so the button takes the stack line's
+   room. On the wide stage it is as high as that line (.tp-stage .tp-plate .stack in lamplight.css); the 44 px tap area stays. */
+:global(.tp-plate):has(.takeSeat) :global(.stack) { display: none; }
+:global(.tp-stage:not(.portrait)) .takeSeat { min-height: 0; height: calc(1.15 * max(22px, calc(18px / var(--fit, 1)))); vertical-align: top; }
+/* The phone's two lines are taller than the stack line. At the top of the felt the taller plate, centred on the seat's spot, pushed
+   the bot's tag above the felt, so there the seat moves down. */
 :global(.tp-stage.portrait .tp-seat[data-side="t"]):has(.takeSeat) { translate: 0 12px; }
-:global(.tp-stage.portrait .tp-seat[data-side="t"]):has(.takeSeat) :global(.stack) { display: none; }
 /* No room for the word beside an enlarged stack; the table has one currency. */
 :global(.tp-stage.portrait) .unit, :global(.tp-stage[data-tight="true"]) .unit { display: none; }
 .notice { position: absolute; top: 10px; left: 50%; translate: -50% 0; z-index: 22; max-width: calc(100% - 24px); padding: 10px 14px; border-radius: var(--r-m); background: var(--ink-700); border: 1px solid var(--line-strong); font-size: 14px; box-shadow: var(--shadow-2); }

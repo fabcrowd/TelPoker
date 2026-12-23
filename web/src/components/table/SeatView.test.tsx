@@ -47,8 +47,19 @@ describe("SeatView feedback", () => {
   it("on a phone makes room at a top seat with the Take button, so its BOT tag stays on the felt", () => {
     const css = readFileSync("src/components/table/Table.module.css", "utf8");
     expect(css).toMatch(/^:global\(\.tp-stage\.portrait \.tp-seat\[data-side="t"\]\):has\(\.takeSeat\) \{ translate: 0 \d+px; \}/m);
-    // Moving alone would run the action tag under the plate into the pot: the button also takes the stack line's room.
-    expect(css).toMatch(/^:global\(\.tp-stage\.portrait \.tp-seat\[data-side="t"\]\):has\(\.takeSeat\) :global\(\.stack\) \{ display: none; \}/m);
+  });
+
+  // Every seat, tag, bet and dealer position is tuned to the plate without the button.
+  it("gives the Take button the room of the stack line, so the plate keeps its height", () => {
+    render(<SeatView {...base} seat={{ ...seat!, bot: true }} take />);
+    // The figure stays in the page, unseen: the browser run reads a seat's stack to know that it is occupied.
+    expect(screen.getByTestId("seat-0-plate").contains(screen.getByTestId("seat-0-stack"))).toBe(true);
+    const css = readFileSync("src/components/table/Table.module.css", "utf8");
+    expect(css).toMatch(/^:global\(\.tp-plate\):has\(\.takeSeat\) :global\(\.stack\) \{ display: none; \}/m);
+    const lamp = readFileSync("src/app/table/lamplight.css", "utf8");
+    const size = /^\.tp-stage \.tp-plate \.stack \{ font-size: (.+); \}/m.exec(lamp)?.[1];
+    expect(size).toBeDefined();
+    expect(css).toContain(`:global(.tp-stage:not(.portrait)) .takeSeat { min-height: 0; height: calc(1.15 * ${size}); vertical-align: top; }`);
   });
 
   it("draws the Take button above the bot's cards, which lie over its edge on a phone", () => {
