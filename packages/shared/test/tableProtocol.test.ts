@@ -47,6 +47,17 @@ describe("client message schemas", () => {
     for (const bad of bads) expect(clientMessageSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
   });
 
+  it("takes a claim with or without a claim id, keeps the id, and refuses a bad one", () => {
+    const bare = { type: "claimSeat", table: 1, seat: 2 };
+    expect(clientMessageSchema.parse(bare)).toEqual(bare);
+    for (const claimId of ["3b9d6f0a-1c2e-4f5a-9b8c-7d6e5f4a3b2c", "a", "A1-".padEnd(64, "z")]) {
+      expect(clientMessageSchema.parse({ ...bare, claimId })).toEqual({ ...bare, claimId });
+    }
+    for (const claimId of ["", "a".repeat(65), "a b", "a_b", "a.b", 7]) {
+      expect(clientMessageSchema.safeParse({ ...bare, claimId }).success, JSON.stringify(claimId)).toBe(false);
+    }
+  });
+
   it("binds the sign-in text to the chain, the contract and the nonce", () => {
     const base = { chainId: 2017, handLedger: "0x00000000000000000000000000000000000000A1" as const, nonce: "n1" };
     const text = tableAuthMessage(base);

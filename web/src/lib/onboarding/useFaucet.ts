@@ -27,7 +27,7 @@ const FAUCET_RETRIES = 3;
 
 /** True while pressing the claim button would send something. */
 export const claimOpen = ({ faucet, watch }: Pick<Faucet, "faucet" | "watch">): boolean =>
-  faucet !== null && faucet.enabled && faucet.available && faucet.claim === null && watch !== "waiting";
+  faucet !== null && faucet.enabled && faucet.available && !faucet.failed && faucet.claim === null && watch !== "waiting";
 
 /** True from the press until the claim's outcome is known. */
 export const claimOnItsWay = ({ busy, watch }: Pick<Faucet, "busy" | "watch">): boolean => busy || watch === "waiting";
@@ -50,7 +50,8 @@ export function useFaucet(address: string | null, { enabled = true, onClaimed }:
     setSent(true);
     notify.current?.();
   }, []);
-  const { watch, start, stop } = useClaimWatch(arrived);
+  // `setFaucet` keeps one identity, as the watch needs.
+  const { watch, start, stop } = useClaimWatch(arrived, setFaucet);
 
   // Another account: nothing of the last one's claim is its own.
   useEffect(() => {

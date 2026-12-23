@@ -12,7 +12,7 @@ Owner's words: "enable customizable PFPs in settings".
 - [x] Server: migration `005_player_portrait.sql`, `PATCH /api/me/profile` sets and clears it, profiles, leaderboard, lobby and table seats carry it, a seated player's change reaches the table without a restart
 - [x] Web: `Portrait` draws a chosen code and is unchanged for everyone else; the editor in the account settings; the portrait on the profile panel; the code passed at the table, lobby and leaderboard
 - [x] Proofs: `npm run check`, `npm run e2e` (new portrait test and the signed-in `/account` layout test at desktop and phone size), a fork run of the table page for the layout check
-- [ ] Cold review of the diff, pull request, merge after CI
+- [x] Cold review of the diff, pull request, merge after CI (PR #22, merged 2026-12-23 as `97669a2`)
 - [ ] Not done by the session (deploy is outside its grant): the API host needs the new server image (it applies migration 005 at start). Until then the site hides the Portrait row, because the older server sends no `portrait` field.
 
 ## Goal (owner, 2026-12-23, overnight): ten debugging rounds, and the other sessions' work finalized
@@ -61,6 +61,18 @@ Owner's words: "the dealer should flip each card, ensure the graphics do that", 
 - [x] Browser proof on the fork with the layout check
 - [x] Deploy: web live on merge; the host runs server image `be63c4a`
 - [ ] Watch one real all-in and one real Show on telcoinpoker.com
+
+## Goal (owner, 2026-12-23): build the leftovers of the day
+
+Owner's words: "make a plan to build all of these leftovers ... build to full completion and identify any errors along the way". The plan was audited against the code before any work started; the audit changed four of the six designs.
+
+- [x] The claim's failure text names the faucet once, and an account whose only transfer failed sees no claim button (`failed` on `GET /api/faucet`)
+- [x] Taking a bot's seat: the remembered amount belongs to one claim (`claimId`), and no "held for you" flash before the automatic buy-in
+- [x] The cashier's guard against the same withdrawal twice is kept across a reload, per account; a malformed stored record is ignored
+- [ ] Hosted proof walks make no claim by default (`--claim` to make it) — branch `tooling-leftovers`
+- [ ] `launch:drain` returns the test TEL of the faucet, gift and bot keys; the fork rehearsal drains and then moves to a second deployment; runbook `docs/LAUNCH.md` section 9a — branch `tooling-leftovers`
+- [ ] On the host: a server image with these (the page's part works against an older server and shows nothing new until then)
+- [ ] Not built: a way out for a player still seated on the old contracts after a move (no page and no operator tool; the runbook says to wait until every seat is empty)
 
 ## Goal (owner, 2026-12-23): a player takes a bot's seat
 

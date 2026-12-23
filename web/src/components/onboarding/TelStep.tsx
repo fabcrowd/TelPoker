@@ -23,7 +23,7 @@ export function TelStep({ onboarding, signedIn, network }: { onboarding: Onboard
       {onboarding.states.tel === "attention" ? <p>That is less than the smallest buy-in here needs.</p> : null}
       <p>Test TEL has no value and is only for play.</p>
       {rate ? <p>{rate}</p> : null}
-      {onboarding.faucet?.enabled === true && onboarding.faucet.available && onboarding.faucet.claim === null && onboarding.claiming.refusal === null ? <p>This site sends them to your wallet. You do not need a faucet.</p> : null}
+      {onboarding.faucet?.enabled === true && onboarding.faucet.available && !onboarding.faucet.failed && onboarding.faucet.claim === null && onboarding.claiming.refusal === null ? <p>This site sends them to your wallet. You do not need a faucet.</p> : null}
       <ClaimTel {...onboarding.claiming} stuck={onboarding.states.tel === "attention"} signedIn={signedIn} network={network} />
     </Step>
   );

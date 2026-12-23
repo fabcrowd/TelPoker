@@ -172,7 +172,7 @@ export function useOnboarding(network: TelcoinNetwork, me: MyAccount | null, tab
     lobbyWei: balances.value?.lobby ?? null,
     neededWei: neededWei(tables),
     claimed: faucet !== null && faucet.claim !== null,
-    claimable: faucet === null ? null : faucet.enabled && faucet.available,
+    claimable: faucet === null ? null : faucet.enabled && faucet.available && !faucet.failed,
     seated: seatedAt !== null,
   });
   const settled = wallet.kind !== "checking" && balances.value !== undefined && (wallet.kind === "none" || chainRead) && faucet !== null;
