@@ -232,5 +232,5 @@ export async function cashOut(ctx: Ctx, table: TableInfo): Promise<void> {
     claimWei: ctx.claimWei, gasPaid, net, lobbyWei: await lobbyOf(table.reader, p.address), walletWei,
     sent: p.wallet.sent.length, nonce: await ctx.client.getTransactionCount({ address: p.address }),
   }), "cash out");
-  ctx.ok(`9. cash out: withdrew ${withdrawn} wei; PlayerVault holds 0 for the newcomer; wallet ${walletWei} wei = claim ${ctx.claimWei} - gas ${gasPaid} + hands ${net} (${p.wallet.sent.length} wallet transactions)`);
+  ctx.ok(`9. cash out: withdrew ${withdrawn} wei; PlayerVault holds 0 for the newcomer; wallet ${walletWei} wei = ${ctx.makeClaim ? "claim" : "funding"} ${ctx.claimWei} - gas ${gasPaid} + hands ${net} (${p.wallet.sent.length} wallet transactions)`);
 }

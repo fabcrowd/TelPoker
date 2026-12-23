@@ -96,9 +96,17 @@ The server file now also holds:
 
 The bots file is for the bot process only. It holds `TELCOIN_NETWORK`, `HAND_LEDGER_ADDRESS`, `PLAYER_VAULT_ADDRESS`, `TABLE_RPC_URL`, `BOT_API_ORIGIN`, `BOT_WEB_ORIGIN` and `HOUSE_BOT_KEYS` (secret; the same shape as `HOUSE_BOTS`, with private keys in place of addresses).
 
-`launch:sweep` does not return TEL from the faucet or the bots. It stays in their wallets and lobby balances.
+`launch:sweep` does not return TEL from the faucet, the gift wallet or the bots. `launch:drain` does, once their processes are stopped:
 
-**Table votes.** Players can vote to remove a house bot and to double the blinds (PLAN §3.12 "Votes"). They appear when the host runs a server image that has them. Votes on bots work with the present contracts. Votes on blinds need a `HandLedger` deployed on 2026-12-23 or later: on an earlier one the page says that the blinds cannot change. A new `HandLedger` means a new deployment (section 3) with a new `PlayerVault`, so pause the old one first and leave its withdraw path open to its owners. The held seat after a lost stack and the out-of-chips popup (PLAN §3.12 "Out of chips") also appear only when the host runs a server image that has them.
+```
+npm run launch:drain -- --return-to <your address> --server-stopped --bots-stopped --admin-stopped --dry-run
+```
+
+Read what it would move, then run it again without `--dry-run`. A bot leaves its seat and withdraws its lobby balance with its own key, then each wallet sends what it holds, less the gas of that transfer. The most that can stay in a wallet is 21,000 gas at the fee the transfer offered. `--return-to` must be checksummed and none of the drained keys. `--keys faucet,gifts,bots` is the default; `relayer` and `operator` are drained only when named, because a live deployment needs their gas. `--admin-stopped` is needed while `gifts` is in the set. It reads the current deployment record, so run it before a new deployment replaces that record (section 9a).
+
+A bot without enough gas to leave is not drained: the command prints what it needs and the `launch:fund-bots` line, drains the others and ends with code 1. It refuses a key with a transaction waiting for a block, and sends nothing at all while a bot's table has a hand open.
+
+**Table votes.** Players can vote to remove a house bot and to double the blinds (PLAN §3.12 "Votes"). They appear when the host runs a server image that has them. Votes on bots work with the present contracts. Votes on blinds need a `HandLedger` deployed on 2026-12-23 or later: on an earlier one the page says that the blinds cannot change. A new `HandLedger` means a new deployment with a new `PlayerVault`: follow section 9a. The held seat after a lost stack and the out-of-chips popup (PLAN §3.12 "Out of chips") also appear only when the host runs a server image that has them.
 
 ## 4. DNS records at Spaceship
 
@@ -280,6 +288,55 @@ The script refuses while the server runs. The old database stays under another n
 Netlify deploys the web app from the same push by itself. When the web app needs something new from the server, update the server first.
 
 **Go back to the version before.** Set `SERVER_IMAGE` to the earlier SHA and run `dc up -d`. Database changes are not undone: the server only adds migrations. If the newer version changed the database in a way the older one cannot use, restore the backup from step 1 as well. On Netlify, open Deploys, pick the earlier one and publish it.
+
+## 9a. Moving to a new deployment
+
+A contract change needs a new deployment: new contracts, a new relayer and so a new set of keys. Nothing is copied from the old contracts. Money left in the old `PlayerVault` stays there until its owner withdraws it. Votes to double the blinds are one reason to move: the contracts deployed on Adiri before 2026-12-23 have no `setBlindLevel`.
+
+`npm` commands run on your own machine. `dc` commands run on the host. `npm run launch:rehearse:fork` rehearses the drain, the second deployment with `--again` and a withdrawal from the first vault afterwards. It does not rehearse the host, Netlify or the players' part.
+
+**Before the day**
+
+1. Put a server image that matches the new contracts on the host first (section 9, "Update to a new version").
+2. Tell players the time, and ask them to leave their seats by then. There is no tool for an announcement: post it in the player chat.
+
+**Empty the seats.** Do this while the server still runs. A graceful stop finishes or abandons the running hand and sweeps, and it removes nobody from a seat. The page's earlier-vault panel offers lobby balances only, so a stack left in a seat is hard to reach after the move.
+
+3. `npm run launch:pause`. Proves: no deposit, no buy-in and no new hand. Players see that money cannot come in; leaving and withdrawing work.
+4. `dc --profile bots stop bots`. Each bot leaves its table through the running server.
+5. Wait for players to leave. The server removes a player who has been offline for 60 s to the lobby balance, while no hand can open. To remove the ones who keep the page open, run `dc stop caddy`, wait two minutes, then `dc start caddy`; the site's API is down meanwhile, and a page that reconnects before the server stops keeps any seat it still has.
+6. `npm run launch:status`. Go on only when every table says `every seat is empty`. There is no operator tool that removes one seat.
+
+**Stop and take the old money back**
+
+7. `dc stop server admin`. The last lines of `dc logs server` must not say `stopped with the hand still open`; if they do, start the server again, let it end or void the hand, and stop it.
+8. `npm run launch:sweep -- --server-stopped`. Proves: rake is in the treasury and hand fees are in the relayer. It normally finds nothing, because the server sweeps as it stops.
+9. `npm run launch:drain -- --return-to <your address> --server-stopped --bots-stopped --admin-stopped --dry-run`, then the same without `--dry-run`. Proves: the faucet, gift wallet and bots hold dust only. Leave the relayer and the operator out here.
+10. `npm run launch:status`. Note the old `PlayerVault` address (also `contracts.vault` in `infra/launch/deployment.adiri.json`). Then decide whether the old server will ever be started again, for example for a seat somebody still holds: start it with `dc start server` now, because it removes an offline player after 60 s, then repeat steps 7 and 8. Only when the answer is no, take the old relayer's and operator's test TEL: `npm run launch:drain -- --return-to <your address> --server-stopped --bots-stopped --keys relayer,operator`. Do it before step 11: after step 14 the command cannot reach the old keys. A server started later has no gas to remove anyone until `npm run launch:fund-operator` and `npm run launch:fund-relayer -- --amount <TEL>` have paid it, with the old keys and the old record still in place. The old compliance signer's gas and the treasury's rake stay in the kept keys; no command returns them.
+
+**Deploy**
+
+11. Move the old keys aside: rename `.telcoinpoker/launch/adiri` in your home folder to `adiri-old`. Keep it: these are the only keys that can unpause or flag on the old contracts. Do not unpause them.
+12. `npm run launch:keygen`, then copy the new files to offline storage.
+13. `npm run launch:fund-operator`, with `-- --amount <TEL>` to add what the faucet, bots and gift wallet will get.
+14. `npm run launch:deploy -- --again`. It creates every table of `infra/launch/adiri.json` and writes the new record. The old record is kept beside it as `deployment.adiri.<block>.json`. Commit both.
+15. `npm run launch:fund-faucet -- --amount <TEL>`, `npm run launch:fund-bots -- --amount <TEL>` and, when the dashboard gives chips, `npm run launch:fund-gifts -- --amount <TEL>`.
+16. `npm run launch:env -- --out <server file> --bots-out <bots file> --api-origin https://api.telcoinpoker.com --web-origin https://telcoinpoker.com`
+
+**Start**
+
+17. On the host, copy the server file's lines over the same names in `infra/.env` and the bots file into `infra/.env.bots`. Set `ADMIN_GIFT_KEY` by hand from the new `gifts.key`. Then delete both files.
+18. `dc up -d`, then `dc --profile bots up -d bots`. Check `/readyz` (section 7, step 9).
+19. In Netlify, set `NEXT_PUBLIC_EARLIER_VAULTS` to the old `PlayerVault` address (several are separated by commas), and deploy again (section 5).
+20. `npm run launch:status`. Proves: the new contracts, tables, seats, faucet and bots, with no problem found.
+
+**What players see afterwards**
+
+- Usernames, statistics and chat stay: the database is the same.
+- Lobby balances start at zero. In the table page's cashier, "Balance in an earlier vault" offers Withdraw for what a wallet left in the old vault. Only the owner can take it.
+- The first deposit or buy-in asks the wallet to authorize a session key again.
+- An account that already claimed test TEL cannot claim again, because the claim is remembered in the database, unless the claim amount (`FAUCET_CLAIM_WEI`) is raised: then it can claim the difference.
+- A seat left on the old `HandLedger` is not shown anywhere. Its owner can still call `requestLeaveDirect(table)` on the old ledger from their own wallet, with a block explorer or a script, and then withdraw from the old vault. There is no page for that call, and no operator tool: this is a known gap. Avoid it by going on from step 6 only when `npm run launch:status` shows `every seat is empty` for every table.
 
 ## 10. When something goes wrong
 

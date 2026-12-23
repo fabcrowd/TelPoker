@@ -1,6 +1,7 @@
 // The newcomer's way from no wallet to a seat, in a browser.
 // `--fork` (npm run adiri:newcomer:fork) builds its own site on an anvil fork of Adiri and audits the chain afterwards.
 // `--site <origin> --api <origin> --return-to <address>` drives the same steps against a running site on the real chain.
+// There the newcomer is funded from the test wallet; `--claim` makes the site's claim instead (capped per network per day).
 // `--recover <runId> --api <origin> --return-to <address>` gets a crashed run's TEL back; `--fail-after-sit` (fork only)
 // fails a run on purpose to prove that recovery.
 import { join } from "node:path";
@@ -25,12 +26,12 @@ import { HandWatcher } from "../src/table/browser/handWatch.js";
 import { launchChrome, watchPage } from "../src/table/browser/launch.js";
 import type { Player } from "../src/table/browser/player.js";
 import { handNumberOf } from "../src/table/browser/snapshot.js";
-import { parseNewcomerArgs, type NewcomerArgs } from "../src/table/browser/newcomer/args.js";
+import { claimsOnSite, parseNewcomerArgs, type NewcomerArgs } from "../src/table/browser/newcomer/args.js";
 import { openNewcomer, openPage, type Ctx, type TableInfo } from "../src/table/browser/newcomer/context.js";
 import { runSteps } from "../src/table/browser/newcomer/flow.js";
 import { auditFork } from "../src/table/browser/newcomer/forkAudit.js";
 import { startForkStack, tableInfos, type ForkChain, type Stack } from "../src/table/browser/newcomer/forkStack.js";
-import { hostedClaim, hostedTables } from "../src/table/browser/newcomer/hosted.js";
+import { hostedClaim, hostedFunding, hostedTables } from "../src/table/browser/newcomer/hosted.js";
 import { LayoutLog } from "../src/table/browser/newcomer/layoutLog.js";
 import { DELIBERATE_FAILURE } from "../src/table/browser/newcomer/playSteps.js";
 import { recover, transferCost } from "../src/table/browser/newcomer/recovery.js";
@@ -87,17 +88,23 @@ async function forkSite(run: Run): Promise<Site> {
   };
 }
 
+async function fundingWei(api: string): Promise<bigint> {
+  const { wei, fromSite } = await hostedFunding(api);
+  if (!fromSite) print(`The site's faucet names no amount: funding with the launch config's faucetClaimWei, ${wei} wei.`);
+  return wei;
+}
+
 async function realSite(run: Run, args: Extract<NewcomerArgs, { mode: "hosted" }>): Promise<Site> {
   const client = createReadClient("real");
   run.keys = generateRunKeys(2);
   print(`Run ${run.keys.runId}: hosted run; the newcomer's key is stored outside the repo, never printed.`);
-  const [tables, claimWei] = await Promise.all([hostedTables(args.api, client), hostedClaim(args.api)]);
+  const [tables, claimWei] = await Promise.all([hostedTables(args.api, client), args.claim ? hostedClaim(args.api) : fundingWei(args.api)]);
   run.tables = tables;
   const [newcomer, probe] = run.keys.players;
   return { mode: "real", site: args.site, apiBase: args.api, client, tables, claimWei, newcomerKey: newcomer!.wallet, probeKey: probe!.wallet };
 }
 
-async function context(run: Run, site: Site, headed: boolean, failAfterSit: boolean): Promise<Ctx> {
+async function context(run: Run, site: Site, headed: boolean, failAfterSit: boolean, makeClaim: boolean): Promise<Ctx> {
   run.shotsDir = join(RESULTS_ROOT, site.mode, failAfterSit ? "newcomer-recovery-shots" : "newcomer-shots");
   const shot = screenshotter(run.shotsDir, print);
   const browser = await launchChrome(headed);
@@ -118,7 +125,7 @@ async function context(run: Run, site: Site, headed: boolean, failAfterSit: bool
     run.oks.push(line);
     print(`ok: ${line}`);
   };
-  return { ...site, browser, newcomer, chains, layout: run.layout, probe, print, ok, shot, failAfterSit, notChecked: run.notChecked, log: run.log };
+  return { ...site, browser, newcomer, chains, layout: run.layout, probe, print, ok, shot, failAfterSit, makeClaim, notChecked: run.notChecked, log: run.log };
 }
 
 /** One spectator page per table, so every hand of the run is seen by some page. */
@@ -261,7 +268,7 @@ async function main(): Promise<number> {
   let failure: string | undefined;
   try {
     const site = args.mode === "fork" ? await forkSite(run) : await realSite(run, args);
-    const ctx = await context(run, site, args.headed, failAfterSit);
+    const ctx = await context(run, site, args.headed, failAfterSit, claimsOnSite(args));
     const seen = args.mode === "fork" ? await watchTables(run, ctx) : new Set<string>();
     try {
       const proof = await runSteps(ctx);
