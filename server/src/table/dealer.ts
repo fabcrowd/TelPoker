@@ -1,5 +1,6 @@
 // The dealer of one hand. The server seed and the undealt cards live here and nowhere else: they leave this module
-// only through revealSeed (for `settle`), holeFor (to one seat) and board (as each street is posted). The class
+// only through revealSeed (for `settle`), holeFor (to one seat; the hand tables it for everyone once an all-in hand has its
+// whole board on the chain) and board (as each street is posted). The class
 // keeps them in private fields and refuses to serialize, so a log line or a JSON response cannot carry them.
 import { randomBytes } from "node:crypto";
 import { deal, deriveDeck, holeCommitment, holeSalt } from "@telcoinpoker/shared";

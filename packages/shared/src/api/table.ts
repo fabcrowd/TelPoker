@@ -67,6 +67,17 @@ export const leaveMessageSchema = z.object({
   deadline: deadlineSeconds,
   signature: signatureString,
 });
+/**
+ * Turns cards of the hand that just ended face up for the whole table; everything else stays mucked. Not signed: it moves no chips, and
+ * the connection has proved the session key. A card once shown stays shown.
+ */
+export const showCardsMessageSchema = z.object({
+  type: z.literal("showCards"),
+  table: tableId,
+  handId: handIdString,
+  /** Which of the two cards to show, in the order of the player's own hand. */
+  cards: z.tuple([z.boolean(), z.boolean()]).refine(([a, b]) => a || b, { message: "name at least one card" }),
+});
 /** What a table can vote on: sending a house bot away, or doubling the blinds. */
 export const motionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("removeBot"), seat: seatNumber }),
@@ -84,6 +95,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   actionMessageSchema,
   buyInMessageSchema,
   leaveMessageSchema,
+  showCardsMessageSchema,
   startVoteMessageSchema,
   castVoteMessageSchema,
   pingMessageSchema,
@@ -95,6 +107,7 @@ export type ClientSeedMessage = z.output<typeof seedMessageSchema>;
 export type ClientActionMessage = z.output<typeof actionMessageSchema>;
 export type ClientBuyInMessage = z.output<typeof buyInMessageSchema>;
 export type ClientLeaveMessage = z.output<typeof leaveMessageSchema>;
+export type ClientShowCardsMessage = z.output<typeof showCardsMessageSchema>;
 export type ClientStartVoteMessage = z.output<typeof startVoteMessageSchema>;
 export type ClientCastVoteMessage = z.output<typeof castVoteMessageSchema>;
 export type Motion = z.output<typeof motionSchema>;
@@ -149,6 +162,11 @@ export interface PublicSeatView {
   committed: string;
   /** A house bot: a program the operator runs. It is labeled wherever the seat is shown. */
   bot: boolean;
+  /**
+   * The seat's cards, tabled before the hand has settled. Present only in an all-in hand that nobody can bet in any more, and only once
+   * the whole board is on the chain. Absent from a server that does not table hands.
+   */
+  hole?: [number, number];
 }
 
 export interface LegalView {
@@ -228,6 +246,11 @@ export interface HandResultSeat {
   folded: boolean;
   /** Null when the hand was voided before the deal. */
   hole: [number, number] | null;
+  /**
+   * Which of the two cards lie face up at the table; the others are mucked. Every card is public on the chain once the hand has settled,
+   * so this is table manners and not secrecy. Absent from a server without muck and show: every hand that was not folded is face up.
+   */
+  shown?: [boolean, boolean];
   committed: string;
   payout: string;
   /** Wei this seat paid as hand fee and did not get back: "0" with no fee or after a void. Optional for older clients. */

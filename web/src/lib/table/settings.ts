@@ -18,9 +18,11 @@ export interface TableSettings {
   muted: boolean;
   /** Table amounts in TEL or in big blinds (UI-DESIGN 3.5). The cashier and the receipt always show TEL. */
   units: "tel" | "bb";
+  /** My cards after a hand that the rules let me muck: ask every time, muck them, or show them when I did not fold. */
+  afterHand: "ask" | "muck" | "show";
 }
 
-export const DEFAULT_SETTINGS: TableSettings = { felt: "teal", deck: "4c", cards: "m", view: "seat", motion: "normal", sound: false, muted: false, units: "tel" };
+export const DEFAULT_SETTINGS: TableSettings = { felt: "teal", deck: "4c", cards: "m", view: "seat", motion: "normal", sound: false, muted: false, units: "tel", afterHand: "ask" };
 const STORAGE_KEY = "tp-table-settings";
 
 const FELTS: readonly string[] = ["teal", "green", "blue", "wine", "slate"];
@@ -39,6 +41,7 @@ export function parseSettings(raw: string | null): TableSettings {
       sound: v.sound === true,
       muted: v.muted === true,
       units: v.units === "bb" ? "bb" : "tel",
+      afterHand: v.afterHand === "muck" || v.afterHand === "show" ? v.afterHand : "ask",
     };
   } catch {
     return DEFAULT_SETTINGS;

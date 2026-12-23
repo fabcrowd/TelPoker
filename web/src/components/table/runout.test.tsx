@@ -1,12 +1,12 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { HandResultView, PublicTableState } from "@telcoinpoker/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { emptyTracker, type ActionTracker, type LogEntry } from "../../lib/table/actionLog";
+import { emptyTracker, type ActionTracker } from "../../lib/table/actionLog";
 import { tableState } from "../../lib/table/fixtures";
 import { forceReducedMotion, setMotionMode } from "../../lib/table/motion";
 import { DEFAULT_SETTINGS } from "../../lib/table/settings";
 import { sound } from "../../lib/table/sound";
-import { bettingClosed } from "./runout";
+import { bettingClosed, runoutPlan } from "../../lib/table/runout";
 import { useChoreo } from "./useChoreo";
 
 const NOW = 1_700_000_000_000;
@@ -41,11 +41,15 @@ afterEach(() => {
 
 interface Props { tracker: ActionTracker; result: HandResultView | null; heroTurn: boolean }
 const start: Props = { tracker: { ...emptyTracker(), batch: 1 }, result: null, heroTurn: false };
-const mount = (mySeat: number | null = 0, settings = DEFAULT_SETTINGS) =>
-  renderHook((p: Props) => useChoreo({ current: stage }, p.tracker, p.result, mySeat, p.heroTurn, settings, geo, 10n ** 15n), { initialProps: start });
-const streets = (batch: number, last: PublicTableState, ...n: number[]): ActionTracker => ({
-  ...emptyTracker(), batch, last, fresh: n.map((street): LogEntry => ({ type: "street", street, board: [] })),
-});
+const from = (cards: number): Props => ({ ...start, tracker: boardOf(1, cards) });
+const mount = (mySeat: number | null = 0, settings = DEFAULT_SETTINGS, initialProps = start) =>
+  renderHook((p: Props) => useChoreo({ current: stage }, p.tracker, p.result, mySeat, p.heroTurn, settings, geo, 10n ** 15n), { initialProps });
+const BOARD = [1, 2, 3, 4, 5];
+/** A tracker whose last state has `cards` board cards; `closed` makes both seats all in, and `holes` tables their hands. */
+const boardOf = (batch: number, cards: number, closed = true, holes = false): ActionTracker => {
+  const seats = seatsAllIn(closed, closed).map((s) => (holes ? { ...s, hole: [10 + s.seat, 20 + s.seat] as [number, number] } : s));
+  return { ...emptyTracker(), batch, last: table({ street: cards < 3 ? 0 : cards - 2, board: BOARD.slice(0, cards) }, seats) };
+};
 const backs = (): number => stage.querySelectorAll(".tp-sweat-card").length;
 
 describe("when no more betting is possible", () => {
@@ -59,42 +63,61 @@ describe("when no more betting is possible", () => {
 });
 
 describe("the all-in run-out", () => {
-  it("keeps each card face down for 700 ms, one card after the other", () => {
+  it("turns each card by itself: 700 ms face down, one street after the other, from before the flop", () => {
     const card = vi.spyOn(sound, "card");
-    const { rerender } = mount();
-    act(() => rerender({ ...start, tracker: streets(2, table({ street: 3 }, seatsAllIn(true, true)), 2, 3) }));
-    expect(backs()).toBe(2);
-    act(() => void vi.advanceTimersByTime(699));
-    expect(card).not.toHaveBeenCalled();
-    act(() => void vi.advanceTimersByTime(1));
-    expect(card).toHaveBeenCalledTimes(1);
-    act(() => void vi.advanceTimersByTime(999));
-    expect(card).toHaveBeenCalledTimes(1);
-    act(() => void vi.advanceTimersByTime(1));
-    expect(card).toHaveBeenCalledTimes(2);
-    act(() => void vi.advanceTimersByTime(300));
+    const { rerender } = mount(0, DEFAULT_SETTINGS, from(0));
+    act(() => rerender({ ...start, tracker: boardOf(2, 5) }));
+    expect(backs()).toBe(5);
+    // The flop at 700, 860 and 1020; the turn 700 after the last flop card has turned (1280); the river after that.
+    for (const [ms, turned] of [[699, 0], [1, 1], [159, 1], [1, 2], [160, 3], [959, 3], [1, 4], [959, 4], [1, 5]] as const) {
+      act(() => void vi.advanceTimersByTime(ms));
+      expect(card, `after ${ms} more ms`).toHaveBeenCalledTimes(turned);
+    }
+    act(() => void vi.advanceTimersByTime(130));
     expect(backs()).toBe(0);
   });
 
-  it("does not wait on a normal street, or with motion off", () => {
-    const { rerender } = mount();
-    act(() => rerender({ ...start, tracker: streets(2, table({ street: 2 }), 2) }));
+  it("turns the tabled hands before the first card", () => {
+    const { cards, totalMs } = runoutPlan(3, 5, 2);
+    expect(cards).toEqual([{ index: 3, turnAt: 1700 }, { index: 4, turnAt: 2660 }]);
+    expect(totalMs).toBe(2920);
+    expect(runoutPlan(3, 5, 0).cards[0]?.turnAt).toBe(700);
+    setMotionMode("off");
+    expect(runoutPlan(0, 5, 2).totalMs).toBe(0);
+  });
+
+  it("does not wait on a normal street, but still turns every card by itself", () => {
+    const card = vi.spyOn(sound, "card");
+    const { rerender } = mount(0, DEFAULT_SETTINGS, { ...start, tracker: boardOf(1, 0, false) });
+    act(() => rerender({ ...start, tracker: boardOf(2, 3, false), heroTurn: true }));
+    expect(backs()).toBe(3);
+    act(() => void vi.advanceTimersByTime(240));
+    expect(card).toHaveBeenCalledTimes(1);
+    act(() => void vi.advanceTimersByTime(160));
+    expect(card).toHaveBeenCalledTimes(2);
+    act(() => void vi.advanceTimersByTime(290));
+    expect(card).toHaveBeenCalledTimes(3);
+    expect(backs()).toBe(0);
+  });
+
+  it("covers nothing with motion off, and nothing that lay there when the page loaded", () => {
+    const off = mount(0, { ...DEFAULT_SETTINGS, motion: "off" }, from(0));
+    act(() => off.rerender({ ...start, tracker: boardOf(2, 5) }));
     expect(backs()).toBe(0);
     cleanup();
-    const off = mount(0, { ...DEFAULT_SETTINGS, motion: "off" });
-    act(() => off.rerender({ ...start, tracker: streets(2, table({ street: 2 }, seatsAllIn(true, true)), 2) }));
+    mount(0, DEFAULT_SETTINGS, from(5));
     expect(backs()).toBe(0);
   });
 
   it("ends at once for a result, for the hero's turn, and on a press on the felt", () => {
     const result: HandResultView = { handId: "4", voided: false, board: [], rake: "0", uncalled: "0", seats: [] };
-    const waiting = { ...start, tracker: streets(2, table({ street: 3 }, seatsAllIn(true, true)), 3) };
+    const waiting = { ...start, tracker: boardOf(2, 5) };
     for (const end of [
       (rerender: (p: Props) => void) => rerender({ ...waiting, result }),
       (rerender: (p: Props) => void) => rerender({ ...waiting, heroTurn: true }),
       () => void stage.dispatchEvent(new Event("pointerdown")),
     ]) {
-      const { rerender } = mount();
+      const { rerender } = mount(0, DEFAULT_SETTINGS, from(4));
       act(() => rerender(waiting));
       expect(backs()).toBe(1);
       act(() => end(rerender));

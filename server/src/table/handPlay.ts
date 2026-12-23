@@ -31,6 +31,7 @@ import {
 import { bytesToHex, encodeAbiParameters, recoverTypedDataAddress, type Address, type Hex } from "viem";
 import { HandDealer, type RandomSource } from "./dealer";
 import { blindAction, describeAction, potViews, publicHand, seatOverlays, type ActiveTurn, type SeatOverlay } from "./handView";
+import { allInRunOut, shownAtShowdown } from "./showdown";
 import { dueAtMs, SupersededError, sendTimeGated } from "./timeGate";
 import { safeReason, type ActCall, type ActedEvent, type BlockTime, type ChainAdapter, type HandSnapshot, type LoopOptions, type OnChainTableConfig, type SettledHand, type StreetDeal, type TableSink } from "./types";
 
@@ -79,7 +80,7 @@ export type HandOutcome =
   /** The table stops and the hand did not end within the grace: it stays open on the chain, where players can time it out or void it. */
   | { kind: "abandoned" }
   /** `settledAtMs`: the server's clock when settle was confirmed. */
-  | { kind: "settled"; rake: bigint; result: HandResultView; settledAtMs: number; hand: SettledHand; turns: SeatTurns[] }
+  | { kind: "settled"; rake: bigint; result: HandResultView; settledAtMs: number; hand: SettledHand; turns: SeatTurns[]; runoutStreets: number }
   | { kind: "voided"; missing: MissingSeat[]; result: HandResultView };
 
 interface Deferred<T> {
@@ -148,6 +149,10 @@ export class HandPlay {
   #abandoned = deferred<"abandoned">();
   #seedDeadlineMs = 0;
   #holes = new Map<number, Extract<ServerMessage, { type: "hole" }>>();
+  /** Seat to the cards it has face up on the table before the settle. */
+  #tabled = new Map<number, [number, number]>();
+  /** Streets dealt without a bet in between, in the last burst. */
+  #runoutStreets = 0;
 
   constructor(
     private readonly ctx: HandContext,
@@ -174,6 +179,11 @@ export class HandPlay {
 
   overlays(): Map<number, SeatOverlay> {
     return this.#engine === null ? new Map() : seatOverlays(this.#engine);
+  }
+
+  /** The hands lying face up before the settle; empty unless an all-in hand has its whole board on the chain. */
+  tabled(): ReadonlyMap<number, [number, number]> {
+    return this.#tabled;
   }
 
   /** Messages a (re)connecting owner needs: its hole cards, and the seed request while one is open. */
@@ -463,7 +473,23 @@ export class HandPlay {
     this.#noteStep((await this.ctx.chain.dealStreets(this.handId, streets)).blockTime);
     this.#engine = state;
     for (const cards of dealt) this.#board = [...this.#board, ...cards];
+    if (allInRunOut(state)) this.#runoutStreets = streets.length;
+    this.#tableHands();
     this.ctx.changed();
+  }
+
+  /**
+   * Tables the live hands of an all-in hand. Only in AwaitSettle: no bet can come any more and the board is on the chain. Not earlier,
+   * for the reason the board waits in #dealStreets: a player who saw that the hand is lost could void a stalled deal. If the settle
+   * itself stalls past settleTimeout, a void is still possible (PLAN 3.12 "Show and muck").
+   */
+  #tableHands(): void {
+    const engine = this.#engine as HandState;
+    if (engine.phase !== Phase.AwaitSettle || !allInRunOut(engine)) return;
+    engine.seatNumbers.forEach((seat, pos) => {
+      const hole = this.#holes.get(seat);
+      if (engine.folded[pos] !== true && hole !== undefined) this.#tabled.set(seat, hole.cards);
+    });
   }
 
   async #bettingTurn(): Promise<"played" | "abandoned"> {
@@ -633,6 +659,7 @@ export class HandPlay {
   async #settle(): Promise<HandOutcome> {
     const engine = this.#engine as HandState;
     this.#stage = "settling";
+    this.#tableHands();
     this.ctx.changed();
     const done = await this.ctx.chain.settle(this.handId, this.#dealer.revealSeed());
     const settledAtMs = this.ctx.now();
@@ -649,7 +676,10 @@ export class HandPlay {
     this.#board = board.slice(0, engine.boardCount);
     this.#engine = settled.state;
     const pots = potViews(settled.pots, snap.seats);
-    const result = { ...this.#resultView(false, done.payouts, done.rake, done.uncalled, settled.handFee), pots };
+    const view = this.#resultView(false, done.payouts, done.rake, done.uncalled, settled.handFee);
+    const potWinners = new Set(settled.pots.flatMap((pot) => pot.winners.map((w) => w.pos)));
+    const shown = shownAtShowdown({ engine, scores, potWinners, actions: this.#actions });
+    const result: HandResultView = { ...view, pots, seats: view.seats.map((seat, pos) => ({ ...seat, shown: [shown[pos] === true, shown[pos] === true] })) };
     const hand: SettledHand = {
       handId: this.handId.toString(),
       table: this.ctx.table,
@@ -668,7 +698,7 @@ export class HandPlay {
       uncalled: done.uncalled,
     };
     const turns = [...this.#turns].map(([seat, acted]) => ({ seat, owner: snap.owners[snap.seats.indexOf(seat)] as Address, acted: acted || this.#present.has(seat) }));
-    return { kind: "settled", rake: done.rake, result, settledAtMs, hand, turns };
+    return { kind: "settled", rake: done.rake, result, settledAtMs, hand, turns, runoutStreets: this.#runoutStreets };
   }
 
   /** The stacks the chain holds after settle must equal the engine's, hand fee taken: payouts alone would miss a fee difference. */
