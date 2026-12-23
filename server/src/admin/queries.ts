@@ -54,6 +54,9 @@ export interface DayRow {
 
 const CLAIM_STATE = `case when c.address is null then null when c.confirmed_at is not null then 'confirmed'
   when c.failed_at is not null then 'failed' when c.tx_hash is not null then 'sent' else 'reserved' end`;
+/** Every claim: the current rows and the confirmed ones set aside for a top-up. */
+const ALL_CLAIMS = `(select address, amount_wei, tx_hash, created_at, confirmed_at, failed_at from faucet_claims
+  union all select address, amount_wei, tx_hash, created_at, confirmed_at, null from faucet_claims_settled)`;
 
 export function adminQueries(db: Db, houseBots: ReadonlySet<string>) {
   const bots = [...houseBots];
@@ -68,7 +71,7 @@ export function adminQueries(db: Db, houseBots: ReadonlySet<string>) {
            (select count(distinct f.address) from player_hand_facts f join hands h using (hand_id)
              where h.source = 'chain' and f.ended_at >= now() - interval '24 hours' and f.address <> all($1::text[]))::int as "active24h",
            (select count(distinct address) from sessions where expires_at > now() and address <> all($1::text[]))::int as "signedIn",
-           (select count(*) from faucet_claims)::int as "claims",
+           (select count(*) from ${ALL_CLAIMS} c)::int as "claims",
            (select count(*) from faucet_claims where confirmed_at is null and failed_at is null
              and created_at < now() - interval '${STUCK_AFTER}')::int as "claimsStuck",
            (select count(*) from faucet_claims where failed_at is not null)::int as "claimsFailed"`,
@@ -91,7 +94,8 @@ export function adminQueries(db: Db, houseBots: ReadonlySet<string>) {
            where h.source = 'chain' group by f.address
          )
          select p.address, p.username, p.country, p.created_at, p.excluded_reason, p.show_on_leaderboards,
-                coalesce(d.hands, 0) as hands, coalesce(d.net_wei, '0') as net_wei, d.last_hand_at, ${CLAIM_STATE} as claim
+                coalesce(d.hands, 0) as hands, coalesce(d.net_wei, '0') as net_wei, d.last_hand_at,
+                coalesce(${CLAIM_STATE}, (select 'confirmed' from faucet_claims_settled f where f.address = p.address limit 1)) as claim
          from shown p left join played d on d.address = p.address left join faucet_claims c on c.address = p.address
          order by p.created_at desc, p.username_key`,
         [search],
@@ -101,7 +105,7 @@ export function adminQueries(db: Db, houseBots: ReadonlySet<string>) {
     claims(): Promise<ClaimRow[]> {
       return db.query<ClaimRow>(
         `select c.address, p.username, c.amount_wei::text as amount_wei, c.tx_hash, c.created_at, ${CLAIM_STATE} as state
-         from faucet_claims c left join players p on p.address = c.address
+         from ${ALL_CLAIMS} c left join players p on p.address = c.address
          order by c.created_at desc limit ${CLAIM_LIMIT}`,
       );
     },
@@ -122,7 +126,7 @@ export function adminQueries(db: Db, houseBots: ReadonlySet<string>) {
            select ${day("f.ended_at")} as day, count(distinct f.address)::int as n from player_hand_facts f join hands h using (hand_id)
            where h.source = 'chain' and f.ended_at >= ${since} and f.address <> all($1::text[]) group by 1
          ), c as (
-           select ${day("created_at")} as day, count(*)::int as n from faucet_claims where created_at >= ${since} group by 1
+           select ${day("created_at")} as day, count(*)::int as n from ${ALL_CLAIMS} f where created_at >= ${since} group by 1
          )
          select to_char(d.day, 'YYYY-MM-DD') as day, coalesce(s.n, 0) as signups, coalesce(h.n, 0) as hands,
                 coalesce(a.n, 0) as active, coalesce(c.n, 0) as claims
