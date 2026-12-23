@@ -205,8 +205,8 @@ export class FakeLedger implements ChainAdapter {
     core.sent.push(kind);
     core.sentAt.push(Date.now());
     if (core.failNext.delete(kind)) {
-      // Like the relayer: a player-signed buy-in or leave that reverts after its simulation passed fails alone, and so does removeSeat.
-      if (kind === "buyIn" || kind === "requestLeave" || kind === "removeSeat") return Promise.reject(new CallRevertedError(kind));
+      // Like the relayer: a player-signed buy-in or leave that reverts after its simulation passed fails alone, and so do removeSeat and openHand.
+      if (kind === "openHand" || kind === "buyIn" || kind === "requestLeave" || kind === "removeSeat") return Promise.reject(new CallRevertedError(kind));
       return this.#fail(`${kind} reverted`);
     }
     core.block += 1n;
@@ -227,8 +227,8 @@ export class FakeLedger implements ChainAdapter {
     } catch (error) {
       // Like the real adapter: a time-gated call that came too early is retriable and halts nothing.
       if (error instanceof TooEarlyError || error instanceof SupersededError) return Promise.reject(error);
-      if (kind === "removeSeat") return Promise.reject(new CallRevertedError(kind));
-      return this.#fail(`${kind} reverted: ${error instanceof Error ? error.message : String(error)}`);
+      if (kind === "removeSeat" || kind === "openHand") return Promise.reject(new CallRevertedError(kind));
+      return this.#fail(`${kind} reverted:${error instanceof Error ? error.message : String(error)}`);
     }
   }
 
@@ -374,7 +374,7 @@ export class FakeLedger implements ChainAdapter {
         .filter((s) => !s.leaving && s.stack > core.config.handFee && core.keys.has(key(s.owner)))
         .sort((a, b) => a.seat - b.seat);
     if (eligibleNow().length < 2 || core.openHandId !== 0n) return Promise.resolve(null);
-    return this.#write("openHand", () => {
+    return this.#write<HandSnapshot | null>("openHand", () => {
       // Like the contract: the seats are read when the transaction runs, not when it was simulated.
       const eligible = eligibleNow();
       if (eligible.length < 2) throw new Error("NotEnoughPlayers");
@@ -406,6 +406,10 @@ export class FakeLedger implements ChainAdapter {
       core.hands.set(handId, { snapshot, seedHash, started: false, seeds: [], commitments: null, posted: [], engine, lastProgress: this.#nowS(), done: null });
       core.openHandId = handId;
       return snapshot;
+    }).catch((error: unknown) => {
+      // Like the real adapter: a reverted openHand opens no hand.
+      if (error instanceof CallRevertedError) return null;
+      throw error;
     });
   }
 

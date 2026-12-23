@@ -28,6 +28,10 @@ const SESSION_KEY_RENEW_SECONDS = 24 * 60 * 60;
 const THINK_MIN_MS = 1_000;
 const THINK_MAX_MS = 3_000;
 const TICK_MS = 1_000;
+/** The wait before a refused action is tried again: time for a node that did not answer, far within the turn's clock. */
+const ACTION_RETRY_MS = 1_000;
+/** Retries of one turn's action. The last one checks or folds, the move least likely to be refused. */
+const MAX_ACTION_RETRIES = 2;
 /** Least time between two buy-in or leave requests, and the pause after the server refuses something. */
 const REQUEST_GAP_MS = 5_000;
 const REFUSED_PAUSE_MS = 10_000;
@@ -38,6 +42,8 @@ const STOP_POLL_MS = 100;
 export interface BotOptions {
   /** The pause before an action. */
   thinkMs?: () => number;
+  /** The pause before a refused action is tried again. */
+  retryMs?: number;
   idleLeaveMs?: number;
   tickMs?: number;
   /** Uniform in [0, 1), for the strategy: the hands it samples and its bluffs. */
@@ -93,6 +99,8 @@ class Bot implements HouseBot {
   #wake: () => void = () => undefined;
   /** Turns already answered, and the seed of each hand, on this connection. */
   readonly #answered = new Set<string>();
+  /** The last turn answered. `awaiting` while its action is with the server, which is when a refusal can be of it. */
+  #turn: { id: string; retries: number; awaiting: boolean; timer?: ReturnType<typeof setTimeout> } | null = null;
   readonly #seeds = new Map<string, `0x${string}`>();
   /** This bot's own two cards, as the server sends them to the owner of a seat, and the hand they belong to. */
   #hole: { handId: string; cards: [number, number] } | null = null;
@@ -126,6 +134,7 @@ class Bot implements HouseBot {
       await sleep(STOP_POLL_MS);
     }
     this.#stopped = true;
+    this.#endRetries();
     this.#channel?.close();
     this.#wake();
   }
@@ -176,6 +185,8 @@ class Bot implements HouseBot {
     this.#channel = null;
     this.#state = null;
     this.#answered.clear();
+    this.#endRetries();
+    this.#turn = null;
     return watched;
   }
 
@@ -281,10 +292,28 @@ class Bot implements HouseBot {
 
   #refused(code: string, detail: string): void {
     // The table moved on before the answer arrived; nothing to do.
-    if (code === "STALE") return;
+    if (code === "STALE") return this.#endRetries();
     this.#log.warn({ code, detail }, "the server refused a message");
     this.#notBeforeMs = Date.now() + REFUSED_PAUSE_MS;
     if (code === "AUTH_FAILED") this.#channel?.close();
+    else this.#retry();
+  }
+
+  /** An error names no message: while it is still the turn whose action is with the server, it is taken to be about that. */
+  #retry(): void {
+    const turn = this.#turn;
+    const hand = this.#state?.hand;
+    if (!turn?.awaiting || turn.retries >= MAX_ACTION_RETRIES || !hand?.turn || `${hand.handId}:${hand.turn.seq}` !== turn.id) return;
+    turn.awaiting = false;
+    turn.retries += 1;
+    // No new state may come to prompt the bot, and the table waits out the whole turn without an action.
+    turn.timer = setTimeout(() => this.#guard("action", () => this.#play(turn.id)), this.#deps.options?.retryMs ?? ACTION_RETRY_MS);
+  }
+
+  #endRetries(): void {
+    if (this.#turn === null) return;
+    clearTimeout(this.#turn.timer);
+    this.#turn.awaiting = false;
   }
 
   #takeTurn(): void {
@@ -294,18 +323,27 @@ class Bot implements HouseBot {
     const id = `${hand.handId}:${hand.turn.seq}`;
     if (this.#answered.has(id)) return;
     this.#answered.add(id);
+    this.#endRetries();
+    this.#turn = { id, retries: 0, awaiting: false };
     this.#guard("action", () => this.#act(id));
   }
 
   async #act(id: string): Promise<void> {
     await sleep((this.#deps.options?.thinkMs ?? think)());
+    await this.#play(id);
+  }
+
+  async #play(id: string): Promise<void> {
     const state = this.#state;
     const hand = state?.hand;
     if (!state || !hand?.turn || `${hand.handId}:${hand.turn.seq}` !== id) return;
     const hole = this.#hole?.handId === hand.handId ? this.#hole.cards : null;
     if (hole === null) this.#log.warn({ handId: hand.handId }, "the bot has not received its cards; it checks or folds");
-    const move = chooseMove(state, hand.turn.seat, hole, this.#deps.options?.roll ?? Math.random);
+    const lastTry = this.#turn?.id === id && this.#turn.retries === MAX_ACTION_RETRIES;
+    // With no cards to weigh, the strategy checks or folds.
+    const move = chooseMove(state, hand.turn.seat, lastTry ? null : hole, this.#deps.options?.roll ?? Math.random);
     this.#send(await this.#signer.action(hand.handId, hand.turn.seq, move));
+    if (this.#turn?.id === id) this.#turn.awaiting = true;
   }
 
   /** The signer's messages are the protocol's own: amounts and nonces as decimal strings. */
