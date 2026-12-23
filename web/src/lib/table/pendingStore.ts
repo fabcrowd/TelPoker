@@ -10,6 +10,8 @@ export interface PendingTx {
   sentAt: number;
   /** Kept once the node has told it, because a node that dropped a replaced transaction cannot tell it to the reloaded page. */
   nonce?: number;
+  /** A withdrawal's amount in wei, as a decimal string, so a reloaded page can refuse to send it twice. Records without it lock nothing. */
+  amount?: string;
 }
 
 const storageKey = (chainId: number, account: string): string => `tp-pending-tx:${chainId}:${account.toLowerCase()}`;

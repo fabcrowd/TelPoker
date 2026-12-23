@@ -49,6 +49,15 @@ interface WithdrawalInFlight {
   leftAt: bigint | null;
   /** The page stopped waiting for its receipt. */
   unwatched?: boolean;
+  /** Another account's withdrawal locks nothing here. */
+  account: string | null;
+}
+
+/** A withdrawal that guards its amount: one sent from here, or one known only from its record (after a reload). */
+interface PendingWithdrawal {
+  wei: bigint;
+  since: number;
+  hash: string | null;
 }
 
 const hasLeft = (w: WithdrawalInFlight, lobby: bigint): boolean => w.leftAt !== null && lobby <= w.leftAt;
@@ -84,8 +93,16 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   const asked = busyState !== null && busyState.account === session.account && requestBusy(busyState.since, Date.now()) ? busyState.key : null;
   const busy = asked ?? (onItsWay === undefined ? null : onItsWay.label === "Renew session key" ? "renew" : "add");
   // A withdrawal with a transaction hash has no such limit: a block can take minutes, so it stays pending until the chain answers.
-  const onChain = (w: WithdrawalInFlight): boolean => txs.txs.some((t) => t.call === w.call && t.hash !== null);
-  const pendingWithdrawals = withdrawals.filter((w) => onChain(w) || requestBusy(w.since, Date.now()));
+  const own = withdrawals.filter((w) => w.account === session.account);
+  // A record finds its live entry by the call once, to learn the hash; everything after goes by the hash.
+  const live = own.map((w) => ({ ...w, hash: txs.txs.find((t) => t.call === w.call)?.hash ?? null }));
+  // Records from before a reload (only they carry `sentAt`): the chain's answer or the end of the watch releases them.
+  const restored = txs.txs.flatMap((t): PendingWithdrawal[] =>
+    t.label === "Withdraw" && t.status === "sent" && !t.unwatched && t.hash !== null && t.amount !== undefined && t.sentAt !== undefined
+      ? [{ wei: t.amount, since: t.sentAt, hash: t.hash }]
+      : [],
+  );
+  const pendingWithdrawals: PendingWithdrawal[] = [...live.filter((w) => w.hash !== null || requestBusy(w.since, Date.now())), ...restored];
   const typedWithdrawal = parseAmount(withdrawText);
   const samePending = typedWithdrawal.ok ? pendingWithdrawals.find((w) => w.wei === typedWithdrawal.wei) : undefined;
   const withdrawPending = samePending !== undefined;
@@ -93,12 +110,10 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   // The chain shows a withdrawal in the lobby balance too, also when its receipt was never read.
   const lobbyNow = session.lobby;
   useEffect(() => {
-    if (lobbyNow !== null) setWithdrawals((list) => (list.some((w) => hasLeft(w, lobbyNow)) ? list.filter((w) => !hasLeft(w, lobbyNow)) : list));
+    const gone = (w: WithdrawalInFlight): boolean => w.account === session.account && hasLeft(w, lobbyNow!);
+    if (lobbyNow !== null) setWithdrawals((list) => (list.some(gone) ? list.filter((w) => !gone(w)) : list));
   }, [lobbyNow]);
-  const sentWithdrawals = withdrawals.flatMap((w) => {
-    const hash = txs.txs.find((t) => t.call === w.call)?.hash ?? null;
-    return hash === null ? [] : [{ call: w.call, hash, unwatched: w.unwatched === true }];
-  });
+  const sentWithdrawals = live.flatMap((w) => (w.hash === null ? [] : [{ call: w.call, hash: w.hash, unwatched: w.unwatched === true }]));
   useEndedWithdrawals(session.chain, sentWithdrawals,(call) => setWithdrawals((list) => list.filter((w) => w.call !== call)));
   const stepText = (isMine: (tx: TxRecord) => boolean): string => {
     const tx = txs.txs.find(isMine);
@@ -161,11 +176,11 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
     if (wei === null || !chain || withdrawPending) return;
     // Withdrawals already pending leave the lobby balance first (the wallet's nonce order), so their drop does not count for this one.
     const ahead = pendingWithdrawals.reduce((sum, w) => sum + w.wei, 0n);
-    const entry: WithdrawalInFlight = { wei, since: Date.now(), call: withdrawCall(chain, wei), leftAt: lobbyNow === null ? null : lobbyNow - ahead - wei };
+    const entry: WithdrawalInFlight = { wei, since: Date.now(), call: withdrawCall(chain, wei), leftAt: lobbyNow === null ? null : lobbyNow - ahead - wei, account: session.account };
     setWithdrawals((list) => [...list, entry]);
     // Unknown means no receipt yet, or a wallet error that may have come after the broadcast: the withdrawal stays pending.
     // One with a hash then ends by what the chain shows (useEndedWithdrawals), one without a hash by the prompt timeout.
-    const outcome = await txs.runOutcome("Withdraw", entry.call);
+    const outcome = await txs.runOutcome("Withdraw", entry.call, wei);
     setWithdrawals((list) => (outcome !== "unknown" ? list.filter((w) => w !== entry) : list.map((w) => (w === entry ? { ...w, unwatched: true } : w))));
   }
 
@@ -311,7 +326,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
         <div className={styles.inline}>
           <input id="withdraw-amount" className="tp-input t-num" inputMode="decimal" value={withdrawText} onChange={(e) => setWithdrawText(e.target.value)} data-testid="withdraw-amount" />
           <button type="button" className="tp-btn" onClick={() => void withdraw()} aria-busy={withdrawPending} data-testid="withdraw-button">
-            {samePending ? stepText((t) => t.call === samePending.call) : "Withdraw"}
+            {samePending ? stepText((t) => samePending.hash !== null && t.hash === samePending.hash) : "Withdraw"}
           </button>
         </div>
         {walletLine(withdrawText, "withdraw-wallet-note")}

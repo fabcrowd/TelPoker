@@ -23,6 +23,8 @@ export interface ReplacementWatch {
   onNonce: (nonce: number) => void;
   /** Asked for the nonce when the reader's node does not serve the transaction: a wallet knows the one it sent. */
   wallet: Eip1193Provider;
+  /** For a withdrawal: a replacement only marks the record unwatched, which frees its guard. Its messages and receipt polling go on. */
+  keepWatching?: boolean;
 }
 
 /** The nonce from the reader, or else from the wallet; null when neither tells it. */
@@ -52,6 +54,10 @@ export interface TxRecord {
   unwatched?: boolean;
   /** The call this record was sent for, the same object the sender passed in, so the sender can find its own record. */
   call?: CallData;
+  /** The wei a withdrawal sends. */
+  amount?: bigint;
+  /** When the wallet returned the hash, ms; only on records restored after a reload. */
+  sentAt?: number;
 }
 
 /**
@@ -81,6 +87,7 @@ export async function sendAndTrack(
   reader: Eip1193Provider = provider,
   /** Given, the transaction is also watched for being replaced; called with its nonce once that is known. */
   onNonce?: (nonce: number) => void,
+  keepWatching = false,
 ): Promise<TxOutcome> {
   let hash: Hex;
   try {
@@ -99,7 +106,7 @@ export async function sendAndTrack(
     return outcome;
   }
   report({ hash, status: "sent", message: null });
-  return watchReceipt(hash, report, sleep, reader, 0, onNonce && { owner: from as Address, nonce: null, onNonce, wallet: provider });
+  return watchReceipt(hash, report, sleep, reader, 0, onNonce && { owner: from as Address, nonce: null, onNonce, wallet: provider, keepWatching });
 }
 
 /** The second half of `sendAndTrack`, also used for a transaction restored after a reload: `waitedMs` is how long ago that one was sent. */
@@ -115,6 +122,7 @@ export async function watchReceipt(
   let nonce = watch?.nonce ?? null;
   let replacedChecks = 0;
   let checkAt = waitedMs;
+  let replaced = false;
   for (let waited = waitedMs; waited < TRACK_MS; ) {
     let receipt: { status?: string } | null = null;
     try {
@@ -128,7 +136,7 @@ export async function watchReceipt(
       return ok ? "included" : "failed";
     }
     // The same rule as for withdrawals (useEndedWithdrawals.ts): the owner's nonce has passed this one's, several checks in a row.
-    if (watch !== undefined && waited >= checkAt) {
+    if (watch !== undefined && !replaced && waited >= checkAt) {
       checkAt = waited + CHECK_MS;
       try {
         if (nonce === null) {
@@ -140,9 +148,12 @@ export async function watchReceipt(
         // A read that failed settles nothing: the next check asks again.
       }
       if (replacedChecks >= REPLACED_CHECKS) {
-        // Only money coming in is watched for this (`watch`).
-        report({ hash, status: "sent", message: TX_REPLACED_MONEY_IN, unwatched: true });
-        return "unknown";
+        if (!watch.keepWatching) {
+          report({ hash, status: "sent", message: TX_REPLACED_MONEY_IN, unwatched: true });
+          return "unknown";
+        }
+        replaced = true;
+        report({ hash, status: "sent", message: toldPending ? PENDING_MESSAGE : null, unwatched: true });
       }
     }
     const slow = waited >= SLOW_AFTER_MS;

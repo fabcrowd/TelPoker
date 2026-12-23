@@ -119,6 +119,18 @@ describe("a sent transaction across a page reload", () => {
     expect(localStorage.getItem(KEY)).toBeNull();
   });
 
+  it("keeps a withdrawal's amount and nonce, and gives both back to the restored record", async () => {
+    const provider: Eip1193Provider = { request: async (args) => (args.method === "eth_getTransactionByHash" ? { nonce: "0x5" } : wallet({ now: null }).request(args)) };
+    const first = mount(provider);
+    act(() => void first.result.current.runOutcome("Withdraw", CALL, 3_000_000_000_000_000_000n));
+    await wait(1000);
+    expect(JSON.parse(localStorage.getItem(KEY) ?? "[]")).toEqual([entry({ label: "Withdraw", sentAt: expect.any(Number), nonce: 5, amount: "3000000000000000000" })]);
+    first.unmount();
+    const second = mount(wallet({ now: null }));
+    await wait(0);
+    expect(second.result.current.txs).toMatchObject([{ label: "Withdraw", amount: 3_000_000_000_000_000_000n, sentAt: expect.any(Number) }]);
+  });
+
   it("shows as failed when the chain rejected it", async () => {
     localStorage.setItem(KEY, JSON.stringify([entry()]));
     const { result } = mount(wallet({ now: { status: "0x0" } }));
