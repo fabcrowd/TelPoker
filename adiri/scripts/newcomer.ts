@@ -19,7 +19,8 @@ import { sweepBack } from "../src/table/fund.js";
 import { addressOf, allSecrets, generateRunKeys, loadRunKeys, redactAll, type RunKeys } from "../src/table/keys.js";
 import { lobbyOf, seatedAt } from "../src/table/browser/chainView.js";
 import { writeResults } from "../src/table/tableResults.js";
-import { stopAtClose, stopChild } from "../src/table/browser/children.js";
+import { childWatch, stopAtClose, stopChild, uncleanStopProblem } from "../src/table/browser/children.js";
+import { forkNodeWarning } from "../src/table/browser/childWatch.js";
 import { WEB_ORIGIN } from "../src/table/browser/env.js";
 import { allRecords, settleWallets, waitForRelayerIdle } from "../src/table/browser/finish.js";
 import { HandWatcher } from "../src/table/browser/handWatch.js";
@@ -146,9 +147,11 @@ async function auditStep(run: Run, ctx: Ctx, proof: Awaited<ReturnType<typeof ru
   const chain = run.chain as ForkChain;
   await run.watcher?.scan();
   run.watcher?.stop();
+  childWatch.check();
   stopChild(run.stack.bots);
-  if (run.stack.server !== undefined) await stopAtClose(run.stack.server, "open", "fork", print);
+  const stopProblem = run.stack.server === undefined ? null : uncleanStopProblem(await stopAtClose(run.stack.server, "open", "fork", print));
   await waitForRelayerIdle(chain.relayer);
+  childWatch.check();
   const failures = await settleWallets([ctx.newcomer.wallet, ...(proof.straight === null ? [] : [proof.straight.player.wallet])]);
   if (failures.length > 0) throw new Error(failures.join("; "));
   const { report, input } = await auditFork({ chain, newcomer: ctx.newcomer.address, faucet: proof.faucet, claimHashes: [proof.claimHash, ...(proof.straight === null ? [] : [proof.straight.claimHash])], others: proof.straight === null ? [] : [proof.straight.address], handsSeen: seen.size });
@@ -157,6 +160,7 @@ async function auditStep(run: Run, ctx: Ctx, proof: Awaited<ReturnType<typeof ru
   const perTable = Object.entries(report.settledByTable).map(([id, n]) => `table ${id}: ${n}`).join(", ");
   print(`Audit: ${report.hands} hands (${report.settled} settled, ${report.voided} voided; ${perTable}), ${report.transactions} transactions, ${report.problems.length} problems`);
   if (report.problems.length > 0) throw new Error(`audit: ${report.problems.length} problem(s):\n${report.problems.join("\n")}`);
+  if (stopProblem !== null) throw new Error(stopProblem);
   ctx.ok("11. audit from the chain alone: every hand settled, chips conserved per hand, both contracts hold exactly what they owe");
 }
 
@@ -193,6 +197,7 @@ async function close(run: Run, args: Extract<NewcomerArgs, { mode: "fork" | "hos
       print(`returning the run's TEL failed (run ${keys.runId}): ${redactAll(text(error), allSecrets(keys))}`);
     }
   }
+  if (run.stack.anvil !== undefined) childWatch.stopping(run.stack.anvil);
   run.stack.anvil?.kill();
 }
 
@@ -266,24 +271,35 @@ async function main(): Promise<number> {
   const started = Date.now();
   const run: Run = { startedAt: new Date().toISOString(), stack: {}, log: new RunLog(), oks: [], notChecked: [], records: [], layout: new LayoutLog(), auditProblems: null };
   let failure: string | undefined;
+  const nodeWarning = args.mode === "fork" ? forkNodeWarning(process.platform, process.version) : null;
+  if (nodeWarning !== null) print(nodeWarning);
   try {
-    const site = args.mode === "fork" ? await forkSite(run) : await realSite(run, args);
-    const ctx = await context(run, site, args.headed, failAfterSit, claimsOnSite(args));
-    const seen = args.mode === "fork" ? await watchTables(run, ctx) : new Set<string>();
-    try {
-      const proof = await runSteps(ctx);
-      if (failAfterSit) throw new Error("the run passed, although it was told to fail");
-      if (args.mode === "fork") await auditStep(run, ctx, proof, seen);
-    } catch (error) {
-      if (!failAfterSit || text(error) !== DELIBERATE_FAILURE) throw error;
-      await proveRecovery(run, ctx);
-      recovered = true;
-    }
+    await childWatch.guard(async () => {
+      const site = args.mode === "fork" ? await forkSite(run) : await realSite(run, args);
+      // A raced promise does not stop the loser: once a child has died these steps run on beside the close, so each step
+      // that starts a browser or sends a transaction checks first.
+      childWatch.check();
+      const ctx = await context(run, site, args.headed, failAfterSit, claimsOnSite(args));
+      childWatch.check();
+      const seen = args.mode === "fork" ? await watchTables(run, ctx) : new Set<string>();
+      try {
+        childWatch.check();
+        const proof = await runSteps(ctx);
+        if (failAfterSit) throw new Error("the run passed, although it was told to fail");
+        if (args.mode === "fork") await auditStep(run, ctx, proof, seen);
+      } catch (error) {
+        if (!failAfterSit || text(error) !== DELIBERATE_FAILURE) throw error;
+        childWatch.check();
+        await proveRecovery(run, ctx);
+        recovered = true;
+      }
+    });
   } catch (error) {
     failure = failureDetail(run, error);
     if (run.layout.problems.length > 0) for (const line of run.layout.report()) print(line);
   }
   await close(run, args);
+  failure = childWatch.withDeath(failure);
   if (failure !== undefined && run.keys !== undefined) failure = redactAll(failure, allSecrets(run.keys));
   const path = record(run, mode, failAfterSit ? "newcomer-recovery" : "newcomer", failure);
   if (path !== null) print(`Results written to ${path}`);
@@ -301,12 +317,13 @@ async function main(): Promise<number> {
   return 0;
 }
 
-main().then(
-  (code) => {
-    process.exitCode = code;
-  },
-  (error: unknown) => {
-    process.stderr.write(`${text(error)}\n`);
-    process.exitCode = 1;
-  },
-);
+function end(code: number): void {
+  process.exitCode = code;
+  // Steps abandoned after a child's death may still open browsers or timers that keep the process alive.
+  if (childWatch.failed) process.stdout.write("", () => process.exit(code));
+}
+
+main().then(end, (error: unknown) => {
+  process.stderr.write(`${text(error)}\n`);
+  end(1);
+});
