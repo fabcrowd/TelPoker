@@ -470,6 +470,176 @@ describe("test-TEL claim", () => {
     expect(wallet.sent.length, "the mix had rebroadcasts").toBeGreaterThan(wallet.transfers());
   });
 
+  describe("an account that received less than the current amount", () => {
+    const FULL = 1_000_000_000_000_000_000n;
+    const OWED = FULL - CLAIM;
+
+    const history = () =>
+      db.query<{ address: string; amount_wei: string; tx_hash: string }>(
+        "select address, amount_wei::text as amount_wei, tx_hash from faucet_claims_settled order by created_at",
+      );
+    const values = () => wallet.sent.map((s) => s.value);
+
+    async function rebuild(claimWei: bigint, env: Record<string, string> = {}): Promise<FastifyInstance> {
+      await app?.close();
+      return build({ ...on, ...env, FAUCET_CLAIM_WEI: claimWei.toString() });
+    }
+
+    /** Account 1 is confirmed at 0.005 TEL, then the amount is raised to 1 TEL. */
+    async function raised(env: Record<string, string> = {}): Promise<{ instance: FastifyInstance; cookie: string; first: FaucetClaimView }> {
+      wallet.funds = FULL * 10n;
+      const cookie = await session(addr(1));
+      const first = (await claim(await rebuild(CLAIM, env), cookie)).data as FaucetClaimView;
+      return { instance: await rebuild(FULL, env), cookie, first };
+    }
+
+    it("claims exactly the difference, once", async () => {
+      const { instance, cookie, first } = await raised();
+      expect(await view(instance, cookie)).toEqual({ enabled: true, amountWei: "995000000000000000", available: true, claim: null });
+      expect((await view(instance)).amountWei).toBe(FULL.toString());
+      expect((await view(instance, await session(addr(2)))).amountWei).toBe(FULL.toString());
+
+      const second = await claim(instance, cookie);
+      expect(second).toMatchObject({ status: 200, data: { amountWei: "995000000000000000" } });
+      expect(values()).toEqual([5_000_000_000_000_000n, 995_000_000_000_000_000n]);
+      expect(wallet.received(addr(1))).toBe(FULL);
+      // The transfer's hash and time, and everything the account received.
+      expect(await view(instance, cookie)).toMatchObject({ amountWei: FULL.toString(), claim: { ...second.data, amountWei: FULL.toString() } });
+      expect(await claim(instance, cookie)).toMatchObject({ status: 409, code: "FAUCET_CLAIMED" });
+      expect(wallet.sent).toHaveLength(2);
+      expect(await history()).toEqual([{ address: addr(1), amount_wei: CLAIM.toString(), tx_hash: first.txHash }]);
+    });
+
+    it("adds up every earlier transfer across two raises", async () => {
+      const B = FULL / 10n;
+      const { cookie } = await raised();
+      for (const amount of [B, FULL]) expect((await claim(await rebuild(amount), cookie)).status).toBe(200);
+      expect(values()).toEqual([5_000_000_000_000_000n, 95_000_000_000_000_000n, 900_000_000_000_000_000n]);
+      expect(wallet.received(addr(1))).toBe(FULL);
+      expect(await history()).toHaveLength(2);
+      const instance = await rebuild(FULL);
+      expect(await claim(instance, cookie)).toMatchObject({ status: 409, code: "FAUCET_CLAIMED" });
+      expect((await view(instance, cookie)).claim).toMatchObject({ amountWei: FULL.toString(), txHash: wallet.sent[2]?.hash });
+      expect(wallet.sent).toHaveLength(3);
+    });
+
+    it("shows the difference while the top-up is in flight", async () => {
+      const { instance, cookie } = await raised();
+      wallet.outcome = "timeout";
+      expect(await claim(instance, cookie)).toMatchObject(pending);
+      expect(await view(instance, cookie)).toMatchObject({ amountWei: OWED.toString(), claim: null });
+    });
+
+    it("sends the difference once for two simultaneous claims", async () => {
+      const { instance, cookie } = await raised();
+      const both = await Promise.all([claim(instance, cookie), claim(instance, cookie)]);
+      expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(values()).toEqual([CLAIM, OWED]);
+      expect(wallet.received(addr(1))).toBe(FULL);
+    });
+
+    it("asks for the same difference again after the top-up is released, never the full amount", async () => {
+      const { instance, cookie, first } = await raised();
+      wallet.outcome = "timeout";
+      expect(await claim(instance, cookie)).toMatchObject(pending);
+      wallet.outcome = "success";
+      wallet.drop(wallet.sent[1]?.hash as Hex);
+      expect((await claim(instance, await session(addr(2)), "203.0.113.2")).status).toBe(200);
+      expect(await claim(instance, cookie)).toMatchObject(pending);
+      later(TIMEOUT_MS);
+      expect(await view(instance, cookie)).toMatchObject({ amountWei: OWED.toString(), claim: null });
+      expect((await history()).map((r) => r.tx_hash)).toEqual([first.txHash]);
+      expect((await claim(instance, cookie)).status).toBe(200);
+      expect(wallet.sent.filter((s) => s.to.toLowerCase() === addr(1)).map((s) => s.value)).toEqual([CLAIM, OWED, OWED]);
+      expect(wallet.received(addr(1))).toBe(FULL);
+      expect(await claim(instance, cookie)).toMatchObject({ status: 409, code: "FAUCET_CLAIMED" });
+    });
+
+    it("keeps a reverted top-up as final", async () => {
+      const { instance, cookie, first } = await raised();
+      wallet.outcome = "reverted";
+      expect(await claim(instance, cookie)).toMatchObject(failed);
+      wallet.outcome = "success";
+      later(10 * TIMEOUT_MS);
+      expect(await claim(instance, cookie)).toMatchObject(failed);
+      // Nothing is offered, as the claim would be refused: the view shows what the account did receive.
+      expect(await view(instance, cookie)).toMatchObject({ amountWei: "0", claim: first });
+      expect(values()).toEqual([CLAIM, OWED]);
+      expect(await history()).toHaveLength(1);
+    });
+
+    it("counts the top-up and the row it set aside in the network's cap", async () => {
+      const { instance, cookie } = await raised({ FAUCET_IP_DAILY_CLAIMS: "3" });
+      expect((await claim(instance, cookie)).status).toBe(200);
+      expect((await claim(instance, await session(addr(2)))).status).toBe(200);
+      expect(await claim(instance, await session(addr(3)))).toMatchObject({ status: 429, code: "RATE_LIMITED" });
+    });
+
+    it("counts the top-up and the row it set aside in the cap for all accounts", async () => {
+      const { instance, cookie } = await raised({ FAUCET_DAILY_CLAIMS: "2" });
+      expect((await claim(instance, cookie)).status).toBe(200);
+      expect(await claim(instance, await session(addr(2)), "203.0.113.2")).toMatchObject({ status: 503, code: "FAUCET_UNAVAILABLE" });
+    });
+
+    it("changes nothing when the top-up is refused by a cap", async () => {
+      const { instance, cookie, first } = await raised({ FAUCET_IP_DAILY_CLAIMS: "1" });
+      expect(await claim(instance, cookie)).toMatchObject({ status: 429, code: "RATE_LIMITED" });
+      expect(await history()).toEqual([]);
+      expect(await rows()).toMatchObject([{ tx_hash: first.txHash }]);
+    });
+
+    it("says it is available when the faucet holds the difference and its gas", async () => {
+      const { instance, cookie } = await raised();
+      wallet.funds = OWED + GAS;
+      expect((await view(instance)).available).toBe(false);
+      expect((await view(instance, cookie)).available).toBe(true);
+      expect((await claim(instance, cookie)).status).toBe(200);
+    });
+
+    it("refuses an account once the amount is lowered to or below what it received", async () => {
+      const { instance, cookie } = await raised();
+      const second = await claim(instance, cookie);
+      for (const amount of [FULL, OWED, CLAIM / 2n]) {
+        const lowered = await rebuild(amount);
+        expect(await claim(lowered, cookie)).toMatchObject({ status: 409, code: "FAUCET_CLAIMED" });
+        expect(await view(lowered, cookie)).toMatchObject({ amountWei: amount.toString(), claim: { ...second.data, amountWei: FULL.toString() } });
+      }
+      expect(wallet.sent).toHaveLength(2);
+    });
+
+    it("shows the set-aside transfer when the top-up was released and the amount then lowered", async () => {
+      const { instance, cookie, first } = await raised();
+      wallet.prepareFails = true;
+      expect(await claim(instance, cookie)).toMatchObject({ status: 503 });
+      wallet.prepareFails = false;
+      expect(await rows()).toEqual([]);
+      const lowered = await rebuild(CLAIM);
+      expect(await view(lowered, cookie)).toMatchObject({ amountWei: CLAIM.toString(), claim: first });
+      expect(await claim(lowered, cookie)).toMatchObject({ status: 409, code: "FAUCET_CLAIMED" });
+      expect(wallet.sent).toHaveLength(1);
+    });
+
+    it("moves only a confirmed row of the named transfer, and counts both tables", async () => {
+      const repo = faucetRepo(db);
+      const address = addr(1);
+      const hash = `0x${"ab".repeat(32)}`;
+      await repo.reserve({ address, amountWei: CLAIM, clientKey: "k", createdAt: now });
+      await repo.markSent(address, { nonce: 0, hash, serialized: hash }, now);
+      await repo.setAside(address, hash);
+      expect(await history()).toEqual([]);
+      await repo.confirm(address, hash, now);
+      await repo.setAside(address, `0x${"cd".repeat(32)}`);
+      expect(await history()).toEqual([]);
+      await repo.setAside(address, hash);
+      expect(await repo.find(address)).toBeNull();
+      expect(await repo.settled(address)).toEqual([{ amountWei: CLAIM, txHash: hash, createdAt: now }]);
+      await repo.reserve({ address, amountWei: CLAIM, clientKey: "k", createdAt: now });
+      expect(await repo.countSince(now)).toBe(2);
+      expect(await repo.countSince(now, "k")).toBe(2);
+      expect(await repo.countSince(now, "other")).toBe(0);
+    });
+  });
+
   it("releases a reservation left without a hash once it is older than the timeout", async () => {
     const instance = await build();
     const cookie = await session(addr(1));
