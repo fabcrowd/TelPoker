@@ -36,7 +36,7 @@ Owner's words: "prepare for launching on telcoinpoker.com via adiri. be fully re
 - [x] `api` A record, server bring-up (`docs/LAUNCH.md` section 7) and go-live checks: `https://api.telcoinpoker.com/healthz` and `/readyz` 200 with table 1 running, lobby lists Table 1, `/table/1` connected, `/leaderboard` 200, sign-in and sign-out with a throwaway wallet, `npm run launch:status` clean (2026-12-22)
 - [x] Owner: `SSR_SHARED_SECRET` in Netlify (pasted 2026-12-22). Proven on the live site after pull request 9: the API counts server-rendered calls for the real visitor, and forged address headers are ignored
 - [ ] Owner: rotate `SSR_SHARED_SECRET` (its value was visible in a screenshot): new value in `infra/.env` on the host and in Netlify, restart the server, redeploy the site
-- [ ] Owner: play one full hand on the hosted table with real wallets (sit, buy in, play, leave, withdraw)
+- [x] A full path on the hosted site with real transactions (claim, sit, buy in, play against bots, leave, withdraw): `ADIRI newcomer real: PASS` on 2026-12-22. Still open for the owner: the same with a real MetaMask extension and a second human player
 - [x] Restore drill on the host passed, and the database dumps were copied to the owner's PC once (`%USERPROFILE%\TelcoinPokerBackups\copy-dumps.ps1`, 2026-12-22)
 - [ ] Owner: run that copy script at least once a week, or put it on a schedule
 - [x] SSH password login switched off on the host at the owner's request; the key works and a password attempt is refused (2026-12-22)
@@ -63,8 +63,8 @@ Slices:
 - [x] F. Proof on a fork: a browser run where a wallet with no TEL goes through every step (add network, claim, deposit, sit at a bot table, play, leave, withdraw) and the lobby shows tables with and without bots; layout checks pass
 - [x] Found by the fork proof and fixed: the Sit button is disabled until the game channel has proven the session key; on a phone the BOT tag is a badge on the avatar so bot names are not cut; the lobby's money panel reads again right after a claim. Accepted: a username too long for a phone seat plate ends in an ellipsis with the full name in its title
 - [ ] Not built: `launch:sweep` does not return the faucet's and the bots' TEL (bot lobby balances need withdrawals signed by each bot)
-- [ ] G. Go live: deploy the server image, add the tables, fund the faucet and the bots, start the bots; the same browser run against telcoinpoker.com; `launch:status` clean
-- [ ] H. PLAN §3.12, `CLAUDE.md`, `docs/LAUNCH.md`, `/about` text and the handoff updated
+- [x] G. Go live (2026-12-22: tables 2 to 4 created in blocks 558656 to 558658, faucet 25 test TEL, bots 0.05 each, image 7613c32 on the host, bots service running, `ADIRI newcomer real: PASS`, `launch:status` clean): deploy the server image, add the tables, fund the faucet and the bots, start the bots; the same browser run against telcoinpoker.com; `launch:status` clean
+- [x] H. PLAN §3.12, `CLAUDE.md`, `docs/LAUNCH.md`, `/about` text and the handoff updated
 
 ## Goal done: UI/UX design from the poker-room research (2026-12-20)
 
