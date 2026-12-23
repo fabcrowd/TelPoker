@@ -1,4 +1,6 @@
 // The fork rehearsal's proofs of launch:drain and of a move to a new deployment. Fork only: it signs with the run's own keys.
+import { copyFileSync, cpSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import type { Abi, Address, PublicClient } from "viem";
 import { ADIRI } from "../network.js";
@@ -68,22 +70,35 @@ export interface DrainProof {
   expect: Expect;
   /** A fresh address that sends nothing, so that its balance is what it received. */
   returnTo: Address;
-  /** Runs `launch:drain` on this fork with --return-to; throws on another exit code. */
-  drain: (flags: readonly string[], code: 0 | 1) => Promise<string>;
+  /** Another deployment's keys, and a folder to set up with them and this record. */
+  otherKeys: string;
+  wrongDir: string;
+  /** Runs `launch:drain` with --return-to, on this fork unless another folder is named; throws on another exit code. */
+  drain: (flags: readonly string[], code: 0 | 1, over?: { to?: Address; fork?: string }) => Promise<string>;
 }
 
 const text = (all: readonly Holding[]): string => JSON.stringify(all, (_key, v: unknown) => (typeof v === "bigint" ? String(v) : v));
 
 const STOPPED = ["--server-stopped", "--bots-stopped", "--admin-stopped"];
 
-export async function proveDrain({ target, client, print, expect, returnTo, drain }: DrainProof): Promise<void> {
+export async function proveDrain({ target, client, print, expect, returnTo, drain, otherKeys, wrongDir }: DrainProof): Promise<void> {
   const record = loadRecord(target);
   await seatOneBot(target, client, record, print);
   const before = await holdings(target, client, record);
   expect(before.some((h) => h.seats === 1 && h.lobby > 0n && h.stack > 0n), "a bot has a seat and a lobby balance before the drain");
   expect(before.every((h) => h.wallet > 0n), `every drained key holds TEL before the drain (${before.map((h) => h.name).join(", ")})`);
 
-  await drain(["--server-stopped", "--admin-stopped"], 1);
+  /** One refused run: its exit code, its message, and every drained key as it was. */
+  const refused = async (what: string, says: RegExp, flags: readonly string[], over?: { to?: Address; fork?: string }): Promise<void> => {
+    const output = await drain(flags, 1, over);
+    expect(says.test(output) && text(await holdings(target, client, record)) === text(before), `drain refuses ${what} and sends nothing: ${says.exec(output)?.[0] ?? "THE MESSAGE IS MISSING"}`);
+  };
+  await refused("a run without --bots-stopped", /say that the bots are stopped with --bots-stopped\. Nothing was sent\./, ["--server-stopped", "--admin-stopped"]);
+  await refused("a contract as --return-to", /--return-to 0x[0-9a-fA-F]{40} is a contract of this deployment\. Nothing was sent\./, STOPPED, { to: record.contracts.vault });
+  mkdirSync(wrongDir, { recursive: true });
+  cpSync(otherKeys, join(wrongDir, "keys"), { recursive: true });
+  copyFileSync(target.recordFile, join(wrongDir, "deployment.adiri.json"));
+  await refused("another deployment's key folder", /the relayer key in .* belongs to 0x[0-9a-fA-F]{40}, but the deployment's relayer is 0x[0-9a-fA-F]{40}/, STOPPED, { fork: wrongDir });
   const startBlock = await client.getBlockNumber({ cacheTime: 0 });
   await drain([...STOPPED, "--dry-run"], 0);
   // The fork mines on a timer, so a new block says nothing: each key's nonce and balances do.

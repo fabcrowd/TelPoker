@@ -299,8 +299,8 @@ async function main(): Promise<number> {
 
     const returnTo = addressOf(generatePrivateKey());
     await proveDrain({
-      target, client, print, expect, returnTo,
-      drain: (flags, code) => run("launch-ops", ["drain", ...fork, "--return-to", returnTo, ...flags], { code }),
+      target, client, print, expect, returnTo, otherKeys: grown.keyDir, wrongDir: join(workDir, "wrong-keys"),
+      drain: (flags, code, over) => run("launch-ops", ["drain", "--fork", over?.fork ?? workDir, "--return-to", over?.to ?? returnTo, ...flags], { code }),
     });
     // The move needs a server of its own on the second deployment; the container stack's rehearsal leaves it out.
     if (stack === undefined) {
