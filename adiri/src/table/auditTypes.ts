@@ -64,6 +64,7 @@ export interface AuditConfig {
   bigBlind: bigint;
   rakeBps: number;
   rakeCap: bigint;
+  maxBuyIn: bigint;
   maxSeats: number;
   /** Hand fee per dealt-in seat, wei. */
   handFee: bigint;

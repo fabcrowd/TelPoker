@@ -20,6 +20,8 @@ export interface TableView {
   open: boolean;
   /** The server labels bots at this table. */
   labels: boolean;
+  /** The players voted this bot out. */
+  votedOut: boolean;
 }
 
 export function viewTable(state: PublicTableState, me: string, botNames: ReadonlySet<string>): TableView {
@@ -34,12 +36,13 @@ export function viewTable(state: PublicTableState, me: string, botNames: Readonl
     freeSeats: Array.from({ length: state.rules.maxSeats }, (_, i) => i).filter((i) => !taken.has(i)),
     open: state.status === "idle" || state.status === "running",
     labels: state.houseBots > 0,
+    votedOut: state.votes?.botsOut.includes(me) ?? false,
   };
 }
 
-/** A bot never sits where it would not be labeled as one. */
+/** A bot never sits where it would not be labeled as one, or where the players voted it out. */
 export function shouldSit(v: TableView): boolean {
-  return v.open && v.labels && v.visitorPresent && v.mySeat === null && !v.myPending && v.freeSeats.length > 0;
+  return v.open && v.labels && !v.votedOut && v.visitorPresent && v.mySeat === null && !v.myPending && v.freeSeats.length > 0;
 }
 
 /** Since when no visitor has been there; null while one is. */

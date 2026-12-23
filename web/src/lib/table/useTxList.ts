@@ -26,7 +26,7 @@ export function useTxList(
   /** The table's chain id; every transaction is checked against it and against the target's code before it is sent. */
   expectedChainId: number | null = null,
   probes: ViewProbes = NO_PROBES,
-  /** The page's read client (`ChainContext.reader`): receipts are read through it. Without one they are read through the wallet. */
+  /** The page's read client (`ChainContext.reader`): receipts are read through it, and it vouches for the contract when the wallet's node cannot. Without one they are read through the wallet. */
   reader: Eip1193Provider | null = null,
 ): TxList {
   const [txs, setTxs] = useState<TxRecord[]>([]);
@@ -41,7 +41,7 @@ export function useTxList(
       // The wallet must be on the table chain before it is asked to sign anything.
       if (!(await ensureChain())) return "failed";
       const id = nextId.current++;
-      const problem = await targetProblem(provider, expectedChainId, call.to, probes);
+      const problem = await targetProblem(provider, expectedChainId, call.to, probes, readerRef.current);
       if (problem !== null) {
         setTxs((list) => [{ id, label, hash: null, status: "failed", message: problem }, ...list]);
         return "failed";

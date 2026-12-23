@@ -98,6 +98,8 @@ The bots file is for the bot process only. It holds `TELCOIN_NETWORK`, `HAND_LED
 
 `launch:sweep` does not return TEL from the faucet or the bots. It stays in their wallets and lobby balances.
 
+**Table votes.** Players can vote to remove a house bot and to double the blinds (PLAN §3.12 "Votes"). They appear when the host runs a server image that has them. Votes on bots work with the present contracts. Votes on blinds need a `HandLedger` deployed on 2026-12-23 or later: on an earlier one the page says that the blinds cannot change. A new `HandLedger` means a new deployment (section 3) with a new `PlayerVault`, so pause the old one first and leave its withdraw path open to its owners.
+
 ## 4. DNS records at Spaceship
 
 First do step 1 of section 5, because Netlify gives you the site name. Then, in Spaceship, open the domain's Advanced DNS and remove any parking or forwarding records for `@` and `www`. Add:

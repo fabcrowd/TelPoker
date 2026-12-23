@@ -72,7 +72,7 @@ export async function runSteps(ctx: Ctx): Promise<{ faucet: Address; claimHash: 
   const straight = ctx.mode === "fork" && !ctx.failAfterSit ? await straightToTable(ctx, dearest) : null;
   await quietTable(ctx, picked.quiet, depositFor(picked, ctx.claimWei));
   await openWatchers(ctx, picked.bots);
-  await botTable(ctx, picked.bots, FULL_HANDS, { number: 7, measure: true, shots: BOTS_SHOTS });
+  await botTable(ctx, picked.bots, FULL_HANDS, { number: 7, measure: true, shots: BOTS_SHOTS, votes: ctx.mode === "fork" });
   await botTable(ctx, picked.headsUp, HEADS_UP_HANDS, { number: 8, measure: false, shots: HEADS_UP_SHOTS });
   await cashOut(ctx, picked.bots);
   for (const line of ctx.layout.report()) ctx.print(line);

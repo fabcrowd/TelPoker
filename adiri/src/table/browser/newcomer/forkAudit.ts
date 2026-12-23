@@ -31,10 +31,10 @@ async function readings(chain: ForkChain, players: readonly Address[], head: big
   const abi = loadAllArtifacts().HandLedger.abi;
   return Promise.all(chain.deployments.map(async (d, i) => {
     const onChain = (await client.readContract({ address: d.ledger, abi, functionName: "tableConfig", args: [d.table] })) as AuditConfig;
-    const { smallBlind, bigBlind, rakeBps, rakeCap, maxSeats, handFee, actTimeout, seedTimeout, settleTimeout } = onChain;
+    const { smallBlind, bigBlind, rakeBps, rakeCap, maxBuyIn, maxSeats, handFee, actTimeout, seedTimeout, settleTimeout } = onChain;
     return {
       table: d.table,
-      config: { smallBlind, bigBlind, rakeBps, rakeCap, maxSeats, handFee, actTimeout, seedTimeout, settleTimeout },
+      config: { smallBlind, bigBlind, rakeBps, rakeCap, maxBuyIn, maxSeats, handFee, actTimeout, seedTimeout, settleTimeout },
       handFee: chain.config.tables[i]?.handFeeWei ?? 0n,
       snapshot: await takeSnapshot(client, d, players, "final", head),
     };

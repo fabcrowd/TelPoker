@@ -30,6 +30,7 @@ const EVENT_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>> = {
   DebitedToTable: z.object({ owner: address, amount: z.bigint() }),
   HandFeeCharged: z.object({ handId, feePerSeat: z.bigint(), seats: z.number() }),
   HandFeeRefunded: z.object({ handId, feePerSeat: z.bigint(), seats: z.number() }),
+  BlindsChanged: z.object({ table: z.number(), level: z.number(), smallBlind: z.bigint(), bigBlind: z.bigint() }),
   HandFeesClaimed: z.object({ table: z.number(), relayer: address, amount: z.bigint() }),
 };
 
@@ -231,7 +232,7 @@ export async function fetchAuditInput(args: FetchArgs): Promise<AuditInput> {
   const cfg = onChainConfig as AuditConfig;
   const config: AuditConfig = {
     smallBlind: cfg.smallBlind, bigBlind: cfg.bigBlind, rakeBps: cfg.rakeBps, rakeCap: cfg.rakeCap, maxSeats: cfg.maxSeats,
-    handFee: cfg.handFee, actTimeout: cfg.actTimeout, seedTimeout: cfg.seedTimeout, settleTimeout: cfg.settleTimeout,
+    maxBuyIn: cfg.maxBuyIn, handFee: cfg.handFee, actTimeout: cfg.actTimeout, seedTimeout: cfg.seedTimeout, settleTimeout: cfg.settleTimeout,
   };
   return {
     chainId,

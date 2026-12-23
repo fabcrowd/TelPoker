@@ -34,6 +34,7 @@ const chainWith = (count: number): OnChainIdentity => ({
   complianceSigner: roles.compliance, vaultOperator: roles.operator, vaultRegistry: addr(1), tableVault: addr(3), ledgerOperator: roles.operator, ledgerVault: addr(2), ledgerTreasury: roles.treasury,
   tableCount: count, flags: { operator: 4, compliance: 4, relayer: 4, treasury: 4 },
   tables: Object.fromEntries(config.tables.slice(0, count).map((t, i) => [i + 1, tableInput(t, roles.relayer)])),
+  blindLevels: {},
 });
 const targetIn = (name: string): LaunchTarget => ({ mode: "real", keyDir: join(dir, name, "keys"), recordFile: join(dir, name, "deployment.adiri.json"), resultsDir: join(dir, name, "results") });
 

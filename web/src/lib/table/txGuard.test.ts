@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Eip1193Provider } from "../wallet";
 import { LEDGER } from "./fixtures";
 import { CONFIG } from "./fixtures";
-import { targetProblem, viewProbes, WRONG_TARGET_MESSAGE } from "./txGuard";
+import { NO_CHAIN_ANSWER_MESSAGE, targetProblem, viewProbes, wrongChainMessage, WRONG_TARGET_MESSAGE } from "./txGuard";
 import { useTxList } from "./useTxList";
 
 /** A wallet whose chain id and contract code the test controls; it records what it was asked to send. */
@@ -30,7 +30,9 @@ describe("targetProblem", () => {
   });
 
   it("refuses when the wallet is on another chain", async () => {
-    expect(await targetProblem(wallet("0x1", "0x6080").provider, 2017, LEDGER)).toBe(WRONG_TARGET_MESSAGE);
+    expect(await targetProblem(wallet("0x1", "0x6080").provider, 2017, LEDGER)).toBe(wrongChainMessage(1, 2017));
+    // Also when the public endpoint has the contract: that says nothing about the wallet's own network.
+    expect(await targetProblem(wallet("0x1", "0x").provider, 2017, LEDGER, {}, wallet("0x7e1", "0x6080").provider)).toBe(wrongChainMessage(1, 2017));
   });
 
   it("refuses when the target address has no code on the wallet's chain", async () => {
@@ -40,7 +42,26 @@ describe("targetProblem", () => {
   it("refuses when the table's chain is unknown or the wallet cannot answer", async () => {
     expect(await targetProblem(wallet("0x7e1", "0x6080").provider, null, LEDGER)).toBe(WRONG_TARGET_MESSAGE);
     const broken: Eip1193Provider = { request: async () => Promise.reject(new Error("down")) };
-    expect(await targetProblem(broken, 2017, LEDGER)).toBe(WRONG_TARGET_MESSAGE);
+    expect(await targetProblem(broken, 2017, LEDGER)).toBe(NO_CHAIN_ANSWER_MESSAGE);
+  });
+
+  it.each([["an empty answer", "0x"], ["no answer", null]])("asks the public endpoint when the wallet's node gives %s about the contract", async (_name, code) => {
+    const publicNode = wallet("0x7e1", "0x6080").provider;
+    expect(await targetProblem(wallet("0x7e1", code).provider, 2017, LEDGER, {}, publicNode)).toBeNull();
+  });
+
+  it("refuses when neither the wallet nor the public endpoint shows the contract", async () => {
+    expect(await targetProblem(wallet("0x7e1", "0x").provider, 2017, LEDGER, {}, wallet("0x7e1", "0x").provider)).toBe(WRONG_TARGET_MESSAGE);
+  });
+
+  it.each(["7e1", "0x07e1", 2017])("reads the chain id %s as 2017", async (id) => {
+    expect(await targetProblem(wallet(id as string, "0x6080").provider, 2017, LEDGER)).toBeNull();
+  });
+
+  it("waits a moment for a wallet that still reports the old network after a switch", async () => {
+    let reads = 0;
+    const slow: Eip1193Provider = { request: async ({ method }) => (method === "eth_chainId" ? (++reads < 3 ? "0x1" : "0x7e1") : "0x6080") };
+    expect(await targetProblem(slow, 2017, LEDGER)).toBeNull();
   });
 });
 
@@ -62,6 +83,19 @@ describe("a wallet that does not serve eth_getCode", () => {
   it("refuses when the view answers with nothing, and when there is no probe for the target", async () => {
     expect(await targetProblem(noGetCode("0x"), 2017, LEDGER, probes)).toBe(WRONG_TARGET_MESSAGE);
     expect(await targetProblem(noGetCode("0x" + "00".repeat(32)), 2017, "0x00000000000000000000000000000000000000ff", probes)).toBe(WRONG_TARGET_MESSAGE);
+  });
+});
+
+describe("useTxList with a phone wallet whose node does not show the contract", () => {
+  it("sends the deposit, because the page's read client shows it", async () => {
+    const w = wallet("0x7e1", "0x");
+    const { result } = renderHook(() => useTxList(w.provider, "0x00000000000000000000000000000000000000d4", () => undefined, async () => true, 2017, {}, wallet("0x7e1", "0x6080").provider));
+    let ok = false;
+    await act(async () => {
+      ok = await result.current.run("Add TEL", { to: LEDGER, data: "0x1234", value: 1n });
+    });
+    expect(ok).toBe(true);
+    expect(w.sent).toHaveLength(1);
   });
 });
 
@@ -88,7 +122,7 @@ describe("useTxList sends nothing when the guard refuses", () => {
     const r = await attempt("0x1", "0x6080");
     expect(r.ok).toBe(false);
     expect(r.sent).toHaveLength(0);
-    expect(r.rows[0]).toMatchObject({ status: "failed", message: WRONG_TARGET_MESSAGE });
+    expect(r.rows[0]).toMatchObject({ status: "failed", message: wrongChainMessage(1, 2017) });
   });
 
   it("sends nothing and says so when the contract has no code", async () => {

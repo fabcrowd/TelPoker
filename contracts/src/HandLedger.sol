@@ -426,7 +426,7 @@ contract HandLedger is TableVault {
     }
 
     function _onlyRelayer(Hand storage h) private view {
-        if (msg.sender != tables[h.table].cfg.relayer) revert NotRelayer();
+        _checkRelayer(h.table);
     }
 
     function _bigBlindPos(Hand storage h) private view returns (uint8) {
