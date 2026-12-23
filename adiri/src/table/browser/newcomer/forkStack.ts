@@ -166,9 +166,12 @@ export async function startForkStack(stack: Stack, print: (line: string) => void
     return prepare(print);
   };
   const [chain] = await together([readyChain(), buildShared().then(() => buildWeb())]);
+  // A failed run abandons these steps without stopping them: nothing more is started for it.
+  childWatch.check();
   startProcesses(chain, stack);
   await waitForHttp(`${API_ORIGIN}/api/tables`, stack.server as Child);
   await waitForHttp(`${WEB_ORIGIN}/leaderboard`, stack.web as Child);
+  childWatch.check();
   startBots(chain, stack);
   await botsReady(stack.bots as Child, chain.roles.bots.length);
   print(`Server on ${API_ORIGIN}, web on ${WEB_ORIGIN}, ${chain.roles.bots.length} house bots connected.`);

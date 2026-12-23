@@ -1,7 +1,8 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 import { childExitFailure, ChildWatch, forkNodeWarning, type ChildExit } from "../../src/table/browser/childWatch.js";
-import { childWatch, stopChild, stopServer, type Child } from "../../src/table/browser/children.js";
+import { childWatch, SERVER_STOPPED_LINE, stopAtClose, stopChild, stopServer, uncleanStopProblem, type Child } from "../../src/table/browser/children.js";
 
 const LIBUV_EXIT = 3221226505;
 const exit = (over: Partial<ChildExit> = {}): ChildExit => ({
@@ -60,6 +61,19 @@ function childOf(name: string, code: number | null): Child {
   proc.stdout?.on("data", (data: Buffer) => child.tail.push(data.toString("utf8").trim()));
   return child;
 }
+/** A server that waits for the stop line on stdin, then exits with `code`, after the clean-stop line when `clean`. */
+function serverOf(code: number, clean: boolean): Child {
+  const say = clean ? `process.stdout.write(${JSON.stringify(`${SERVER_STOPPED_LINE}\n`)});` : "";
+  const proc = spawn(process.execPath, ["-e", `process.stdin.once("data", () => { ${say} process.exitCode = ${code}; process.stdin.destroy(); })`], { stdio: ["pipe", "pipe", "ignore"] });
+  const child: Child = { name: "server", proc, tail: [] };
+  proc.stdout?.on("data", (data: Buffer) => child.tail.push(data.toString("utf8").trim()));
+  return child;
+}
+/** A child whose exit and close the test emits itself. */
+function fakeChild(name: string): { child: Child; proc: EventEmitter } {
+  const proc = new EventEmitter();
+  return { child: { name, proc: proc as unknown as ChildProcess, tail: [] }, proc };
+}
 const exited = (child: Child): Promise<void> => new Promise((resolve) => void child.proc.once("close", () => resolve()));
 const never = (): Promise<never> => new Promise<never>(() => undefined);
 
@@ -108,15 +122,70 @@ describe("a run watching its children", () => {
     expect(watch.withDeath("layout problems: 1")).toBe("layout problems: 1");
   });
 
+  it("throws from check only once a child has died, so that abandoned steps can end themselves", async () => {
+    const watch = new ChildWatch(() => undefined, stopChild);
+    expect(() => watch.check()).not.toThrow();
+    expect(watch.failed).toBe(false);
+    watch.add(childOf("web", 2));
+    await expect(watch.guard(never)).rejects.toThrow();
+    expect(() => watch.check()).toThrow("web exited with code 2");
+    expect(watch.failed).toBe(true);
+  });
+
+  it("leaves a late child alone in a run that does not guard its steps", async () => {
+    const killed: string[] = [];
+    const watch = new ChildWatch(() => undefined, (child) => void killed.push(child.name));
+    const first = childOf("web", 1);
+    watch.add(first);
+    await exited(first);
+    watch.add(fakeChild("server").child);
+    expect(killed).toEqual([]);
+  });
+
+  it("waits for the dead child's output when the steps end between its exit and its close", async () => {
+    const watch = new ChildWatch(() => undefined, stopChild);
+    const { child, proc } = fakeChild("web");
+    watch.add(child);
+    const result = watch.guard(async () => {
+      proc.emit("exit", 1, null);
+      setTimeout(() => {
+        child.tail.push("last words");
+        proc.emit("close");
+      }, 20);
+    });
+    await expect(result).rejects.toThrow(/web exited with code 1[\s\S]*last words/);
+  });
+
+  it("does not repeat a death that the run's failure already names", async () => {
+    const watch = new ChildWatch(() => undefined, stopChild);
+    watch.add(childOf("web", 4));
+    const death = await watch.guard(never).catch((e: unknown) => (e as Error).message);
+    const failure = `${death}\n--- web output (tail) ---`;
+    expect(watch.withDeath(failure)).toBe(failure);
+  });
+
   it("does not count a child the run stops itself, by kill or by the server's stdin", async () => {
     const killed = childOf("web", null);
-    const asked = childOf("server", null);
+    const asked = serverOf(0, true);
     childWatch.add(killed);
     childWatch.add(asked);
     const closed = [exited(killed), exited(asked)];
     stopChild(killed);
-    await stopServer(asked, () => undefined, 200);
+    expect(await stopServer(asked, () => undefined, 10_000)).toBe("graceful");
     await Promise.all(closed);
     expect(childWatch.withDeath(undefined)).toBeUndefined();
+  });
+});
+
+describe("a server's stop at the end of a run", () => {
+  it("fails the run when it was unclean, and tells the run how it went", async () => {
+    const outcome = await stopAtClose(serverOf(1, false), "open", "fork", () => undefined);
+    expect(outcome).toBe("unclean");
+    expect(uncleanStopProblem(outcome)).toContain("unclean stop");
+  });
+
+  it("is no problem when clean, or forced on purpose", async () => {
+    expect(uncleanStopProblem(await stopAtClose(serverOf(0, true), "open", "fork", () => undefined))).toBeNull();
+    expect(uncleanStopProblem(await stopAtClose(serverOf(0, true), "scripted", "fork", () => undefined))).toBeNull();
   });
 });

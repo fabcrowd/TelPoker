@@ -215,13 +215,16 @@ export async function stopServer(server: Child, print: (line: string) => void, w
 }
 
 /** The server's stop at the normal end of a run. */
-export async function stopAtClose(server: Child, run: "open" | "scripted", mode: "fork" | "real", print: (line: string) => void): Promise<void> {
-  if (closeStopPath(run, mode) === "graceful") {
-    await stopServer(server, print);
-    return;
-  }
+export async function stopAtClose(server: Child, run: "open" | "scripted", mode: "fork" | "real", print: (line: string) => void): Promise<StopOutcome> {
+  if (closeStopPath(run, mode) === "graceful") return stopServer(server, print);
   stopChild(server);
   print("server stop: forced kill, on purpose (the scripted fork run kills its server mid-hand)");
+  return "forced";
+}
+
+/** Pure: a server that crashes while it is asked to stop fails the run; the exit is one the run asked for, so the watch does not see it. */
+export function uncleanStopProblem(outcome: StopOutcome): string | null {
+  return outcome === "unclean" ? "the server's stop at the end was an unclean stop (see the server stop line and its output)" : null;
 }
 
 /** Stops a child this script started, with its own children (Windows needs the tree flag). */

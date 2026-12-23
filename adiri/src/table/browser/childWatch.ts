@@ -44,7 +44,7 @@ export function childExitFailure(exit: ChildExit, platform: string, version: str
 
 export class ChildWatch {
   private readonly stopped = new WeakSet<ChildProcess>();
-  private readonly live: Watched[] = [];
+  private guarded = false;
   private dead: { child: Watched; exit: ChildExit } | undefined;
   private fail: (error: Error) => void = () => undefined;
   private readonly died: Promise<never>;
@@ -62,12 +62,12 @@ export class ChildWatch {
 
   add(child: Watched): void {
     // The steps a failed run has abandoned may still be starting children, after the close has stopped the others.
-    if (this.dead !== undefined) {
+    // A run that never guards its steps abandons none, so its children are left alone.
+    if (this.guarded && this.dead !== undefined) {
       this.stopping(child.proc);
       this.kill(child);
       return;
     }
-    this.live.push(child);
     child.proc.once("exit", (code, signal) => this.onExit(child, code, signal));
   }
 
@@ -91,12 +91,27 @@ export class ChildWatch {
 
   /** Runs the steps of a run, and fails as soon as a child dies, whatever step is waiting and however long it would. */
   async guard<T>(steps: () => Promise<T>): Promise<T> {
+    this.guarded = true;
     try {
       return await Promise.race([steps(), this.died]);
     } finally {
       // Also when the steps ended first, well or badly: the death is the failure to report.
       if (this.dead !== undefined) await this.died;
     }
+  }
+
+  /** True once a child has died. */
+  get failed(): boolean {
+    return this.dead !== undefined;
+  }
+
+  /**
+   * Throws the death once a child is dead. A raced promise does not stop the loser: the steps `guard` has abandoned keep
+   * running beside the close, so call this before each step that sends a transaction or starts a browser.
+   */
+  check(): void {
+    const death = this.message();
+    if (death !== undefined) throw new Error(death);
   }
 
   /** The run's failure with a death in front of it: one that was reported after the steps ended is not lost. */

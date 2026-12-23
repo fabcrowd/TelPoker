@@ -21,7 +21,7 @@ import { lobbyOf } from "../src/table/browser/chainView.js";
 import { buildResults, writeResults } from "../src/table/tableResults.js";
 import { together } from "../src/table/together.js";
 import { verifyRecordedTransactions } from "../src/table/verifyReal.js";
-import { buildShared, buildWeb, childWatch, startServer, startWeb, stopAtClose, stopChild, waitForHttp, type Child } from "../src/table/browser/children.js";
+import { buildShared, buildWeb, childWatch, startServer, startWeb, stopAtClose, stopChild, uncleanStopProblem, waitForHttp, type Child } from "../src/table/browser/children.js";
 import { forkNodeWarning } from "../src/table/browser/childWatch.js";
 import { API_ORIGIN, HAND_GAP_SECONDS, PLAYER_COUNTRIES, TABLE_ID, WEB_ORIGIN } from "../src/table/browser/env.js";
 import { allRecords, auditFromChain, claimedFeesFromChain, claimLeftoverFees, extraEntries, perHandCounts, sessionSpeed, settleWallets, summarizeLatency, sweepLeftoverRake, waitForRelayerIdle } from "../src/table/browser/finish.js";
@@ -78,6 +78,8 @@ async function main(): Promise<number> {
   let signalled = false;
   process.on("SIGINT", () => {
     signalled = true;
+    // A console Ctrl+C reaches anvil too, which shares this console and ends: that is not a death the watch should report.
+    if (anvil !== undefined) childWatch.stopping(anvil);
     print("Stop requested (Ctrl+C): closing the table.");
   });
   const stopFile = playStopFile(mode);
@@ -127,6 +129,7 @@ async function main(): Promise<number> {
       let stage: EarlierStage | undefined;
       const staged = readyChain().then(async (chain) => {
         if (opts.earlierSeat === true) {
+          childWatch.check();
           stage = await stageEarlierSeat(chain.deployment.config, print);
           earlierVaults.push(stage.deployment.vault);
         }
@@ -139,6 +142,9 @@ async function main(): Promise<number> {
       const { deployment, keys } = chain;
       const client = chain.operator.signer.publicClient;
       const reader = { client, deployment };
+      // A raced promise does not stop the loser: once a child has died these steps run on beside the close, so each step
+      // that sends a transaction or starts a browser or a child checks first (two senders would collide on a nonce).
+      childWatch.check();
       server = startServer({
         mode, rpcUrl: mode === "fork" ? rpcUrlFor(mode) : undefined, ledger: deployment.ledger, vault: deployment.vault, registry: deployment.registry,
         relayerKey: keys.relayer, tableId: TABLE_ID, handGapSeconds: HAND_GAP_SECONDS.play, databaseUrl: playDatabaseUrl(keys.runId),
@@ -148,6 +154,7 @@ async function main(): Promise<number> {
       await waitForHttp(`${WEB_ORIGIN}/leaderboard`, web);
       // Without --film the fork run still measures the layout (no frames); a real run measures it only when filming.
       const measured = opts.film || mode === "fork";
+      childWatch.check();
       browsers = await launchBrowsers(keys, chain.wallets, chain.log, mode, opts.headed, opts.film ? FILM_VIEWPORT : undefined, measured ? { botIndex: PHONE_BOT_INDEX } : undefined);
       shots = new Shots(mode);
       await browsers.spectator.page.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
@@ -159,12 +166,15 @@ async function main(): Promise<number> {
         film.start();
       }
       // Before any bot sits, so that no act clock runs while this takes its time. A fork run always has a film.
+      childWatch.check();
       if (stage !== undefined && film !== undefined) await proveEarlierSeat({ stage, client, headed: opts.headed, layoutProblems: film.layoutProblems, violations: stats.violations, print });
+      childWatch.check();
       await Promise.all(browsers.players.map((p, i) => signInAndClaim(p, PLAYER_COUNTRIES[i] as string)));
       // Each bot sends from its own wallet, so the bots deposit at the same time.
       await together(browsers.players.map(async (p) => {
         // A resumed table may already hold a lobby balance for the bot (an earlier session that failed before it sat): it counts.
         const need = depositShortfall(await lobbyOf(reader, p.address), PLAYER_DEPOSIT_WEI);
+        childWatch.check();
         if (need > 0n) await addTel(p, need, reader);
         else print(`${p.label} already holds its deposit as a lobby balance; no new deposit`);
         if (await renewSessionKeyIfAsked(p)) print(`${p.label} renewed its session key (resumed table)`);
@@ -177,8 +187,12 @@ async function main(): Promise<number> {
       const sinceBlock = opts.resume === undefined ? deployment.deploymentBlock : await client.getBlockNumber({ cacheTime: 0 });
       const earlier = opts.resume === undefined ? [] : await discoverOutsiders(reader, own);
       // On a fresh table every bot's own seat is free. On a resumed one a seat may be taken, and two bots could then pick the same free one: they sit one by one.
+      childWatch.check();
       if (opts.resume === undefined) await together(browsers.players.map((p) => sitDown(p, BOT_BUY_IN_WEI, p.index, reader)));
-      else for (const p of browsers.players) await sitDown(p, BOT_BUY_IN_WEI, p.index, reader);
+      else for (const p of browsers.players) {
+        childWatch.check();
+        await sitDown(p, BOT_BUY_IN_WEI, p.index, reader);
+      }
       // An outside wallet may have made its first deposit by now, on a fresh table too: the web app and the contracts are already up, although the address is printed only below.
       // The snapshot is taken at the block this read ends at, so no deposit falls between the two.
       const snapshotBlock = await client.getBlockNumber({ cacheTime: 0 });
@@ -188,6 +202,7 @@ async function main(): Promise<number> {
         players: browsers.players, spectator: browsers.spectator.page, reader, shots, bigBlind: BIG_BLIND_WEI,
         rng, print,
         topUp: async (p, wei) => {
+          childWatch.check();
           await send(chain.operator, chain.log, { kind: "fund", to: p.address, abi: [], functionName: "", args: [], gas: GAS.transfer, value: wei });
           print(`${p.label} was topped up with ${formatEther(wei)} test TEL`);
         },
@@ -202,6 +217,7 @@ async function main(): Promise<number> {
       if (mode === "fork") {
         // Two people: the desktop page asks, the phone page sees the question and taps No, so nothing changes on chain.
         const [asks, answers] = [(browsers.players[0] as Player).page, (browsers.players[PHONE_BOT_INDEX] as Player).page];
+        childWatch.check();
         await startBlindsVote(asks);
         await answers.getByTestId("vote-no").waitFor({ state: "visible", timeout: VOTE_WAIT_MS });
         await shots.take("vote", [{ name: "asks", page: asks }, { name: "answers", page: answers }, { name: "spectator", page: browsers.spectator.page }]);
@@ -211,6 +227,7 @@ async function main(): Promise<number> {
         print("Votes: one page asked for higher blinds, the phone page tapped No, and the vote did not pass.");
       }
       if (opts.guest !== "none") {
+        childWatch.check();
         guest = new FakeOutsider(opts.guest, reader, env.bigBlind, rng, stats.latenciesMs, print, absence);
         const g = guest;
         orch.afterTick = () => g.step();
@@ -219,6 +236,7 @@ async function main(): Promise<number> {
         });
       }
       await orch.run(async () => {
+        childWatch.check();
         if (server?.proc.exitCode !== null && server !== undefined) throw new Error(`the server exited with code ${server.proc.exitCode}`);
         await chatter?.step();
         if (guest?.failure !== undefined) throw new Error(guest.failure);
@@ -235,15 +253,20 @@ async function main(): Promise<number> {
         print(chatter.report());
         if (chatter.seen === 0) stats.violations.push("the seated players wrote in the chat, but no speech bubble was seen at a seat");
       }
+      childWatch.check();
       await botsLeave(env, stats, orch);
       if (guest?.failure !== undefined) throw new Error(guest.failure);
       const held = await graceForOutsiders(reader, bots, opts.graceMinutes, print);
       if (held.length > 0 && !(await waitForNoHand(reader, chainWaitMs(mode, HAND_END_WAIT_MS)))) stats.violations.push("a hand was still open after the grace period and the wait for it to end");
-      await stopAtClose(server, "open", mode, print);
+      childWatch.check();
+      const stopProblem = uncleanStopProblem(await stopAtClose(server, "open", mode, print));
+      if (stopProblem !== null) stats.violations.push(stopProblem);
       await waitForRelayerIdle(chain.relayer);
       stopChild(web);
       const toRemove = (await outsideSeats(reader, bots)).filter((s) => !s.leaving);
+      childWatch.check();
       await removeOutsideSeats(chain.relayer, chain.log, reader, toRemove, print);
+      childWatch.check();
       const walletFailures = await settleWallets([...browsers.players.map((p) => p.wallet), ...(guest?.player !== undefined ? [guest.player.wallet] : [])]);
       if (walletFailures.length > 0) stats.violations.push(...walletFailures);
       const plan = {
@@ -252,7 +275,9 @@ async function main(): Promise<number> {
         ...(mode === "real" ? { outsiderVoids: { ownAddresses: [...allSecrets(keys).map(addressOf), chain.operator.signer.address] } } : {}),
         ...(relayerNonceAtStart !== undefined ? { resume: { relayerNonceAtStart, judgedVoids: judgedVoids(keys.runId, mode) } } : {}),
       };
+      childWatch.check();
       if (!(await sweepLeftoverRake(plan))) print("no rake was left to sweep");
+      childWatch.check();
       // The relayer claims what the server left; a clean close leaves nothing unclaimed, and the claim is swept back with the relayer's balance.
       const claimedNow = await claimLeftoverFees(plan);
       if (claimedNow > 0n) print(`the relayer claimed ${claimedNow} wei of hand fees the server had left`);
@@ -407,12 +432,13 @@ async function main(): Promise<number> {
   return 0;
 }
 
-main().then(
-  (code) => {
-    process.exitCode = code;
-  },
-  (error: unknown) => {
-    process.stderr.write(`${text(error)}\n`);
-    process.exitCode = 1;
-  },
-);
+function end(code: number): void {
+  process.exitCode = code;
+  // Steps abandoned after a child's death may still open browsers or timers that keep the process alive.
+  if (childWatch.failed) process.stdout.write("", () => process.exit(code));
+}
+
+main().then(end, (error: unknown) => {
+  process.stderr.write(`${text(error)}\n`);
+  end(1);
+});
