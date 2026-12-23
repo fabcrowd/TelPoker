@@ -14,14 +14,11 @@ export interface FaucetView {
   enabled: boolean;
   /** Wei one claim sends; "0" when the faucet is off. */
   amountWei: string;
-  /**
-   * Whether a claim would be sent now: false when the faucet is off, short of funds, today's claims are used up, or the
-   * caller's own transfer failed.
-   */
+  /** Whether a claim would be sent now: false when the faucet is off, short of funds, or today's claims are used up. */
   available: boolean;
   /** Set when only the caller's network has used up its claims of the UTC day: `available` is false, and true again at 00:00 UTC. */
   networkLimited?: true;
-  /** Set when the caller's only transfer failed and will not be tried again: `claim` stays null and `available` is false. */
+  /** Set when the caller's only transfer failed and will not be tried again: offer no claim, whatever `available` says. */
   failed?: true;
   /** The caller's own claim: null when signed out or not yet claimed. One claim per account. */
   claim: FaucetClaimView | null;

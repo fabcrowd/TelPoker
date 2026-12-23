@@ -159,18 +159,19 @@ describe("test-TEL claim", () => {
     expect(await claim(instance, await session(addr(4)), "203.0.113.4")).toMatchObject({ status: 503, code: "FAUCET_UNAVAILABLE" });
   });
 
-  it("offers nothing to an account whose only claim failed, and says so whatever the caps and the balance are", async () => {
+  // `available` stays what the caps and the balance say: a page that does not know `failed` would read false as "out for today".
+  it("says that an account's only claim failed, and leaves `available` to the caps and the balance", async () => {
     const instance = await build({ ...on, FAUCET_DAILY_CLAIMS: "1", FAUCET_IP_DAILY_CLAIMS: "1" });
     const cookie = await session(addr(1));
     wallet.reverting.add(addr(1));
     expect(await claim(instance, cookie)).toMatchObject(failed);
-    const spent = { enabled: true, amountWei: CLAIM.toString(), available: false, claim: null, failed: true };
+    const spent = (available: boolean) => ({ enabled: true, amountWei: CLAIM.toString(), available, claim: null, failed: true });
     // The day's claims are used up here, for this network and for all.
-    expect(await view(instance, cookie, "203.0.113.1")).toEqual(spent);
+    expect(await view(instance, cookie, "203.0.113.1")).toEqual(spent(false));
     now = new Date("2026-12-23T00:00:00Z");
-    expect(await view(instance, cookie)).toEqual(spent);
+    expect(await view(instance, cookie)).toEqual(spent(true));
     wallet.funds = 0n;
-    expect(await view(instance, cookie)).toEqual(spent);
+    expect(await view(instance, cookie)).toEqual(spent(false));
     // Nobody else is told of it.
     expect(await view(instance)).toEqual({ enabled: true, amountWei: CLAIM.toString(), available: false, claim: null });
   });
@@ -278,7 +279,7 @@ describe("test-TEL claim", () => {
       const { instance, cookie, hash } = await timedOut();
       wallet.mine(hash, "reverted");
       // The look that finds the revert already says that the claim failed.
-      if (ask === "view") expect(await view(instance, cookie)).toMatchObject({ claim: null, available: false, failed: true });
+      if (ask === "view") expect(await view(instance, cookie)).toMatchObject({ claim: null, available: true, failed: true });
       expect(await claim(instance, cookie)).toMatchObject(failed);
       later(10 * TIMEOUT_MS);
       expect(await claim(instance, cookie)).toMatchObject(failed);

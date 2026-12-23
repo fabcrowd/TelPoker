@@ -289,13 +289,12 @@ describe("GetStarted test TEL", () => {
   });
 
   const FAILED_LINE = "The transfer of test TEL to this wallet failed and will not be tried again.";
-  const FAILED: FaucetView = { ...OFFER, available: false, failed: true };
-
   it.each([
-    ["is short of a buy-in", 0n, "attention"],
-    ["has enough without it", TEL, "done"],
-  ])("says that the claim failed, and offers no button, on every load, to a player who %s", async (_name, wallet, state) => {
-    faucet = FAILED;
+    ["is short of a buy-in", 0n, "attention", true],
+    ["has enough without it", TEL, "done", true],
+    ["is short while the claim is out for today", 0n, "attention", false],
+  ])("says that the claim failed, and offers no button, on every load, to a player who %s", async (_name, wallet, state, available) => {
+    faucet = { ...OFFER, available, failed: true };
     vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet });
     for (let load = 0; load < 2; load++) {
       cleanup();
@@ -466,7 +465,7 @@ describe("a claim that is on its way", () => {
 
   it("says so and stops checking once the server reports that the transfer failed", async () => {
     await pressClaim();
-    faucet = { ...OFFER, available: false, failed: true };
+    faucet = { ...OFFER, failed: true };
     await later(5_000);
     expect(screen.getByText("The transfer of test TEL to this wallet failed and will not be tried again.")).toBeTruthy();
     expect(screen.queryByText(PENDING_LINE)).toBeNull();

@@ -62,10 +62,9 @@ export class FaucetService {
     const { claimWei, repo } = this.#deps;
     // Before the counts: a row that is released here no longer counts.
     const { claim, amountWei, failed } = caller ? await this.#ownStanding(caller) : { claim: null, amountWei: claimWei, failed: false };
-    // A claim would be refused for good, so none is offered, whatever the caps and the balance say.
-    if (failed) return { enabled: true, amountWei: amountWei.toString(), available: false, claim: null, failed: true };
     const available = (await this.#claimsLeftToday()) && (await this.#funded(amountWei));
-    const view: FaucetView = { enabled: true, amountWei: amountWei.toString(), available, claim };
+    // `failed` leaves `available` alone: a page older than the field would read false as "out for today".
+    const view: FaucetView = { enabled: true, amountWei: amountWei.toString(), available, claim, ...(failed ? { failed } : {}) };
     if (!available || claim || clientKey === null || !(await this.#networkUsedUp(clientKey, this.#deps.now()))) return view;
     // A claim already in flight is settled before the cap is looked at, so its account may still ask. A confirmed row
     // means a top-up, which the cap refuses like a first claim.
