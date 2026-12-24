@@ -161,7 +161,8 @@ class Bot implements HouseBot {
     botNames.add(this.#username);
     const table = await this.#api.table(spec.table);
     if (table === null) throw new Error("the server has no such table");
-    await this.#fund({ minBuyIn: BigInt(table.minBuyIn), maxBuyIn: BigInt(table.maxBuyIn) });
+    // Only the session key is needed to connect. A deposit here would hold a seated bot offline until it is mined; #sit makes it.
+    await this.#fund({ minBuyIn: BigInt(table.minBuyIn), maxBuyIn: BigInt(table.maxBuyIn) }, { deposit: false });
     if (this.#stopping) return false;
 
     const channel = openChannel({
@@ -201,7 +202,7 @@ class Bot implements HouseBot {
   }
 
   /** Brings the lobby balance and the session key up to date, as far as the wallet allows. */
-  async #fund({ minBuyIn, maxBuyIn }: Rules): Promise<bigint> {
+  async #fund({ minBuyIn, maxBuyIn }: Rules, { deposit }: { deposit: boolean }): Promise<bigint> {
     const wallet = this.#wallet;
     const [lobby, balance, gasReserve, current] = await Promise.all([wallet.lobbyBalance(), wallet.balance(), wallet.gasReserve(), wallet.sessionKey()]);
     const plan = fundingPlan({ lobby, wallet: balance, gasReserve, minBuyIn, maxBuyIn });
@@ -211,10 +212,11 @@ class Bot implements HouseBot {
     const now = Math.floor(Date.now() / 1000);
     const keyUsable = current.key === this.#session.address && current.expiry > BigInt(now + SESSION_KEY_RENEW_SECONDS);
     const expiry = BigInt(now + SESSION_KEY_TTL_SECONDS);
-    if (!keyUsable && plan.deposit > 0n) await wallet.depositAndAuthorize(this.#session.address, expiry, plan.deposit);
+    const amount = deposit ? plan.deposit : 0n;
+    if (!keyUsable && amount > 0n) await wallet.depositAndAuthorize(this.#session.address, expiry, amount);
     else if (!keyUsable) await wallet.authorize(this.#session.address, expiry);
-    else if (plan.deposit > 0n) await wallet.deposit(plan.deposit);
-    return lobby + plan.deposit;
+    else if (amount > 0n) await wallet.deposit(amount);
+    return lobby + amount;
   }
 
   #view(): TableView | null {
@@ -253,7 +255,7 @@ class Bot implements HouseBot {
     const range = { minBuyIn: BigInt(rules.minBuyIn), maxBuyIn: BigInt(rules.maxBuyIn) };
     // Funding sends the bot's own transactions and can take many blocks; without this line a bot that is slow to sit looks idle.
     this.#log.info({}, "funding before sitting");
-    const amount = buyInAmount(await this.#fund(range), range.minBuyIn, range.maxBuyIn);
+    const amount = buyInAmount(await this.#fund(range, { deposit: true }), range.minBuyIn, range.maxBuyIn);
     if (amount === null) {
       this.#notBeforeMs = Date.now() + UNFUNDED_PAUSE_MS;
       return;
