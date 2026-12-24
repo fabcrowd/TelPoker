@@ -1,15 +1,17 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import { notFound } from "next/navigation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "../../app/login/page";
 import PlayerPage from "../../app/players/[username]/page";
-import { getMe, serverApi } from "../../lib/server-api";
+import TableRoute from "../../app/table/[id]/page";
+import { getMe, getMeIfKnown, serverApi } from "../../lib/server-api";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
   redirect: vi.fn(),
   notFound: vi.fn(),
 }));
-vi.mock("../../lib/server-api", () => ({ getMe: vi.fn(), serverApi: vi.fn() }));
+vi.mock("../../lib/server-api", () => ({ getMe: vi.fn(), getMeIfKnown: vi.fn(), serverApi: vi.fn() }));
 vi.mock("../../lib/network", () => ({ getTableChainId: async () => null, loadDisplayUnit: async () => undefined }));
 vi.mock("../onboarding/GetStarted", () => ({ GetStarted: () => <div data-testid="get-started" /> }));
 
@@ -41,6 +43,14 @@ describe("the sign-in page", () => {
   });
 });
 
+describe("the table route", () => {
+  it("tells the table page that the server could not say who is signed in", async () => {
+    vi.mocked(getMeIfKnown).mockResolvedValue({ me: null, known: false });
+    const page = await TableRoute({ params: Promise.resolve({ id: "1" }) });
+    expect(page.props.meKnown).toBe(false);
+  });
+});
+
 describe("a player's profile", () => {
   it("shows who it is before the numbers", async () => {
     await renderPlayer(false);
@@ -48,6 +58,16 @@ describe("a player's profile", () => {
     expect(screen.getByText("Netherlands · Member since December 20, 2026")).toBeTruthy();
     expect(screen.getByRole("link", { name: "All time" }).getAttribute("href")).toBe("/players/night_owl?period=all");
     expect(screen.queryByText(BOT_LINE)).toBeNull();
+  });
+
+  it("is not found, without asking the API, for a name longer than the rules allow", async () => {
+    vi.mocked(serverApi).mockClear();
+    vi.mocked(notFound).mockImplementationOnce(() => {
+      throw new Error("NEXT_NOT_FOUND");
+    });
+    const page = PlayerPage({ params: Promise.resolve({ username: "x".repeat(17) }), searchParams: Promise.resolve({}) });
+    await expect(page).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(serverApi).not.toHaveBeenCalled();
   });
 
   it("keeps a house bot's tag and its line", async () => {

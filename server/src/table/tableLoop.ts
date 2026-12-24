@@ -109,6 +109,8 @@ const REVERT_LIMITED_MESSAGE = "Too many of your requests were refused by the ch
 export const STOP_HAND_GRACE_MS = 15_000;
 /** A seat that timed out on every turn it had, this many hands running, is removed before the next hand opens. */
 export const MAX_TIMED_OUT_HANDS = 2;
+/** Long enough for a player who comes back the next day, short enough that the list stays small. */
+export const MISSED_REMOVAL_MS = 24 * 60 * 60_000;
 /** The contract's MIN_BIG_BLINDS: raised blinds leave the largest buy-in worth at least this many big blinds. */
 const MIN_BIG_BLINDS = 20n;
 /** New blinds the chain refuses are tried again at once this often (a lagging node still shows the last hand open), then after a pause. */
@@ -168,6 +170,8 @@ export class TableLoop {
   /** Owner (lower case) to the times, by the injected clock, of its reverted relayed requests inside the window. */
   #reverts = new Map<string, number[]>();
   readonly #timeouts = new TimeoutStreaks();
+  /** Owner (lower case) to the reason of the latest removal it had no connection to hear. */
+  readonly #missedRemovals = new Map<string, { message: string; atMs: number }>();
   /** Seat to its owner and the time this process first saw that owner in it. */
   #seenSeated = new Map<number, { owner: Address; at: number }>();
   readonly #votes: TableVotes;
@@ -277,6 +281,11 @@ export class TableLoop {
 
   get status(): TableStatus {
     return this.#status;
+  }
+
+  /** The relayer this table shares with the others halted, at whichever table: nothing can be sent for this one either. */
+  relayerHalted(reason: string): void {
+    if (!this.#stopping) this.#halt(new HaltedError(reason));
   }
 
   rules(): TableRulesView {
@@ -603,7 +612,7 @@ export class TableLoop {
   /** A message that cannot be delivered changes nothing else. */
   #tell(owner: Address, message: string): void {
     try {
-      this.#sink.sendTo(owner, { type: "error", code: "REJECTED", message });
+      this.#sink.sendTo(owner, { type: "error", code: "REJECTED", message, table: this.table });
     } catch (error) {
       this.#log?.warn({ table: this.table, reason: safeReason(error) }, "telling a claimant failed");
     }
@@ -828,7 +837,7 @@ export class TableLoop {
         }
         if (error instanceof CallRevertedError) this.#noteRevert(item.owner);
         try {
-          this.#sink.sendTo(item.owner, { type: "error", code: "REJECTED", message: safeReason(error) });
+          this.#sink.sendTo(item.owner, { type: "error", code: "REJECTED", message: safeReason(error), table: this.table });
         } catch (sendError) {
           this.#log?.warn({ table: this.table, reason: safeReason(sendError) }, "telling the owner of a failed relayed call failed");
         }
@@ -908,10 +917,16 @@ export class TableLoop {
     if (!this.#seatsCanOpen()) return false;
     const eligible = this.#eligible();
     const keys = await Promise.all(eligible.map((seat) => this.#chain.activeSessionKey(seat.owner)));
+    for (const [i, seat] of eligible.entries()) {
+      const key = keys[i];
+      if (key) this.#sink.keepKey(seat.owner, key);
+    }
     const keyless = eligible.filter((_, i) => keys[i] === null);
     for (const seat of keyless) {
       await this.#removeSeat(seat, "Your session key is missing or expired, so you were removed from the table. Your chips are in your lobby balance.");
     }
+    // A signed-out page leaves its owner with no connection, and no hand opens with a seat offline.
+    if (!this.#seatsCanOpen()) return false;
     if (keyless.length === 0) return true;
     await this.#reload();
     return this.#eligible().length >= 2;
@@ -920,6 +935,25 @@ export class TableLoop {
   /** The contract's rule at openHand: a seat that cannot pay the hand fee and keep a chip sits the hand out. */
   #canPlay(seat: ChainSeat): boolean {
     return !seat.leaving && seat.stack > (this.#config as OnChainTableConfig).handFee;
+  }
+
+  /** The reason of a removal the owner had no connection to hear, once; null when there is none. */
+  takeMissedRemoval(owner: Address): string | null {
+    this.#dropOldRemovals();
+    const missed = this.#missedRemovals.get(lower(owner));
+    this.#missedRemovals.delete(lower(owner));
+    return missed?.message ?? null;
+  }
+
+  #dropOldRemovals(): void {
+    const now = this.#now();
+    for (const [owner, { atMs }] of this.#missedRemovals) if (now - atMs > MISSED_REMOVAL_MS) this.#missedRemovals.delete(owner);
+  }
+
+  #tellRemoved(owner: Address, message: string): void {
+    this.#dropOldRemovals();
+    if (this.#sink.isWatching(owner, this.table)) this.#sink.sendTo(owner, { type: "error", code: "REMOVED", message, table: this.table });
+    else this.#missedRemovals.set(lower(owner), { message, atMs: this.#now() });
   }
 
   /** `reason` is told to the owner; null removes silently. False when the seat had already been given up. */
@@ -932,7 +966,7 @@ export class TableLoop {
       this.#log?.warn({ table: this.table, seat: seat.seat }, "removeSeat was refused: the seat was already given up");
       return false;
     }
-    if (reason !== null) this.#sink.sendTo(seat.owner, { type: "error", code: "REMOVED", message: reason });
+    if (reason !== null) this.#tellRemoved(seat.owner, reason);
     return true;
   }
 

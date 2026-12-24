@@ -4,7 +4,7 @@ const visitor = vi.hoisted(() => ({ headers: new Headers() }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ toString: () => "tp_session=abc" }), headers: async () => visitor.headers }));
 
 import { visitorProof } from "./forward";
-import { serverApi } from "./server-api";
+import { getMeIfKnown, serverApi } from "./server-api";
 
 const SECRET = "test-secret-value";
 let fetchMock: ReturnType<typeof vi.fn>;
@@ -68,5 +68,31 @@ describe("serverApi", () => {
     vi.stubEnv("API_ORIGIN", "http://10.0.0.5:4000");
     vi.stubEnv("NEXT_PUBLIC_API_ORIGIN", "https://api.example");
     expect((await sent({})).url).toBe("http://10.0.0.5:4000/api/me");
+  });
+});
+
+describe("getMeIfKnown", () => {
+  const refuse = (code: string, status: number): void => {
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ success: false, error: { code, message: "no" } }), { status }));
+  };
+
+  it("gives the account the service names", async () => {
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ success: true, data: { address: "0x1" } })));
+    expect(await getMeIfKnown()).toEqual({ me: { address: "0x1" }, known: true });
+  });
+
+  it("knows that a signed-out visitor is signed out", async () => {
+    refuse("UNAUTHENTICATED", 401);
+    expect(await getMeIfKnown()).toEqual({ me: null, known: true });
+  });
+
+  it.each([["RATE_LIMITED", 429], ["INTERNAL", 500]])("does not know after %s", async (code, status) => {
+    refuse(code, status);
+    expect(await getMeIfKnown()).toEqual({ me: null, known: false });
+  });
+
+  it("does not know when the service cannot be reached", async () => {
+    fetchMock.mockRejectedValue(new Error("down"));
+    expect(await getMeIfKnown()).toEqual({ me: null, known: false });
   });
 });

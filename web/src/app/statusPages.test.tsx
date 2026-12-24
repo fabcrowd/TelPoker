@@ -23,13 +23,16 @@ describe("the not-found page", () => {
 describe("the error page", () => {
   it("says what happened, tries again on request and leads back", () => {
     const reset = vi.fn();
-    const { container } = render(<ErrorPage error={new Error("secret detail")} reset={reset} />);
+    const retry = vi.fn();
+    const props = { error: new Error("secret detail"), reset, retry };
+    const { container } = render(<ErrorPage {...props} />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Something went wrong");
     expect(document.body.textContent).not.toContain("secret detail");
     expectWaysBack();
     expect(container.querySelector("[data-lamp]")?.getAttribute("data-lamp")).toBe("out");
-    expect(reset).not.toHaveBeenCalled();
+    expect(retry).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(reset).toHaveBeenCalledTimes(1);
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(reset).not.toHaveBeenCalled();
   });
 });

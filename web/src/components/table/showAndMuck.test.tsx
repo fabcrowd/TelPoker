@@ -207,7 +207,7 @@ describe("the last hand's result and whoever sits at its seats now", () => {
   });
   async function show(seats: PublicTableState["seats"], result: HandResultView): Promise<void> {
     mocks.session = session;
-    mocks.socket = { connected: true, attempts: 0, authed: true, state: tableState({ seats, hand: null, lastResult: result }), hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send, reconnect: vi.fn() } satisfies TableSocket;
+    mocks.socket = { connected: true, attempts: 0, authed: true, proving: false, state: tableState({ seats, hand: null, lastResult: result }), hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send, reconnect: vi.fn() } satisfies TableSocket;
     render(<TablePage tableId={1} />);
     await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
   }

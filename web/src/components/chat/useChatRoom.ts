@@ -33,7 +33,12 @@ const parseSeen = (raw: string | null): number | null => (raw !== null && /^\d{1
 
 /** The id the browser last read, or the newest message for one that never opened the chat. */
 function storedSeen(newest: number): number {
-  const stored = parseSeen(localStorage.getItem(SEEN_KEY));
+  let stored: number | null = null;
+  try {
+    stored = parseSeen(localStorage.getItem(SEEN_KEY));
+  } catch {
+    // Blocked storage reads as nothing seen.
+  }
   return stored === null ? newest : Math.min(stored, newest);
 }
 
@@ -50,7 +55,12 @@ export function useChatRoom(username: string | null, open: boolean): ChatRoom {
     if (loaded) setSeenId((seen) => (reading ? newest : (seen ?? storedSeen(newest))));
   }, [loaded, reading, newest]);
   useEffect(() => {
-    if (seenId !== null) localStorage.setItem(SEEN_KEY, String(seenId));
+    if (seenId === null) return;
+    try {
+      localStorage.setItem(SEEN_KEY, String(seenId));
+    } catch {
+      // Without storage the marker lives as long as the page does.
+    }
   }, [seenId]);
   // Read in another tab of this browser is read here too.
   useEffect(() => {

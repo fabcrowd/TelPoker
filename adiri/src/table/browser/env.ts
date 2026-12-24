@@ -1,6 +1,8 @@
-// Fixed local ports of the browser run. They differ from the existing e2e (web 3100, server 4100) and from the fork (8547).
-export const SERVER_PORT = 4200;
-export const WEB_PORT = 3200;
+import { portOffset } from "../../ports.js";
+
+// Local ports of the browser run: 4200 and 3200 unless `TP_PORT_OFFSET` moves them. They differ from the existing e2e (web 3100, server 4100) and from the fork (8547).
+export const SERVER_PORT = 4200 + portOffset();
+export const WEB_PORT = 3200 + portOffset();
 export const WEB_ORIGIN = `http://localhost:${WEB_PORT}`;
 export const API_ORIGIN = `http://127.0.0.1:${SERVER_PORT}`;
 export const WS_URL = `ws://127.0.0.1:${SERVER_PORT}/ws`;

@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PROJECT_URL } from "../../lib/site";
 import { onboardingNetwork } from "../onboarding/OnboardingScope";
+import { HandRanks } from "../table/HandRanks";
 import styles from "./Faq.module.css";
 import { SetupCheck, type SetupCheckProps } from "./SetupCheck";
 
@@ -79,6 +80,10 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
         ),
       },
       {
+        q: "Can I add chips while I am seated?",
+        a: <p>Not while you still have chips: this test version takes a buy-in only into an empty seat. When you run out, your seat is held for 60 seconds and the table asks whether to top up from your lobby balance. With <strong>Auto top up</strong> switched on in <strong>Table settings</strong>, it tops up without asking when your lobby balance covers it. To play a bigger stack before that, leave the table and sit down again with a larger buy-in, up to the table&apos;s maximum.</p>,
+      },
+      {
         q: "What does a hand cost?",
         a: <p>Each hand you are dealt into costs a small fee in chips, which repays the gas. The table also takes a rake, a capped share of the pot, from hands that reach the flop. The table page and the Cashier show the fee.</p>,
       },
@@ -90,6 +95,14 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
       {
         q: "How do I pick a table?",
         a: <p>The <a href="#tables">table list</a> shows the blinds, the buy-in range and the free seats. Press Sit to open a table. You can watch without taking a seat. Some tables have bots that join when you sit.</p>,
+      },
+      {
+        q: "How do I play with a friend?",
+        a: <p>Open the table you want, then open the drawer with the Cashier button at the top, or the menu button on a small screen. In the Help tab, press Invite a friend. It shares or copies the link to that table. Your friend can watch at once and sits down after the get-started steps. Both of you pick a free seat at the same table.</p>,
+      },
+      {
+        q: "Which hand beats which?",
+        a: <HandRanks plain />,
       },
       {
         q: "What do the buttons do on my turn?",
@@ -177,7 +190,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
       },
       {
         q: "Why does the table wait after I act?",
-        a: <p>Your move is a transaction, and the table goes on once the chain has included it. Adiri is a test network and its blocks come at uneven times, so some waits are longer than others.</p>,
+        a: <p>Your move is a transaction, and the table goes on once the chain has included it. Adiri is a test network and its blocks come at uneven times, so some waits are longer than others. Your move shows beside your seat at once, dimmed, while the chain confirms it.</p>,
       },
       {
         q: "What if the table stops while I am seated?",

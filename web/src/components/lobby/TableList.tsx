@@ -2,7 +2,7 @@ import type { LobbyTableView } from "@telcoinpoker/shared";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { EMPTY_VALUE, formatCount } from "../../lib/format";
-import { avgPotText, botSeatsText, botSeatsToTake, botsJoinText,isFull, isOpen, mySeat, shortAmount } from "../../lib/lobby/tables";
+import { avgPotText, botSeatsText, botSeatsToTake, botsJoinText, hasSeatFor, isFull, isOpen, seatsTaken, shortAmount } from "../../lib/lobby/tables";
 import { unitName } from "../../lib/unit";
 import styles from "./Lobby.module.css";
 import { TablePreview } from "./TablePreview";
@@ -52,10 +52,10 @@ export function TableList({ tables, selected, onSelect, username }: TableListPro
               <Cell area="seats" label="Seats" testId="lobby-seats">
                 <span className={styles.marks} aria-hidden="true">
                   {Array.from({ length: table.maxSeats }, (_, i) => (
-                    <i key={i} data-taken={i < table.seats.length} />
+                    <i key={i} data-taken={i < seatsTaken(table)} />
                   ))}
                 </span>
-                {table.seats.length}/{table.maxSeats}
+                {seatsTaken(table)}/{table.maxSeats}
               </Cell>
               <Cell area="pot" label="Avg pot" testId="lobby-avg-pot">
                 {avgPotText(table.stats)}
@@ -64,7 +64,7 @@ export function TableList({ tables, selected, onSelect, username }: TableListPro
                 {handsPerHour === null ? EMPTY_VALUE : formatCount(handsPerHour)}
               </Cell>
               <span className={styles.action}>
-                <RowAction table={table} seated={mySeat(table, username) !== null} />
+                <RowAction table={table} seated={hasSeatFor(table, username)} />
               </span>
               {on ? (
                 <div className={styles.rowPreview}>

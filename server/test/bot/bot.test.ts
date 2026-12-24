@@ -1,7 +1,7 @@
 // The bot process plays the cards the server sent it: everything outside the bot is replaced, the strategy is real.
 import type { ServerMessage } from "@telcoinpoker/shared";
 import { generatePrivateKey } from "viem/accounts";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChannelConfig } from "../../src/bot/channel";
 import { createHouseBot } from "../../src/bot/bot";
 import { parseBotEnv, type BotSpec } from "../../src/bot/env";
@@ -10,27 +10,82 @@ import { Table } from "./handTable";
 
 const wire = vi.hoisted(() => ({ receive: null as null | ((m: unknown) => void), sent: [] as { type: string; action?: number }[], end: () => undefined as void }));
 
+/** The bot's wallet, and the order of what it does with it and with the channel. */
+const purse = vi.hoisted(() => {
+  const fresh = () => ({
+    lobby: 100_000n,
+    balance: 0n,
+    key: null as string | null,
+    expiry: 0n,
+    calls: [] as string[],
+    deposit: async (): Promise<void> => undefined,
+  });
+  return { ...fresh(), session: "", reset() { Object.assign(this, fresh()); } };
+});
+
 vi.mock("../../src/bot/channel", () => ({
   openChannel: (config: ChannelConfig) => {
     wire.receive = config.onMessage as (m: unknown) => void;
-    return { send: (m: { type: string }) => wire.sent.push(m), close: () => wire.end(), closed: new Promise<void>((resolve) => (wire.end = resolve)) };
+    purse.calls.push("open");
+    const send = (m: { type: string }): void => {
+      purse.calls.push(m.type);
+      wire.sent.push(m);
+    };
+    return { send, close: () => wire.end(), closed: new Promise<void>((resolve) => (wire.end = resolve)) };
   },
 }));
+vi.mock("../../src/bot/signer", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../../src/bot/signer")>();
+  return {
+    ...real,
+    newSessionKey: () => {
+      const account = real.newSessionKey();
+      purse.session = account.address;
+      return account;
+    },
+  };
+});
 vi.mock("../../src/bot/api", () => ({
   BotApi: class {
     ensureProfile = async () => "p0";
     table = async () => ({ minBuyIn: "2000", maxBuyIn: "10000" });
   },
 }));
-vi.mock("../../src/bot/wallet", () => ({
-  createBotWallet: () => ({
-    lobbyBalance: async () => 100_000n, balance: async () => 0n, gasReserve: async () => 0n,
-    sessionKey: async () => ({ key: null, expiry: 0n }), authorize: async () => undefined,
-  }),
-}));
+vi.mock("../../src/bot/wallet", () => {
+  /** A deposit reaches the balances only once it has resolved. */
+  const move = async (amount: bigint): Promise<void> => {
+    await purse.deposit();
+    purse.lobby += amount;
+    purse.balance -= amount;
+  };
+  const allow = (key: string, expiry: bigint): void => {
+    purse.key = key;
+    purse.expiry = expiry;
+  };
+  return {
+    createBotWallet: () => ({
+      lobbyBalance: async () => purse.lobby, balance: async () => purse.balance, gasReserve: async () => 0n,
+      sessionKey: async () => ({ key: purse.key, expiry: purse.expiry }),
+      authorize: async (key: string, expiry: bigint) => {
+        purse.calls.push("authorize");
+        allow(key, expiry);
+      },
+      deposit: (amount: bigint) => {
+        purse.calls.push("deposit");
+        return move(amount);
+      },
+      depositAndAuthorize: async (key: string, expiry: bigint, amount: bigint) => {
+        purse.calls.push("depositAndAuthorize");
+        await move(amount);
+        allow(key, expiry);
+      },
+    }),
+  };
+});
 
 const deliver = (message: ServerMessage): void => wire.receive?.(message);
 let stop: () => Promise<void> = async () => undefined;
+beforeEach(() => purse.reset());
 afterEach(() => stop());
 
 /** The bot's answer heads-up before the flop, given the messages that came before its turn. */
@@ -140,6 +195,162 @@ describe("a refused action of the bot process", () => {
     deliver(refusal());
     await quiet();
     expect(actions()).toHaveLength(2);
+  });
+});
+
+describe("a bot whose stack can no longer pay the hand fee", () => {
+  it("asks to leave its seat, once", async () => {
+    wire.receive = null;
+    wire.sent.length = 0;
+    const env = parseBotEnv({
+      HOUSE_BOT_KEYS: `1:${generatePrivateKey()}`, TELCOIN_NETWORK: "adiri", BOT_API_ORIGIN: "http://127.0.0.1:1", BOT_WEB_ORIGIN: "http://127.0.0.1:2",
+      HAND_LEDGER_ADDRESS: "0x00000000000000000000000000000000000000a1", PLAYER_VAULT_ADDRESS: "0x00000000000000000000000000000000000000a2",
+    });
+    const bot = createHouseBot({ env, spec: env.bots[0] as BotSpec, index: 0, botNames: new Set(), log: createLogger(() => undefined), options: { tickMs: 60_000 } });
+    bot.start();
+    await vi.waitFor(() => expect(wire.receive).not.toBeNull());
+    const base = new Table([6_000n, 6_000n], [0, 1, 2, 3, 4]).view();
+    const [visitor, mine] = base.seats;
+    const state = {
+      ...base,
+      hand: null,
+      rules: { ...base.rules, handFee: "5" },
+      seats: [
+        { ...visitor!, username: "alice", bot: false, inHand: false },
+        { ...mine!, username: "p0", bot: true, inHand: false, stack: "5" },
+      ],
+    };
+    stop = async () => {
+      deliver({ type: "state", state: { ...state, seats: [] }  });
+      await bot.stop();
+    };
+    deliver({ type: "state", state });
+    deliver({ type: "state", state });
+    await vi.waitFor(() => expect(wire.sent.filter((m) => m.type === "leave")).toHaveLength(1));
+    await quiet();
+    expect(wire.sent.map((m) => m.type)).toEqual(["leave"]);
+  });
+});
+
+describe("a bot that connects with a low lobby balance", () => {
+  /** Starts a bot whose wallet has TEL to spare and whose lobby balance is under one buy-in. */
+  function connect(set: () => void = () => undefined): { logs: string[] } {
+    wire.receive = null;
+    wire.sent.length = 0;
+    purse.lobby = 3_000n;
+    purse.balance = 50_000n;
+    const env = parseBotEnv({
+      HOUSE_BOT_KEYS: `1:${generatePrivateKey()}`, TELCOIN_NETWORK: "adiri", BOT_API_ORIGIN: "http://127.0.0.1:1", BOT_WEB_ORIGIN: "http://127.0.0.1:2",
+      HAND_LEDGER_ADDRESS: "0x00000000000000000000000000000000000000a1", PLAYER_VAULT_ADDRESS: "0x00000000000000000000000000000000000000a2",
+    });
+    const logs: string[] = [];
+    const bot = createHouseBot({ env, spec: env.bots[0] as BotSpec, index: 0, botNames: new Set(), log: createLogger((l) => logs.push(l)), options: { tickMs: 60_000 } });
+    set();
+    bot.start();
+    stop = () => bot.stop();
+    return { logs };
+  }
+  const usableKey = (): void => {
+    purse.key = purse.session;
+    purse.expiry = BigInt(Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60);
+  };
+  const connected = () => vi.waitFor(() => expect(purse.calls).toContain("open"));
+  /** A state with a visitor and no bot at the table, so the bot should sit. */
+  const visit = (): void => {
+    const base = new Table([6_000n, 6_000n], [0, 1, 2, 3, 4]).view();
+    const visitor = { ...base.seats[0]!, username: "alice", bot: false, inHand: false };
+    deliver({ type: "state", state: { ...base, hand: null, seats: [visitor] } });
+  };
+  const hang = (): Promise<void> => new Promise<void>(() => undefined);
+  const fail = async (): Promise<void> => {
+    throw new Error("the node did not answer");
+  };
+  const count = (call: string): number => purse.calls.filter((c) => c === call).length;
+
+  it("opens the channel first and tops up without being waited for", async () => {
+    connect(() => {
+      usableKey();
+      purse.deposit = hang;
+    });
+    await connected();
+    await quiet();
+    expect(purse.calls).toEqual(["open", "deposit"]);
+  });
+
+  it("stays connected when the top-up fails, and tops up again when it sits", async () => {
+    const { logs } = connect(() => {
+      usableKey();
+      purse.deposit = fail;
+    });
+    await vi.waitFor(() => expect(logs.join("")).toContain("could not top up"));
+    const line = logs.find((l) => l.includes("could not top up"));
+    expect(line).toContain('"level":"warn"');
+    expect(line).toContain("the node did not answer");
+    expect(line).toContain('"address":"0x');
+    expect(purse.calls).toEqual(["open", "deposit"]);
+    purse.deposit = async () => undefined;
+    visit();
+    await vi.waitFor(() => expect(purse.calls).toContain("buyIn"));
+    expect(purse.calls).toEqual(["open", "deposit", "deposit", "buyIn"]);
+  });
+
+  it("does not fund to sit while the top-up is in flight, and deposits once in all", async () => {
+    let mined: () => void = () => undefined;
+    connect(() => {
+      usableKey();
+      purse.deposit = () => new Promise<void>((resolve) => (mined = resolve));
+    });
+    await connected();
+    await quiet();
+    expect(purse.calls).toEqual(["open", "deposit"]);
+    visit();
+    await quiet();
+    expect(purse.calls).toEqual(["open", "deposit"]);
+    mined();
+    await vi.waitFor(() => expect(purse.calls).toContain("buyIn"));
+    expect(purse.calls).toEqual(["open", "deposit", "buyIn"]);
+  });
+
+  it("does not start a top-up on a new connection while it is still funding to sit", async () => {
+    connect(() => {
+      usableKey();
+      purse.deposit = fail;
+    });
+    await vi.waitFor(() => expect(count("deposit")).toBe(1));
+    purse.deposit = hang;
+    visit();
+    await vi.waitFor(() => expect(count("deposit")).toBe(2));
+    wire.end();
+    await vi.waitFor(() => expect(count("open")).toBe(2), 3_000);
+    await quiet();
+    expect(count("deposit")).toBe(2);
+  });
+
+  it("deposits with the authorization of a key that is not usable, once, and then connects", async () => {
+    connect();
+    await connected();
+    await quiet();
+    expect(purse.calls).toEqual(["depositAndAuthorize", "open"]);
+  });
+
+  it("only authorizes a key that is not usable when there is nothing to deposit", async () => {
+    connect(() => {
+      purse.lobby = 100_000n;
+    });
+    await connected();
+    await quiet();
+    expect(purse.calls).toEqual(["authorize", "open"]);
+  });
+
+  it("says once at connection that its wallet cannot cover a top-up", async () => {
+    const { logs } = connect(() => {
+      usableKey();
+      purse.balance = 0n;
+    });
+    await connected();
+    await quiet();
+    expect(logs.filter((l) => l.includes("cannot cover a full top-up"))).toHaveLength(1);
+    expect(purse.calls).toEqual(["open"]);
   });
 });
 

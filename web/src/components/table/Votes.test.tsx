@@ -11,6 +11,10 @@ vi.mock("../../lib/table/useWalletSession", () => ({ useWalletSession: () => moc
 vi.mock("../../lib/table/useTableSocket", () => ({ useTableSocket: () => mocks.socket }));
 
 import { TablePage } from "./TablePage";
+import { setDisplayChain } from "../../lib/unit";
+
+// The amounts here are asserted in TEL: name a chain that shows TEL, or the page takes chips from the config.
+setDisplayChain(731);
 
 const ADDRESS = "0x00000000000000000000000000000000000000d4";
 const noop = async (): Promise<void> => undefined;
@@ -31,7 +35,7 @@ const send = vi.fn(() => true);
 
 async function show(state: PublicTableState, username = "alice") {
   mocks.session = sessionOf(username);
-  const set = (s: PublicTableState): void => void (mocks.socket = { connected: true, attempts: 0, authed: true, state: s, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send, reconnect: vi.fn() });
+  const set = (s: PublicTableState): void => void (mocks.socket = { connected: true, attempts: 0, authed: true, proving: false, state: s, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send, reconnect: vi.fn() });
   set(state);
   const view = render(<TablePage tableId={1} />);
   await act(async () => void (await vi.advanceTimersByTimeAsync(0)));

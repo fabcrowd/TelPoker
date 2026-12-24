@@ -21,7 +21,7 @@ const session: WalletSession = {
   signIn: noop, ensureChain: async () => true, switchChain: noop, refresh: noop,
 };
 const socket = (authed: boolean, noticeSeq: number): TableSocket => ({
-  connected: true, attempts: 0, authed, state: tableState(), hole: null, result: null,
+  connected: true, attempts: 0, authed, proving: false, state: tableState(), hole: null, result: null,
   notice: "Prove your session key first.", noticeCode: "NOT_AUTHENTICATED", noticeSeq, send: vi.fn(() => true), reconnect: vi.fn(),
 });
 

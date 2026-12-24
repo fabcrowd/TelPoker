@@ -17,6 +17,10 @@ vi.mock("../../lib/table/useTableSocket", () => ({ useTableSocket: () => mocks.s
 
 import { TablePage } from "./TablePage";
 import { TOPPING_UP_TEXT, UNFINISHED_TEXT } from "./useTopUp";
+import { setDisplayChain } from "../../lib/unit";
+
+// The amounts here are asserted in TEL: name a chain that shows TEL, or the page takes chips from the config.
+setDisplayChain(731);
 
 const noop = async (): Promise<void> => undefined;
 const ADDRESS = "0x00000000000000000000000000000000000000d4";
@@ -36,7 +40,7 @@ const held = (over: Partial<PublicTableState> = {}): PublicTableState => tableSt
 
 const send = vi.fn((_message: object) => true);
 function socketOf(state: PublicTableState, extra: Partial<TableSocket> = {}): TableSocket {
-  return { connected: true, attempts: 0, authed: true, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send, reconnect: vi.fn(), ...extra };
+  return { connected: true, attempts: 0, authed: true, proving: false, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send, reconnect: vi.fn(), ...extra };
 }
 const sent = (type: string): object[] => send.mock.calls.map(([m]) => m as { type: string }).filter((m) => m.type === type);
 const wait = async (ms = 0): Promise<void> => void (await act(async () => void (await vi.advanceTimersByTimeAsync(ms))));
@@ -426,6 +430,19 @@ describe("after I pressed a way of leaving", () => {
     await next(tableState());
     await next(tableState({ seats: [...seats, carol], holds: [] }));
     await next(held());
+    expect(query("top-up-panel")).not.toBeNull();
+  });
+});
+
+describe("auto top up switched on while the popup is open", () => {
+  it("in another tab: this hold still asks, and nothing is sent without a press", async () => {
+    await show();
+    expect(query("top-up-panel")).not.toBeNull();
+    autoOn();
+    await act(async () => void window.dispatchEvent(new StorageEvent("storage", { key: "tp-table-settings", newValue: localStorage.getItem("tp-table-settings") })));
+    await wait(10_000);
+    expect(settings()).toMatchObject({ autoTopUp: true });
+    expect(send).not.toHaveBeenCalled();
     expect(query("top-up-panel")).not.toBeNull();
   });
 });

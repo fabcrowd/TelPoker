@@ -122,6 +122,51 @@ describe("hotkeys", () => {
   });
 });
 
+describe("the controls name their keys", () => {
+  const nudge = (which: "less" | "more"): HTMLElement => screen.getByRole("button", { name: `One big blind ${which}` });
+  const named = (el: HTMLElement): (string | null)[] => [el.getAttribute("aria-keyshortcuts"), el.getAttribute("title")];
+
+  it("on Fold, Call, the raise field and the nudges", () => {
+    render(<ActionBar legal={legal()} onAct={vi.fn()} {...facing} />);
+    expect(named(screen.getByTestId("act-fold"))).toEqual(["F", "Key F"]);
+    expect(named(screen.getByTestId("act-call"))).toEqual(["C", "Key C"]);
+    expect(named(field())).toEqual(["R", "Key R, then Enter to send"]);
+    expect(named(nudge("less"))).toEqual(["-", "Key -"]);
+    expect(named(nudge("more"))).toEqual(["+", "Key +"]);
+  });
+
+  it("on Check, and on Fold anyway, whose keys still check and fold", () => {
+    const onAct = vi.fn();
+    render(<ActionBar legal={freeLegal} onAct={onAct} {...free} />);
+    expect(named(screen.getByTestId("act-check"))).toEqual(["C", "Key C"]);
+    key("f");
+    expect(screen.getByTestId("act-fold").textContent).toContain("Fold anyway");
+    expect(named(screen.getByTestId("act-fold"))).toEqual(["F", "Key F"]);
+    expect(named(screen.getByTestId("act-check"))).toEqual(["C", "Key C"]);
+    key("f");
+    expect(onAct.mock.calls).toEqual([[0, 0n]]);
+  });
+
+  it("not on a button that is disabled while a press is pending", () => {
+    render(<ActionBar legal={legal()} onAct={vi.fn()} {...facing} />);
+    fireEvent.click(screen.getByTestId("act-call"));
+    for (const id of ["act-fold", "act-call"]) expect(named(screen.getByTestId(id))).toEqual([null, null]);
+    // The raise field and the nudges still answer their keys, but Enter sends nothing while a press is pending.
+    expect(named(field())).toEqual(["R", "Key R"]);
+    expect(named(nudge("more"))).toEqual(["+", "Key +"]);
+    key("+");
+    expect(field().value).toBe("900");
+  });
+
+  it("nowhere in these while the table cannot hear a press, when the keys do nothing", () => {
+    render(<ActionBar legal={legal()} onAct={vi.fn()} {...facing} blocked="Reconnecting." />);
+    key("+");
+    expect(key("r")).toBe(true);
+    expect(field().value).toBe("800");
+    for (const el of [screen.getByTestId("act-fold"), screen.getByTestId("act-call"), field(), nudge("less"), nudge("more")]) expect(named(el)).toEqual([null, null]);
+  });
+});
+
 describe("folding when a check is free", () => {
   it("asks Check instead? in place; Check checks", () => {
     const onAct = vi.fn();

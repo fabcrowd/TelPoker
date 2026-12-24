@@ -28,6 +28,7 @@ describe("a relayed player call that reverts after its simulation passed", () =>
     await s.loop.start();
     expect(await s.loop.requestBuyIn(carol.address, buyInMsg(2))).toEqual({ ok: true });
     await until(() => carol.inbox.some((m) => m.type === "error"), "an error for the owner");
+    expect(carol.inbox.find((m) => m.type === "error")).toMatchObject({ code: "REJECTED", table: 1 });
 
     expect(s.loop.status).not.toBe("halted");
     expect(s.ledger.core.halted).toBeNull();

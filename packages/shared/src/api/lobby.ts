@@ -45,4 +45,9 @@ export interface LobbyTableView {
   stats: LobbyTableStats;
   /** Seat numbers of the bot seats somebody has claimed. Absent only from an older table service. */
   claims?: number[];
+  /**
+   * Seats nobody sits in that cannot be bought now: a seat held for a player, or one with a buy-in in flight. `username` is that
+   * player, or null when the public state does not carry it. Absent from a server that predates this field.
+   */
+  held?: { seat: number; username: string | null }[];
 }

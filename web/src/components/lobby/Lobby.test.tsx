@@ -6,6 +6,8 @@ import { loadBalances, loadTables } from "../../lib/lobby/load";
 import { Lobby } from "./Lobby";
 
 vi.mock("../../lib/lobby/load", () => ({ loadTables: vi.fn(), loadBalances: vi.fn() }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh }) }));
 
 const ME: MyAccount = {
   address: "0x00000000000000000000000000000000000000d4",
@@ -76,6 +78,37 @@ describe("Lobby with one table", () => {
     expect(aside().getByRole("link", { name: "Open table" })).toBeTruthy();
   });
 
+  it("shows a held seat as taken", async () => {
+    await show([lobbyTable(1, 1, { maxSeats: 2, held: [{ seat: 1, username: "zoe" }] })]);
+    expect(row(1).getByTestId("lobby-seats").textContent).toContain("2/2");
+    expect(row(1).getByTestId("lobby-seats").querySelectorAll('[data-taken="true"]')).toHaveLength(2);
+    expect(row(1).getByText("Table full")).toBeTruthy();
+    expect(screen.queryByTestId("lobby-quick-seat")).toBeNull();
+  });
+
+  it("leads the player a seat is held for back to the table", async () => {
+    await show([lobbyTable(1, 1, { maxSeats: 2, held: [{ seat: 1, username: ME.profile!.username }] })], { ...ME, profile: { ...ME.profile!, username: "zoe" } });
+    expect(row(1).getByText("Table full")).toBeTruthy();
+    cleanup();
+    await show([lobbyTable(1, 1, { maxSeats: 2, held: [{ seat: 1, username: "zoe" }] })], { ...ME, profile: { ...ME.profile!, username: "zoe" } });
+    expect(row(1).getByRole("link", { name: "Return to your seat at Table 1" }).getAttribute("href")).toBe("/table/1");
+    expect(screen.queryByTestId("lobby-quick-seat")).toBeNull();
+  });
+
+  it("draws a held seat as held in the preview, not as open", async () => {
+    await show([lobbyTable(1, 1, { maxSeats: 3, held: [{ seat: 1, username: "zoe" }] })], ME);
+    expect(aside().getByText("Seat held")).toBeTruthy();
+    expect(aside().getAllByText("Open seat")).toHaveLength(1);
+    expect(aside().queryByText("Held for you")).toBeNull();
+    cleanup();
+    await show([lobbyTable(1, 1, { maxSeats: 2, held: [{ seat: 1, username: "bob" }] })], ME);
+    expect(aside().getByText("Held for you")).toBeTruthy();
+    expect(aside().queryByText("Open seat")).toBeNull();
+    cleanup();
+    await show([lobbyTable(1, 1, { maxSeats: 2, held: [{ seat: 1, username: null }] })]);
+    expect(aside().getByText("Seat held")).toBeTruthy();
+  });
+
   it("offers no seat at a halted table and does not count it as open", async () => {
     await show([lobbyTable(1, 2, { status: "halted" })]);
     expect(row(1).getByText("Halted")).toBeTruthy();
@@ -98,6 +131,12 @@ describe("Lobby for a player's balance", () => {
     expect(screen.queryByTestId("lobby-quick-seat")).toBeNull();
     expect(screen.getByTestId("lobby-get-chips").getAttribute("href")).toBe("#get-started");
     expect(document.getElementById("get-started")).not.toBeNull();
+  });
+
+  it("offers chips to the player whose held seat costs more than they have", async () => {
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: 0n });
+    await show([{ ...dear, held: [{ seat: 0, username: ME.profile!.username }] }], ME);
+    expect(screen.getByTestId("lobby-get-chips").getAttribute("href")).toBe("#get-started");
   });
 
   it("does not send a seated player with nothing left to steps that are not on the page", async () => {
@@ -179,6 +218,31 @@ describe("Lobby without tables or without a connection", () => {
     expect(screen.queryByTestId("lobby-empty")).toBeNull();
     expect(screen.getByTestId("lobby-unknown")).toBeTruthy();
     expect(screen.getByTestId("lobby-connection").textContent).toContain("Connection lost, retrying");
+  });
+});
+
+describe("Lobby the server rendered without the list", () => {
+  it("asks the server to render the page again, once, when the browser gets the list", async () => {
+    vi.mocked(loadTables).mockImplementation(async () => [lobbyTable(1, 2)]);
+    await show(null);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await settle(5_000);
+    await settle(5_000);
+    expect(loadTables).toHaveBeenCalledTimes(3);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for nothing when the server had the list", async () => {
+    await show([lobbyTable(1, 2)]);
+    await settle(5_000);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("asks for nothing while the browser cannot get the list either", async () => {
+    vi.mocked(loadTables).mockRejectedValue(new Error("down"));
+    await show(null);
+    await settle(5_000);
+    expect(refresh).not.toHaveBeenCalled();
   });
 });
 

@@ -30,7 +30,15 @@ describe("useSpeech", () => {
     cleanup();
     vi.useRealTimers();
   });
-  const start = (messages: ChatMessageView[]) => renderHook(({ list }) => useSpeech(list, true), { initialProps: { list: messages } });
+  const start = (messages: ChatMessageView[]) => renderHook(({ list, history = 0 }) => useSpeech(list, true, history), { initialProps: { list: messages } as { list: ChatMessageView[]; history?: number } });
+
+  it("makes no bubble for what a history load brought, and one for what comes after it", () => {
+    const { result, rerender } = start([msg(1)]);
+    rerender({ list: [msg(1), msg(2)], history: 2 });
+    expect(result.current.size).toBe(0);
+    rerender({ list: [msg(1), msg(2), msg(3)], history: 2 });
+    expect([...result.current.values()].map((m) => m.id)).toEqual([3]);
+  });
 
   it("shows only what comes after the page loaded, one bubble per player, for a few seconds", () => {
     const { result, rerender } = start([msg(1)]);

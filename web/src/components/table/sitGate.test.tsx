@@ -27,7 +27,7 @@ const session: WalletSession = {
 };
 const send = vi.fn(() => true);
 const socket = (authed: boolean): TableSocket => ({
-  connected: true, attempts: 0, authed, state: tableState(), hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send, reconnect: vi.fn(),
+  connected: true, attempts: 0, authed, proving: false, state: tableState(), hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send, reconnect: vi.fn(),
 });
 const sitButtons = (): HTMLButtonElement[] => screen.getAllByRole("button", { name: "Sit here" }) as HTMLButtonElement[];
 

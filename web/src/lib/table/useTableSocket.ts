@@ -18,8 +18,11 @@ export interface OwnHole {
 export interface TableSocket {
   connected: boolean;
   /** Failed connection attempts in a row, the drop included; 0 while connected and before the first failure. */
+  // While connected it falls to 0 at the server's hello, not at the open.
   attempts: number;
   authed: boolean;
+  /** True while a proof of the session key is under way on this connection: at most PROVE_WAIT_MS after the `auth` message. */
+  proving: boolean;
   state: PublicTableState | null;
   hole: OwnHole | null;
   result: HandResultView | null;
@@ -48,6 +51,8 @@ export function helloMatches(hello: { chainId: number; handLedger: string }, exp
 const PING_INTERVAL_MS = 10_000;
 /** The shorter wait after the page wakes or the network returns, when a dead connection is likely and the player is looking. */
 const WAKE_REPLY_MS = 5_000;
+/** A server that fails while checking a proof may never answer it, so the wait for the answer ends by itself. */
+export const PROVE_WAIT_MS = 6_000;
 
 /** Opens the game channel: watches the table, and proves the session key when one is given. */
 export function useTableSocket(input: {
@@ -71,6 +76,7 @@ export function useTableSocket(input: {
   onStaleRef.current = input.onStale;
   const [connected, setConnected] = useState(false);
   const [authed, setAuthed] = useState(false);
+  const [proving, setProving] = useState(false);
   const [state, setState] = useState<PublicTableState | null>(null);
   const [hole, setHole] = useState<OwnHole | null>(null);
   const [result, setResult] = useState<HandResultView | null>(null);
@@ -101,15 +107,26 @@ export function useTableSocket(input: {
     let wakeCheck: ReturnType<typeof setTimeout> | undefined;
     // A ping went out and nothing has come in since.
     let unanswered = false;
+    let proveTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const stopProving = (): void => {
+      clearTimeout(proveTimer);
+      setProving(false);
+    };
+    const startProving = (): void => {
+      clearTimeout(proveTimer);
+      setProving(true);
+      proveTimer = setTimeout(stopProving, PROVE_WAIT_MS);
+    };
 
     const connect = (): void => {
       const socket = new WebSocket(wsUrl);
       socketRef.current = socket;
       socket.onopen = () => {
         if (stopped || socket !== socketRef.current) return;
-        failures = 0;
-        setAttempts(0);
         setConnected(true);
+        // The proof starts with the connection: a queued action must not slip out before the server's hello is answered.
+        if (sessionKey !== null && owner !== null) startProving();
         unanswered = false;
         startBeat(socket);
       };
@@ -135,6 +152,7 @@ export function useTableSocket(input: {
 
     const lost = (): void => {
       stopBeat();
+      stopProving();
       failures += 1;
       setAttempts(failures);
       setConnected(false);
@@ -181,8 +199,12 @@ export function useTableSocket(input: {
     const handle = async (socket: WebSocket, message: ServerMessage): Promise<void> => {
       switch (message.type) {
         case "hello": {
+          // Only now is the connection established: a server that is full, or has too many from this address, accepts it and closes at once.
+          failures = 0;
+          setAttempts(0);
           const expected = expectedRef.current;
           if (expected !== null && !helloMatches(message, expected)) {
+            stopProving();
             onStaleRef.current?.({ chainId: message.chainId, handLedger: message.handLedger });
             return;
           }
@@ -190,35 +212,45 @@ export function useTableSocket(input: {
           if (sessionKey !== null && owner !== null) {
             const signature = await privateKeyToAccount(sessionKey).signMessage({ message: message.authMessage });
             socket.send(JSON.stringify({ type: "auth", owner, signature }));
+            // The wait for the answer counts from here, unless the connection was replaced while signing.
+            if (!stopped && socket === socketRef.current) startProving();
           }
           return;
         }
         case "authed":
+          stopProving();
           setAuthed(true);
           return;
         case "state":
           setState(message.state);
           return;
         case "hole":
+          // The server sends it to every socket of the owner, so the one for another table of theirs arrives here too.
+          if (message.table !== table) return;
           setHole({ handId: message.handId, seat: message.seat, cards: message.cards, salt: message.salt });
           return;
         case "result":
           setResult(message.result);
           return;
         case "error":
+          // Like the hole cards, an error about the player's other table arrives here too.
+          if (typeof message.table === "number" && message.table !== table) return;
+          if (message.code === "AUTH_FAILED" || message.code === "NOT_AUTHENTICATED") stopProving();
           report(message.message, message.code);
           return;
         case "seedRequest": {
           const ctx = chainRef.current;
+          // The other table's request is answered too, in case its tab is closed, but this table's notices stay as they are.
+          const own = message.table === table;
           if (sessionKey === null || ctx === null) {
-            report("A seed was requested, but your wallet is not connected, so none was sent.", null);
+            if (own) report("A seed was requested, but your wallet is not connected, so none was sent.", null);
             return;
           }
           const request = { table: message.table, handId: message.handId, seat: message.seat };
           const outcome = await seedGate.run(request, socket, (current) =>
             answerSeedRequest({ request, chain: ctx, sessionKey, socket: current, deadlineMs: message.deadlineMs }),
           );
-          if (outcome !== null) {
+          if (outcome !== null && own) {
             report(outcome.sent ? null : outcome.reason, null);
           }
           return;
@@ -234,6 +266,7 @@ export function useTableSocket(input: {
       stopped = true;
       if (timer) clearTimeout(timer);
       stopBeat();
+      stopProving();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("online", checkNow);
       socketRef.current?.close();
@@ -249,5 +282,5 @@ export function useTableSocket(input: {
     setAttempt((n) => n + 1);
   }, [report]);
 
-  return { connected, attempts, authed, state, hole, result, notice, noticeCode, noticeSeq, send, reconnect };
+  return { connected, attempts, authed, proving, state, hole, result, notice, noticeCode, noticeSeq, send, reconnect };
 }

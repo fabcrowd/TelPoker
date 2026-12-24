@@ -30,7 +30,7 @@
 /* The fee is never cut: the head keeps its width, and wraps only when a line of its own is too short for it. */
 .metaHead { flex: none; max-width: 100%; }
 .metaTail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
-.tableName { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 16px; font-weight: 750; font-stretch: 108%; line-height: 20px; white-space: nowrap; }
+.tableName { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; font-size: 16px; font-weight: 750; font-stretch: 108%; line-height: 20px; white-space: nowrap; }
 .barAccount { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; color: var(--text-2); font-size: 14px; font-weight: 650; text-decoration: none; white-space: nowrap; }
 .barAccount:hover { color: var(--text); }
 .barUser { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }
@@ -99,6 +99,9 @@
 :global(.tp-stage.portrait) .tagSlot[data-place="beside"] { max-width: 70px; }
 .tagRow { display: flex; gap: 4px; }
 .tagRow:empty { display: none; }
+/* My own action, sent and not confirmed yet. The spinner keeps the app's own reduced-motion and motion-off rules. */
+.tagRow :global(.tp-act.is-pending) { opacity: 0.6; }
+.tagRow :global(.tp-act.is-pending .tp-spinner) { flex: none; width: 10px; height: 10px; }
 .unit { font-size: max(11px, calc(12px / var(--fit, 1))); font-weight: 600; color: var(--text-3); }
 /* A bot's plate: the name gives way to the tag, never the other way round. */
 :global(.tp-plate) .botName { display: flex; justify-content: center; align-items: center; }
@@ -155,6 +158,23 @@
 .cardText { display: inline-flex; align-items: center; gap: 2px; font-weight: 800; }
 .cardText svg { width: 0.95em; height: 0.95em; fill: currentColor; }
 .handLine { min-width: 0; }
+
+/* ---------- Which hand wins: the Help tab and the lobby's common questions, so it sets its own text sizes (lamplight.css is the table's) ---------- */
+.ranks { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ranks h2 { margin: 0; }
+.ranksPanel { padding: 16px; }
+/* Two classes, to win over the list and paragraph rules of the block around it. */
+.ranks .rankList { display: flex; flex-direction: column; gap: 2px; margin: 0; padding-left: 22px; font-size: 14px; }
+.ranks .rankText { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-2); }
+.rankRow { padding: 4px 6px; border-radius: var(--r-s); }
+.rankRow[aria-current="true"] { background: var(--ink-700); box-shadow: inset 0 0 0 1px var(--brass-500); }
+.rankHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; color: var(--text); }
+.rankCards { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.rankNow { font-size: 12px; font-weight: 750; color: var(--brass-300); }
+.invite { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; padding: 16px; }
+.invite h2, .invite p { margin: 0; }
+.inviteByHand { display: flex; flex-direction: column; gap: 4px; align-self: stretch; }
+.inviteByHand > input { width: 100%; min-width: 0; }
 
 /* ---------- Drawer and its sections ---------- */
 .drawer { width: 380px; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--ink-800); border-left: 1px solid var(--line); outline: none; }
@@ -290,7 +310,14 @@
 .bandLeft .preQueued { grid-column: 1 / -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bandTitle { font-size: 12px; font-weight: 750; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-3); }
 .yourHand { display: flex; flex-direction: column; gap: 6px; }
-.handTitle { font-size: 20px; font-weight: 800; color: var(--text); }
+/* The second selector is for the name as a button, to win over .tp button. */
+.handTitle, .yourHand .handTitle { font-size: 20px; font-weight: 800; color: var(--text); }
+/* The name opens the hand kinds. Its box is the box of the plain text; the ::after gives it a 44 px tap area without taking room.
+   The band is outside the scaled stage, so the px are screen px. */
+.handNameButton { position: relative; margin: 0; padding: 0; border: 0; background: none; text-align: inherit; letter-spacing: inherit; cursor: pointer; text-decoration: underline dotted var(--text-3); text-underline-offset: 4px; }
+.handNameButton::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; translate: 0 -50%; }
+.handNameButton:hover { text-decoration: underline solid; }
+.handNameButton:focus-visible { outline: 2px solid var(--brass-300, #f0c872); outline-offset: 2px; }
 .oddsList { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14px; }
 .oddsList dt { color: var(--text-3); }
 .oddsList dd { margin: 0; text-align: right; font-weight: 750; }
@@ -311,6 +338,9 @@
 .heroTurn time { font-size: 15px; font-variant-numeric: tabular-nums; color: var(--text); }
 :global(.tp-stage.portrait) .heroTurn { gap: 6px; padding: 2px 5px; font-size: max(11px, min(13px, calc(12px / var(--fit, 1)))); }
 :global(.tp-stage.portrait) .heroTurn time { font-size: 14px; }
+/* Without the countdown's larger digits the line stays as tall, so the plate does not move. */
+.heroTurn[data-received="true"] { line-height: 18px; }
+:global(.tp-stage.portrait) .heroTurn[data-received="true"] { line-height: 17px; }
 
 .compactDock { z-index: 5; }
 /* The shares of the hero's card are REVEAL_SCALE in lib/table/layout.ts. The narrow stage has no room for the winning lift; the brass outline stays. */
@@ -350,6 +380,12 @@
   .handLine .oddsList { flex: none; margin-left: auto; display: flex; gap: 6px; font-size: 13px; line-height: 22px; }
   /* What there is to call is on the Call button right under this line. */
   .handLine .oddsList > :nth-child(-n + 2) { display: none; }
+  /* The name's tap area stands outside the line, so the line and the name must not cut it off; a long name still ends in an ellipsis.
+     It reaches up, not into the buttons under the line. The empty message line lies over the name on my turn and must not take its taps. */
+  .handLine:has(.handNameButton) { overflow: visible; }
+  .handLine .handTitle.handNameButton { overflow-x: clip; overflow-y: visible; }
+  .handLine .handNameButton::after { top: auto; bottom: -6px; translate: none; }
+  .actionMain:has(.handNameButton) :global(.tp-actstatus:empty) { pointer-events: none; }
   /* A message of the action bar stands in the same line. */
   .actionMain:has(:global(.tp-actstatus) > *) .handLine { visibility: hidden; }
   /* The queue stands where the buttons of the player's turn will be. */
@@ -385,6 +421,10 @@
   .handLine .yourHand { flex-direction: column; align-items: stretch; gap: 0; }
   .handLine .handTitle { font-size: 14px; line-height: 16px; }
   .handLine .oddsList { margin-left: 0; font-size: 12px; line-height: 14px; }
+  /* Here the controls stand right under the name, and a 44 px tap area would take their taps: the name is plain text,
+     and the menu's Help tab has the list. */
+  .handLine .handNameButton { pointer-events: none; text-decoration: none; }
+  .handLine .handNameButton::after { display: none; }
 }
 /* The smallest phones on their side. No room in the bar for the link (the menu's Help tab says the same) ... */
 @media (max-width: 619px) and (max-height: 500px) and (orientation: landscape) {

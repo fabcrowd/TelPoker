@@ -1,4 +1,5 @@
 import { MIN_HANDS_FOR_WINRATE, type LeaderboardEntry, type LeaderboardMetric } from "@telcoinpoker/shared";
+import type { Metadata } from "next";
 import Link from "next/link";
 import styles from "../../components/leaderboard/Leaderboard.module.css";
 import { LeaderboardTable } from "../../components/leaderboard/LeaderboardTable";
@@ -11,6 +12,7 @@ import { unitName } from "../../lib/unit";
 import { getMe, serverApi } from "../../lib/server-api";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Leaderboard" };
 
 const metricLabels = (): Record<LeaderboardMetric, string> => ({ net: `Winnings in ${unitName()}`, bb100: "Big blinds per 100 hands", hands: "Hands played" });
 const METRICS: LeaderboardMetric[] = ["net", "bb100", "hands"];

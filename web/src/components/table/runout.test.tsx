@@ -2,6 +2,7 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import type { HandResultView, PublicTableState } from "@telcoinpoker/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyTracker, type ActionTracker } from "../../lib/table/actionLog";
+import { buzz } from "../../lib/table/buzz";
 import { tableState } from "../../lib/table/fixtures";
 import { forceReducedMotion, setMotionMode } from "../../lib/table/motion";
 import { DEFAULT_SETTINGS } from "../../lib/table/settings";
@@ -151,6 +152,33 @@ describe("the hero's last five seconds", () => {
     act(() => rerender(onTurn(1, NOW + 6000)));
     act(() => void vi.advanceTimersByTime(10_000));
     expect(tick).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the phone buzzes for the hero's turn", () => {
+  const onTurn = (deadline: number): Props => ({ ...start, tracker: { ...emptyTracker(), batch: 2, last: table({ turn: turnOf(0, deadline) }) }, heroTurn: true });
+
+  it("once when the turn starts, and again with five seconds left", () => {
+    const turn = vi.spyOn(buzz, "turn");
+    const hurry = vi.spyOn(buzz, "hurry");
+    const { rerender } = mount();
+    act(() => rerender(onTurn(NOW + 20_000)));
+    act(() => rerender(onTurn(NOW + 20_000)));
+    expect(turn).toHaveBeenCalledTimes(1);
+    act(() => void vi.advanceTimersByTime(14_999));
+    expect(hurry).not.toHaveBeenCalled();
+    act(() => void vi.advanceTimersByTime(1));
+    expect(hurry).toHaveBeenCalledTimes(1);
+    act(() => void vi.advanceTimersByTime(10_000));
+    expect(hurry).toHaveBeenCalledTimes(1);
+  });
+
+  it("follows the setting", () => {
+    const on = vi.spyOn(buzz, "setEnabled");
+    mount(0, { ...DEFAULT_SETTINGS, vibrate: false });
+    expect(on).toHaveBeenLastCalledWith(false);
+    mount(0, DEFAULT_SETTINGS);
+    expect(on).toHaveBeenLastCalledWith(true);
   });
 });
 

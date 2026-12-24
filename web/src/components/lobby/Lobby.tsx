@@ -2,9 +2,10 @@
 
 import { ADIRI_PRESET_ENV, type LobbyTableView, type MyAccount } from "@telcoinpoker/shared";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { loadBalances, loadTables, type Balances } from "../../lib/lobby/load";
-import { filterTables, mySeat, quickSeat, summary, type LobbyFilter } from "../../lib/lobby/tables";
+import { filterTables, heldSeatNeedsChips, mySeat, quickSeat, summary, type LobbyFilter } from "../../lib/lobby/tables";
 import { usePolled } from "../../lib/lobby/usePolled";
 import { reach } from "../../lib/table/funds";
 import { unitName } from "../../lib/unit";
@@ -44,6 +45,15 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
   const [filter, setFilter] = useState(NO_FILTER);
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
+  const router = useRouter();
+  const askedServer = useRef(false);
+  useEffect(() => {
+    if (askedServer.current || initialTables !== null || tables === null) return;
+    askedServer.current = true;
+    // The server could not say who is signed in or which chain the tables run on; now it can.
+    router.refresh();
+  }, [initialTables, tables, router]);
+
   const [moneyRound, setMoneyRound] = useState(0);
   const rereadMoney = (): void => setMoneyRound((n) => n + 1);
   const all = tables ?? [];
@@ -51,9 +61,9 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
   const lastListed = useRef(FALLBACK_TABLE);
   lastListed.current = all[0]?.id ?? lastListed.current;
   const canFilter = all.length > 1;
-  const visible = canFilter ? filterTables(all, filter) : all;
-  const selected = visible.find((t) => t.id === selectedId) ?? visible[0] ?? null;
   const username = me?.profile?.username ?? null;
+  const visible = canFilter ? filterTables(all, filter, username) : all;
+  const selected = visible.find((t) => t.id === selectedId) ?? visible[0] ?? null;
   const owner = me?.address ?? null;
   const money = useMoney(owner, all.length > 0, moneyRound);
   const reachWei = money.balances === null ? null : reach(money.balances);
@@ -61,7 +71,9 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
   const affordable = quickSeat(all, username, reachWei);
   // There is a seat, but none this player can pay for: the steps say where chips come from. They exist on Adiri only, and not for a seated player.
   const seated = all.some((t) => mySeat(t, username) !== null);
-  const needsChips = affordable === null && !seated && quickSeat(all, username) !== null && chainId === ADIRI_CHAIN_ID;
+  // A held seat is passed over by quickSeat, so it is asked about on its own.
+  const noSeatInReach = affordable === null && quickSeat(all, username) !== null;
+  const needsChips = !seated && chainId === ADIRI_CHAIN_ID && (noSeatInReach || heldSeatNeedsChips(all, username, reachWei));
 
   return (
     <OnboardingScope chainId={chainId} me={me} tables={all} onClaimed={rereadMoney}>

@@ -1,5 +1,8 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { StatusPage } from "../components/status/StatusPage";
+
+export const metadata: Metadata = { title: "Page not found" };
 
 /** In place of the framework's own page, which paints the body white. */
 export default function NotFoundPage() {

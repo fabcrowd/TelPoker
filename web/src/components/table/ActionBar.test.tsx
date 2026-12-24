@@ -95,7 +95,7 @@ describe("ActionBar pending state", () => {
       render(<ActionBar legal={callLegal} onAct={vi.fn()} />);
       fireEvent.click(screen.getByTestId("act-fold"));
       act(() => void vi.advanceTimersByTime(PENDING_TIMEOUT_MS + 10));
-      expect(screen.getByTestId("act-pending").textContent).toContain("the chain has not moved yet");
+      expect(screen.getByTestId("act-pending").textContent).toBe("Fold sent; the chain has not confirmed it yet.");
       expect((screen.getByTestId("act-fold") as HTMLButtonElement).disabled).toBe(false);
     } finally {
       vi.useRealTimers();

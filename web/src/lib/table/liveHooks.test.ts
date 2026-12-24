@@ -190,6 +190,7 @@ describe("useTableSocket reconnects", () => {
     act(() => void vi.advanceTimersByTime(1));
     expect(FakeSocket.all).toHaveLength(3);
     act(() => last().open());
+    act(() => last().onmessage({ data: JSON.stringify({ type: "hello", chainId: 2017, handLedger: "0x00000000000000000000000000000000000000a1", authMessage: "prove" }) }));
     expect(result.current).toMatchObject({ attempts: 0, connected: true });
   });
 

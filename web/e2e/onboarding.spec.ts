@@ -1,5 +1,6 @@
 import { ADIRI_FAUCET_URL } from "@telcoinpoker/shared";
 import { expect, test, type Page } from "@playwright/test";
+import { WEB_PORT } from "./ports";
 import { installWallet } from "./wallet";
 
 // This server runs no table service and no faucet, so the claim step offers the public faucet only.
@@ -22,7 +23,7 @@ test.describe("on a phone without a wallet", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
   test("offers to open the page in MetaMask", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("link", { name: "Open this page in MetaMask" })).toHaveAttribute("href", "https://metamask.app.link/dapp/localhost:3100/");
+    await expect(page.getByRole("link", { name: "Open this page in MetaMask" })).toHaveAttribute("href", `https://metamask.app.link/dapp/localhost:${WEB_PORT}/`);
   });
 });
 

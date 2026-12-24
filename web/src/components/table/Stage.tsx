@@ -65,6 +65,8 @@ export interface StageProps {
   onSit: (seat: number) => void;
   onBotMenu?: (seat: number, x: number, y: number) => void;
   actions?: Record<number, ActionTag>;
+  /** My own action that was sent and is not confirmed yet: drawn at my seat. */
+  pendingAction?: ActionTag | null;
   /** What the last confirmed states added: the motion layer plays it. */
   tracker?: ActionTracker;
   /** What the log may already tell; it lags `tracker` while run-out cards lie face down. */
@@ -147,7 +149,8 @@ export function Stage(props: StageProps) {
   // Action tags never show once the result starts (the street's tags are already cleared by the tracker).
   const tags = settled ? undefined : props.actions;
   const stageRef = useRef<HTMLDivElement>(null);
-  useChoreo(stageRef, props.tracker ?? EMPTY_TRACKER, result, mySeat, heroTurn, settings, {
+  // Once my action arrived there is no clock left to warn of.
+  useChoreo(stageRef, props.tracker ?? EMPTY_TRACKER, result, mySeat, heroTurn && turn?.received !== true, settings, {
     seat: (n) => slots.seats[slot(n)] ?? L.pot,
     bet: (n) => slots.bets[slot(n)] ?? L.pot,
     pot: L.pot,
@@ -324,6 +327,7 @@ export function Stage(props: StageProps) {
               pendingBuyIn={state.pending.some((p) => p.kind === "buyIn" && p.seat === seatNo)}
               sitting={props.sitting === seatNo}
               seconds={remaining === null ? null : Math.ceil(remaining / 1000)}
+              received={isTurn && turn?.received === true}
               pendingLeave={seat ? state.pending.some((p) => p.kind === "leave" && p.username === seat.username) || (props.leaving === true && mySeat === seatNo) : false}
               canSit={props.canSit}
               take={props.takeSeats?.includes(seatNo)}
@@ -336,6 +340,7 @@ export function Stage(props: StageProps) {
               onSit={props.onSit}
               onBotMenu={props.onBotMenu}
               action={tags?.[seatNo] ?? null}
+              pendingAction={mySeat === seatNo ? props.pendingAction : undefined}
               tagPlace={tagPlace(L, at, side, mySeat === seatNo)}
               tagAnchor={mySeat === seatNo ? undefined : tagAnchor(L, at, side, settings.cards, textScale, reveal !== null)}
               shortTags={layoutName !== "land"}

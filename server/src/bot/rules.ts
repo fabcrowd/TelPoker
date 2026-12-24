@@ -22,6 +22,8 @@ export interface TableView {
   labels: boolean;
   /** The players voted this bot out. */
   votedOut: boolean;
+  /** My stack is above zero and cannot pay the hand fee: the table deals me no more hands. */
+  shortStack: boolean;
 }
 
 export function viewTable(state: PublicTableState, me: string, botNames: ReadonlySet<string>): TableView {
@@ -31,17 +33,20 @@ export function viewTable(state: PublicTableState, me: string, botNames: Readonl
   // A held seat is refused to everyone else, and the person it is held for is still at the table.
   const holds = state.holds ?? [];
   for (const h of holds) taken.add(h.seat);
+  const mySeat = state.seats.find((s) => s.username === me) ?? null;
+  const stack = BigInt(mySeat?.stack ?? "0");
   return {
     visitorPresent:
       state.seats.some((s) => !s.bot && !isBot(s.username)) ||
       state.pending.some((p) => p.kind === "buyIn" && !p.bot && !isBot(p.username)) ||
       holds.some((h) => !isBot(h.username)),
-    mySeat: state.seats.find((s) => s.username === me) ?? null,
+    mySeat,
     myPending: state.pending.some((p) => p.username === me),
     freeSeats: Array.from({ length: state.rules.maxSeats }, (_, i) => i).filter((i) => !taken.has(i)),
     open: state.status === "idle" || state.status === "running",
     labels: state.houseBots > 0,
     votedOut: state.votes?.botsOut.includes(me) ?? false,
+    shortStack: stack > 0n && stack <= BigInt(state.rules.handFee ?? "0"),
   };
 }
 
@@ -63,6 +68,8 @@ export function shouldLeave(v: TableView, since: number | null, nowMs: number, i
   if (!canLeave(v)) return false;
   // A seat without the label would pass the bot off as a visitor.
   if (v.mySeat?.bot === false) return true;
+  // The server leaves a house bot's short stack where it is, so the bot frees the seat itself.
+  if (v.shortStack) return true;
   return since !== null && nowMs - since >= idleMs;
 }
 

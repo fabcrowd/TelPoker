@@ -45,6 +45,7 @@ export function TablePreview({ table, username }: { table: LobbyTableView; usern
         <ul className={styles.seats} aria-label={`Seats at ${table.name}`}>
           {Array.from({ length: table.maxSeats }, (_, seat) => {
             const player = table.seats.find((s) => s.seat === seat);
+            const held = table.held?.find((h) => h.seat === seat);
             const { left, top } = seatSpot(seat, table.maxSeats);
             return (
               <li key={seat} className={styles.seat} style={{ left: `${left}%`, top: `${top}%` }} data-mine={player !== undefined && player.username === username}>
@@ -67,7 +68,7 @@ export function TablePreview({ table, username }: { table: LobbyTableView; usern
                 ) : (
                   <>
                     <span className={`${styles.face} ${styles.free}`} />
-                    <span className={styles.freeText}>Open seat</span>
+                    <span className={styles.freeText}>{held === undefined ? "Open seat" : username !== null && held.username === username ? "Held for you" : "Seat held"}</span>
                   </>
                 )}
               </li>

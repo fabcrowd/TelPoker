@@ -4,7 +4,7 @@ import type { DiscoveredWallet, MyAccount, TableServiceConfig } from "@telcoinpo
 import { ensureTelcoinNetwork } from "@telcoinpoker/shared";
 import { getAddress, type Address, type EIP1193Provider, type Hex } from "viem";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { apiRequest } from "../api";
+import { ApiError, apiRequest } from "../api";
 import { isUserRejection, isWalletReconnecting, REJECTED_MESSAGE, rememberWalletChoice, resolveWallet, signInWithWallet, walletErrorText, type Eip1193Provider } from "../wallet";
 import { lobbyBalance, sessionKeyOf, walletBalance, walletChainId, type ChainContext } from "./chain";
 import { watchWalletEvents } from "./pickProvider";
@@ -45,10 +45,11 @@ const POLL_MS = 8000;
 
 /**
  * `initialMe` is the signed-in account the server already knows, so the page never asks /api/me from the browser (no 401 in the console).
+ * The exception is `initialMeKnown` false: the server could not say, so the browser asks until it has an answer.
  * `serviceDown`: the service cannot say who is signed in, so with no `me` the wallet's own connected account stands in for it. That
  * account can only send wallet transactions and read its balances; it gets no session key and no sign-in.
  */
-export function useWalletSession(config: TableServiceConfig | null, initialMe: MyAccount | null = null, serviceDown = false): WalletSession {
+export function useWalletSession(config: TableServiceConfig | null, initialMe: MyAccount | null = null, serviceDown = false, initialMeKnown = true): WalletSession {
   const [provider, setProvider] = useState<Eip1193Provider | null>(null);
   const [wallets, setWallets] = useState<DiscoveredWallet[]>([]);
   const [me, setMe] = useState<MyAccount | null>(initialMe);
@@ -62,6 +63,11 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
   const [sessionKey, setSessionKey] = useState<Hex | null>(null);
   const [error, setError] = useState<string | null>(null);
   const wasOnChain = useRef(false);
+  // Counts the accounts left, so a read that was in flight for an earlier one writes nothing back.
+  const accountGeneration = useRef(0);
+  // True while the browser still has to ask who is signed in.
+  const meWanted = useRef(!initialMeKnown && initialMe === null);
+  const askingMe = useRef(false);
 
   const network = useMemo(() => (config ? networkForChain(config.chainId) : null), [config]);
   const networkName = network?.chainName ?? "the table network";
@@ -75,12 +81,40 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
 
   useEffect(() => pickWallet(), [pickWallet]);
 
+  const canAskMe = config !== null && !serviceDown;
+  const askMe = useCallback(async (): Promise<void> => {
+    if (!canAskMe || !meWanted.current || askingMe.current) return;
+    askingMe.current = true;
+    try {
+      const { data } = await apiRequest<MyAccount>("/api/me");
+      // An answer that comes after a sign-in, or after the visitor left the account, is out of date.
+      if (meWanted.current) setMe(data);
+      meWanted.current = false;
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.code === "UNAUTHENTICATED") meWanted.current = false;
+    } finally {
+      askingMe.current = false;
+    }
+  }, [canAskMe]);
+  useEffect(() => void askMe(), [askMe]);
+  useEffect(() => {
+    if (me !== null) meWanted.current = false;
+  }, [me]);
+
   const chooseWallet = useCallback((rdns: string): void => {
+    accountGeneration.current += 1;
+    meWanted.current = false;
     rememberWalletChoice(rdns);
     void apiRequest<Record<string, never>>("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     setMe(null);
     setAccount(null);
     setError(null);
+    // What was read, and the session key, belong to the account that is being left.
+    setSessionKey(null);
+    setDecision(null);
+    setKeyExpiry(null);
+    setWallet(null);
+    setLobby(null);
     pickWallet();
   }, [pickWallet]);
 
@@ -115,9 +149,15 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
   }, [ledgerKey]);
 
   const dropSession = useCallback(async (why: string): Promise<void> => {
+    accountGeneration.current += 1;
+    meWanted.current = false;
     setError(why);
     setAccount(null);
     setSessionKey(null);
+    setDecision(null);
+    setKeyExpiry(null);
+    setWallet(null);
+    setLobby(null);
     setMe(null);
     await apiRequest<Record<string, never>>("/api/auth/logout", { method: "POST" }).catch(() => undefined);
   }, []);
@@ -127,16 +167,23 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
     if (!provider || !config || (!me && !walletOnly)) return;
     // A reconnection empties the account list for a moment; signing the player out for it would undo what the reconnection is for.
     if (isWalletReconnecting(provider)) return;
+    const generation = accountGeneration.current;
     try {
       const accounts = (await provider.request({ method: "eth_accounts" })) as string[];
+      if (generation !== accountGeneration.current) return;
       if (me && accounts[0]?.toLowerCase() !== me.address.toLowerCase()) {
-        await dropSession("Your wallet switched to a different account, so you were signed out. Sign in again with the account you want to play with.");
+        await dropSession(
+          accounts[0] === undefined
+            ? "Your wallet is locked or no longer shares an account with this site, so you were signed out. Unlock it and sign in again."
+            : "Your wallet switched to a different account, so you were signed out. Sign in again with the account you want to play with.",
+        );
         return;
       }
       const address = me?.address ?? (accounts[0] ? getAddress(accounts[0]) : null);
       setAccount(address);
       if (address === null) return;
       const onChain = (await walletChainId(provider)) === config.chainId;
+      if (generation !== accountGeneration.current) return;
       setChainOk(onChain);
       if (!onChain && wasOnChain.current) {
         setError(`Your wallet switched to another network. Switch back to ${networkName} to add TEL, withdraw or leave from your wallet. Actions signed with your session key keep working.`);
@@ -145,6 +192,7 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
       if (!chain) return;
       if (!me) {
         const [w, l] = await Promise.all([walletBalance(chain.reader, address), lobbyBalance(chain, address)]);
+        if (generation !== accountGeneration.current) return;
         setWallet(w);
         setLobby(l);
         readFailures.current = 0;
@@ -153,6 +201,7 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
       }
       // Read together: the public reader sends the three as one request.
       const [w, l, key] = await Promise.all([walletBalance(chain.reader, me.address), lobbyBalance(chain, me.address), sessionKeyOf(chain, me.address)]);
+      if (generation !== accountGeneration.current) return;
       const stored = refreshStoredKey(localStorage, me.address, config.chainId, config.contracts.playerVault, key.key);
       const d = decideSessionKey({ stored, onChainKey: key.key, onChainExpiry: key.expiry, nowSeconds: Math.floor(Date.now() / 1000) });
       setWallet(w);
@@ -173,14 +222,17 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
 
   useEffect(() => {
     void refresh();
-    const timer = setInterval(() => void refresh(), POLL_MS);
+    const timer = setInterval(() => {
+      void refresh();
+      void askMe();
+    }, POLL_MS);
     // The wallet tells us at once when the owner switches account or network; the poll covers wallets that do not.
     const unwatch = provider ? watchWalletEvents(provider, () => void refresh()) : () => undefined;
     return () => {
       clearInterval(timer);
       unwatch();
     };
-  }, [refresh, provider]);
+  }, [refresh, provider, askMe]);
 
   const moveToTableChain = useCallback(async (from: Eip1193Provider | null): Promise<boolean> => {
     if (!from || !config) return false;
@@ -224,12 +276,19 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
       onWallet?.(false);
       return refresh();
     }
+    // An /api/me answer still on its way names the earlier account: it must not be adopted over, or during, this sign-in.
+    const stillWanted = meWanted.current;
+    meWanted.current = false;
     // Signing in needs no network of its own, so it does not wait for the table's settings.
-    if (config && !(await moveToTableChain(found))) return;
+    if (config && !(await moveToTableChain(found))) {
+      meWanted.current = stillWanted;
+      return;
+    }
     try {
       setMe(await signInWithWallet(found, null, onWallet));
       setError(null);
     } catch (cause) {
+      meWanted.current = stillWanted;
       setError(isRequestPending(cause) ? WALLET_PENDING_TEXT : walletErrorText(cause, "Sign-in failed. Please try again."));
     }
   }, [provider, config, moveToTableChain, walletOnly, refresh]);

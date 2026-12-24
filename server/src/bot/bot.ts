@@ -91,6 +91,8 @@ class Bot implements HouseBot {
   #state: PublicTableState | null = null;
   #absentSince: number | null = null;
   #sitting = false;
+  /** The background top-up while it is in flight. It never rejects. */
+  #topUp: Promise<void> | null = null;
   /** Set once the server showed this bot's seat without the label: it then never sits again. */
   #unlabeled = false;
   #notBeforeMs = 0;
@@ -161,7 +163,10 @@ class Bot implements HouseBot {
     botNames.add(this.#username);
     const table = await this.#api.table(spec.table);
     if (table === null) throw new Error("the server has no such table");
-    await this.#fund({ minBuyIn: BigInt(table.minBuyIn), maxBuyIn: BigInt(table.maxBuyIn) });
+    // Only a usable session key is needed to connect, so a seated bot does not wait offline for a deposit: it is made after the
+    // channel opens. A key that needs a transaction anyway takes the deposit with it.
+    const rules = { minBuyIn: BigInt(table.minBuyIn), maxBuyIn: BigInt(table.maxBuyIn) };
+    await this.#fund(rules, { deposit: "with-key" });
     if (this.#stopping) return false;
 
     const channel = openChannel({
@@ -176,6 +181,7 @@ class Bot implements HouseBot {
       onMessage: (message) => this.#receive(message),
     });
     this.#channel = channel;
+    this.#startTopUp(rules);
     const ticker = setInterval(() => this.#tick(), this.#deps.options?.tickMs ?? TICK_MS);
     this.#log.info({ username: this.#username }, "connecting to the table");
     await channel.closed;
@@ -201,20 +207,33 @@ class Bot implements HouseBot {
   }
 
   /** Brings the lobby balance and the session key up to date, as far as the wallet allows. */
-  async #fund({ minBuyIn, maxBuyIn }: Rules): Promise<bigint> {
+  async #fund({ minBuyIn, maxBuyIn }: Rules, { deposit, warn = true }: { deposit: "always" | "with-key"; warn?: boolean }): Promise<bigint> {
     const wallet = this.#wallet;
     const [lobby, balance, gasReserve, current] = await Promise.all([wallet.lobbyBalance(), wallet.balance(), wallet.gasReserve(), wallet.sessionKey()]);
     const plan = fundingPlan({ lobby, wallet: balance, gasReserve, minBuyIn, maxBuyIn });
-    if (plan.missing > 0n) {
+    if (plan.missing > 0n && warn) {
       this.#log.warn({ address: this.#owner.address, missingWei: plan.missing.toString() }, "the bot's wallet cannot cover a full top-up; send it TEL");
     }
     const now = Math.floor(Date.now() / 1000);
     const keyUsable = current.key === this.#session.address && current.expiry > BigInt(now + SESSION_KEY_RENEW_SECONDS);
     const expiry = BigInt(now + SESSION_KEY_TTL_SECONDS);
-    if (!keyUsable && plan.deposit > 0n) await wallet.depositAndAuthorize(this.#session.address, expiry, plan.deposit);
+    const amount = deposit === "always" || !keyUsable ? plan.deposit : 0n;
+    if (!keyUsable && amount > 0n) await wallet.depositAndAuthorize(this.#session.address, expiry, amount);
     else if (!keyUsable) await wallet.authorize(this.#session.address, expiry);
-    else if (plan.deposit > 0n) await wallet.deposit(plan.deposit);
-    return lobby + plan.deposit;
+    else if (amount > 0n) await wallet.deposit(amount);
+    return lobby + amount;
+  }
+
+  /** Tops the lobby balance up without holding up the connection. One funding at a time: not beside another top-up or a sit. */
+  #startTopUp(rules: Rules): void {
+    if (this.#topUp !== null || this.#sitting) return;
+    // The connection has already warned of a wallet that cannot cover it.
+    this.#topUp = this.#fund(rules, { deposit: "always", warn: false })
+      .then(
+        () => undefined,
+        (error: unknown) => this.#log.warn({ address: this.#owner.address, reason: reason(error) }, "the bot could not top up its lobby balance"),
+      )
+      .finally(() => (this.#topUp = null));
   }
 
   #view(): TableView | null {
@@ -253,7 +272,9 @@ class Bot implements HouseBot {
     const range = { minBuyIn: BigInt(rules.minBuyIn), maxBuyIn: BigInt(rules.maxBuyIn) };
     // Funding sends the bot's own transactions and can take many blocks; without this line a bot that is slow to sit looks idle.
     this.#log.info({}, "funding before sitting");
-    const amount = buyInAmount(await this.#fund(range), range.minBuyIn, range.maxBuyIn);
+    // A top-up in flight would read the same low balance, and both would deposit.
+    await this.#topUp;
+    const amount = buyInAmount(await this.#fund(range, { deposit: "always" }), range.minBuyIn, range.maxBuyIn);
     if (amount === null) {
       this.#notBeforeMs = Date.now() + UNFUNDED_PAUSE_MS;
       return;

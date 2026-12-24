@@ -22,6 +22,10 @@ vi.mock("../../lib/table/signing", async (load) => {
 import { newClaimId } from "../../lib/table/seatClaim";
 import { TablePage } from "./TablePage";
 import { useSeatClaim } from "./useSeatClaim";
+import { setDisplayChain } from "../../lib/unit";
+
+// The amounts here are asserted in TEL: name a chain that shows TEL, or the page takes chips from the config.
+setDisplayChain(731);
 
 const TEL = 10n ** 18n;
 const ADDRESS = "0x00000000000000000000000000000000000000d4";
@@ -48,7 +52,7 @@ const freed = (over: Partial<PublicTableState> = {}): PublicTableState => tableS
 
 let send: Mock<(message: object) => boolean>;
 function serve(state: PublicTableState, extra: Partial<TableSocket> = {}): void {
-  mocks.socket = { connected: true, attempts: 0, authed: true, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send, reconnect: vi.fn(), ...extra } satisfies TableSocket;
+  mocks.socket = { connected: true, attempts: 0, authed: true, proving: false, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send, reconnect: vi.fn(), ...extra } satisfies TableSocket;
 }
 const settle = async (): Promise<void> => {
   for (let i = 0; i < 4; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(60)));

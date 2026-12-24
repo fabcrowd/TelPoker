@@ -27,7 +27,7 @@ const unseated: WalletSession = { ...seated, me: { ...seated.me!, profile: { ...
 const result: HandResultView = { handId: "4", voided: false, board: [], rake: "0", uncalled: "0", seats: [{ seat: 0, bot: false, username: "alice", folded: false, hole: null, committed: "0", payout: "0" }] };
 
 function socketOf(state: PublicTableState | null, extra: Partial<TableSocket> = {}): TableSocket {
-  return { connected: true, attempts: 0, authed: true, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: vi.fn(() => true), reconnect: vi.fn(), ...extra };
+  return { connected: true, attempts: 0, authed: true, proving: false, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: vi.fn(() => true), reconnect: vi.fn(), ...extra };
 }
 
 const byId = (id: string): HTMLElement => screen.getByTestId(id);
@@ -153,6 +153,74 @@ describe("each control opens its own tab", () => {
     await show();
     expect(byId("drawer-panel-cashier").textContent).toContain("Sign in");
     expect(byId("drawer-panel-receipt").textContent).toContain("No receipt yet");
+  });
+});
+
+describe("the hand kinds in the Help tab", () => {
+  // Ac 6d in hand; Ah 6c Qh 2s 3c on the board: two pair.
+  const hand = { handId: "9", stage: "betting" as const, buttonSeat: 0, street: 3, board: [38, 4, 36, 39, 1], pot: "0", betToMatch: "0", turn: null };
+  const hole = { handId: "9", seat: 0, cards: [12, 17] as [number, number], salt: "0x00" as const };
+  const marked = (): (string | undefined)[] => within(byId("hand-ranks")).queryAllByRole("listitem", { hidden: true }).filter((r) => r.getAttribute("aria-current") === "true").map((r) => r.querySelector("strong")?.textContent ?? "");
+
+  it("marks the current hand, and the hand's name opens them", async () => {
+    mocks.socket = socketOf(tableState({ hand }), { hole });
+    await show();
+    const scrolled = vi.fn();
+    byId("hand-ranks").scrollIntoView = scrolled;
+    press("own-hand-name");
+    expect(openTab()).toBe("Help");
+    expect(scrolled).toHaveBeenCalled();
+    expect(byId("hand-ranks").closest<HTMLElement>("[role=tabpanel]")?.dataset.testid).toBe("drawer-panel-help");
+    expect(marked()).toEqual(["Two pair"]);
+    // The ways out stay first, and the trust facts stay last.
+    expect(byId("exits").compareDocumentPosition(byId("hand-ranks")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(byId("hand-ranks").compareDocumentPosition(byId("trust-note")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("marks nothing for cards of an earlier hand", async () => {
+    mocks.socket = socketOf(tableState({ hand }), { hole: { ...hole, handId: "8" } });
+    await show();
+    press("how-it-works");
+    fireEvent.click(byId("drawer-tab-help"));
+    expect(marked()).toEqual([]);
+  });
+
+  it("marks nothing once I am out of the hand, as the action area names no hand then", async () => {
+    const state = tableState({ hand });
+    mocks.socket = socketOf({ ...state, seats: state.seats.map((s) => ({ ...s, inHand: false })) }, { hole });
+    await show();
+    expect(screen.queryByTestId("own-hand-name")).toBeNull();
+    press("how-it-works");
+    fireEvent.click(byId("drawer-tab-help"));
+    expect(marked()).toEqual([]);
+  });
+
+  it("marks nothing without cards in hand", async () => {
+    mocks.socket = socketOf(tableState({ hand }));
+    await show();
+    press("how-it-works");
+    fireEvent.click(byId("drawer-tab-help"));
+    expect(within(byId("hand-ranks")).getAllByRole("listitem")).toHaveLength(10);
+    expect(marked()).toEqual([]);
+    expect(screen.queryByTestId("hand-ranks-current")).toBeNull();
+  });
+});
+
+describe("the invite in the Help tab", () => {
+  afterEach(() => void Reflect.deleteProperty(navigator, "share"));
+
+  it("comes first, and shares the link to this page's table", async () => {
+    const share = vi.fn(async (_data: ShareData) => undefined);
+    Object.defineProperty(navigator, "share", { configurable: true, value: share });
+    await act(async () => {
+      render(<TablePage tableId={3} />);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    press("how-it-works");
+    expect(byId("invite-friend").closest<HTMLElement>("[role=tabpanel]")?.dataset.testid).toBe("drawer-panel-help");
+    expect(byId("invite-friend").compareDocumentPosition(byId("exits")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await act(async () => void fireEvent.click(byId("invite-friend")));
+    expect(share.mock.calls[0]?.[0].url).toBe(`${window.location.origin}/table/3`);
   });
 });
 

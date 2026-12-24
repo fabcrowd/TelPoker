@@ -2,6 +2,7 @@
 // the table shell clips what sticks out, so a stretched column never makes the page scroll.
 import { CHAT_MAX_LENGTH, type PublicSeatView, type PublicTableState, type TableServiceConfig } from "@telcoinpoker/shared";
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { WEB_PORT } from "./ports";
 import { installWallet } from "./wallet";
 
 const PHONES = [{ width: 390, height: 844 }, { width: 320, height: 568 }] as const;
@@ -22,7 +23,7 @@ const CONFIG: TableServiceConfig = {
   chainId: 2017,
   contracts: { complianceRegistry: "0x00000000000000000000000000000000000000c3", playerVault: "0x00000000000000000000000000000000000000b2", handLedger: LEDGER },
   tables: [{ table: 1, rules }],
-  wsUrl: "ws://localhost:3100/scripted-table",
+  wsUrl: `ws://localhost:${WEB_PORT}/scripted-table`,
   explorerUrl: null,
 };
 const seats: PublicSeatView[] = ["ann", "bob", "cy", "dee", "eve", "fay"].map((username, seat) => (

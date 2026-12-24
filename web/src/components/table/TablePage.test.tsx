@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { PublicTableState } from "@telcoinpoker/shared";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -6,16 +6,20 @@ import { CONFIG, tableState } from "../../lib/table/fixtures";
 import type { TableSocket } from "../../lib/table/useTableSocket";
 import type { WalletSession } from "../../lib/table/useWalletSession";
 
-const mocks = vi.hoisted(() => ({ session: null as unknown, socket: null as unknown, replace: vi.fn() }));
+const mocks = vi.hoisted(() => ({ session: null as unknown, socket: null as unknown, replace: vi.fn(), sessionArgs: [] as unknown[] }));
 const apiConfig = vi.hoisted(() => vi.fn());
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: unknown }) => <a href={href} {...rest}>{children as never}</a> }));
 vi.mock("../../lib/api", () => ({ apiRequest: async () => ({ data: apiConfig() ?? CONFIG, meta: undefined }), ApiError: class extends Error {} }));
-vi.mock("../../lib/table/useWalletSession", () => ({ useWalletSession: () => mocks.session }));
+vi.mock("../../lib/table/useWalletSession", () => ({ useWalletSession: (...args: unknown[]) => ((mocks.sessionArgs = args), mocks.session) }));
 vi.mock("../../lib/table/useTableSocket", () => ({ useTableSocket: () => mocks.socket }));
 
 import { TablePage } from "./TablePage";
+import { setDisplayChain } from "../../lib/unit";
+
+// The amounts here are asserted in TEL: name a chain that shows TEL, or the page takes chips from the config.
+setDisplayChain(731);
 
 const noop = async (): Promise<void> => undefined;
 const base: WalletSession = {
@@ -35,7 +39,7 @@ const readyKey = ("0x" + "11".repeat(32)) as `0x${string}`;
 
 function setup(session: WalletSession, state: PublicTableState | null, socketExtra: Partial<TableSocket> = {}): void {
   mocks.session = session;
-  mocks.socket = { connected: true, attempts: 0, authed: false, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: vi.fn(), reconnect: vi.fn(), ...socketExtra } satisfies TableSocket;
+  mocks.socket = { connected: true, attempts: 0, authed: false, proving: false, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: vi.fn(), reconnect: vi.fn(), ...socketExtra } satisfies TableSocket;
 }
 
 beforeEach(() => {
@@ -59,6 +63,14 @@ describe("TablePage", () => {
     expect(first).toBe(later);
     expect(first).toContain("Loading the table...");
     expect(first).not.toContain("to act");
+  });
+
+  it("tells the wallet session whether the server knew who is signed in", () => {
+    const { unmount } = render(<TablePage tableId={1} meKnown={false} />);
+    expect(mocks.sessionArgs[3]).toBe(false);
+    unmount();
+    render(<TablePage tableId={1} />);
+    expect(mocks.sessionArgs[3]).toBe(true);
   });
 
   it("starts a spectator's drawer closed below 1700 px, and a signed-in player with a profile and no seat gets it open", () => {
@@ -228,6 +240,29 @@ describe("server refusals carry an action", () => {
     }
     expect(reconnect).toHaveBeenCalledTimes(2);
   });
+
+  it("REMOVED offers OK, which closes that notice and not a later one", () => {
+    const removed = { notice: "You were removed from the table.", noticeCode: "REMOVED" as const };
+    setup(base, tableState(), { ...removed, noticeSeq: 1 });
+    const view = render(<TablePage tableId={1} />);
+    expect(screen.getByTestId("table-notice").textContent).toContain(removed.notice);
+    const ok = screen.getByTestId("notice-dismiss");
+    expect(ok.textContent).toBe("OK");
+    expect(ok.getAttribute("aria-label")).toBe("Close this notice");
+    fireEvent.click(ok);
+    expect(screen.queryByTestId("table-notice")).toBeNull();
+    setup(base, tableState(), { ...removed, noticeSeq: 2 });
+    view.rerender(<TablePage tableId={1} />);
+    expect(screen.getByTestId("table-notice").textContent).toContain(removed.notice);
+    expect(screen.getByTestId("notice-dismiss")).toBeTruthy();
+  });
+
+  it("another refusal has no OK button", () => {
+    setup(base, tableState(), { notice: "That seat is taken.", noticeCode: "REJECTED", noticeSeq: 1 });
+    render(<TablePage tableId={1} />);
+    expect(screen.getByTestId("table-notice").textContent).toContain("That seat is taken.");
+    expect(screen.queryByTestId("notice-dismiss")).toBeNull();
+  });
 });
 
 describe("reference parity chrome", () => {
@@ -268,6 +303,9 @@ describe("house bots and unknown tables", () => {
     render(<TablePage tableId={7} />);
     const missing = screen.getByTestId("no-such-table");
     expect(missing.textContent).toContain("There is no table 7");
+    // The bar's table name is the page's one heading of level 1.
+    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Table 7"]);
+    expect(screen.getByRole("heading", { level: 2, name: "There is no table 7" })).toBeTruthy();
     expect(missing.querySelector("a")?.getAttribute("href")).toBe("/");
     expect(screen.queryByTestId("table-notice")).toBeNull();
     expect(screen.queryByTestId("table-loading")).toBeNull();

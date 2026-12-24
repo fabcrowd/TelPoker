@@ -36,13 +36,21 @@ interface ConnState {
   conn: Connection;
   nonce: string;
   owner: Address | null;
+  /** The session key the owner was proven with; null whenever `owner` is. */
+  key: Address | null;
   watching: Set<number>;
   windowStart: number;
   count: number;
+  /** What failed proofs count against: the client key, or this connection alone when none was given. */
+  client: string;
+  proving: boolean;
 }
 
 const RATE_WINDOW_MS = 5_000;
 const RATE_MAX_MESSAGES = 40;
+/** Each proof costs two chain reads, so the failed ones of a client are bounded too. */
+const AUTH_MAX_FAILURES = 10;
+const AUTH_FAILURE_WINDOW_MS = 60_000;
 const NONCE_BYTES = 16;
 /** Far longer than the offline grace of a table: a seat whose note was dropped counts from when it was first seen, so it is long due. */
 const CLOSED_MEMORY_MS = 60 * 60_000;
@@ -53,6 +61,8 @@ export class TableHub implements TableSink {
   readonly #conns = new Set<ConnState>();
   /** Owner (lower case) to the time its last connection closed. */
   readonly #closedAt = new Map<string, number>();
+  /** Client to the times of its failed proofs within the window, oldest first. */
+  readonly #authFailures = new Map<string, number[]>();
   readonly #now: () => number;
 
   constructor(private readonly deps: HubDeps) {
@@ -74,8 +84,25 @@ export class TableHub implements TableSink {
     return false;
   }
 
+  isWatching(owner: Address, table: number): boolean {
+    for (const c of this.#conns) if (c.owner !== null && same(c.owner, owner) && c.watching.has(table)) return true;
+    return false;
+  }
+
   offlineSince(owner: Address): number | null {
     return this.isOnline(owner) ? null : (this.#closedAt.get(owner.toLowerCase()) ?? null);
+  }
+
+  keepKey(owner: Address, key: Address): void {
+    for (const c of this.#conns) {
+      if (c.owner === null || c.key === null || !same(c.owner, owner) || same(c.key, key)) continue;
+      c.owner = null;
+      c.key = null;
+      this.#noteClosed(owner); // the connection no longer speaks for the owner
+      this.#error(c, "AUTH_FAILED", "Your session key was replaced, so this page was signed out of the table. It connects again and proves the key it holds.");
+      // Closed, not only signed out: the page connects again and proves the key it holds, so one stale key read cannot strand a player.
+      c.conn.close();
+    }
   }
 
   /** Notes the moment when that was the owner's last connection, and drops the notes too old to matter. */
@@ -86,16 +113,32 @@ export class TableHub implements TableSink {
     this.#closedAt.set(owner.toLowerCase(), now);
   }
 
+  #recentFailures(client: string): number[] {
+    const now = this.#now();
+    return (this.#authFailures.get(client) ?? []).filter((at) => now - at <= AUTH_FAILURE_WINDOW_MS);
+  }
+
+  /** Counts a failed proof, and drops the clients whose failures are all too old to matter. */
+  #noteAuthFailure(client: string): void {
+    const now = this.#now();
+    for (const [who, times] of this.#authFailures) if (now - (times.at(-1) ?? 0) > AUTH_FAILURE_WINDOW_MS) this.#authFailures.delete(who);
+    this.#authFailures.set(client, [...this.#recentFailures(client), now]);
+  }
+
   // ------------------------------------------------------------------ connections
 
-  connect(conn: Connection): ConnectionHandle {
+  connect(conn: Connection, clientKey?: string): ConnectionHandle {
+    const nonce = randomBytes(NONCE_BYTES).toString("hex");
     const state: ConnState = {
       conn,
-      nonce: randomBytes(NONCE_BYTES).toString("hex"),
+      nonce,
       owner: null,
+      key: null,
       watching: new Set(),
       windowStart: this.#now(),
       count: 0,
+      client: clientKey ?? nonce,
+      proving: false,
     };
     this.#conns.add(state);
     const { chain } = this.deps;
@@ -115,12 +158,12 @@ export class TableHub implements TableSink {
     };
   }
 
-  #error(state: ConnState, code: TableErrorCode, message: string): void {
-    state.conn.send({ type: "error", code, message });
+  #error(state: ConnState, code: TableErrorCode, message: string, table?: number): void {
+    state.conn.send({ type: "error", code, message, ...(table === undefined ? {} : { table }) });
   }
 
-  #reply(state: ConnState, reply: Reply): void {
-    if (!reply.ok) this.#error(state, reply.code, reply.message);
+  #reply(state: ConnState, reply: Reply, table: number): void {
+    if (!reply.ok) this.#error(state, reply.code, reply.message, table);
   }
 
   #limited(state: ConnState): boolean {
@@ -131,6 +174,13 @@ export class TableHub implements TableSink {
     }
     state.count += 1;
     return state.count > RATE_MAX_MESSAGES;
+  }
+
+  /** To this connection only, and not to one that has closed meanwhile: the table gives the reason out once. */
+  #tellMissedRemoval(state: ConnState, loop: TableLoop, table: number): void {
+    if (state.owner === null || !this.#conns.has(state)) return;
+    const message = loop.takeMissedRemoval(state.owner);
+    if (message !== null) this.#error(state, "REMOVED", message, table);
   }
 
   async #receive(state: ConnState, raw: string): Promise<void> {
@@ -155,55 +205,87 @@ export class TableHub implements TableSink {
     if (msg.type === "ping") return state.conn.send({ type: "pong" });
     if (msg.type === "auth") return this.#auth(state, msg.owner, msg.signature);
     const loop = this.deps.loops.get("table" in msg ? msg.table : 0);
-    if (loop === undefined) return this.#error(state, "UNKNOWN_TABLE", "No such table.");
+    if (loop === undefined) return this.#error(state, "UNKNOWN_TABLE", "No such table.", msg.table);
     if (msg.type === "watch") {
       state.watching.add(msg.table);
       for (const m of loop.replayFor(state.owner)) state.conn.send(m);
+      this.#tellMissedRemoval(state, loop, msg.table);
       return;
     }
     const owner = state.owner;
-    if (owner === null) return this.#error(state, "NOT_AUTHENTICATED", "Prove your session key first.");
+    if (owner === null) return this.#error(state, "NOT_AUTHENTICATED", "Prove your session key first.", msg.table);
     switch (msg.type) {
       case "seed":
-        return this.#reply(state, await loop.submitSeed(owner, msg));
+        return this.#reply(state, await loop.submitSeed(owner, msg), msg.table);
       case "action":
-        return this.#reply(state, await loop.submitAction(owner, msg));
+        return this.#reply(state, await loop.submitAction(owner, msg), msg.table);
       case "buyIn":
-        return this.#reply(state, await loop.requestBuyIn(owner, msg));
+        return this.#reply(state, await loop.requestBuyIn(owner, msg), msg.table);
       case "leave":
-        return this.#reply(state, await loop.requestLeave(owner, msg));
+        return this.#reply(state, await loop.requestLeave(owner, msg), msg.table);
       case "showCards":
-        return this.#reply(state, loop.showCards(owner, msg));
+        return this.#reply(state, loop.showCards(owner, msg), msg.table);
       case "startVote":
-        return this.#reply(state, loop.startVote(owner, msg));
+        return this.#reply(state, loop.startVote(owner, msg), msg.table);
       case "castVote":
-        return this.#reply(state, loop.castVote(owner, msg));
+        return this.#reply(state, loop.castVote(owner, msg), msg.table);
       case "releaseSeat":
-        return this.#reply(state, loop.releaseSeat(owner));
+        return this.#reply(state, loop.releaseSeat(owner), msg.table);
       case "claimSeat":
-        return this.#reply(state, await loop.requestClaim(owner, msg));
+        return this.#reply(state, await loop.requestClaim(owner, msg), msg.table);
     }
   }
 
+  /** One proof at a time per connection, and none for a client that has failed too many lately. */
   async #auth(state: ConnState, owner: Address, signature: `0x${string}`): Promise<void> {
+    if (state.proving) return this.#error(state, "AUTH_FAILED", "A proof is already being checked.");
+    if (this.#recentFailures(state.client).length >= AUTH_MAX_FAILURES) {
+      return this.#error(state, "AUTH_FAILED", "Too many failed proofs from this address. Try again in a minute.");
+    }
+    state.proving = true;
+    try {
+      await this.#prove(state, owner, signature);
+    } finally {
+      state.proving = false;
+    }
+  }
+
+  async #prove(state: ConnState, owner: Address, signature: `0x${string}`): Promise<void> {
     const { chain, loops, identity } = this.deps;
     const text = tableAuthMessage({ chainId: chain.chainId, handLedger: chain.handLedger, nonce: state.nonce });
     const signer = await recoverMessageAddress({ message: text, signature }).catch(() => null);
-    const key = signer === null ? null : await chain.activeSessionKey(owner);
+    // A failed key read is answered, so the client is not left waiting, and thrown on for the log, with nothing changed.
+    const key =
+      signer === null
+        ? null
+        : await chain.activeSessionKey(owner).catch((error: unknown) => {
+            this.#error(state, "AUTH_FAILED", "The table could not check your session key just now. Prove it again.");
+            throw error;
+          });
     if (signer === null || key === null || !same(signer, key)) {
+      this.#noteAuthFailure(state.client);
       return this.#error(state, "AUTH_FAILED", "That is not the active session key of that owner.");
     }
     const before = state.owner;
     state.owner = owner;
+    state.key = key;
     this.#noteClosed(before); // the connection now speaks for another owner
-    const username = (await identity(owner))?.username ?? null;
+    this.keepKey(owner, key); // the key just read is the active one, so a page on another key is stale
+    // A failed username read is not fatal: the game does not need the name, and a database outage must not stop a seated player
+    // from acting. It is thrown on for the log once the proof is answered.
+    const read = identity(owner);
+    const username = (await read.catch(() => null))?.username ?? null;
+    // Signed out while the name was read: the owner's cards are not replayed to this connection.
+    if (state.key !== key) return void (await read);
     state.conn.send({ type: "authed", owner, username, bot: [...loops.values()].some((loop) => loop.isBot(owner)) });
     for (const table of state.watching) {
       const loop = loops.get(table);
       if (loop === undefined) continue;
       for (const m of loop.replayFor(owner)) state.conn.send(m);
+      this.#tellMissedRemoval(state, loop, table);
       loop.clientOnline();
     }
     for (const loop of loops.values()) loop.clientOnline();
+    await read;
   }
 }

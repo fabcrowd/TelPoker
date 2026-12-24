@@ -9,6 +9,8 @@ export interface ActiveTurn {
   deadlineAt: number;
   /** The same moment on the server's clock, in milliseconds: the one to show. */
   deadlineMs: number;
+  /** The seat's action was accepted and is on its way to the chain. */
+  received?: true;
 }
 
 export function legalView(legal: LegalActions): LegalView {
@@ -23,7 +25,7 @@ export function legalView(legal: LegalActions): LegalView {
 
 /** Without `deadlineAt`: it is chain time, and pages that get it count down to it on the wall clock instead of `deadlineMs`. */
 export function turnView(turn: ActiveTurn): TurnView {
-  return { seat: turn.seat, seq: turn.seq, legal: legalView(turn.legal), deadlineMs: turn.deadlineMs };
+  return { seat: turn.seat, seq: turn.seq, legal: legalView(turn.legal), deadlineMs: turn.deadlineMs, ...(turn.received ? { received: turn.received } : {}) };
 }
 
 export interface HandViewInput {

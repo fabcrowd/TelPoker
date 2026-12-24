@@ -130,6 +130,17 @@ describe("the setup check", () => {
     expect(check().getByText("Lobby balance").parentElement?.textContent).toContain("1");
     expect(check().getByText("In your wallet").parentElement?.textContent).toContain("2");
   });
+
+  it.each([
+    ["sits", lobbyTable(1, 2), "You are seated."],
+    ["has a seat held", lobbyTable(1, 1, { held: [{ seat: 1, username: "bob" }] }), "A seat is held for you."],
+  ])("tells the player who %s just that", async (_name, table, words) => {
+    vi.mocked(loadTables).mockResolvedValue([table]);
+    render(<Lobby initialTables={[table]} me={ME} networkName={null} chainId={2017} />);
+    await settle();
+    expect(check().getByText(words)).toBeTruthy();
+    expect(check().getByRole("link", { name: "Go to your seat" }).getAttribute("href")).toBe("/table/1");
+  });
 });
 
 describe("the common questions", () => {
@@ -170,6 +181,37 @@ describe("the common questions", () => {
   it("say that a bot's seat at a full table can be taken, where the page offers it", async () => {
     await show(null);
     expect(answer("Am I playing against bots?").textContent).toContain("Where a full table shows Take this seat on a bot, you can take that seat: the bot leaves when the current hand ends and you join the next one.");
+  });
+
+  it("answer whether chips can be added while seated", async () => {
+    await show(null);
+    const add = answer("Can I add chips while I am seated?");
+    expect(answer("What are my wallet, lobby balance and stack?").nextElementSibling).toBe(add);
+    expect(add.textContent).toContain("held for 60 seconds");
+    expect(add.textContent).toContain("Auto top up");
+  });
+
+  it("answer which hand beats which, with the ten hand kinds, before the buttons", async () => {
+    await show(null);
+    const ranks = answer("Which hand beats which?");
+    expect(answer("What do the buttons do on my turn?").previousElementSibling).toBe(ranks);
+    expect(within(ranks).getAllByRole("listitem", { hidden: true })).toHaveLength(10);
+    expect(within(ranks).queryByTestId("hand-ranks-current")).toBeNull();
+    expect(within(ranks).getByTestId("hand-ranks").classList.contains("tp-panel")).toBe(false);
+  });
+
+  it("say how to play with a friend, after how to pick a table", async () => {
+    await show(null);
+    const friend = answer("How do I play with a friend?");
+    expect(answer("How do I pick a table?").nextElementSibling).toBe(friend);
+    expect(friend.querySelector("div")?.textContent).toBe(
+      "Open the table you want, then open the drawer with the Cashier button at the top, or the menu button on a small screen. In the Help tab, press Invite a friend. It shares or copies the link to that table. Your friend can watch at once and sits down after the get-started steps. Both of you pick a free seat at the same table.",
+    );
+  });
+
+  it("say that a sent move shows dimmed at once", async () => {
+    await show(null);
+    expect(answer("Why does the table wait after I act?").textContent).toContain("dimmed");
   });
 
   it("link only to parts of the page that exist", async () => {

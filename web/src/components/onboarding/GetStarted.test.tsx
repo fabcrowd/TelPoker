@@ -1,12 +1,14 @@
 import { ADIRI_FAUCET_URL, metaMaskDeepLink, WalletRequestPendingError, type ApiErrorCode, type FaucetView, type LobbyTableView, type MyAccount } from "@telcoinpoker/shared";
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiRequest } from "../../lib/api";
 import { lobbyTable, TEL } from "../../lib/lobby/fixtures";
 import { amountLabel } from "../../lib/table/amounts";
 import { loadBalances } from "../../lib/lobby/load";
 import { resolveWallet, type Eip1193Provider } from "../../lib/wallet";
+import { useOnboarding } from "../../lib/onboarding/useOnboarding";
 import { GetStarted } from "./GetStarted";
+import { onboardingNetwork } from "./OnboardingScope";
 
 const shared = vi.hoisted(() => ({ ensure: vi.fn() }));
 vi.mock("@telcoinpoker/shared", async (original) => ({ ...(await original<object>()), ensureTelcoinNetwork: shared.ensure }));
@@ -377,6 +379,52 @@ describe("GetStarted when finished", () => {
     cleanup();
     await show(ME, [lobbyTable(1, 2)]);
     expect(screen.queryByTestId("get-started")).toBeNull();
+  });
+
+  // The steps stay for a seated player only while one of them needs something, here the network.
+  it.each([["sits", lobbyTable(1, 2), "You are seated."]])("tells the player who %s just that, in the chips and the play step", async (_name, table, words) => {
+    chainId = "0x1";
+    await show(ME, [table]);
+    expect(step("tel").getByText(words)).toBeTruthy();
+    expect(step("play").getByText(words)).toBeTruthy();
+    expect(step("play").getByRole("link", { name: "Return to your seat" }).getAttribute("href")).toBe("/table/1");
+    expect(stateOf("play")).toBe("done");
+  });
+
+  it.each([
+    ["a real seat", lobbyTable(1, 2), false],
+    ["a held seat", lobbyTable(1, 1, { held: [{ seat: 1, username: "bob" }] }), true],
+  ])("knows %s from the other kind", async (_name, table, held) => {
+    const { result } = renderHook(() => useOnboarding(onboardingNetwork(2017)!, ME, [table]));
+    await settle();
+    expect(result.current.seatedAt).toBe(1);
+    expect(result.current.seatHeld).toBe(held);
+  });
+
+  // A held seat is not a seat taken: the player may still lack the chips for it.
+  const heldTable = () => lobbyTable(1, 1, { held: [{ seat: 1, username: "bob" }] });
+
+  function seatIsHeld(): void {
+    expect(step("play").getByText("A seat is held for you.")).toBeTruthy();
+    expect(step("play").getByRole("link", { name: "Return to your seat" }).getAttribute("href")).toBe("/table/1");
+    expect(stateOf("play")).toBe("todo");
+  }
+
+  it("stays for the player a seat is held for who has no chips, and offers the claim", async () => {
+    await show(ME, [heldTable()]);
+    expect(screen.queryByTestId("get-started")).not.toBeNull();
+    expect(stateOf("tel")).toBe("todo");
+    expect(claimButton()).not.toBeNull();
+    expect(step("tel").getByText(`Your wallet holds ${amountLabel(0n)}.`)).toBeTruthy();
+    seatIsHeld();
+  });
+
+  it("shows the chips step as done to the player a seat is held for who has enough", async () => {
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: TEL });
+    await show(ME, [heldTable()]);
+    expect(stateOf("tel")).toBe("done");
+    expect(step("tel").getByText(`Your wallet holds ${amountLabel(TEL)}.`)).toBeTruthy();
+    seatIsHeld();
   });
 });
 

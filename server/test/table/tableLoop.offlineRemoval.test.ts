@@ -1,6 +1,6 @@
 import type { Address } from "viem";
 import { afterEach, describe, expect, it } from "vitest";
-import { createHandIdGenerator, TableLoop } from "../../src/table/tableLoop";
+import { createHandIdGenerator, MISSED_REMOVAL_MS, TableLoop } from"../../src/table/tableLoop";
 import { DEFAULT_LOOP_OPTIONS } from "../../src/table/types";
 import { TEST_LOOP_OPTIONS, setup, until, type PlayerSpec, type Scenario, type SetupOptions, type TestPlayer } from "./harness";
 
@@ -49,7 +49,9 @@ describe("a seat whose player is offline", () => {
     expect(s.ledger.core.sentAt[s.ledger.core.sent.indexOf("removeSeat")]).toBeGreaterThanOrEqual(offlineAt + GRACE_MS);
     expect(s.ledger.core.sent.indexOf("removeSeat")).toBeLessThan(s.ledger.core.sent.indexOf("openHand"));
     expect(removals(s)).toBe(1);
-    expect(notices(s, 1)).toEqual([OFFLINE_REASON]);
+    expect(notices(s, 1)).toEqual([]);
+    expect(s.loop.takeMissedRemoval(player(s, 1).address)).toBe(OFFLINE_REASON);
+    expect(s.loop.takeMissedRemoval(player(s, 1).address)).toBeNull();
     expect(lobby(s, 1)).toBe(500n);
     expect(s.sink.results()[0]?.seats.map((x) => x.seat)).toEqual([0, 2]);
   });
@@ -66,9 +68,10 @@ describe("a seat whose player is offline", () => {
     bob.online = false;
     const again = Date.now();
     player(s, 2).online = true;
-    await until(() => notices(s, 1).length > 0, "bob's removal");
+    let told: string | null = null;
+    await until(() => (told = s.loop.takeMissedRemoval(bob.address)) !== null, "bob's removal");
     expect(s.ledger.core.sentAt[s.ledger.core.sent.indexOf("removeSeat")]).toBeGreaterThanOrEqual(again + GRACE_MS);
-    expect(notices(s, 1)).toEqual([OFFLINE_REASON]);
+    expect(told).toBe(OFFLINE_REASON);
   });
 
   it("is never removed during a hand", async () => {
@@ -108,6 +111,47 @@ describe("a seat whose player is offline", () => {
   });
 });
 
+describe("a removal the owner missed", () => {
+  it("is not kept for an owner who was online and got it", async () => {
+    const s = start([...seats(2), { seat: 2, stack: 500n, silentAction: true }], { config: { actTimeout: 1 } });
+    await s.loop.start();
+    await until(() => removals(s) === 1 && notices(s, 2).length > 0, "carol's removal", 20_000);
+    expect(notices(s, 2)).toEqual(["You timed out two hands in a row, so you were removed from the table. Your chips are in your lobby balance."]);
+    expect(s.loop.takeMissedRemoval(player(s, 2).address)).toBeNull();
+  }, 25_000);
+
+  it("is kept, and not sent, for an owner who is online but watches another table", async () => {
+    const s = start([...seats(2), { seat: 2, stack: 500n, silentAction: true }], { config: { actTimeout: 1 } });
+    player(s, 2).watching = false;
+    await s.loop.start();
+    await until(() => removals(s) === 1 && s.sink.lastState().seats.length === 2, "carol's removal", 20_000);
+    expect(notices(s, 2)).toEqual([]);
+    expect(s.loop.takeMissedRemoval(player(s, 2).address)).toBe("You timed out two hands in a row, so you were removed from the table. Your chips are in your lobby balance.");
+  }, 25_000);
+
+  it.each<[string, number, string | null]>([
+    ["is still there just inside a day", MISSED_REMOVAL_MS - 60_000, OFFLINE_REASON],
+    ["is dropped after a day", MISSED_REMOVAL_MS + 1, null],
+  ])("%s", async (_name, later, expected) => {
+    let skew = 0;
+    const s = start(seats(3), { now: () => Date.now() + skew });
+    player(s, 1).online = false;
+    await s.loop.start();
+    await until(() => s.sink.results().length >= 1, "a hand of the others");
+    await s.loop.stop(); // no hand may be running when the clock jumps: its action deadlines would lie in the past
+    skew = later;
+    expect(s.loop.takeMissedRemoval(player(s, 1).address)).toBe(expected);
+  });
+
+  it("is not kept for a removal without a reason", async () => {
+    const s = start([...seats(2), { seat: 2, stack: 10n }], { config: { handFee: 10n } });
+    player(s, 2).online = false;
+    await s.loop.start();
+    await until(() => (s.loop.state().holds ?? []).length === 1, "the silent removal and the hold");
+    expect(s.loop.takeMissedRemoval(player(s, 2).address)).toBeNull();
+  });
+});
+
 describe("after a restart with nobody connected", () => {
   it("voids the hand the earlier process left open first, then clears every seat after the grace", async () => {
     const s = (current = setup(seats(2, { silentAction: true }), { config: { actTimeout: 1, settleTimeout: 1 } }));
@@ -121,7 +165,7 @@ describe("after a restart with nobody connected", () => {
       table: 1,
       chain,
       // A new process: its hub has seen no connection at all.
-      sink: { publish: () => undefined, sendTo: () => undefined, isOnline: () => false, offlineSince: () => null },
+      sink: { publish: () => undefined, sendTo: () => undefined, isOnline: () => false, isWatching: () => false, offlineSince: () => null, keepKey: () => undefined },
       identity: async () => null,
       handIds: createHandIdGenerator(),
       options: { ...TEST_LOOP_OPTIONS, offlineGraceMs: GRACE_MS },
@@ -167,6 +211,7 @@ describe("a removeSeat that reverts", () => {
     expect(s.ledger.core.halted).toBeNull();
     expect(removals(s)).toBe(1);
     expect(notices(s, 2)).toEqual([]);
+    expect(s.loop.takeMissedRemoval(player(s, 2).address)).toBeNull();
   };
 
   it.each<[string, Partial<PlayerSpec>, SetupOptions]>([
@@ -241,5 +286,6 @@ describe("a removeSeat that reverts", () => {
     expect(s.sink.lastState().haltReason).toContain("removeSeat of seat 2 reverted");
     expect(s.ledger.core.halted).not.toBeNull();
     expect(notices(s, 2)).toEqual([]);
+    expect(s.loop.takeMissedRemoval(player(s, 2).address)).toBeNull();
   });
 });

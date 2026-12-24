@@ -9,16 +9,19 @@ import { eventAnnouncements, announcement } from "../../lib/table/announce";
 import { networkForChain, publicChain } from "../../lib/table/readClient";
 import { missingFor } from "../../lib/table/funds";
 import { claimOnItsWay, claimOpen, useFaucet } from "../../lib/onboarding/useFaucet";
-import { emptyTracker, trackState, withoutFreshStreets } from "../../lib/table/actionLog";
+import { emptyTracker, trackState, withoutFreshStreets, type ActionTag } from "../../lib/table/actionLog";
+import { ownPending } from "../../lib/table/ownPending";
 import { resultLines, resultSeatOf } from "../../lib/table/resultLines";
-import { handTitle } from "../../lib/table/handName";
+import { handName, handTitle } from "../../lib/table/handName";
 import { isStickyNotice, NOTICE_MS, useAuthResolved, useExpiringNotice, useLocalNotice, useRemovalResolved } from "../../lib/table/notices";
 import { useCommitmentCheck } from "../../lib/table/useCommitmentCheck";
 import { useHeldTable } from "../../lib/table/useHeldTable";
+import { useTurnTitle } from "../../lib/table/useTurnTitle";
+import { useWakeLock } from "../../lib/table/useWakeLock";
 import { renewSessionKey } from "../../lib/table/renewKey";
 import { exactLabel } from "../../lib/table/amounts";
 import { needsRenewal } from "../../lib/table/sessionKey";
-import { unitName } from "../../lib/unit";
+import { displayChainKnown, setDisplayChain, unitName } from "../../lib/unit";
 import { useTableSettings } from "../../lib/table/settings";
 import { FLAT_QUERY, PHONE_QUERY } from "../../lib/table/layout";
 import { heldForOthers } from "../../lib/table/topUp";
@@ -44,6 +47,8 @@ import { Cashier } from "./Cashier";
 import { ConnectionCard, connectionPhase } from "./ConnectionCard";
 import { Drawer, type DrawerTab } from "./Drawer";
 import { LiveExits } from "./Exits";
+import { HandRanks } from "./HandRanks";
+import { InviteFriend } from "./InviteFriend";
 import { ActionLog } from "./ActionLog";
 import { MuteButton, useMuted } from "./MuteButton";
 import { NoSuchTable } from "./NoSuchTable";
@@ -116,18 +121,20 @@ function useButtonRequest() {
   return { waiting: request !== 0, slow: useSilentWallet(asked), run, done };
 }
 
-export function TablePage({ tableId, initialMe = null }: { tableId: number; initialMe?: MyAccount | null }) {
+export function TablePage({ tableId, initialMe = null, meKnown = true }: { tableId: number; initialMe?: MyAccount | null; meKnown?: boolean }) {
   const mounted = useMounted();
   return (
     <div className={`tp ${styles.shell}`} data-testid="table-page">
-      {mounted ? <LiveTable tableId={tableId} initialMe={initialMe} /> : <p className="t-small c-3" style={{ padding: 24 }} data-testid="table-loading">Loading the table...</p>}
+      {mounted ? <LiveTable tableId={tableId} initialMe={initialMe} meKnown={meKnown} /> : <p className="t-small c-3" style={{ padding: 24 }} data-testid="table-loading">Loading the table...</p>}
     </div>
   );
 }
 
-function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccount | null }) {
+function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe: MyAccount | null; meKnown: boolean }) {
   const reconnectRef = useRef<() => void>(() => undefined);
   const { config, error: configLoadError, remembered, reload: reloadConfig } = useTableConfig(tableId, () => reconnectRef.current());
+  // The server may not have read the chain for this page load: set while rendering, so no child formats amounts before it.
+  if (config !== null && !displayChainKnown()) setDisplayChain(config.chainId);
   const configError = remembered ? REMEMBERED_CONFIG_TEXT : configLoadError;
   const [sitSeat, setSitSeat] = useState<number | null>(null);
   const [sitting, setSitting] = useState<number | null>(null);
@@ -158,7 +165,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     };
   }, []);
 
-  const session = useWalletSession(config, initialMe, remembered);
+  const session = useWalletSession(config, initialMe, remembered, meKnown);
   const { chain, account, sessionKey, refresh } = session;
   const probes = useMemo(() => (config ? viewProbes(config) : {}), [config]);
   const onSettled = useCallback(() => void refresh(), [refresh]);
@@ -218,9 +225,11 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
 
   const username = session.me?.profile?.username ?? null;
   const { chat, shown: chatShown, unread, markRead, hidden, hide, showAll } = useChatRoom(username, drawerOpen && drawerTab === "chat");
-  const speech = useSpeech(chatShown, chat.phase === "on");
+  const speech = useSpeech(chatShown, chat.phase === "on", chat.historyTop);
   const mySeatView = state && username ? state.seats.find((s) => s.username === username) : undefined;
   const mySeat = mySeatView?.seat ?? null;
+  useTurnTitle(mySeat !== null && state?.hand?.turn?.seat === mySeat && state.hand.turn.received !== true);
+  useWakeLock(mySeat !== null && settings.keepAwake);
   const myPendingBuyIn = state && username ? state.pending.some((p) => p.kind === "buyIn" && p.username === username) : false;
   // Table actions are signed with the session key, so they do not need the wallet to be on the table chain.
   const ready = session.decision === "ready" && sessionKey !== null && account !== null;
@@ -238,7 +247,22 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   // The handlers below stay the same function for the life of the page and always use the newest actions.
   const actRef = useRef(act);
   actRef.current = act;
-  const onAct = useCallback<ActionAreaProps["onAct"]>((a, n, shown, queued) => actRef.current.act(a, n, shown, queued), []);
+  // My last action that was sent: its tag stands at my seat until the table shows it, or anything says it may not.
+  const [press, setPress] = useState<{ handId: string; seq: number; tag: ActionTag; noticeSeq: number } | null>(null);
+  const pressFacts = useRef({ hand: state?.hand, me: mySeatView, noticeSeq: socket.noticeSeq });
+  pressFacts.current = { hand: state?.hand, me: mySeatView, noticeSeq: socket.noticeSeq };
+  const onAct = useCallback<ActionAreaProps["onAct"]>(async (a, n, shown, queued) => {
+    const { hand, me, noticeSeq } = pressFacts.current;
+    const sent = await actRef.current.act(a, n, shown, queued);
+    if (sent && hand && me) setPress({ handId: shown.handId, seq: shown.seq, tag: ownPending(a, n, hand, me), noticeSeq });
+    return sent;
+  }, []);
+  useEffect(() => {
+    if (!socket.connected) setPress(null);
+  }, [socket.connected]);
+  const pressTurn = state?.hand?.turn ?? null;
+  const pendingAction = press !== null && socket.connected && socket.noticeSeq === press.noticeSeq && state?.hand?.handId === press.handId && pressTurn?.seq === press.seq && pressTurn.seat === mySeat ? press.tag : null;
+  const blocked = signer === null ? null : !socket.connected ? "Reconnecting to the table..." : socket.proving ? "Proving your session key..." : null;
   // Set by Leave, Leave from my wallet and Force exit: a seat then held for me is given up, not bought into.
   // It holds the hand the press was made in ("" between hands), until I am dealt into a later one.
   const choseToLeave = useRef<string | null>(null);
@@ -335,7 +359,9 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const authResolved = useAuthResolved(socket.noticeCode, socket.noticeSeq, socket.authed);
   // "You were removed from the table" is over once the player sits again.
   const removalResolved = useRemovalResolved(socket.noticeCode, socket.noticeSeq, mySeat !== null);
-  const socketNotice = authResolved || removalResolved ? null : socket.notice;
+  // The player closed this removal notice; a later one has a new number and shows.
+  const [dismissedSeq, setDismissedSeq] = useState<number | null>(null);
+  const socketNotice = authResolved || removalResolved || socket.noticeSeq === dismissedSeq ? null : socket.notice;
   const socketShown = useExpiringNotice(socketNotice, socketNotice !== null && isStickyNotice(socketNotice, socket.noticeCode), noticeHand, NOTICE_MS, socket.noticeSeq);
   const sessionShown = useExpiringNotice(session.error, session.error !== null && isStickyNotice(session.error, null), noticeHand);
   const notice = localShown ?? socketShown ?? sessionShown;
@@ -433,6 +459,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const chatGlance = chat.phase === "on" ? { messages: chatShown, unread, onOpen: openChat } : null;
   const openReceipt = useCallback(() => openDrawerAt("receipt"), [openDrawerAt]);
   const openTrustFacts = useCallback(() => openDrawerAt("help", undefined, "trust-note"), [openDrawerAt]);
+  const openHandRanks = useCallback(() => openDrawerAt("help", undefined, "hand-ranks"), [openDrawerAt]);
   // The bar's button is the cashier's; on a narrow screen it is the menu, which comes back on the tab the player left.
   const onToggleDrawer = useCallback((open: boolean): void => (open ? openDrawerAt(fullBar ? "cashier" : drawerTab) : closeDrawer()), [openDrawerAt, closeDrawer, fullBar, drawerTab]);
   const profilePrompt = useMemo(
@@ -465,6 +492,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
 
   const shownHand = state?.hand ?? null;
   const ownHandTitle = useMemo(() => (hole && shownHand && !held.runout && hole.handId === shownHand.handId ? handTitle([...hole.cards, ...shownHand.board]) : null), [hole, shownHand, held.runout]);
+  const ownHandName = useMemo(() => (hole && shownHand && !held.runout && hole.handId === shownHand.handId ? handName([...hole.cards, ...shownHand.board]) : null), [hole, shownHand, held.runout]);
   const resultText = useMemo(() => (result ? resultLines(result, myResultSeat).join(" ") : ""), [result, myResultSeat]);
   const bigBlind = state?.rules.bigBlind;
   const logAmounts = useMemo(() => (bigBlind === undefined ? undefined : { units: settings.units, bigBlind }), [settings.units, bigBlind]);
@@ -646,6 +674,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
                   onSit={setSitSeat}
                   onBotMenu={votes !== null ? onBotMenu : undefined}
                   actions={tracker.tags}
+                  pendingAction={pendingAction}
                   tracker={tracker}
                   logTracker={spoken}
                   showReceiptChip={!drawerOpen || drawerTab !== "receipt"}
@@ -676,6 +705,11 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
                 <Link href={welcomeUrl} className="tp-btn small primary" data-testid="notice-pick-username">
                   Pick a username
                 </Link>
+              ) : null}
+              {socketShown !== null && notice === socketShown && socket.noticeCode === "REMOVED" ? (
+                <button type="button" className="tp-btn small" onClick={() => setDismissedSeq(socket.noticeSeq)} data-testid="notice-dismiss" aria-label="Close this notice">
+                  OK
+                </button>
               ) : null}
               {socketShown !== null && notice === socketShown && (socket.noticeCode === "NOT_AUTHENTICATED" || socket.noticeCode === "AUTH_FAILED") ? (
                 session.decision !== null && session.decision !== "ready" ? (
@@ -737,7 +771,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} data-testid={accountStep === null ? undefined : "action-band"}>
@@ -795,9 +829,11 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
           settings: <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} autoTopUpOffered={rawState?.holds !== undefined} />,
           help: (
             <>
+              <InviteFriend table={tableId} />
               {mySeat !== null || (chain !== null && account !== null) ? (
                 <LiveExits chain={chain} tableId={tableId} serverSeated={state === null ? null : mySeat !== null} seedTimeout={state?.rules.seedTimeout ?? null} settleTimeout={state?.rules.settleTimeout ?? null} activity={rawState} onLeaveDirect={onLeaveDirect} onVoid={onVoid} onForceExit={onForceExit} />
               ) : null}
+              <HandRanks current={state?.seats.some((s) => s.seat === mySeat && s.inHand) ? ownHandName : null} />
               <TrustFacts />
             </>
           ),

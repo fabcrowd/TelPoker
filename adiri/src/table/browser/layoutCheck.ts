@@ -107,7 +107,7 @@ const COLLECT_JS = `(() => {
   for (const id of ${JSON.stringify(TOP_CONTROL_IDS)}) { const e = q(id); if (e) add(e, id, ['top-control']); }
   // The table name has no test id: it is the bar's one element that reads "Table <number>".
   const bar = q('top-bar');
-  const tableName = bar ? [...bar.querySelectorAll('div')].find((d) => d.children.length === 0 && /^Table [0-9]+$/.test(d.textContent || '')) : null;
+  const tableName = bar ? [...bar.querySelectorAll('h1, div')].find((d) => d.children.length === 0 && /^Table [0-9]+$/.test(d.textContent || '')) : null;
   if (tableName) add(tableName, 'table-name', ['top-control']);
   // The hand number itself is for screen readers (1 px); the line that shows it, cut with an ellipsis by design, is what takes room.
   const handNo = q('hand-number');

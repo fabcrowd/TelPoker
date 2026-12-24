@@ -53,6 +53,8 @@ export class TestPlayer {
   readonly inbox: ServerMessage[] = [];
   /** When the player's page last closed, as the hub would remember it; null while online or when it never connected. */
   offlineSince: number | null = null;
+  /** Set to false for a player who is online with another table's page only. */
+  watching = true;
   #online = true;
   readonly #answered = new Set<string>();
 
@@ -137,8 +139,19 @@ export class TestSink implements TableSink {
     return this.players.get(owner.toLowerCase())?.online === true;
   }
 
+  isWatching(owner: Address, _table: number): boolean {
+    return this.isOnline(owner) && this.players.get(owner.toLowerCase())?.watching === true;
+  }
+
   offlineSince(owner: Address): number | null {
     return this.players.get(owner.toLowerCase())?.offlineSince ?? null;
+  }
+
+  /** Every call of `keepKey`, in order. */
+  readonly keptKeys: { owner: Address; key: Address }[] = [];
+
+  keepKey(owner: Address, key: Address): void {
+    this.keptKeys.push({ owner, key });
   }
 
   results(): HandResultView[] {

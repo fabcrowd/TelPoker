@@ -6,7 +6,7 @@ import { potOddsPercent, winnableWei } from "../../lib/table/odds";
 import { bandLayout, FLAT_QUERY, PORTRAIT_MAX_PX } from "../../lib/table/layout";
 import { exactLabel, amountText, unitText, type AmountContext } from "../../lib/table/amounts";
 import { cannotCoverFee, STACK_UNDER_FEE_TEXT, turnDeadlineMs } from "../../lib/table/fee";
-import { keepPre, livePre, resolvePre, type PreAction, type QueuedPre } from "../../lib/table/preAction";
+import { cardsDue, keepPre, livePre, resolvePre, type PreAction, type QueuedPre } from "../../lib/table/preAction";
 import { handSummary, resultSeatOf } from "../../lib/table/resultLines";
 import type { TableSettings } from "../../lib/table/settings";
 import { useLocalNow } from "../../lib/table/useLocalNow";
@@ -28,10 +28,14 @@ export interface ActionAreaProps {
   refusal?: string | null;
   /** Goes up with every server notice: the same refusal again also ends a pending click. */
   refusalSeq?: number;
+  /** Why the table cannot hear a press right now; a queued action waits for it to clear. */
+  blocked?: string | null;
   /** The hand log: docked in the band's left corner, where it cannot cover a seat. */
   log?: ((open: boolean) => ReactNode) | null;
   /** The name of my hand from my hole cards and the board ("Pair of kings"), or null. */
   ownHandName?: string | null;
+  /** Opens the list of hand kinds; with it the hand's name is a button. */
+  onHandRanks?: () => void;
   /** The finished hand's result is on the felt: the queue column hides until the next hand's cards are dealt. */
   resultShowing?: boolean;
   /** The result on the felt is a voided hand. */
@@ -45,6 +49,9 @@ export interface ActionAreaProps {
   /** `shown` is the (hand, turn seq) this action bar was rendered for; the handler refuses a click whose turn is no longer the raw one. False means nothing was sent. */
   onAct: (action: 0 | 1 | 2 | 3, amount: bigint, shown: { handId: string; seq: number }, queued?: boolean) => boolean | void | Promise<boolean | void>;
 }
+
+/** The lock of my turn when the server has the action and this page did not send it (another tab or device did). */
+const RECEIVED_TEXT = "Action received, waiting for the chain";
 
 /** What each server hand stage means, in words that are true while no seat has the turn. */
 export const STAGE_TEXT: Record<HandStage, string> = {
@@ -76,10 +83,12 @@ function RunningClockBar({ deadlineMs, totalMs }: { deadlineMs: number; totalMs:
 }
 
 /** The bottom band: the turn line, the clock bar and, on the player's own turn only, the action bar. Its height never changes. */
-export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal = null, refusalSeq = 0, log = null, ownHandName = null, resultShowing = false, resultVoided = false, result = null, afterHand = null, units = "tel", onAct }: ActionAreaProps) {
+export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal = null, refusalSeq = 0, blocked = null, log = null, ownHandName = null, onHandRanks, resultShowing = false, resultVoided = false, result = null, afterHand = null, units = "tel", onAct }: ActionAreaProps) {
   const hand = state.hand;
   const turn = hand?.turn ?? null;
   const mine = turn !== null && mySeat === turn.seat;
+  // The server has the acting seat's action: its clock no longer matters.
+  const received = turn?.received === true;
   const turnSeat = turn ? state.seats.find((s) => s.seat === turn.seat) : undefined;
   const me = state.seats.find((s) => s.seat === mySeat);
 
@@ -113,7 +122,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
   const owed = owedRaw <= 0n ? 0n : owedRaw < stack ? owedRaw : stack;
   const sent = useRef<string | null>(null);
   const [sentLock, setSentLock] = useState<{ key: string; text: string; seqAtSend: number } | null>(null);
-  const autoChoice = mine && turn && pre ? resolvePre(pre, turn.legal) : null;
+  const autoChoice = mine && turn && pre && !received ? resolvePre(pre, turn.legal) : null;
   useEffect(() => {
     if (queued !== null && (pre === null || (!waiting && !mine) || (!mine && !keepPre(pre, owed)))) setQueued(null);
   }, [waiting, mine, owed, queued, pre]);
@@ -123,19 +132,27 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
   useEffect(() => {
     latest.current = { hand, turn, onAct, refusalSeq };
   });
+  // A send made before the connection dropped may be lost, so its lock ends when the table can hear again.
+  // Declared before the send below, so a queued send made in that same commit keeps its own lock.
+  const wasBlocked = useRef(blocked !== null);
+  useEffect(() => {
+    if (blocked === null && wasBlocked.current) setSentLock(null);
+    wasBlocked.current = blocked !== null;
+  }, [blocked]);
   useEffect(() => {
     const now = latest.current;
-    if (turnKey === null || pre === null || !now.hand || !now.turn || sent.current === turnKey) return;
+    if (blocked !== null || turnKey === null || pre === null || !now.hand || !now.turn || sent.current === turnKey) return;
     sent.current = turnKey;
     const chosen = resolvePre(pre, now.turn.legal);
     setQueued(null);
-    if (chosen) {
+    // A turn that was answered already takes the queued choice with it, unsent.
+    if (chosen && now.turn.received !== true) {
       setSentLock({ key: turnKey, text: `${chosen.label} sent (queued), waiting for the chain`, seqAtSend: now.refusalSeq });
       void Promise.resolve(now.onAct(chosen.action, 0n, { handId: now.hand.handId, seq: now.turn.seq }, true)).then((ok) => {
         if (ok === false) setSentLock(null);
       }).catch(() => setSentLock(null));
     }
-  }, [turnKey, pre]);
+  }, [turnKey, pre, blocked]);
   // The lock ends like a pending click in the bar: when a refusal arrives, or after the same timeout.
   useEffect(() => {
     if (sentLock === null) return;
@@ -143,9 +160,11 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
     const timer = setTimeout(() => setSentLock(null), PENDING_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [sentLock, refusalSeq]);
-  const toggle = (next: PreAction): void => setQueued(hand === null || pre?.kind === next.kind ? null : { pre: next, handId: hand.handId, street: hand.street });
+  const toggle = (next: PreAction): void => setQueued(hand === null || pre?.kind === next.kind ? null : { pre: next, handId: hand.handId, street: hand.street, board: hand.board.length });
+  // During a deal nothing can be queued: the card would clear the choice again. The buttons stay in place, disabled.
+  const dealing = hand !== null && cardsDue(hand);
   const preButton = (next: PreAction, label: string, disabled = false): ReactNode => (
-    <button type="button" className={`tp-preact${pre?.kind === next.kind ? " on" : ""}`} aria-pressed={pre?.kind === next.kind} disabled={disabled} onClick={() => toggle(next)} data-testid={`pre-${next.kind}`}>
+    <button type="button" className={`tp-preact${pre?.kind === next.kind ? " on" : ""}`} aria-pressed={pre?.kind === next.kind} disabled={disabled || dealing} onClick={() => toggle(next)} data-testid={`pre-${next.kind}`}>
       <span className="box" aria-hidden="true" />
       <span>{label}</span>
     </button>
@@ -178,7 +197,11 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
   const yourHand = ownHandName !== null || callWei !== null ? (
     <div className={styles.yourHand} data-testid="your-hand">
       <div className={styles.bandTitle}>Your hand</div>
-      {ownHandName ? <div className={styles.handTitle} data-testid="own-hand-name">{ownHandName}</div> : null}
+      {!ownHandName ? null : onHandRanks ? (
+        <button type="button" className={`${styles.handTitle} ${styles.handNameButton}`} aria-label={`${ownHandName}: see which hand wins`} onClick={onHandRanks} data-testid="own-hand-name">{ownHandName}</button>
+      ) : (
+        <div className={styles.handTitle} data-testid="own-hand-name">{ownHandName}</div>
+      )}
       {callWei !== null ? (
         <dl className={styles.oddsList}>
           <dt>To call</dt>
@@ -192,7 +215,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
 
   return (
     <footer ref={bandRef} className={styles.actionArea} data-testid="action-band" data-seated={me !== undefined ? "true" : undefined} data-my-turn={mine ? "true" : "false"} data-log={portrait ? "none" : band.mode} data-portrait={portrait ? "true" : undefined}>
-      <ClockBar deadlineMs={mine && turn ? turnDeadlineMs(turn) : null} totalMs={state.rules.actionSeconds * 1000} />
+      <ClockBar deadlineMs={mine && turn && !received ? turnDeadlineMs(turn) : null} totalMs={state.rules.actionSeconds * 1000} />
       {column ? (
         <aside className={styles.bandLeft} data-testid="queue-column">
           {dealtIn && !resultShowing && hand.stage === "betting" ? (
@@ -221,7 +244,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
                 {turnSeat ? turnSeat.username : `Seat ${turn.seat + 1}`}
                 {turnSeat?.bot ? <BotTag /> : null}
                 {` to act${mine ? " (you)" : ""}`}
-                <TimeLeft deadlineMs={turnDeadlineMs(turn)} nowMs={nowMs} />
+                {received ? null : <TimeLeft deadlineMs={turnDeadlineMs(turn)} nowMs={nowMs} />}
               </>
             )
             : hand
@@ -242,7 +265,8 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
             bigBlind={parseWeiString(state.rules.bigBlind)}
             refusal={refusal}
             refusalSeq={refusalSeq}
-            lockedText={autoChoice ? `${autoChoice.label} sent (queued), waiting for the chain` : sentLock && sentLock.key === `${hand.handId}:${turn.seq}` ? sentLock.text : null}
+            blocked={blocked}
+            lockedText={autoChoice && blocked === null ? `${autoChoice.label} sent (queued), waiting for the chain` : sentLock && sentLock.key === `${hand.handId}:${turn.seq}` ? sentLock.text : received ? RECEIVED_TEXT : null}
           />
         ) : (
           <div className={styles.actionHint} role="status">

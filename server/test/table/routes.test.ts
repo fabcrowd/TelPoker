@@ -1,6 +1,8 @@
 import type { ApiResponse, ServerMessage, TableServiceConfig } from "@telcoinpoker/shared";
 import type { FastifyInstance } from "fastify";
-import { afterEach, describe, expect, it } from "vitest";
+import { once } from "node:events";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import WebSocket from "ws";
 import { loadConfig, ServerConfigError } from "../../src/config";
 import { createDb, migrate } from "../../src/db";
@@ -56,16 +58,15 @@ describe("table routes", () => {
     app = null;
   });
 
-  async function start(env: Record<string, string> = {}): Promise<string> {
+  async function start(env: Record<string, string> = {}, ledger = new FakeLedger()): Promise<string> {
     const db = createDb("pglite:memory");
     await migrate(db);
-    const ledger = new FakeLedger();
     const loops = new Map<number, TableLoop>();
     const ref: { hub: TableHub | null } = { hub: null };
     const loop = new TableLoop({
       table: 1,
       chain: ledger,
-      sink: { publish: (t, m) => ref.hub?.publish(t, m), sendTo: (o, m) => ref.hub?.sendTo(o, m), isOnline: () => false, offlineSince: () => null },
+      sink: { publish: (t, m) => ref.hub?.publish(t, m), sendTo: (o, m) => ref.hub?.sendTo(o, m), isOnline: () => false, isWatching: () => false, offlineSince: () => null, keepKey: () => undefined },
       identity: async () => null,
       handIds: createHandIdGenerator(),
       options: TEST_LOOP_OPTIONS,
@@ -149,6 +150,36 @@ describe("table routes", () => {
     first.socket.close();
     await new Promise((resolve) => first.socket.once("close", resolve));
     await expect.poll(async () => (await open(host, "198.51.100.1")).got, { timeout: 5_000 }).toBe("hello");
+  });
+
+  it("counts failed proofs by address across connections", async () => {
+    const ledger = new FakeLedger();
+    const host = await start({}, ledger);
+    const read = vi.spyOn(ledger, "activeSessionKey");
+    const owner = privateKeyToAccount(generatePrivateKey()).address;
+    const wrong = privateKeyToAccount(generatePrivateKey());
+
+    /** A new channel of one address, returning a function that sends a wrong proof and awaits the error's text. */
+    async function prover(): Promise<() => Promise<string>> {
+      const socket = new WebSocket(`ws://${host}/ws`, { origin: ORIGIN, headers: { "x-forwarded-for": "198.51.100.1" } });
+      // events.once also rejects on "error", and takes that listener away again with the message.
+      const next = async (): Promise<ServerMessage> => JSON.parse(String((await once(socket, "message"))[0])) as ServerMessage;
+      const hello = await next();
+      if (hello.type !== "hello") throw new Error("no hello");
+      const signature = await wrong.signMessage({ message: hello.authMessage });
+      return async () => {
+        const answer = next();
+        socket.send(JSON.stringify({ type: "auth", owner, signature }));
+        const message = await answer;
+        return message.type === "error" ? message.message : message.type;
+      };
+    }
+
+    const first = await prover();
+    for (let i = 0; i < 10; i++) expect(await first()).toBe("That is not the active session key of that owner.");
+    const second = await prover();
+    expect(await second()).toBe("Too many failed proofs from this address. Try again in a minute.");
+    expect(read).toHaveBeenCalledTimes(10);
   });
 
   it("caps all connections together", async () => {

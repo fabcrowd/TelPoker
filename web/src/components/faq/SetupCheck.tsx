@@ -139,7 +139,7 @@ function Fix({ found, onboarding, network, me, chainId }: SetupCheckProps & Shar
       );
     case "seated":
       return say(
-        "You are seated.",
+        found.held ? "A seat is held for you." : "You are seated.",
         <Link href={`/table/${found.tableId}`} className="btn">
           Go to your seat
         </Link>,

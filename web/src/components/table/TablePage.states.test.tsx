@@ -75,7 +75,7 @@ describe("TablePage never goes blank", () => {
   it("renders every hand state with the hand number, the pot and the turn line on the page", () => {
     for (const state of states()) {
       mocks.session = session;
-      mocks.socket = { connected: true, authed: true, state, hole: { handId: "77", cards: [3, 30] }, result: null, notice: null, noticeCode: null, send: vi.fn(), reconnect: vi.fn() };
+      mocks.socket = { connected: true, authed: true, proving: false, state, hole: { handId: "77", cards: [3, 30] }, result: null, notice: null, noticeCode: null, send: vi.fn(), reconnect: vi.fn() };
       render(<TablePage tableId={1} />);
       expect(screen.getByTestId("hand-number").textContent).toBe("77");
       expect(screen.getByTestId("pot")).toBeTruthy();
@@ -87,7 +87,7 @@ describe("TablePage never goes blank", () => {
   it("shows the hand number as none between hands, with and without a result", () => {
     for (const lastResult of [null, undefined]) {
       mocks.session = session;
-      mocks.socket = { connected: true, authed: true, state: tableState({ lastResult: lastResult ?? null }), hole: null, result: null, notice: null, noticeCode: null, send: vi.fn(), reconnect: vi.fn() };
+      mocks.socket = { connected: true, authed: true, proving: false, state: tableState({ lastResult: lastResult ?? null }), hole: null, result: null, notice: null, noticeCode: null, send: vi.fn(), reconnect: vi.fn() };
       render(<TablePage tableId={1} />);
       expect(screen.getByTestId("hand-number").textContent).toBe("none");
       cleanup();

@@ -12,7 +12,7 @@ vi.mock("../../lib/api", () => ({ apiRequest: vi.fn(), ApiError: class extends E
 vi.mock("../../lib/wallet", async (original) => ({ ...(await original<object>()), resolveWallet: vi.fn() }));
 vi.mock("../../lib/table/readClient", async (original) => ({ ...(await original<object>()), watchPublicContracts: () => () => undefined }));
 vi.mock("../../lib/table/useTableSocket", () => ({
-  useTableSocket: () => ({ connected: true, attempts: 0, authed: false, state: null, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: vi.fn(), reconnect: vi.fn() }),
+  useTableSocket: () => ({ connected: true, attempts: 0, authed: false, proving: false, state: null, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: vi.fn(), reconnect: vi.fn() }),
 }));
 
 const SILENT = "No request on your screen? Open your wallet app and look for it there.";
