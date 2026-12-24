@@ -6,14 +6,29 @@ const LONGEST_NAME = "mmwwmmwwmmwwmmww";
 /** A nine-digit chip amount. This server shows TEL and its seed wins far less, so the tests write it into the page. */
 const HUGE_FIGURE = "+888,888,888";
 const PHONES = [
+  // A large phone, above the narrow-phone rules of the leaderboard.
+  { width: 430, height: 932 },
   { width: 390, height: 664 },
   { width: 360, height: 640 },
   { width: 320, height: 568 },
 ];
-const SIDEWAYS_PHONE = { width: 844, height: 390 };
+const SIDEWAYS_PHONES = [
+  { width: 844, height: 390 },
+  { width: 812, height: 375 },
+  { width: 740, height: 360 },
+  { width: 667, height: 375 },
+];
+/** The profile's figures: the phones, then both sides of the three-column panel's breakpoint. */
+const PROFILE_SIZES = [...PHONES, { width: 701, height: 900 }, { width: 844, height: 390 }, { width: 901, height: 900 }];
+/** The longest net results: nine digits with the sign, on the testnet in chips and on mainnet in TEL with decimals. */
+const NET_RESULTS = [`${HUGE_FIGURE} chips`, `${HUGE_FIGURE}.88 TEL`];
 const SLACK = 1;
-/** Padding and gaps the stacked hero may add to its words and its picture. */
-const HERO_SPARE_PX = 90;
+/** The room left between the landing's buttons and the chat bar, so that a browser's own bars do not hide them at once. */
+const CHAT_CLEARANCE_PX = 12;
+const MIN_HEADER_GAP_PX = 10;
+/** The widest gap between the stacked hero's words and its picture, and what may be left under the picture. */
+const HERO_GAP_PX = 30;
+const HERO_UNDER_PICTURE_PX = 4;
 
 async function box(target: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
   const found = await target.boundingBox();
@@ -46,7 +61,37 @@ async function openLanding(page: Page): Promise<{ picture: Locator; headline: Lo
   };
 }
 
-for (const viewport of [...PHONES, SIDEWAYS_PHONE]) {
+for (const viewport of PROFILE_SIZES) {
+  test.describe(`profile figures at ${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport, hasTouch: true, isMobile: true });
+
+    // At 390 px the chips string fitted before the phone rules too: that size guards against a font grown past its box.
+    test("the profile cuts no figure", async ({ page }) => {
+      await page.goto(`/players/${SEEDED_NAME}`);
+      const value = page.getByTestId("stat-netWei");
+      await expect(value).toBeVisible();
+      await page.evaluate(async () => void (await document.fonts.ready));
+      for (const net of NET_RESULTS) {
+        await value.evaluate((el, text) => (el.textContent = text), net);
+        for (const stat of ["netWei", "bb100", "hands"]) {
+          const { needed, room, oneLine } = await page.getByTestId(`stat-${stat}`).evaluate((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return {
+              needed: range.getBoundingClientRect().width,
+              room: el.getBoundingClientRect().width,
+              oneLine: range.getClientRects().length === 1,
+            };
+          });
+          expect(needed, `${stat} with "${net}": text width against its box`).toBeLessThanOrEqual(room + SLACK);
+          expect(oneLine, `${stat} with "${net}": on one line`).toBe(true);
+        }
+      }
+    });
+  });
+}
+
+for (const viewport of [...PHONES, ...SIDEWAYS_PHONES]) {
   test.describe(`phone pages at ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport, hasTouch: true, isMobile: true });
     const sideways = viewport.width > viewport.height;
@@ -61,35 +106,25 @@ for (const viewport of [...PHONES, SIDEWAYS_PHONE]) {
 
       const hero = await box(page.locator("section[aria-labelledby=landing-title]"));
       if (sideways) {
+        // Catches the short-height rules being dropped or loosened.
         expect(hero.height, "the hero's height").toBeLessThanOrEqual(viewport.height);
+        const chat = await box(page.getByTestId("lobby-chat"));
+        for (const [i, action] of actions.entries()) {
+          const { y, height } = await box(action);
+          expect(chat.y - (y + height), `button ${i + 1}: room above the chat bar`).toBeGreaterThanOrEqual(CHAT_CLEARANCE_PX);
+        }
       } else {
         const words = await box(headline.locator(".."));
-        expect(hero.height - words.height - drawn.height, "height the hero's content does not need").toBeLessThanOrEqual(HERO_SPARE_PX);
+        const gap = drawn.y - (words.y + words.height);
+        // A picture pinned to the bottom of a fixed hero again would run into the words (at 320 px) or drift away from them.
+        expect(gap, "words to picture").toBeGreaterThanOrEqual(0);
+        expect(gap, "words to picture").toBeLessThanOrEqual(HERO_GAP_PX);
+        // A fixed or minimum height on the hero again (min-height: 738px) would leave a void under the picture.
+        expect(hero.y + hero.height - (drawn.y + drawn.height), "hero left under the picture").toBeLessThanOrEqual(HERO_UNDER_PICTURE_PX);
       }
     });
 
     if (sideways) return;
-
-    test("the profile cuts no figure", async ({ page }) => {
-      await page.goto(`/players/${SEEDED_NAME}`);
-      const value = page.getByTestId("stat-netWei");
-      await expect(value).toBeVisible();
-      await page.evaluate(async () => void (await document.fonts.ready));
-      await value.evaluate((el, text) => (el.textContent = text), `${HUGE_FIGURE} chips`);
-      for (const stat of ["netWei", "bb100", "hands"]) {
-        const { needed, room, oneLine } = await page.getByTestId(`stat-${stat}`).evaluate((el) => {
-          const range = document.createRange();
-          range.selectNodeContents(el);
-          return {
-            needed: range.getBoundingClientRect().width,
-            room: el.getBoundingClientRect().width,
-            oneLine: range.getClientRects().length === 1,
-          };
-        });
-        expect(needed, `${stat}: text width against its box`).toBeLessThanOrEqual(room + SLACK);
-        expect(oneLine, `${stat}: on one line`).toBe(true);
-      }
-    });
 
     test("the leaderboard breaks no name and no figure", async ({ page }) => {
       await page.goto("/leaderboard");
@@ -99,7 +134,8 @@ for (const viewport of [...PHONES, SIDEWAYS_PHONE]) {
       const link = row.getByRole("link");
       const value = row.getByTestId("leaderboard-value");
       await link.evaluate((el, text) => (el.textContent = text), LONGEST_NAME);
-      await value.evaluate((el, text) => (el.textContent = text), HUGE_FIGURE);
+      // Mainnet's longest, with decimals: the longer of the two the cell can get.
+      await value.evaluate((el, text) => (el.textContent = text), `${HUGE_FIGURE}.88`);
 
       const name = await link.evaluate((el) => {
         const range = document.createRange();
@@ -124,6 +160,19 @@ for (const viewport of [...PHONES, SIDEWAYS_PHONE]) {
       expect(figure.lines, "lines of the figure").toBe(1);
       expect(figure.left, "figure against the cell's left edge").toBeGreaterThanOrEqual(0);
       expect(figure.right, "figure against the cell's right edge").toBeGreaterThanOrEqual(0);
+
+      const headers = page.getByTestId("leaderboard-table").locator("thead th");
+      const [rank, player] = await Promise.all(
+        [0, 1].map((i) =>
+          headers.nth(i).evaluate((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const { left, right } = range.getBoundingClientRect();
+            return { left, right };
+          }),
+        ),
+      );
+      expect((player?.left ?? 0) - (rank?.right ?? 0), "gap between the Rank and Player headers").toBeGreaterThanOrEqual(MIN_HEADER_GAP_PX);
     });
   });
 }

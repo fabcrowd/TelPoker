@@ -94,7 +94,7 @@
   .table thead th { padding: 10px 8px; }
   .row > * { height: 64px; padding: 0 8px; }
   .table .rank { width: 48px; }
-  .table .value { width: 112px; padding-right: 14px; }
+  .table .value { width: 128px; padding-right: 14px; }
   .table thead .value { white-space: normal; }
   .row .value { overflow-wrap: anywhere; white-space: normal; }
   .player { grid-template: "portrait name name" auto "portrait flag others" auto / 30px auto minmax(0, 1fr); align-content: center; gap: 2px 8px; min-height: 60px; padding: 6px 0; }
@@ -107,9 +107,13 @@
 @media (max-width: 400px) {
   .table .rank { width: 36px; }
   .table thead .rank, .row > .rank { padding: 0 4px; }
-  .table .value { width: 104px; }
-  .table .value, .table thead .value { padding-right: 8px; }
+  /* Wide enough, at the smaller size, for nine digits with a sign and two decimals on one line. */
+  .table .value { width: 112px; }
+  .row > .value { padding-left: 4px; font-size: 13px; }
+  .table .value, .table thead .value { padding-right: 6px; }
   .row > .playerCell, .table thead th:nth-child(2) { padding: 0 4px; }
+  /* The two headers would otherwise read as one. */
+  .table thead th:nth-child(2) { padding-left: 12px; }
   /* The flag goes under the portrait, so the line of other values has the name's width and wraps once, not twice. */
   .player { grid-template: "portrait name" auto "flag others" auto / 30px minmax(0, 1fr); }
   .flag { justify-self: center; }

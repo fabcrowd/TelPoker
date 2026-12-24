@@ -107,13 +107,15 @@
 }
 /* A phone held sideways is short, not narrow: the words and the picture share the first screen side by side. */
 @media (max-width: 1100px) and (max-height: 500px) and (orientation: landscape) {
-  .hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 20px; min-height: 0; padding: 20px 0; }
+  /* Tight above and below, so both buttons clear the chat bar at the bottom of the window. */
+  .hero { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); align-items: center; gap: 20px; min-height: 0; padding: 12px 0; }
   .art { position: static; order: 1; height: auto; margin: 0; background: none; }
   .art::before { content: none; }
   .scene { position: static; display: block; width: 100%; height: auto; }
   /* The header's brand is on the same screen. */
   .landing .brand { display: none; }
-  .headline { margin-bottom: 12px; font-size: 30px; }
+  .headline { margin-bottom: 8px; font-size: 26px; }
   .support { font-size: 15px; }
-  .actions { margin-top: 16px; }
+  .actions { margin-top: 12px; }
+  .actions > a { min-height: 46px; }
 }
