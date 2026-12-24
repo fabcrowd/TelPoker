@@ -237,6 +237,15 @@ export function setup(specs: PlayerSpec[], setupOptions: SetupOptions = {}, ledg
   return { ledger, loop, sink, players, seeds };
 }
 
+/** From now on the chain refuses every removeSeat, so the loop's retries of a removal run out. */
+export function refuseRemovals(ledger: FakeLedger): void {
+  const removeSeat = ledger.removeSeat.bind(ledger);
+  ledger.removeSeat = (table, seat) => {
+    ledger.core.failNext.add("removeSeat");
+    return removeSeat(table, seat);
+  };
+}
+
 export async function until(condition: () => boolean, label: string, timeoutMs = 8_000): Promise<void> {
   const start = Date.now();
   while (!condition()) {

@@ -36,7 +36,7 @@ import { launchBrowsers, type Browsers } from "../src/table/browser/launch.js";
 import { addTel, renewSessionKeyIfAsked, signInAndClaim, sitDown } from "../src/table/browser/onboard.js";
 import { Orchestrator } from "../src/table/browser/orchestrator.js";
 import { closeFailure, sweepDecision } from "../src/table/failureClose.js";
-import { botsLeave, closeSeatsAfterFailure, discoverOutsiders, FAILURE_CLOSE_WAIT_MS, graceForOutsiders, outsideSeats, outsidersSince, remainingLobbies, removeOutsideSeats, waitForNoHand } from "../src/table/browser/playClose.js";
+import { botsLeave, closeSeatsAfterFailure, discoverOutsiders, FAILURE_CLOSE_WAIT_MS, graceForOutsiders, outsideSeats, outsidersSince, remainingLobbies, removeOutsideSeats, seatsOutOfHand, waitForNoHand } from "../src/table/browser/playClose.js";
 import { HAND_END_WAIT_MS, PLAY_BOTS, playDatabaseUrl, WAIT_FOR_FUNDS_MS, parsePlayArgs, playStopFile, resultStem, stopFileNotice, stopReason, type PlayOptions, type StopReason } from "../src/table/browser/playOptions.js";
 import { mulberry } from "../src/table/browser/policy.js";
 import { newStats, type RunEnv } from "../src/table/browser/runTypes.js";
@@ -263,7 +263,7 @@ async function main(): Promise<number> {
       if (stopProblem !== null) stats.violations.push(stopProblem);
       await waitForRelayerIdle(chain.relayer);
       stopChild(web);
-      const toRemove = (await outsideSeats(reader, bots)).filter((s) => !s.leaving);
+      const toRemove = await seatsOutOfHand(reader, (await outsideSeats(reader, bots)).filter((s) => !s.leaving), keys.runId, print);
       childWatch.check();
       await removeOutsideSeats(chain.relayer, chain.log, reader, toRemove, print);
       childWatch.check();

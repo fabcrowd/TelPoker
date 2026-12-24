@@ -636,6 +636,8 @@ export class FakeLedger implements ChainAdapter {
 
   removeSeat(_table: number, seat: number): Promise<Included> {
     return this.#write("removeSeat", () => {
+      // Like the contract: a seat in the open hand's snapshot is only ever marked by its owner's own leave.
+      if (this.#inOpenHand(seat)) throw new Error("HandInProgress");
       this.#leave(seat);
       return this.#included();
     });

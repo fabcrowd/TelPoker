@@ -397,6 +397,24 @@ contract CheatsTest is Fixture {
         assertEq(address(ledger).balance, 3000);
     }
 
+    /// @dev A documented limit, not a guarantee: PLAN §3.3 (a signed leave stays valid until its deadline).
+    function test_documentedLimit_heldBackSignedLeaveMarksTheSeatInALaterHand() public {
+        _three();
+        uint64 dl = uint64(block.timestamp + 30 minutes);
+        bytes memory sig = _leaveSig(table, 0, 900, dl); // signed between hands, and held back by the relayer
+        _beginHand(table, 1);
+        (, uint8 seat,) = _actor(1);
+        assertEq(seat, 0, "the signer is to act");
+        vm.expectRevert(HandLedger.TooEarly.selector);
+        ledger.timeout(1);
+        vm.prank(relayer);
+        ledger.requestLeave(ownerOf(0), table, 900, dl, sig);
+        (,, bool leaving) = ledger.seatOf(table, 0);
+        assertTrue(leaving);
+        ledger.timeout(1); // no time has passed since the refusal above
+        assertEq(_nextSeq(1), 1);
+    }
+
     // ------------------------------------------------------------ leaving cannot escape a hand
 
     function test_leaveDuringHandCannotRecoverCommittedChipsBeforeSettle() public {
@@ -772,44 +790,64 @@ contract CheatsTest is Fixture {
         assertEq(ownerOf(0).balance, 1000);
     }
 
-    function test_removeSeatDuringHandMarksAndPaysAtHandEnd() public {
+    function test_removeSeatRefusedForASeatInTheHandWhileBetting() public {
         _three();
         _beginHand(table, 1);
         _doAct(1, 3, 100);
         (uint8[] memory seats,) = _seatsOf(1);
-        uint8 victim = seats[1];
+        uint8 victim = seats[_toAct(1)];
         address o = ownerOf(victim);
-        vm.expectEmit(true, false, false, true);
-        emit TableVault.LeaveRequested(table, victim, o, false);
         vm.prank(relayer);
+        vm.expectRevert(TableVault.HandInProgress.selector);
         ledger.removeSeat(table, victim);
         (,, bool lv) = ledger.seatOf(table, victim);
-        assertTrue(lv);
-        assertEq(vault.lobbyBalance(o), 0, "nothing paid mid-hand");
-        vm.prank(relayer);
-        vm.expectRevert(TableVault.AlreadyLeaving.selector);
-        ledger.removeSeat(table, victim);
-        for (uint256 g = 0; g < 80 && _phase(1) != 5; g++) {
-            uint8 ph = _phase(1);
-            if (ph == 3) {
-                (,,, uint8 ns,,,,,,) = ledger.handMeta(1);
-                _deal(1, ns);
-            } else {
-                (uint8[] memory st,) = _seatsOf(1);
-                (,, bool l) = ledger.seatOf(table, st[_toAct(1)]);
-                if (l) {
-                    ledger.timeout(1);
-                } else {
-                    (,,,,,,,,, uint128[] memory sc) = ledger.handMeta(1);
-                    (,,, uint128 bet,,,,,) = ledger.handView(1);
-                    _doAct(1, sc[_toAct(1)] < bet ? 2 : 1, 0);
-                }
-            }
-        }
+        assertFalse(lv, "not marked");
+        // the seat keeps its action clock
+        vm.expectRevert(HandLedger.TooEarly.selector);
+        ledger.timeout(1);
+        _playOut(1);
         _settle(1);
+        uint128 stack = _stack(victim);
+        assertGt(stack, 0);
+        vm.prank(relayer);
+        ledger.removeSeat(table, victim);
+        assertEq(vault.lobbyBalance(o), stack, "full stack");
         (address after_,,) = ledger.seatOf(table, victim);
         assertEq(after_, address(0));
-        assertLe(vault.lobbyBalance(o), 1000, "never more than the stack");
         assertEq(address(ledger).balance, _stack(0) + _stack(1) + _stack(2) + ledger.unsweptRake(table));
+    }
+
+    function test_removeSeatRefusedInTheOpenedPhaseUntilTheHandIsVoided() public {
+        _three();
+        _open(table, 1);
+        vm.prank(relayer);
+        vm.expectRevert(TableVault.HandInProgress.selector);
+        ledger.removeSeat(table, 2);
+        _wait(5);
+        ledger.voidHand(1);
+        vm.prank(relayer);
+        ledger.removeSeat(table, 2);
+        assertEq(vault.lobbyBalance(ownerOf(2)), 1000);
+    }
+
+    function test_removeSeatRefusedForASeatItsOwnerAlreadyMarked() public {
+        _three();
+        _beginHand(table, 1);
+        vm.prank(ownerOf(1));
+        ledger.requestLeaveDirect(table);
+        vm.prank(relayer);
+        vm.expectRevert(TableVault.HandInProgress.selector);
+        ledger.removeSeat(table, 1);
+    }
+
+    function test_removeSeatOfASeatOutsideTheHandPaysAtOnce() public {
+        _two();
+        _beginHand(table, 1);
+        _seat(table, 2, 5, 500); // joins while the hand is open
+        vm.prank(relayer);
+        ledger.removeSeat(table, 5);
+        assertEq(vault.lobbyBalance(ownerOf(2)), 500);
+        (address o,,) = ledger.seatOf(table, 5);
+        assertEq(o, address(0));
     }
 }

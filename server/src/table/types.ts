@@ -218,7 +218,7 @@ export interface ChainAdapter {
   activeSessionKey(owner: Address): Promise<Address | null>;
   /** Reads only. Null when the player could buy in for `minBuyIn` and sign for it a while yet. */
   claimBlocker(player: Address, minBuyIn: bigint): Promise<ClaimBlocker | null>;
-  /** Relayer-only leave of a seat: paid at once between hands, at hand end otherwise. Rejects with CallRevertedError, without halting, when the chain refuses it. */
+  /** Relayer-only leave of a seat: paid at once; the contract refuses a seat in the open hand. Rejects with CallRevertedError, without halting, when the chain refuses it. */
   removeSeat(table: number, seat: number): Promise<Included>;
   /** Relayer-only, between hands: the blinds of creation times 2^level. Null, with nothing sent, when the chain would refuse it. */
   setBlindLevel(table: number, level: number): Promise<Blinds | null>;
