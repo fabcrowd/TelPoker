@@ -11,7 +11,7 @@ import { parseFlags } from "../src/launch/args.js";
 import { botCount, loadLaunchConfig } from "../src/launch/config.js";
 import { deployLaunch } from "../src/launch/deploy.js";
 import { proveDrain, proveMove } from "../src/launch/drainRehearsal.js";
-import { cleanStops, DockerStack, STACK_API_ORIGIN, stackSettings } from "../src/launch/dockerStack.js";
+import { cleanStops, DockerStack, STACK_API_ORIGIN, STACK_WS_URL, stackSettings } from "../src/launch/dockerStack.js";
 import { envFileText, parseEnvFile } from "../src/launch/envFile.js";
 import { timedOutLine, timedOutTurns } from "../src/launch/handStory.js";
 import { botKeyName, createLaunchKeys, LAUNCH_ROLES, loadLaunchKey, writeSecretFile, type HelperKeyName } from "../src/launch/keys.js";
@@ -27,6 +27,7 @@ import { addressOf, redactAll, type RunKeys } from "../src/table/keys.js";
 import { together } from "../src/table/together.js";
 import type { ChainReader } from "../src/table/browser/chainView.js";
 import { lobbyOf } from "../src/table/browser/chainView.js";
+import { webProofProblems } from "../src/launch/webProof.js";
 import { buildShared, buildWeb, startServerWith, startWeb, stopChild, stopServer, waitForHttp, type Child } from "../src/table/browser/children.js";
 import { API_ORIGIN, PLAYER_COUNTRIES, SERVER_PORT, TABLE_ID, WEB_ORIGIN, WS_URL } from "../src/table/browser/env.js";
 import { Film } from "../src/table/browser/film.js";
@@ -45,8 +46,9 @@ import { Shots } from "../src/table/browser/shots.js";
 // The whole launch on an anvil fork, through the real command-line scripts: keys, funding, deployment, server env file,
 // two visitors who play through the built web app, the chain audit, and the operator commands. Nothing reaches the real
 // chain, and nothing under ~/.telcoinpoker is read: the fork's funding key is made here.
-// By default the server is a child process. With `--stack docker` it is the production container stack (Caddy, server and
-// Postgres of infra/), the web app calls it on an origin of its own, and the server is restarted and stopped during play.
+// By default the server and the web app are child processes. With `--stack docker` they are services of the production
+// container stack (Caddy, server, web app and Postgres of infra/), the web app's pages call the API on an origin of its
+// own, and the server is restarted and stopped during play.
 
 const ADIRI_DIR = fileURLToPath(new URL("../", import.meta.url));
 const MIN_HANDS = 5;
@@ -108,7 +110,6 @@ async function main(): Promise<number> {
   const postgresPassword = randomBytes(32).toString("hex");
   const ssrSecret = randomBytes(32).toString("hex");
   const secrets: Hex[] = [funderKey, `0x${postgresPassword}`, `0x${ssrSecret}`, ...visitors.flatMap((v) => [v.wallet, v.session])];
-  const webEnv: Record<string, string> = docker ? { NEXT_PUBLIC_API_ORIGIN: STACK_API_ORIGIN, API_ORIGIN: STACK_API_ORIGIN, SSR_SHARED_SECRET: ssrSecret } : {};
   const stackEnvFile = join(workDir, "stack.env");
   const problems: string[] = [];
   const outputs: string[] = [];
@@ -133,7 +134,8 @@ async function main(): Promise<number> {
   let film: Film | undefined;
   try {
     print("building");
-    await together([forgeBuild().then(async () => void (anvil = await startFork())), buildShared().then(() => buildWeb([], webEnv)), ...(docker ? [DockerStack.build()] : [])]);
+    // With the container stack the web app is built into the image and runs as the stack's `web` service.
+    await together([forgeBuild().then(async () => void (anvil = await startFork())), buildShared().then(() => (docker ? DockerStack.build() : buildWeb()))]);
 
     mkdirSync(workDir, { recursive: true });
     await run("launch-keygen", ["--dir", target.keyDir], { code: 0, says: /relayer key only/ });
@@ -174,7 +176,6 @@ async function main(): Promise<number> {
     const reader: ChainReader = { client, deployment };
 
     const serverEnv = parseEnvFile(readFileSync(envFile, "utf8"));
-    web = startWeb([], webEnv);
     if (docker) {
       const settings = stackSettings(serverEnv, postgresPassword, ssrSecret);
       writeSecretFile(stackEnvFile, envFileText(settings));
@@ -184,7 +185,11 @@ async function main(): Promise<number> {
       print("Server: the container stack with NODE_ENV=production and Postgres; it reaches the fork at http://host.docker.internal:8547 while anvil listens on 127.0.0.1 only (Docker Desktop forwards that name to this machine's loopback)");
       await stack.up();
       print(`/readyz at the start: ${await stack.ready()}`);
+      print(`The web container was healthy ${((await stack.webHealthyAfter()) / 1000).toFixed(1)} s after its start`);
+      print(`Web container memory at idle: ${await stack.webMemory()}`);
+      problems.push(...(await webProofProblems(stack, ssrSecret, print)));
     } else {
+      web = startWeb();
       // The server refuses NODE_ENV=production with an on-disk PGlite database, so this one setting differs from the host.
       print("Server: settings from the env file; NODE_ENV=test and an on-disk PGlite database (production accepts Postgres only)");
       server = startServerWith({
@@ -192,8 +197,8 @@ async function main(): Promise<number> {
         PORT: String(SERVER_PORT), PUBLIC_WS_URL: WS_URL, TABLE_STDIN_STOP: "1",
       }, secrets);
       await waitForHttp(`${API_ORIGIN}/api/leaderboard`, server);
+      await waitForHttp(`${WEB_ORIGIN}/leaderboard`, web);
     }
-    await waitForHttp(`${WEB_ORIGIN}/leaderboard`, web);
 
     const log = new RunLog();
     for (const v of visitors) await forkTestClient().setBalance({ address: addressOf(v.wallet), value: PLAYER_FUNDING_WEI });
@@ -237,7 +242,8 @@ async function main(): Promise<number> {
       for (const p of players) accounts.push(...(await accountPageProblems(p)));
       problems.push(...accounts, ...(await ssrHeaderProblems(ssrSecret, print)));
       expect(accounts.length === 0, "the server-rendered account page shows each signed-in player (the cookie of port 4200 reaches the web server on 3200)");
-      expect([...called].sort().join(" ") === `${STACK_API_ORIGIN} ws://localhost:4200/ws`, `the pages called only the API's own origin: ${[...called].sort().join(" ")}`);
+      // The game channel and the chat channel, both on the API's origin.
+      expect([...called].sort().join(" ") === `${STACK_API_ORIGIN} ${STACK_WS_URL} ${STACK_WS_URL}/chat`, `the pages called only the API's own origin: ${[...called].sort().join(" ")}`);
       const proof: StackProof = { stack, reader, players, orch, stats, print, expect, assertTime };
       voidedHands.push(await restartMidHand(proof, STACK_HANDS.restart));
       await stopMidHand(proof, STACK_HANDS.stop);
@@ -247,6 +253,7 @@ async function main(): Promise<number> {
       return stats.resultsSeen.size >= (docker ? STACK_HANDS.all : MIN_HANDS);
     });
     await run("launch-ops", ["status", ...fork], { code: 0, says: /hold exactly what they owe/ });
+    if (stack !== undefined) print(`Web container memory after the rehearsal's page loads: ${await stack.webMemory()}`);
     await botsLeave(env, stats, orch);
     const layout = film;
     film = undefined;
@@ -339,6 +346,7 @@ async function main(): Promise<number> {
     for (const p of browsers?.players ?? []) problems.push(`--- ${p.label} page log ---`, ...p.logs);
     for (const c of [server, web]) if (c !== undefined) problems.push(`--- ${c.name} output (tail) ---`, ...c.tail.slice(-40));
     if (stack !== undefined) problems.push("--- server container output (tail) ---", ...(await stack.serverLog().catch(text)).split(/\r?\n/).slice(-60));
+    if (stack !== undefined) problems.push("--- web container output (tail) ---", ...(await stack.webLog().catch(text)).split(/\r?\n/).slice(-40));
     problems.push(...stats.violations);
   }
   await film?.stop().catch(() => undefined);

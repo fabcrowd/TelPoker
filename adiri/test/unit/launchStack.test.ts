@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { FIXED_HEADERS } from "../../../web/src/lib/securityHeaders.js";
 import { cleanStops, isServing, stackSettings, type Readiness } from "../../src/launch/dockerStack.js";
 import { handSteps, timedOutLine, timedOutTurns } from "../../src/launch/handStory.js";
+import { REPO_ROOT } from "../../src/launch/paths.js";
+import { headerCount, headerProblems } from "../../src/launch/webProof.js";
 import type { ChainLog } from "../../src/table/auditTypes.js";
 
 let index = 0;
@@ -9,6 +14,39 @@ const log = (name: string, seconds: number, args: Record<string, unknown> = {}):
 });
 const timeout = (seconds: number, seat: number): ChainLog => log("Acted", seconds, { seat, timedOut: true });
 const leave = (seconds: number, seat: number): ChainLog => log("LeaveRequested", seconds, { handId: undefined, seat });
+
+describe("the web app in the stack", () => {
+  const file = (path: string): string => readFileSync(join(REPO_ROOT, path), "utf8").replaceAll("\r\n", "\n");
+  const compose = file("infra/docker-compose.yml");
+  const service = /\n {2}web:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? "";
+
+  it("publishes no port, sits on the edge network alone and is not a proxy the server believes", () => {
+    expect(service).toContain("image: ${WEB_IMAGE:-${SERVER_IMAGE:?");
+    expect(service).not.toMatch(/ports:|env_file|- data/);
+    expect(service).toMatch(/networks:\n {6}- edge\n {4}logging/);
+    const names = [...(/environment:\n([\s\S]*?)\n {4}# Replaces/.exec(service)?.[1] ?? "").matchAll(/^ {6}(\w+):/gm)].map((m) => m[1]);
+    expect(names).toEqual(["NODE_ENV", "NODE_OPTIONS", "API_ORIGIN", "SSR_SHARED_SECRET", "TRUST_EDGE_FORWARDED_FOR"]);
+    expect(compose).toContain("TRUSTED_PROXIES: 172.30.57.10\n");
+  });
+
+  it("builds with public values only, which the workflow reads from one file", () => {
+    expect(file("infra/Dockerfile.server")).not.toMatch(/^(ARG|ENV) .*(SECRET|KEY|PASSWORD)/m);
+    const values = file("infra/launch/web.env").split("\n").filter((line) => line !== "" && !line.startsWith("#"));
+    expect(values).toEqual(["NEXT_PUBLIC_API_ORIGIN=https://api.telcoinpoker.com", "NEXT_PUBLIC_SITE_ORIGIN=https://telcoinpoker.com"]);
+    const workflow = file(".github/workflows/server-image.yml");
+    expect(workflow).toContain("grep '^NEXT_PUBLIC_' infra/launch/web.env");
+    expect(workflow).toContain("- web/**\n");
+    expect(workflow).not.toContain("telcoinpoker.com");
+  });
+
+  it("gets no second copy of a header from Caddy", () => {
+    const site = /\n\{\$WEB_SITE_ADDRESS[^\n]*\{\n([\s\S]*?)\n\}/.exec(file("infra/Caddyfile"))?.[1] ?? "";
+    expect(site).toContain("reverse_proxy web:3000");
+    for (const name of Object.keys(FIXED_HEADERS)) expect(site).not.toContain(name);
+    expect(headerProblems("p", ["X-Frame-Options", "DENY", "x-frame-options", "DENY", "Server", "s"], false)).toContain("p: X-Frame-Options is sent 2 times");
+    expect(headerCount(["Server", "s"], "server")).toBe(1);
+  });
+});
 
 describe("a turn that a timeout ended", () => {
   it("is explained by a leave during the hand, however short the wait", () => {

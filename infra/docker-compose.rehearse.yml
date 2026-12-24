@@ -1,9 +1,11 @@
-# Local rehearsal of the API host with Docker Desktop: the same services, with plain http on http://localhost:4200.
-# Requests still pass through Caddy, so the client address takes the same way as in production. Docker Desktop itself
-# replaces the address of the machine with its gateway's, so every local client counts as one address here.
+# Local rehearsal of the API host with Docker Desktop: the same services, with plain http, the API on
+# http://localhost:4200 and the web app on http://localhost:3200. Requests still pass through Caddy, so the client
+# address takes the same way as in production. Docker Desktop itself replaces the address of the machine with its
+# gateway's, so every local client counts as one address here.
 #
-# From the repo root, with the web app on http://localhost:3200 and an anvil fork on port 8547 of this machine:
-#   docker build -f infra/Dockerfile.server -t telcoinpoker-server:rehearse .
+# From the repo root, with an anvil fork on port 8547 of this machine:
+#   docker build -f infra/Dockerfile.server -t telcoinpoker-server:rehearse \
+#     --build-arg NEXT_PUBLIC_API_ORIGIN=http://localhost:4200 --build-arg NEXT_PUBLIC_SITE_ORIGIN=http://localhost:3200 .
 #   docker compose --env-file <env file> -f infra/docker-compose.yml -f infra/docker-compose.rehearse.yml up -d
 # Remove it, with its volumes:
 #   docker compose --env-file <env file> -f infra/docker-compose.yml -f infra/docker-compose.rehearse.yml down -v
@@ -18,10 +20,18 @@ services:
   caddy:
     ports: !override
       - "127.0.0.1:4200:4200"
+      - "127.0.0.1:3200:3200"
     environment:
       # http:// turns TLS off.
       API_SITE_ADDRESS: http://:4200
       ACME_EMAIL: rehearsal@example.com
+      WEB_SITE_ADDRESS: http://:3200
+      WEB_WWW_ADDRESS: http://www.web.localhost:3200
+      WEB_ORIGIN: http://localhost:3200
+
+  web:
+    image: telcoinpoker-server:rehearse
+    pull_policy: never
 
   server:
     image: telcoinpoker-server:rehearse
