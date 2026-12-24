@@ -86,6 +86,7 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
     publish: (table: number, message: Parameters<TableHub["publish"]>[1]) => hubRef.hub?.publish(table, message),
     sendTo: (owner: Parameters<TableHub["sendTo"]>[0], message: Parameters<TableHub["sendTo"]>[1]) => hubRef.hub?.sendTo(owner, message),
     isOnline: (owner: Parameters<TableHub["isOnline"]>[0]) => hubRef.hub?.isOnline(owner) ?? false,
+    isWatching: (owner: Parameters<TableHub["isWatching"]>[0], table: number) => hubRef.hub?.isWatching(owner, table) ?? false,
     offlineSince: (owner: Parameters<TableHub["offlineSince"]>[0]) => hubRef.hub?.offlineSince(owner) ?? null,
   };
   for (const table of env.tableIds) {

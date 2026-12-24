@@ -74,6 +74,11 @@ export class TableHub implements TableSink {
     return false;
   }
 
+  isWatching(owner: Address, table: number): boolean {
+    for (const c of this.#conns) if (c.owner !== null && same(c.owner, owner) && c.watching.has(table)) return true;
+    return false;
+  }
+
   offlineSince(owner: Address): number | null {
     return this.isOnline(owner) ? null : (this.#closedAt.get(owner.toLowerCase()) ?? null);
   }

@@ -231,6 +231,8 @@ export interface TableSink {
   /** To every authenticated connection of the owner. */
   sendTo(owner: Address, message: ServerMessage): void;
   isOnline(owner: Address): boolean;
+  /** Whether an authenticated connection of the owner watches this table. */
+  isWatching(owner: Address, table: number): boolean;
   /** When the owner's last connection closed (ms, server clock). Null while online, and when no close is known since the server started. */
   offlineSince(owner: Address): number | null;
 }

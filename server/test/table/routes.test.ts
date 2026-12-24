@@ -65,7 +65,7 @@ describe("table routes", () => {
     const loop = new TableLoop({
       table: 1,
       chain: ledger,
-      sink: { publish: (t, m) => ref.hub?.publish(t, m), sendTo: (o, m) => ref.hub?.sendTo(o, m), isOnline: () => false, offlineSince: () => null },
+      sink: { publish: (t, m) => ref.hub?.publish(t, m), sendTo: (o, m) => ref.hub?.sendTo(o, m), isOnline: () => false, isWatching: () => false, offlineSince: () => null },
       identity: async () => null,
       handIds: createHandIdGenerator(),
       options: TEST_LOOP_OPTIONS,

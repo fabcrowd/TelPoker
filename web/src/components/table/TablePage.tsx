@@ -355,7 +355,9 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const authResolved = useAuthResolved(socket.noticeCode, socket.noticeSeq, socket.authed);
   // "You were removed from the table" is over once the player sits again.
   const removalResolved = useRemovalResolved(socket.noticeCode, socket.noticeSeq, mySeat !== null);
-  const socketNotice = authResolved || removalResolved ? null : socket.notice;
+  // The player closed this removal notice; a later one has a new number and shows.
+  const [dismissedSeq, setDismissedSeq] = useState<number | null>(null);
+  const socketNotice = authResolved || removalResolved || socket.noticeSeq === dismissedSeq ? null : socket.notice;
   const socketShown = useExpiringNotice(socketNotice, socketNotice !== null && isStickyNotice(socketNotice, socket.noticeCode), noticeHand, NOTICE_MS, socket.noticeSeq);
   const sessionShown = useExpiringNotice(session.error, session.error !== null && isStickyNotice(session.error, null), noticeHand);
   const notice = localShown ?? socketShown ?? sessionShown;
@@ -699,6 +701,11 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
                 <Link href={welcomeUrl} className="tp-btn small primary" data-testid="notice-pick-username">
                   Pick a username
                 </Link>
+              ) : null}
+              {socketShown !== null && notice === socketShown && socket.noticeCode === "REMOVED" ? (
+                <button type="button" className="tp-btn small" onClick={() => setDismissedSeq(socket.noticeSeq)} data-testid="notice-dismiss" aria-label="Close this notice">
+                  OK
+                </button>
               ) : null}
               {socketShown !== null && notice === socketShown && (socket.noticeCode === "NOT_AUTHENTICATED" || socket.noticeCode === "AUTH_FAILED") ? (
                 session.decision !== null && session.decision !== "ready" ? (

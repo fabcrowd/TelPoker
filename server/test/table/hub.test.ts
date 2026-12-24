@@ -91,6 +91,7 @@ function build(offlineGraceMs = TEST_LOOP_OPTIONS.offlineGraceMs): { hub: TableH
     sendTo: (o, m) => ref.hub?.sendTo(o, m),
     isOnline: (o) => ref.hub?.isOnline(o) ?? false,
     offlineSince: (o) => ref.hub?.offlineSince(o) ?? null,
+    isWatching: (o, t) => ref.hub?.isWatching(o, t) ?? false,
   };
   const names = new Map<string, string>();
   const loop = new TableLoop({
@@ -247,6 +248,19 @@ describe("TableHub", () => {
     expect(a.lastState()?.table).toBe(1);
   });
 
+  it("counts an owner as watching a table only through a proven connection that watches it", async () => {
+    const { hub, loop, a } = build();
+    await loop.start();
+    const owner = a.owner.address;
+    await a.send({ type: "watch", table: 1 });
+    expect(hub.isWatching(owner, 1)).toBe(false);
+    await a.auth();
+    expect(hub.isWatching(owner, 1)).toBe(true);
+    expect(hub.isWatching(owner, 2)).toBe(false);
+    a.handle.closed();
+    expect(hub.isWatching(owner, 1)).toBe(false);
+  });
+
   describe("a removal its owner missed", () => {
     const missed: ServerMessage = {
       type: "error",
@@ -293,7 +307,7 @@ describe("TableHub", () => {
       const other = new TableLoop({
         table: 2,
         chain: ledger,
-        sink: { publish: () => undefined, sendTo: () => undefined, isOnline: () => false, offlineSince: () => null },
+        sink: { publish: () => undefined, sendTo: () => undefined, isOnline: () => false, isWatching: () => false, offlineSince: () => null },
         identity: async () => null,
         handIds: createHandIdGenerator(),
         options: TEST_LOOP_OPTIONS,

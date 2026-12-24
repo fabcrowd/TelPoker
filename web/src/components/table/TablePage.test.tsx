@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { PublicTableState } from "@telcoinpoker/shared";
 import { renderToString } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -227,6 +227,29 @@ describe("server refusals carry an action", () => {
       cleanup();
     }
     expect(reconnect).toHaveBeenCalledTimes(2);
+  });
+
+  it("REMOVED offers OK, which closes that notice and not a later one", () => {
+    const removed = { notice: "You were removed from the table.", noticeCode: "REMOVED" as const };
+    setup(base, tableState(), { ...removed, noticeSeq: 1 });
+    const view = render(<TablePage tableId={1} />);
+    expect(screen.getByTestId("table-notice").textContent).toContain(removed.notice);
+    const ok = screen.getByTestId("notice-dismiss");
+    expect(ok.textContent).toBe("OK");
+    expect(ok.getAttribute("aria-label")).toBe("Close this notice");
+    fireEvent.click(ok);
+    expect(screen.queryByTestId("table-notice")).toBeNull();
+    setup(base, tableState(), { ...removed, noticeSeq: 2 });
+    view.rerender(<TablePage tableId={1} />);
+    expect(screen.getByTestId("table-notice").textContent).toContain(removed.notice);
+    expect(screen.getByTestId("notice-dismiss")).toBeTruthy();
+  });
+
+  it("another refusal has no OK button", () => {
+    setup(base, tableState(), { notice: "That seat is taken.", noticeCode: "REJECTED", noticeSeq: 1 });
+    render(<TablePage tableId={1} />);
+    expect(screen.getByTestId("table-notice").textContent).toContain("That seat is taken.");
+    expect(screen.queryByTestId("notice-dismiss")).toBeNull();
   });
 });
 

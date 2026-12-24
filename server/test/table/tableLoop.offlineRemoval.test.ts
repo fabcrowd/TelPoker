@@ -120,6 +120,15 @@ describe("a removal the owner missed", () => {
     expect(s.loop.takeMissedRemoval(player(s, 2).address)).toBeNull();
   }, 25_000);
 
+  it("is kept, and not sent, for an owner who is online but watches another table", async () => {
+    const s = start([...seats(2), { seat: 2, stack: 500n, silentAction: true }], { config: { actTimeout: 1 } });
+    player(s, 2).watching = false;
+    await s.loop.start();
+    await until(() => removals(s) === 1 && s.sink.lastState().seats.length === 2, "carol's removal", 20_000);
+    expect(notices(s, 2)).toEqual([]);
+    expect(s.loop.takeMissedRemoval(player(s, 2).address)).toBe("You timed out two hands in a row, so you were removed from the table. Your chips are in your lobby balance.");
+  }, 25_000);
+
   it.each<[string, number, string | null]>([
     ["is still there just inside a day", MISSED_REMOVAL_MS - 60_000, OFFLINE_REASON],
     ["is dropped after a day", MISSED_REMOVAL_MS + 1, null],
@@ -156,7 +165,7 @@ describe("after a restart with nobody connected", () => {
       table: 1,
       chain,
       // A new process: its hub has seen no connection at all.
-      sink: { publish: () => undefined, sendTo: () => undefined, isOnline: () => false, offlineSince: () => null },
+      sink: { publish: () => undefined, sendTo: () => undefined, isOnline: () => false, isWatching: () => false, offlineSince: () => null },
       identity: async () => null,
       handIds: createHandIdGenerator(),
       options: { ...TEST_LOOP_OPTIONS, offlineGraceMs: GRACE_MS },

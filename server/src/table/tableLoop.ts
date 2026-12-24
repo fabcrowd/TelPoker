@@ -946,7 +946,7 @@ export class TableLoop {
 
   #tellRemoved(owner: Address, message: string): void {
     this.#dropOldRemovals();
-    if (this.#sink.isOnline(owner)) this.#sink.sendTo(owner, { type: "error", code: "REMOVED", message, table: this.table });
+    if (this.#sink.isWatching(owner, this.table)) this.#sink.sendTo(owner, { type: "error", code: "REMOVED", message, table: this.table });
     else this.#missedRemovals.set(lower(owner), { message, atMs: this.#now() });
   }
 
