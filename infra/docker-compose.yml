@@ -153,8 +153,9 @@ services:
       - edge
     logging: *logging
 
-  # The operator's dashboard at /admin, behind a password. It reads the database, the server's public routes and the
-  # chain. Its one key opens the gift wallet; never give it the relayer's or the faucet's. Without ADMIN_PASSWORD it refuses to start.
+  # The operator's dashboard at /admin, behind a password or, with ADMIN_PASS_ADDRESS, a wallet that holds an admin pass.
+  # It reads the database, the server's public routes and the chain. Its one key opens the gift wallet; never give it the
+  # relayer's or the faucet's. Without ADMIN_PASSWORD and without ADMIN_PASS_ADDRESS it refuses to start.
   admin:
     image: ${SERVER_IMAGE:?set it in infra/.env}
     restart: unless-stopped

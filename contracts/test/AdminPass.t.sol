@@ -248,6 +248,17 @@ contract AdminPassTest is Test {
         assertEq(pass.issuer(), issuer);
         assertEq(pass.pendingIssuer(), bob);
 
+        // An offer gives no power until it is accepted.
+        vm.prank(bob);
+        vm.expectRevert(AdminPass.NotIssuer.selector);
+        pass.issue(carol);
+        vm.prank(bob);
+        vm.expectRevert(AdminPass.NotIssuer.selector);
+        pass.revoke(alice);
+        vm.prank(bob);
+        vm.expectRevert(AdminPass.NotIssuer.selector);
+        pass.transferIssuer(carol);
+
         vm.expectEmit(address(pass));
         emit IssuerTransferred(issuer, bob);
         vm.prank(bob);

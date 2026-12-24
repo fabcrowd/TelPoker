@@ -72,7 +72,34 @@ describe("the issuer of the admin pass", () => {
   });
 });
 
+describe("the issuer against the deployment records, when a key file is gone", () => {
+  const roles = { operator: addr(11), compliance: addr(12), relayer: ISSUER, treasury: addr(14) };
+  const recordText = JSON.stringify({ roles });
+
+  it.each<[string, string, string]>([
+    ["the deployment record", "recorded", "deployment.adiri.json"],
+    ["a kept earlier record", "recorded-earlier", "deployment.adiri.1234.json"],
+  ])("refuses the relayer that %s names", async (_label, name, file) => {
+    const keys = join(dir, name, "keys");
+    createLaunchKeys(keys);
+    rmSync(join(keys, "relayer.key"));
+    const target = { ...targetIn(name), keyDir: keys };
+    writeFileSync(join(dir, name, file), recordText);
+    const chain = fakeChain();
+    await expect(deployAdminPass(target, { ...options, issuer: ISSUER.toLowerCase() }, print, chain)).rejects.toThrow(/relayer.*a wallet you hold, not a key on the server/);
+    expect(chain.deployed).toEqual([]);
+    expect(existsSync(adminPassFile(target))).toBe(false);
+  });
+});
+
 describe("launch:admin-pass", () => {
+  it("writes no record when the deployment throws", async () => {
+    const target = targetIn("thrown");
+    const chain: AdminPassChain = { ...fakeChain(), deploy: async () => Promise.reject(new Error("no receipt")) };
+    await expect(deployAdminPass(target, options, print, chain)).rejects.toThrow("no receipt");
+    expect(existsSync(adminPassFile(target))).toBe(false);
+  });
+
   it("sends nothing and writes nothing on a dry run", async () => {
     const chain = fakeChain();
     const target = targetIn("dry");

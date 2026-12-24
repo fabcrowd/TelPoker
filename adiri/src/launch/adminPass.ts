@@ -70,7 +70,7 @@ export interface AdminPassChain {
 // loadContractArtifact names the table contracts only; it reads any forge artifact by its name.
 const artifact = (): ContractArtifact => loadContractArtifact("AdminPass" as ContractName);
 
-export function adminPassChain(target: Pick<LaunchTarget, "mode">): AdminPassChain {
+export function adminPassChain(target: Pick<LaunchTarget, "mode">, gasLimit: bigint = DEPLOY_GAS): AdminPassChain {
   const reader = () => createReadClient(target.mode, transportFor(target.mode));
   return {
     async deploy(operatorKey, issuer) {
@@ -78,7 +78,7 @@ export function adminPassChain(target: Pick<LaunchTarget, "mode">): AdminPassCha
       // makeActor reads eth_chainId and refuses to sign for any chain but the Adiri preset's.
       const operator = await makeActor("operator", operatorKey, target.mode);
       await operator.rig.refreshFees();
-      const confirmed = await operator.rig.confirm(await operator.rig.send({ data: encodeDeployData({ abi, bytecode, args: [issuer] }), gas: DEPLOY_GAS }));
+      const confirmed = await operator.rig.confirm(await operator.rig.send({ data: encodeDeployData({ abi, bytecode, args: [issuer] }), gas: gasLimit }));
       const deployed = confirmed.receipt.contractAddress;
       if (confirmed.receipt.status !== "success" || deployed === null || deployed === undefined) throw new Error(`deployment of AdminPass failed: ${confirmed.hash}`);
       return { address: getAddress(deployed), blockNumber: confirmed.receipt.blockNumber, hash: confirmed.hash };
@@ -104,16 +104,35 @@ export function adminPassChain(target: Pick<LaunchTarget, "mode">): AdminPassCha
 
 const LAUNCH_KEY_FILE = /^(operator|compliance|relayer|treasury|faucet|gifts|bot-\d+)\.key$/;
 
-/** The issuer as a checksummed address. Refuses the address of every launch key in the key folder. */
-function checkedIssuer(keyDir: string, text: string): Address {
+/** The deployment record and the earlier ones kept beside it (record.ts, writeRecord). */
+const DEPLOYMENT_RECORD = /^deployment\.adiri(\.\d+)?\.json$/;
+// The roles only, so that a kept record of an earlier contract revision is read too.
+const rolesSchema = z.object({ roles: z.record(z.string(), z.string()) });
+
+/** The server's addresses as the deployment records name them, which holds when a key file has been moved away. */
+function recordedRoles(recordFile: string): [string, string][] {
+  const dir = dirname(recordFile);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .filter((file) => DEPLOYMENT_RECORD.test(file))
+    .flatMap((file) => Object.entries(rolesSchema.parse(JSON.parse(readFileSync(join(dir, file), "utf8"))).roles));
+}
+
+const serverKeyRefusal = (issuer: Address, what: string): Error => new Error(`the issuer ${issuer} is the address of the ${what}. The issuer must be a wallet you hold, not a key on the server.`);
+
+/** The issuer as a checksummed address. Refuses every launch key in the key folder and every role of the deployment records. */
+function checkedIssuer({ keyDir, recordFile }: Pick<LaunchTarget, "keyDir" | "recordFile">, text: string): Address {
   if (!isAddress(text)) throw new Error(`the issuer ${text} is not an address (or its checksum is wrong)`);
   const issuer = getAddress(text);
   if (issuer === zeroAddress) throw new Error("the issuer cannot be the zero address: nobody could issue or revoke a pass");
   for (const file of existsSync(keyDir) ? readdirSync(keyDir) : []) {
     const name = LAUNCH_KEY_FILE.exec(file)?.[1] as KeyName | undefined;
     if (name !== undefined && addressOf(loadLaunchKey(keyDir, name)) === issuer) {
-      throw new Error(`the issuer ${issuer} is the address of the ${name} key. The issuer must be a wallet you hold, not a key on the server.`);
+      throw serverKeyRefusal(issuer, `${name} key`);
     }
+  }
+  for (const [role, recorded] of recordedRoles(recordFile)) {
+    if (recorded.toLowerCase() === issuer.toLowerCase()) throw serverKeyRefusal(issuer, `${role} that the deployment record names`);
   }
   return issuer;
 }
@@ -128,7 +147,7 @@ const OLD_PASSES = "passes of the old contract stop working once the dashboard i
 
 /** From the operator: deploys AdminPass, reads it back and writes the record. Null on a dry run, which sends and writes nothing. */
 export async function deployAdminPass(target: LaunchTarget, options: AdminPassOptions, print: Print, chain: AdminPassChain = adminPassChain(target)): Promise<AdminPassRecord | null> {
-  const issuer = checkedIssuer(target.keyDir, options.issuer);
+  const issuer = checkedIssuer(target, options.issuer);
   const file = adminPassFile(target);
   const exists = existsSync(file);
   if (exists && !options.replace) throw new Error(`an admin pass is already recorded (${file}); use --replace for a new contract: ${OLD_PASSES}`);
