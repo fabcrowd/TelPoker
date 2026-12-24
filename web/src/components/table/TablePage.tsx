@@ -20,7 +20,7 @@ import { exactLabel } from "../../lib/table/amounts";
 import { needsRenewal } from "../../lib/table/sessionKey";
 import { unitName } from "../../lib/unit";
 import { useTableSettings } from "../../lib/table/settings";
-import { FLAT_QUERY } from "../../lib/table/layout";
+import { FLAT_QUERY, PHONE_QUERY } from "../../lib/table/layout";
 import { heldForOthers } from "../../lib/table/topUp";
 import { newClaimId, takeableSeats } from "../../lib/table/seatClaim";
 import type { Signer } from "../../lib/table/signing";
@@ -69,7 +69,6 @@ const KEY_CLOCK_TICK_MS = 10_000;
 const DRAWER_WIDE = 1700;
 /** The free claim sends test TEL, so no other chain has it. */
 const ADIRI_CHAIN_ID = Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID);
-const PORTRAIT_MAX_WIDTH = 899;
 const REMEMBERED_CONFIG_TEXT = "The table service is not answering. Your wallet exits and withdrawals still work.";
 
 const laterResult = (a: HandResultView | null, b: HandResultView | null): HandResultView | null =>
@@ -145,7 +144,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
 
   useEffect(() => {
     setDrawerOpen(window.innerWidth >= DRAWER_WIDE);
-    const query = window.matchMedia(`(max-width: ${PORTRAIT_MAX_WIDTH}px)`);
+    const query = window.matchMedia(PHONE_QUERY);
     const onChange = (): void => setPortrait(query.matches);
     onChange();
     query.addEventListener("change", onChange);
@@ -504,26 +503,6 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
       {switchButton()}
     </span>
   ) : null;
-  // On a phone the sign-in card would lie over the felt, so its content stands in the action area instead.
-  const needsAccountStep = !noTable && !walletOnly && (!session.me || !session.me.profile || !session.chainOk);
-  const accountStep =
-    !portrait || !needsAccountStep ? null : !session.me && remembered ? (
-      <span className={styles.pickBar}>
-        <span>Connect your wallet to leave the table or withdraw.</span>
-        {signInButton("Connect your wallet")}
-      </span>
-    ) : !session.me ? (
-      <span className={styles.signInBar}>
-        <span>{botsWait ? "Sign in to sit; bots join." : "Sign in to take a seat."}</span>
-        <Link href="/login">Sign-in page</Link>
-        {signInButton("Sign in with your wallet")}
-      </span>
-    ) : session.me.profile ? (
-      <span className={styles.pickBar}>
-        Your wallet is not on {session.networkName}.
-        {switchButton()}
-      </span>
-    ) : null;
   // Until the first deposit no seat can be taken. This stays in view after the prompt is dismissed, on every screen size.
   const depositStep = claimFirst
     ? { text: `Get your free ${unitName()} to take a seat.`, button: `Get ${unitName()}` }
@@ -557,6 +536,32 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         </button>
       </span>
     ) : null;
+  const needsAccountStep = !noTable && !walletOnly && (!session.me || !session.me.profile || !session.chainOk);
+  // On a phone the sign-in card would lie over the felt, so its content stands in the action area instead. Only without a seat and
+  // without a claim line: the area shows one prompt, and none on a seated player's turn or between hands, so the step would be lost.
+  const stepInBand = portrait && mySeat === null && claimText === null;
+  const accountStep =
+    !stepInBand || !needsAccountStep ? null : !session.me && remembered ? (
+      <span className={styles.pickBar}>
+        <span>Connect your wallet to leave the table or withdraw.</span>
+        {signInButton("Connect your wallet")}
+      </span>
+    ) : !session.me ? (
+      <span className={styles.signInBar}>
+        <span>{botsWait ? "Sign in to sit; bots join." : "Sign in to take a seat."}</span>
+        <Link href="/login">Sign-in page</Link>
+        {signInButton("Sign in with your wallet")}
+      </span>
+    ) : !session.me.profile ? (
+      <p data-testid="needs-profile">
+        Pick a username and country to sit at a table. <Link href="/welcome">Finish setup</Link>
+      </p>
+    ) : (
+      <span className={styles.pickBar}>
+        Your wallet is not on {session.networkName}.
+        {switchButton()}
+      </span>
+    );
   // On a bot's seat the sit panel asks for the seat, so it says that instead of "sit".
   const claimingSeat = sitSeat !== null && rawState?.claims !== undefined && rawState.seats.some((s) => s.seat === sitSeat && s.bot);
   const connectionText =`${socket.connected ? "Connected to the table." : "Connecting to the table..."} ${account ? `Wallet connected${socket.authed ? " and session key proven" : ""}.` : "Watching as a spectator."}`;
@@ -688,7 +693,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
               hidden={cashierOpen}
             />
           ) : null}
-          {!portrait && !promptInBand && needsAccountStep ? (
+          {!stepInBand && !promptInBand && needsAccountStep ? (
             <div className={`tp-panel-raised ${styles.prompt}`}>
               {!session.me && remembered ? (
                 <>

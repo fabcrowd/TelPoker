@@ -518,7 +518,7 @@ Notes on the list. Third-party trackers cannot be barred, because every hand is 
 ## 14. Responsive behaviour
 
 - Pages (lobby, cashier, account) are fluid from 360 px to 1,440 px and beyond. Side columns stack under the main column on a phone. Data tables scroll sideways inside their own box.
-- The table has its own layouts and does not reflow: Seat or Classic view from 900 px wide, Portrait view below. In landscape on a phone (below 900 px wide and at most 500 px high) a low, wide version of the Portrait view takes the screen, with the action bar in a column on the right (presets in two rows; no slider under 370 px high). Without a seat the phone's action area is only as tall as its one line and the sign-in button, which stand there instead of on a card over the felt.
+- The table has its own layouts and does not reflow: Seat or Classic view from 900 px wide, Portrait view below. In landscape on a phone (below 1000 px wide and at most 500 px high) a low, wide version of the Portrait view takes the screen, with the action bar in a column on the right (presets in two rows; no slider under 400 px high). Fold, Call and Raise never leave that column's screen, and the vote bar stays over the felt; the smallest phones also drop the top bar's "How this table works" link (under 620 px wide) and the pot odds (under 340 px high). Without a seat, and unless a seat is held for the viewer, the phone's action area is only as tall as its one line and the sign-in or network button, which stand there instead of on a card over the felt.
 - The phone action area keeps Fold, Call and Raise as three full-width-thirds buttons, 56 px tall, with the presets in one scrolling row above and the slider above that.
 
 ## 15. Notes for the build

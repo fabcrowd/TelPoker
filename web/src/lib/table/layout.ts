@@ -160,8 +160,13 @@ export function bandLayout(width: number): BandLayout {
 /** The widest window with the narrow stage and the phone's action area (`max-width: 899px` in Table.module.css, and in TablePage). */
 export const PORTRAIT_MAX_PX = 899;
 
-/** A phone on its side: the "short" stage with the action area as a column beside it (the same query in Table.module.css). */
-export const FLAT_QUERY = `(max-width: ${PORTRAIT_MAX_PX}px) and (max-height: 500px) and (orientation: landscape)`;
+/**
+ * A phone on its side: the "short" stage with the action area as a column beside it (the same query in Table.module.css and
+ * lamplight.css). The large phones are over 900 px wide this way up, and the desktop layout draws them a felt a few dozen pixels high.
+ */
+export const FLAT_QUERY = "(max-width: 999px) and (max-height: 500px) and (orientation: landscape)";
+/** Every window with a phone's layout, upright or on its side. */
+export const PHONE_QUERY = `(max-width: ${PORTRAIT_MAX_PX}px), ${FLAT_QUERY}`;
 
 /**
  * The action area under the narrow stage, top to bottom: one line for the hand (a status message takes its place), the slider row, the

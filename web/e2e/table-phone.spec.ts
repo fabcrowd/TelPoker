@@ -16,7 +16,7 @@ interface Box {
 }
 
 const PORTRAIT: Size[] = [{ width: 390, height: 844 }, { width: 390, height: 664 }, { width: 360, height: 640 }, { width: 320, height: 568 }];
-const LANDSCAPE: Size[] = [{ width: 844, height: 390 }, { width: 812, height: 375 }, { width: 740, height: 360 }, { width: 667, height: 375 }];
+const LANDSCAPE: Size[] = [{ width: 956, height: 440 }, { width: 932, height: 430 }, { width: 844, height: 390 }, { width: 812, height: 375 }, { width: 740, height: 360 }, { width: 667, height: 375 }];
 const MIN_HIT_PX = 44;
 const TOLERANCE_PX = 0.5;
 /** A spectator's band holds one or two lines, or a line and the sign-in button. */
@@ -51,13 +51,14 @@ const stateFor = (me: string | null, turnSeat: number): PublicTableState => ({
 });
 
 /** Scripts the game channel; the returned function sends a new state. */
-async function scriptTable(page: Page, first: PublicTableState): Promise<(state: PublicTableState) => void> {
+async function scriptTable(page: Page, first: PublicTableState | null): Promise<(state: PublicTableState) => void> {
   // The page reconnects once its session has loaded, so a new channel starts from the newest state.
   let latest = first;
-  let send: (state: PublicTableState) => void = () => undefined;
+  let send: (state: PublicTableState | null) => void = () => undefined;
   await page.route("**/api/table/config", (route) => route.fulfill({ json: { success: true, data: CONFIG } }));
   await page.routeWebSocket("**/scripted-table", (ws) => {
     send = (state) => {
+      if (state === null) return;
       ws.send(JSON.stringify({ type: "state", state }));
       // The viewer in seat 0 is dealt two aces, so the column has a hand name to hold.
       if (state.seats[0]?.username !== NAMES[0]) ws.send(JSON.stringify({ type: "hole", table: 1, handId: "77", seat: 0, cards: [12, 25], salt: `0x${"11".repeat(32)}` }));
@@ -220,4 +221,86 @@ test.describe("signed in", () => {
       expect.soft(waiting, `felt and band stay put between turns ${where}`).toEqual(turn);
     }
   });
+
+  // The wallet of this harness is never on the table's network.
+  test("a seated player on the wrong network has the switch button on their turn and off it", async () => {
+    await page.goto("/table/1");
+    await expect(page.getByTestId("seat-1-plate")).toBeVisible();
+    for (const [turnSeat, size] of [[0, PORTRAIT[0]!], [0, PORTRAIT[2]!], [2, PORTRAIT[0]!], [0, LANDSCAPE[0]!]] as const) {
+      push(stateFor(me, turnSeat));
+      await resize(page, size);
+      const where = `seat ${turnSeat} to act at ${size.width}x${size.height}`;
+      await shot(page, turnSeat === 0 ? "seated-wrong-network-my-turn" : "seated-wrong-network-waiting", size);
+      await expect.soft(page.getByTestId("switch-network"), `switch button, ${where}`).toBeInViewport({ ratio: 1, timeout: 2000 });
+    }
+  });
+
+  test("a seat held for a viewer on the wrong network shows both the hold and the switch button", async () => {
+    await page.goto("/table/1");
+    const held: PublicTableState = { ...stateFor(null, 1), seats: seatsFor(null).filter((s) => s.seat !== 2), holds: [{ seat: 2, username: me, untilMs: Date.now() + 10 * 60 * 1000, claim: true }] };
+    push(held);
+    for (const size of [PORTRAIT[0]!, PORTRAIT[2]!]) {
+      await page.setViewportSize(size);
+      await shot(page, "held-seat-wrong-network", size);
+      await expect.soft(page.getByTestId("seat-claim-status"), `the hold at ${size.width}x${size.height}`).toBeInViewport({ timeout: 2000 });
+      await expect.soft(page.getByTestId("switch-network"), `switch button beside the hold at ${size.width}x${size.height}`).toBeInViewport({ ratio: 1, timeout: 2000 });
+    }
+  });
+
+  test("sideways, Fold, Call and Raise are on screen with and without a vote", async () => {
+    await page.goto("/table/1");
+    const vote: NonNullable<PublicTableState["votes"]> = {
+      open: { id: "v1", motion: { kind: "raiseBlinds" }, bot: null, startedBy: "bob", voters: [me, "bob", "cy"], yes: ["bob"], no: [], needed: 2, endsAtMs: Date.now() + 30_000 },
+      last: null, blinds: "open", nextBlinds: { smallBlind: wei(2), bigBlind: wei(4) }, botsOut: [],
+    };
+    for (const size of [...LANDSCAPE, { width: 568, height: 320 }]) {
+      for (const voting of [false, true]) {
+        push({ ...stateFor(me, 0), ...(voting ? { votes: vote } : {}) });
+        await page.setViewportSize(size);
+        await resize(page, size);
+        await expect(page.getByTestId("vote-bar")).toHaveCount(voting ? 1 : 0);
+        const where = `at ${size.width}x${size.height}${voting ? " with a vote" : ""}`;
+        await shot(page, voting ? "vote-my-turn" : "sideways-my-turn", size);
+        const boxes: string[] = [];
+        for (const id of ["act-fold", "act-call", "act-raise"]) {
+          // Its box on the screen, and whether a tap at its middle and just inside its lower edge reaches it (nothing clips or covers it).
+          const seen = await page.getByTestId(id).evaluate((e) => {
+            const r = e.getBoundingClientRect();
+            const hits = [r.y + r.height / 2, r.bottom - 2].every((y) => e.contains(document.elementFromPoint(r.x + r.width / 2, y)));
+            return { x: r.x, y: r.y, width: r.width, height: r.height, hits };
+          });
+          boxes.push(`${id} ${Math.round(seen.x)},${Math.round(seen.y)} ${Math.round(seen.width)}x${Math.round(seen.height)}`);
+          expect.soft(inside(seen, size) && seen.hits, `${id} on screen ${where} ${JSON.stringify(seen)}`).toBe(true);
+          expect.soft(Math.min(seen.width, seen.height), `${id} hit area ${where}`).toBeGreaterThanOrEqual(MIN_HIT_PX - TOLERANCE_PX);
+        }
+        const hidden = await page.getByTestId("action-bar").evaluate((e) => [...e.querySelectorAll(".tp-sizing")].reduce((n, s) => n + s.scrollHeight - s.clientHeight, 0));
+        console.log(`${where}: ${boxes.join("; ")}; sizing scrolls ${hidden} px`);
+        expect.soft(hidden, `no preset is clipped ${where}`).toBeLessThanOrEqual(0);
+        const menu = await boxOf(page, 'button[aria-label="Table menu"]');
+        const how = page.getByTestId("how-it-works");
+        if (await how.isVisible()) {
+          const link = (await how.boundingBox()) as Box;
+          expect.soft(link.x + link.width, `the top bar's link ends before the menu button ${where}`).toBeLessThanOrEqual(menu.x + TOLERANCE_PX);
+        }
+      }
+    }
+  });
+});
+
+test("a player without a username has the step while the table has not loaded", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: PORTRAIT[0]!, hasTouch: true });
+  const page = await context.newPage();
+  await installWallet(page);
+  await page.goto("/login");
+  await page.getByTestId("login-button").click();
+  await page.waitForURL("**/welcome");
+  await scriptTable(page, null);
+  // The page sends such a player to pick a username at once. A slow network keeps the table page up meanwhile, so hold that request.
+  await page.route(/\/welcome\?next=/, () => undefined);
+  await page.goto("/table/1");
+  await expect(page.getByTestId("table-loading")).toBeVisible();
+  await shot(page, "no-username", PORTRAIT[0]!);
+  await expect(page.getByTestId("needs-profile")).toBeInViewport({ timeout: 3000 });
+  await expect(page.getByRole("link", { name: "Finish setup" })).toBeVisible();
+  await context.close();
 });

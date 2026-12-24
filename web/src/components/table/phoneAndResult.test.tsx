@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyTracker, trackState } from "../../lib/table/actionLog";
 import { tableState } from "../../lib/table/fixtures";
 import { potWinners, seatOutcome } from "../../lib/table/heldResult";
-import { LAYOUTS, PORTRAIT_BAND, PORTRAIT_MAX_PX } from "../../lib/table/layout";
+import { FLAT_QUERY, LAYOUTS, PORTRAIT_BAND, PORTRAIT_MAX_PX } from "../../lib/table/layout";
 import { forceReducedMotion } from "../../lib/table/motion";
 import { handSummary, resultLines } from "../../lib/table/resultLines";
 import { DEFAULT_SETTINGS } from "../../lib/table/settings";
@@ -187,7 +187,7 @@ describe("the action area on a phone", () => {
     const module = css("src/components/table/Table.module.css");
     const lamplight = css("src/app/table/lamplight.css");
     const b = PORTRAIT_BAND;
-    expect(module).toContain(`@media (max-width: ${PORTRAIT_MAX_PX}px) {\n  .actionArea { min-height: calc(${b.minH}px + env(safe-area-inset-bottom));`);
+    expect(module).toContain(`@media (max-width: ${PORTRAIT_MAX_PX}px), ${FLAT_QUERY} {\n  .actionArea { min-height: calc(${b.minH}px + env(safe-area-inset-bottom));`);
     expect(module).toContain(`.actionMain { justify-content: flex-start; gap: ${b.gap}px; padding: ${b.padTop}px 0 ${b.padBottom}px; }`);
     expect(module).toContain(`.handLine { flex: none; height: ${b.line}px;`);
     expect(lamplight).toContain(`.tp .tp-action { min-height: ${b.buttons}px; height: ${b.buttons}px;`);

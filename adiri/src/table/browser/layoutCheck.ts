@@ -33,7 +33,7 @@ export interface PageReading {
 /** The phone rules run on a window up to this wide, and on a phone on its side: up to this low and narrower than the page's desktop layout. */
 export const PHONE_MAX_WIDTH_PX = 480;
 export const FLAT_MAX_HEIGHT_PX = 500;
-export const FLAT_MAX_WIDTH_PX = 899;
+export const FLAT_MAX_WIDTH_PX = 999;
 
 /** Pure: whether the phone rules judge a window of this size. */
 export const isPhoneWindow = (width: number, height: number): boolean => width <= PHONE_MAX_WIDTH_PX || (width <= FLAT_MAX_WIDTH_PX && height <= FLAT_MAX_HEIGHT_PX);

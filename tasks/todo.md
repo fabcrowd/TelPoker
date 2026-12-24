@@ -5,6 +5,7 @@ Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 ## Fix (2026-12-23): three phone defects of the table page
 
 - [x] The sign-in card left the felt, a spectator's action area is as tall as its content, and a phone on its side has its own low table with the controls in a column (`web/e2e/table-phone.spec.ts`; the fork run also measures a watching page at 844x390)
+- [x] Review follow-ups: the card stays for a seated player and beside a held seat, the username step shows while the table loads, Fold, Call and Raise stay on screen sideways with a vote open, and large phones on their side (932x430, 956x440) get the low table too
 
 ## Fix (owner, 2026-12-23): a long chat message cuts off the phone's table
 

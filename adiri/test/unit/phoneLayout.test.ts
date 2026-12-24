@@ -23,8 +23,8 @@ const found = (phone: Partial<PhoneReading>): string[] => problemsOfReading(read
 
 describe("which windows are phones", () => {
   it("takes a narrow window and a low one on its side, not a desktop or a tablet", () => {
-    expect([[390, 844], [480, 900], [844, 390], [667, 375], [899, 500]].map(([w, h]) => isPhoneWindow(w as number, h as number))).toEqual([true, true, true, true, true]);
-    expect([[481, 844], [844, 501], [900, 390], [1280, 1100]].map(([w, h]) => isPhoneWindow(w as number, h as number))).toEqual([false, false, false, false]);
+    expect([[390, 844], [480, 900], [844, 390], [667, 375], [956, 440], [999, 500]].map(([w, h]) => isPhoneWindow(w as number, h as number))).toEqual([true, true, true, true, true, true]);
+    expect([[481, 844], [844, 501], [1000, 390], [1280, 1100]].map(([w, h]) => isPhoneWindow(w as number, h as number))).toEqual([false, false, false, false]);
   });
 
   it("applies the phone rules to a phone on its side", () => {
