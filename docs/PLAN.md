@@ -513,7 +513,40 @@ The owner asked for the actions needed to support active players, for player lis
 - **One way to act** (`actions.ts`, `postAction` in `app.ts`). A form is refused unless the browser sends it from `WEB_ORIGIN`, because a browser adds the saved password to a form of any site. Each form carries an id; the log row with that id and the action's work are one database transaction, so an action is in the log exactly when it happened, and a form sent twice acts once. Whether an action applies is decided inside that transaction.
 - **What the actions are not.** They are support tools for the testnet room, not the compliance paths of §3.7. An exclusion hides a player from the leaderboard, the public profile and the chat; it does not stop play, buy-ins or claims. Money coming in is stopped only by a compliance flag or the pause on the chain, which need the compliance or operator key and stay `launch:` commands; the profile shows them with the player's address. Nothing here can take a chip, move a seat or change a balance. A mute or removal written by the dashboard reaches open chat pages at their next load of the chat, because only the game server can publish to the chat's WebSocket. The game server takes a player's post and a moderator's mute in turn, in memory; the dashboard is another process, so a post made in the moment of a dashboard mute can land after it and stay visible until it is removed by hand (review of 2026-12-24; closing it means a change to the game server's chat insert, not made).
 - **Proof.** `npm run admin:check -w @telcoinpoker/server` starts the dashboard on made-up data (`scripts/admin-preview.ts`: an in-memory database, a canned game server, fake balances and chain state), opens every page at 1440x900 and at 390x844 in Chrome, fails on a console error, a failed request, a sideways scroll or text under 11 px, performs every action and reads its effect and its log line back from the pages, and ends with `ADMIN CHECK: PASS`. The admin's unit tests cover every filter, figure and action (`server/test/admin/`).
-- **Not built.** An announcement to all players, a reply to one player, notes on a player, and roles for several operators (there is one password).
+- **Not built.** An announcement to all players, a reply to one player, notes on a player, and levels of access for several operators (each has the whole dashboard; since §3.15 each can have a wallet of their own).
+
+### 3.15 Admin pass: an NFT that opens the dashboard (2026-12-24)
+
+The owner asked for an "admin NFT" that gives access to the dashboard when a wallet holds it, with the ability to issue and to revoke, "similar to tel95". The model is the Telcoin Association's council NFT, whose 2024 audit copy is public (`CouncilMember.sol` in `sherlock-audit/2024-01-telcoin`; the live contract was not read): an ERC-721 that only a governance role mints, burns or moves, where holding the token is what authorizes its holder. tel95.com itself shows only a password form.
+
+**The contract, `contracts/pass/src/AdminPass.sol`.** It is not part of the slice of §3.12 and holds no money. It is built apart from the table contracts (`FOUNDRY_PROFILE=pass forge build` and `forge test` in `contracts/`, output in `contracts/pass/out`): in the same build its file changed the compiled `HandLedger` by 123 bytes and put it over the code size limit, although `HandLedger` does not import it. With `via_ir`, any new source file in the table contracts' build can do that, so `forge test` (the code size test in `Blinds.t.sol`) is run after one is added.
+
+- An ERC-721 with a name, a symbol and a token URI built on the chain, so that a wallet and the explorer show it.
+- One account, the issuer, issues and revokes. `issue(address)` gives a wallet its pass, one a wallet, with ids that count up and are never used again. `revoke(address)` burns it. The constructor issues pass 1 to the issuer, so that the issuer can open the dashboard from the first block.
+- A holder cannot move it: every transfer and approval reverts. A pass that could be sold or lent would make access a thing the room no longer decides.
+- The issuer role moves in two steps (`transferIssuer`, `acceptIssuer`) and cannot be given up to nobody. Passes already issued stay valid across a handover.
+- It reads back who holds one (`holders()`, `passOf`), for the dashboard's list.
+- It is deployed once per network and is independent of the table contracts: a move to new table contracts (runbook 9a) keeps the passes.
+
+**Who the issuer is.** A wallet of the owner's own, named at deployment. It is not the launch operator key, the relayer or any key the server holds: the dashboard never signs an issue or a revocation. The owner signs them in the browser, from the Admins page, or from any tool that can call the contract.
+
+**Signing in.** The dashboard's sign-in page asks the wallet to sign a sign-in-with-Ethereum message (EIP-4361) that names the site, the chain and a nonce the dashboard made, used once and good for 10 minutes. The dashboard recovers the address from the signature and looks it up in the list of holders, which it reads from the pass contract (`holders()`) and keeps for at most 10 seconds, so that a stranger's sign-in costs no read of the chain and cannot use up a budget that holders need. A holder gets a session, which remembers the number of the pass: a random token in a cookie that scripts cannot read, sent only to `/admin` on the same site, good for 12 hours, kept as a hash in the table `admin_sessions`. Signing a message moves nothing and costs nothing.
+
+**Revoking.** A session is checked against the list of holders again when its last check is older than 20 seconds; with the list's 10 seconds a revoked wallet is out within 30 seconds, and its sessions are deleted then. A session whose pass number is no longer the wallet's is gone too, so a pass that was revoked and issued again does not bring an old session back. When the chain cannot be read, a wallet session is refused: unknown is not allowed in. A valid wallet session is looked at before the password, so the lockout after wrong passwords never shuts out a holder who is signed in.
+
+**The password.** `ADMIN_PASSWORD` stays as the way in when the chain or the RPC is down, which is when the operator needs the dashboard most. With a pass contract set, the password may be left empty, and the dashboard is then open to pass holders only. Both ways in show the same pages. The action log names who acted: the wallet's address for a wallet session, and `password:<user name>` for the password, so that a password login cannot write a wallet's address into the log.
+
+**The Admins page** (`/admin/admins`) lists the holders with their pass numbers, and the issuer. To issue or revoke, the page prepares the call and the browser's wallet sends it as a transaction on Adiri; the contract accepts it only from the issuer, so the page's buttons give nobody a power the chain does not. Every holder sees the list.
+
+**Settings.** `ADMIN_PASS_ADDRESS` for the `admin` service. Without it the dashboard works by password alone, as before. The address is written by `launch:env` from the record `infra/launch/admin-pass.<network>.json`, which `npm run launch:admin-pass` writes when it deploys the contract.
+
+**What a pass is not.**
+
+- It is not a role on the tables. A holder cannot pause, flag, fund, move a seat or touch a balance; the dashboard still holds no key for any of that (§3.14).
+- It does not mark its holder as staff on the chain. A holder who should not play must still get the `STAFF` flag in `ComplianceRegistry` (`npm run launch:flag`), which is what refuses a buy-in (§3.7). Before mainnet the two must be tied together.
+- Every holder has the whole dashboard, the support actions and gifts included. There are no levels of access.
+
+**Limits.** A wallet that is compromised is an admin until it is revoked. The dashboard's access depends on the RPC it reads; the password is the answer to that. A session lives up to 30 seconds after a revocation.
 
 ## 4. User flows (wireframes: canvas https://claude.ai/artifact/V8cM9ampBHdiKpc4NrA13Q, source copy in `docs/wireframes/`)
 
