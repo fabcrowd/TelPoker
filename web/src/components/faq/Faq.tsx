@@ -79,6 +79,10 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
         ),
       },
       {
+        q: "Can I add chips while I am seated?",
+        a: <p>Not while you still have chips: this test version takes a buy-in only into an empty seat. When you run out, your seat is held for 60 seconds and the table asks whether to top up from your lobby balance. With <strong>Auto top up</strong> switched on in <strong>Table settings</strong>, it tops up without asking when your lobby balance covers it. To play a bigger stack before that, leave the table and sit down again with a larger buy-in, up to the table&apos;s maximum.</p>,
+      },
+      {
         q: "What does a hand cost?",
         a: <p>Each hand you are dealt into costs a small fee in chips, which repays the gas. The table also takes a rake, a capped share of the pot, from hands that reach the flop. The table page and the Cashier show the fee.</p>,
       },
@@ -177,7 +181,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
       },
       {
         q: "Why does the table wait after I act?",
-        a: <p>Your move is a transaction, and the table goes on once the chain has included it. Adiri is a test network and its blocks come at uneven times, so some waits are longer than others.</p>,
+        a: <p>Your move is a transaction, and the table goes on once the chain has included it. Adiri is a test network and its blocks come at uneven times, so some waits are longer than others. Your move shows beside your seat at once, dimmed, while the chain confirms it.</p>,
       },
       {
         q: "What if the table stops while I am seated?",

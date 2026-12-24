@@ -172,6 +172,19 @@ describe("the common questions", () => {
     expect(answer("Am I playing against bots?").textContent).toContain("Where a full table shows Take this seat on a bot, you can take that seat: the bot leaves when the current hand ends and you join the next one.");
   });
 
+  it("answer whether chips can be added while seated", async () => {
+    await show(null);
+    const add = answer("Can I add chips while I am seated?");
+    expect(answer("What are my wallet, lobby balance and stack?").nextElementSibling).toBe(add);
+    expect(add.textContent).toContain("held for 60 seconds");
+    expect(add.textContent).toContain("Auto top up");
+  });
+
+  it("say that a sent move shows dimmed at once", async () => {
+    await show(null);
+    expect(answer("Why does the table wait after I act?").textContent).toContain("dimmed");
+  });
+
   it("link only to parts of the page that exist", async () => {
     await show(null);
     const inPage = [...document.querySelectorAll<HTMLAnchorElement>('#faq a[href^="#"]')];
