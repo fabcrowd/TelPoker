@@ -343,7 +343,7 @@ The script refuses while the server runs. The old database stays under another n
 
 1. Find the newest commit that has an image, with CI green on that commit (section 6). Take a backup.
 2. On the host: `git pull`, then set `SERVER_IMAGE` in `infra/.env` to that commit's SHA.
-3. `dc pull server`, then `dc up -d`. Compose replaces only what changed.
+3. `dc pull server`, then `dc up -d`, or `dc --profile bots up -d` when the house bots run: a plain `dc up -d` leaves the bots on the old image. Compose replaces only what changed. If `infra/.env` has a `WEB_IMAGE` line (section 7a), the web app stays on that version: set the line to the same SHA, or remove it, when the web app is to move too.
 4. If `infra/Caddyfile` changed: `dc restart caddy`. Open game channels drop and the pages connect again.
 5. Check `/readyz`. It can take a while to answer (section 7, step 9).
 
