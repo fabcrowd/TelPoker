@@ -35,10 +35,10 @@ The owner's words: "review and improve the admin dashboard with all actions need
 **Slices (rules: CLAUDE.md "Subagents and workflows"). All under `server/` unless a path says otherwise.**
 
 - [x] F. Foundation (done 2026-12-24: admin tests 72 passed, typecheck clean, `ADMIN CHECK: PASS` at both sizes), one builder alone: `src/admin/layout.ts` (page shell with navigation, the shared view helpers), `src/admin/actions.ts` (the action log and the once-only runner), `src/admin/context.ts`, `app.ts`, `page.ts`, `env.ts`, `main.ts`, `assets.ts`, `scripts/admin-preview.ts`, `scripts/admin-check.ts`, `package.json` scripts, `test/admin/admin.test.ts`, `test/admin/actions.test.ts`. Check: the admin tests pass and `admin:check` loads the overview at both sizes.
-- [ ] W1-a. Player list: `src/admin/players/list.ts`, `test/admin/playerList.test.ts`.
-- [ ] W1-b. Player profile, read side: `src/admin/players/profile.ts`, `src/admin/players/chainState.ts`, `test/admin/playerProfile.test.ts`.
-- [ ] W1-c. Ecosystem page: `src/admin/ecosystem.ts`, `src/admin/charts.ts`, `test/admin/ecosystem.test.ts`.
-- [ ] W1-d. Support actions and the chat page: `src/admin/players/support.ts`, `src/admin/chat.ts`, `test/admin/support.test.ts`.
+- [x] W1-a. Player list: `src/admin/players/list.ts`, `test/admin/playerList.test.ts`.
+- [x] W1-b. Player profile, read side: `src/admin/players/profile.ts`, `src/admin/players/chainState.ts`, `test/admin/playerProfile.test.ts`.
+- [x] W1-c. Ecosystem page: `src/admin/ecosystem.ts`, `src/admin/charts.ts`, `test/admin/ecosystem.test.ts`.
+- [x] W1-d. Support actions and the chat page: `src/admin/players/support.ts`, `src/admin/chat.ts`, `test/admin/support.test.ts`.
 - [ ] I1. Integration by the main session: routes and navigation wired, `admin:check` extended to every page and action, full suites, cold review, `docs/PLAN.md` §3.11 and `docs/LAUNCH.md` section 9, the file map in `CLAUDE.md`, pull request.
 - [x] P. The chain analytics plan in `docs/PLAN.md` §3.13 (main session, from a scout's facts on the contract addresses and the deployment block the admin can learn without a new env value).
 - [ ] W2. The event reader and `/admin/chain`: `src/admin/chain/*`, `test/admin/chain*.test.ts`; its own pull request.
