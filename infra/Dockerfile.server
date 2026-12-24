@@ -1,9 +1,11 @@
-# The API and table server. Build from the repo root (the .dockerignore there lets only the needed files in):
+# The API and table server, and the web app. One image, because the host can pull this one package only. The other
+# processes (bots, the dashboard, the web app) run it with another command. Build from the repo root (the .dockerignore
+# there lets only the needed files in):
 #   docker build -f infra/Dockerfile.server -t telcoinpoker-server:rehearse .
 
 FROM node:24-trixie-slim AS manifests
 WORKDIR /app
-# `npm ci` checks every workspace manifest against the lock file, so web and adiri are here as manifests only.
+# `npm ci` checks every workspace manifest against the lock file, so adiri is here as a manifest only.
 COPY package.json package-lock.json ./
 COPY packages/shared/package.json packages/shared/
 COPY server/package.json server/
@@ -15,22 +17,46 @@ RUN npm ci --workspace packages/shared --no-audit --no-fund
 COPY packages/shared packages/shared
 RUN npm run build --workspace packages/shared
 
+# `next build` needs the development dependencies (TypeScript and the type packages); the image gets the production ones.
+FROM manifests AS webbuild
+# Public values only: Next writes the NEXT_PUBLIC_ ones into the browser bundle. Never give a secret to a build;
+# SSR_SHARED_SECRET is read at run time. The hosted values are in infra/launch/web.env.
+ARG NEXT_PUBLIC_API_ORIGIN
+ARG NEXT_PUBLIC_SITE_ORIGIN
+ARG NEXT_PUBLIC_EARLIER_VAULTS
+# The server's name inside the Compose stack.
+ARG API_ORIGIN=http://server:4000
+ENV NEXT_TELEMETRY_DISABLED=1
+RUN npm ci --workspace packages/shared --workspace web --no-audit --no-fund
+COPY --from=build /app/packages/shared/dist packages/shared/dist
+COPY web web
+# The build cache is only for a later build, and it is large.
+RUN npm run build --workspace web && rm -rf web/.next/cache
+
 FROM manifests AS deps
-RUN npm ci --omit=dev --workspace packages/shared --workspace server --no-audit --no-fund
+RUN npm ci --omit=dev --workspace packages/shared --workspace server --workspace web --no-audit --no-fund
 
 FROM node:24-trixie-slim
 # npm starts the script through a shell. The default one (sh) stays in between and dies on the stop signal, so the server
 # is cut off in the middle of a hand. bash hands its place to node, and the signal arrives.
 ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
     NPM_CONFIG_SCRIPT_SHELL=/bin/bash \
     NPM_CONFIG_UPDATE_NOTIFIER=false
 WORKDIR /app
-# Everything stays owned by root: the server process can read its code and cannot change it.
+# Everything stays owned by root: a process can read its code and cannot change it.
 COPY --from=deps /app ./
 COPY --from=build /app/packages/shared/dist packages/shared/dist
 COPY server/tsconfig.json server/
 COPY server/src server/src
 COPY server/migrations server/migrations
+COPY --from=webbuild /app/web/.next web/.next
+COPY web/public web/public
+# `next start` reads its config again, and the config imports these two files.
+COPY web/next.config.ts web/tsconfig.json web/
+COPY web/src/lib/origins.ts web/src/lib/securityHeaders.ts web/src/lib/
+# The one folder of the app that the process may write: Next's cache.
+RUN mkdir web/.next/cache && chown node:node web/.next/cache
 USER node
 EXPOSE 4000
 # Liveness only. /readyz also fails while the database is down or a table is halted, and a restart fixes neither.

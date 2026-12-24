@@ -25,6 +25,8 @@ Commands on the host run from the repository folder. `dc` stands for `docker com
  GitHub Actions: tests every change; builds the server image and puts it in ghcr.io
 ```
 
+The picture shows the web app on Netlify. The host can serve it instead, from the same image (section 7a); Netlify is then the fallback.
+
 - All chips and lobby balances are in the contracts on the chain. None are on the host.
 - The host runs exactly one server process. The table's transactions leave from one key in a fixed order, so a second copy would break the table.
 
@@ -144,7 +146,7 @@ First do step 1 of section 5, because Netlify gives you the site name. Then, in 
 
 ## 6. The server image
 
-Every push to `main` that touches the server, `packages/shared` or `infra` runs the "Server image" workflow. It writes `ghcr.io/fabcrowd/telcoinpoker-server` with two tags: the full commit SHA and `latest`. Use the SHA.
+The image holds the server and the web app. Every push to `main` that touches the server, `web`, `packages/shared` or `infra` runs the "Server image" workflow. It writes `ghcr.io/fabcrowd/telcoinpoker-server` with two tags: the full commit SHA and `latest`. Use the SHA.
 
 The workflow does not run for a commit that touches none of those paths, and it does not wait for CI. So the version to deploy is the newest commit that has an image, with CI green on that commit. Both show on the repository's Actions page: take the newest successful "Server image" run and check the "CI" run of the same commit.
 
@@ -205,6 +207,58 @@ On 2026-12-22 the package could be pulled without a login, so the VPS needs no t
 
 If the certificate does not arrive, read `dc logs caddy`. The usual causes are a DNS record that is not visible yet and a closed port 80 or 443.
 
+## 7a. The web app on the API host
+
+The host can serve the web app too, in place of Netlify. The app is in the server image, and the `web` service runs it from there behind Caddy. Netlify stays connected and keeps building from `main`: it is the fallback. Until the DNS records change (below), visitors keep using Netlify.
+
+**What runs.** Caddy serves `WEB_SITE_ADDRESS`: `/admin` goes to the dashboard and everything else to `web:3000`. It sends `WEB_WWW_ADDRESS` on to `WEB_ORIGIN` with the same path. The `web` service publishes no port and has 512 MB of memory at most. Caddy writes each visitor's address into `X-Forwarded-For`, and `TRUST_EDGE_FORWARDED_FOR=1` tells the web app to pass it on to the API, so that the rate limits count visitors one by one. Do not add the web container to the server's `TRUSTED_PROXIES`.
+
+**Build values.** The public origins are written into the app when the image is built. They are in `infra/launch/web.env`, which the "Server image" workflow reads. A change there needs a new image. `SSR_SHARED_SECRET` is not in the image: the `web` service reads it from `infra/.env`.
+
+**First start** on a host that runs without it. The running tables are not touched.
+
+1. Find the newest commit that has an image, with CI green (section 6). On the host: `git pull`.
+2. In `infra/.env`, set `WEB_IMAGE=ghcr.io/fabcrowd/telcoinpoker-server:<SHA>`. Leave `WEB_SITE_ADDRESS` and `WEB_WWW_ADDRESS` out for now. An image from before the web app was added cannot run this service.
+3. `dc pull web`
+4. `dc up -d --no-deps web`, then `dc up -d --no-deps --force-recreate caddy`. Open game channels drop and the pages connect again.
+5. `dc ps web` must say `healthy`. If it does not, read `dc logs web`.
+
+`WEB_IMAGE` now holds the web app on this version: a later change of `SERVER_IMAGE` does not move it. At the next server update, remove the `WEB_IMAGE` line so that the web app follows the server again, or set it to the new SHA yourself.
+
+On a new host, `dc up -d` (section 7) starts it with everything else.
+
+**Test through Caddy before DNS points here.** Without the two address settings, the web app answers plain http under the name `web.localhost`. From your own computer:
+
+```
+curl -i -H "Host: web.localhost" http://<VPS address>/about
+curl -i -H "Host: www.web.localhost" http://<VPS address>/leaderboard
+curl -i -H "Host: web.localhost" http://<VPS address>/admin
+```
+
+The first answers 200 with a `Content-Security-Policy` header, the second 301 to `WEB_ORIGIN`, and the third 401. This connection is not encrypted, so send no password and no session cookie over it. A browser cannot make this test, and sign-in works only on the address in `WEB_ORIGIN`.
+
+**DNS records at Spaceship.** These replace the first two rows of section 4. The `api` record stays.
+
+| Type | Host | Value |
+|---|---|---|
+| A | `@` | the VPS's IPv4 address |
+| A | `www` | the VPS's IPv4 address |
+
+Remove the ALIAS (or CNAME) on `@` and the CNAME on `www` that point to Netlify. Add no AAAA record, for the same reason as for `api` (section 4). When `nslookup telcoinpoker.com` and `nslookup www.telcoinpoker.com` show the VPS, set these in `infra/.env` and run `dc up -d --no-deps caddy`:
+
+```
+WEB_SITE_ADDRESS=telcoinpoker.com
+WEB_WWW_ADDRESS=www.telcoinpoker.com
+```
+
+Caddy then gets the certificates, and the web app is unreachable over https until it has them. Do not set the two names before DNS points here: every failed try counts against Let's Encrypt's limits. Check `https://telcoinpoker.com`, the `www` redirect, a sign-in and `/admin`, and read `dc logs caddy` if a certificate does not arrive.
+
+**Update the web app alone**, without a restart of the table server: set `WEB_IMAGE` to the new SHA, then `dc pull web` and `dc up -d --no-deps web`. When the web app needs something new from the server, update the server first (section 9). While `WEB_IMAGE` is left out, the web app follows `SERVER_IMAGE`, and an update of the server replaces both.
+
+**Roll back.** Set `WEB_IMAGE` to the earlier SHA and run `dc up -d --no-deps web`.
+
+**Go back to Netlify.** At Spaceship, remove the two A records and put back the Netlify records of section 4. In `infra/.env`, remove `WEB_SITE_ADDRESS` and `WEB_WWW_ADDRESS` and run `dc up -d --no-deps caddy`. The API host needs no other change. Netlify keeps its own environment values (section 5), so a change in `infra/launch/web.env` or of `SSR_SHARED_SECRET` must be made there too.
+
 ## 8. Go-live checklist
 
 - [ ] `SERVER_IMAGE` names the SHA of the newest commit that has an image, and CI is green on that commit (section 6).
@@ -223,7 +277,7 @@ If the certificate does not arrive, read `dc logs caddy`. The usual causes are a
 
 **The admin dashboard.** Open https://telcoinpoker.com/admin. The browser asks for the user name and the password, `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `infra/.env` on the host (an empty user name accepts any). The page shows what needs attention, the tables, every registered player with their chips in the wallet, in the lobby and at the tables, the last 14 days and the test-TEL claims, and refreshes every 15 seconds. Somebody who signed in and never chose a username is not registered and is not listed.
 
-- The web app forwards `/admin` to the API host (`web/next.config.ts`), and Caddy forwards it to the `admin` service.
+- On Netlify, the web app forwards `/admin` to the API host (`web/next.config.ts`), and Caddy forwards it to the `admin` service. With the web app on the host (section 7a), Caddy forwards it on both names.
 - **Give chips.** "Give chips" beside a player sends test TEL from the gift wallet to that player's own wallet, at most 10,000,000 chips (1 TEL) at a time. The player then adds the chips to the lobby. Every gift is kept in the database table `admin_gifts` and shown on the page.
 - **Chips cannot be taken away**, and a balance cannot be set to a number. Only the owner of a wallet can move what is in it, and only the owner of a lobby balance can withdraw it. The contracts give the operator no such power, on purpose.
 - To turn giving on: `npm run launch:keygen` adds the key `gifts`, `npm run launch:fund-gifts -- --amount <TEL>` fills the wallet, and the key goes into `infra/.env` as `ADMIN_GIFT_KEY`. Then start the service again with the command below. The key must be this one, never the relayer's or the faucet's: two programs that send from one account get in each other's way. Without the key the page only shows things. It works on the testnet only.
@@ -327,7 +381,7 @@ A contract change needs a new deployment: new contracts, a new relayer and so a 
 
 17. On the host, copy the server file's lines over the same names in `infra/.env` and the bots file into `infra/.env.bots`. Set `ADMIN_GIFT_KEY` by hand from the new `gifts.key`. Then delete both files.
 18. `dc up -d`, then `dc --profile bots up -d bots`. Check `/readyz` (section 7, step 9).
-19. In Netlify, set `NEXT_PUBLIC_EARLIER_VAULTS` to the old `PlayerVault` address (several are separated by commas), and deploy again (section 5).
+19. In Netlify, set `NEXT_PUBLIC_EARLIER_VAULTS` to the old `PlayerVault` address (several are separated by commas), and deploy again (section 5). For the web app on the host, put the same line into `infra/launch/web.env`, merge it, and update the web app with the new image (section 7a).
 20. `npm run launch:status`. Proves: the new contracts, tables, seats, faucet and bots, with no problem found.
 
 **What players see afterwards**
