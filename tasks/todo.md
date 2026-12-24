@@ -77,7 +77,8 @@ Owner's words: "make a plan to build all of these leftovers ... build to full co
 - [x] The day's two proof failures, explained as one: Node 24.15.0 on Windows carries libuv 1.51.0, whose loopback TCP connect can overrun the stack and end the process silently with exit code 3221226505 (nodejs/node issue 63620; fixed in Node 24.16.0). Caught under instruments in two test workers and in the house-bots process; the "bots did not sit" run was the bots process dying. The proof runs now fail at once when a child process dies and name it (`adiri/src/table/browser/childWatch.ts`)
 - [ ] A failed real-chain open-table run prints the rescue command only when a seat is left; rake can stay in the ledger with nothing printed. Print the command on any failed real run (found by review, older than the child watch)
 - [ ] The owner's: upgrade Node on the Windows machine to 24.16.0 or later (`winget upgrade --id OpenJS.NodeJS.24` from an elevated prompt). CI and the server image run on Linux and are not affected
-- [ ] The owner's: Netlify has skipped every production build since 2026-12-23 08:32 UTC. Netlify bills 15 credits for each production deploy and none for a preview; the site made 48 production deploys in about 12 hours before the skipping began. Look at Team > Usage & billing
+- [x] Netlify skipped every production build from 2026-12-23 08:32 UTC: its free plan's 300 credits were used up by 48 production deploys at 15 each. The web app moved to the API host on 2026-12-24 (the `web` service of the Compose stack behind Caddy, DNS switched at Spaceship; `docs/LAUNCH.md` section 7a). A push publishes nothing now: the operator sets `WEB_IMAGE` on the host
+- [ ] Retire the fallback once the host has proved itself: delete the Netlify site, `netlify.toml` and the Netlify branch of `web/src/proxy.ts`, and the test that compares `netlify.toml` with the fixed headers
 
 ## Goal (owner, 2026-12-23): a player takes a bot's seat
 
