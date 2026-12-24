@@ -286,6 +286,15 @@ describe("useWalletSession sign-in", () => {
     expect(result.current.me).toEqual(ME);
   });
 
+  it("keeps a wallet that arrived after the page's first search", async () => {
+    const wallet = sharingWallet([ME.address]);
+    vi.mocked(resolveWallet).mockResolvedValueOnce({ provider: null, wallets: [] }).mockResolvedValue({ provider: wallet, wallets: [] });
+    const { result } = renderHook(() => useWalletSession(CONFIG, null));
+    await act(async () => undefined);
+    await act(() => result.current.signIn());
+    expect(result.current.provider).toBe(wallet);
+  });
+
   it("says to install a wallet once the search found none", async () => {
     vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] });
     const { result } = renderHook(() => useWalletSession(CONFIG, null));
