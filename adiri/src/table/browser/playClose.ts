@@ -84,7 +84,7 @@ export async function graceForOutsiders(reader: ChainReader, bots: readonly Addr
   }
 }
 
-/** True once no hand is open; a seat removed mid-hand is only marked leaving, so the server stays up until the hand ends. */
+/** True once no hand is open; the relayer cannot remove a seat in the open hand, so the server stays up until the hand ends. */
 export async function waitForNoHand(reader: ChainReader, maxMs: number = HAND_END_WAIT_MS): Promise<boolean> {
   const deadline = Date.now() + maxMs;
   while (Date.now() < deadline) {

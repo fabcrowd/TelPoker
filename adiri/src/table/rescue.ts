@@ -69,8 +69,9 @@ export function secondsToWait(state: RescueState): number {
 /**
  * The next call, in this order:
  * 1. A key still seated asks to leave. With a hand open it is marked leaving (and its turn can then be timed out at once); with none it is paid.
- *    With no hand open, every outside owner's seat is then dropped by the relayer key (`removeSeat`). Never during a hand: a marked
- *    seat can be timed out at once, so the outside player would lose its time to act (the audit reports that, see removeSeatProblems).
+ *    With no hand open, every outside owner's seat is then dropped by the relayer key (`removeSeat`). Never during a hand: the contract
+ *    refuses it for a dealt-in seat, and on an earlier deployment it marks the seat, which can then be timed out at once, so the
+ *    outside player would lose its time to act (the audit reports that, see removeSeatProblems).
  * 2.An open hand is moved on or voided as soon as the contract allows it: `timeout` in Betting, `voidHand` in the other phases
  *    (after the seed timeout in Opened, the settle timeout in Blinds, AwaitDeal and AwaitSettle; all in seconds). Until then, wait.
  * 3. With no hand open, each lobby balance is withdrawn by its owner.

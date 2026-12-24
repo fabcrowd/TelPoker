@@ -116,8 +116,9 @@ function leftByPlayer(input: AuditInput, log: ChainLog): boolean {
 }
 
 /**
- * `removeSeat` lets the relayer drop a seat on its own. On a seat dealt into the open hand and not yet folded it only marks the
- * seat as leaving, and the contract then accepts a timeout at once: the player is folded with no time to act. So it is a problem.
+ * `removeSeat` lets the relayer drop a seat on its own. The contract source refuses it for a seat in the open hand, but a
+ * deployment from before that change only marks such a seat as leaving and then accepts a timeout at once: the player is folded
+ * with no time to act. So on a seat dealt into the open hand and not yet folded it is a problem.
  */
 export function removeSeatProblems(input: AuditInput): string[] {
   const problems: string[] = [];

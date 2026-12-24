@@ -159,11 +159,22 @@ contract SliceHandler is Fixture {
     function removeSeat(uint8 t, uint8 seatSeed) external {
         uint32 table = _t(t);
         uint8 s = uint8(seatSeed % ledger.tableConfig(table).maxSeats);
+        // a seat in the open hand's snapshot must be refused with HandInProgress, and with nothing else
+        bool inHand;
+        uint64 id = ledger.openHandOf(table);
+        if (id != 0) {
+            (uint8[] memory seats,) = _seatsOf(id);
+            for (uint256 i = 0; i < seats.length; i++) {
+                if (seats[i] == s) inHand = true;
+            }
+        }
         vm.prank(relayer);
         try ledger.removeSeat(table, s) {
             leaves++;
-        } catch {
+            if (inHand) violation = 7;
+        } catch (bytes memory err) {
             rejected++;
+            if (inHand && bytes4(err) != TableVault.HandInProgress.selector) violation = 8;
         }
     }
 

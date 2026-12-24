@@ -187,11 +187,12 @@ contract HandLedger is TableVault {
         h.phase = BLINDS;
         h.lastProgress = uint64(block.timestamp);
         emit HandStarted(handId, playerSeeds);
-        uint256 fee = tables[h.table].cfg.handFee;
+        Table storage t = tables[h.table];
+        uint256 fee = t.cfg.handFee;
         if (fee > 0) {
             // openHand only snapshots seats whose stack is above the fee, so this cannot underflow.
             for (uint256 i = 0; i < n; i++) {
-                tables[h.table].seats[h.pos[i].seat].stack -= uint128(fee);
+                t.seats[h.pos[i].seat].stack -= uint128(fee);
             }
             h.fee = uint128(fee);
             emit HandFeeCharged(handId, fee, uint8(n));
@@ -209,9 +210,10 @@ contract HandLedger is TableVault {
         uint8 idx = small ? sb : (sb + 1) % n;
         Pos storage p = h.pos[idx];
         if (p.seat != seat) revert WrongBlindSeat();
-        TableConfig storage c = tables[h.table].cfg;
+        Table storage t = tables[h.table];
+        TableConfig storage c = t.cfg;
         uint128 blind = small ? c.smallBlind : c.bigBlind;
-        Seat storage s = tables[h.table].seats[seat];
+        Seat storage s = t.seats[seat];
         uint128 amount = blind < s.stack ? blind : s.stack;
         s.stack -= amount;
         p.committed += amount;
@@ -579,7 +581,7 @@ contract HandLedger is TableVault {
         }
         h.phase = AWAIT_DEAL;
         h.betToMatch = 0;
-        h.lastRaise = tables[h.table].cfg.bigBlind;
+        h.lastRaise = t.cfg.bigBlind;
         h.actedMask = 0;
         for (uint8 i = 0; i < n; i++) {
             h.pos[i].street = 0;
