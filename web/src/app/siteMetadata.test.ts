@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GROUND_COLOR, OG_IMAGE, siteMetadata } from "../lib/site";
-import { MARK_LIGHT, MARK_SHADE } from "./BrandMark";
+import { MARK_LIGHT, MARK_SHADE, MARK_SIDE } from "./BrandMark";
 import manifest from "./manifest";
 import robots from "./robots";
 import sitemap from "./sitemap";
@@ -67,8 +67,9 @@ describe("robots, sitemap and manifest", () => {
     const logo = (name: string): string => resolve(process.cwd(), "../docs/design/brand", name);
     for (const file of [publicFile("/favicon.svg"), logo("mark-brass-on-ink.svg"), logo("lockup-horizontal-brass-on-ink.svg"), logo("lockup-stacked-brass-on-ink.svg")]) {
       const svg = readFileSync(file, "utf8");
-      expect(svg, file).toContain(`d="${MARK_SHADE}"`);
-      expect(svg, file).toContain(`d="${MARK_LIGHT}"`);
+      // One run of three paths: the whole spade, the side in shade drawn on it, then the lid and the stem. Another order hides a face.
+      expect(svg, file).toContain(`<path fill="#e9b44c" d="${MARK_SHADE}"/><path fill="#c9963a" d="${MARK_SIDE}"/><path fill="#f6d48a" d="${MARK_LIGHT}"/>`);
+      expect(svg.match(/<path /g), file).toHaveLength(file.includes("lockup") ? 4 : 3);
     }
   });
 
