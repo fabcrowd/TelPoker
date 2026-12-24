@@ -14,7 +14,7 @@ vi.mock("../../lib/chat/useChat", () => ({ useChat: () => mocks.chat }));
 import { TablePage } from "./TablePage";
 
 const msg = (id: number): ChatMessageView => ({ id, username: "bob", country: "NL", bot: false, text: `m${id}`, sentAt: "2026-12-22T12:00:00.000Z" });
-const chat = (ids: number[], phase: Chat["phase"] = "on"): Chat => ({ phase, live: true, messages: ids.map(msg), connected: 2, you: "signed-out", moderator: false, send: async () => null, moderate: async () => null });
+const chat = (ids: number[], phase: Chat["phase"] = "on"): Chat => ({ phase, live: true, messages: ids.map(msg), historyTop: 0, connected: 2, you: "signed-out", moderator: false, send: async () => null, moderate: async () => null });
 const settle = (): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(100)));
 
 beforeEach(() => {
@@ -84,6 +84,21 @@ describe("the chat at a table", () => {
     expect(screen.getByTestId(`seat-${seated.seat}-speech`).textContent).toBe("nice hand well...");
     await settle();
     expect(screen.getByTestId("drawer-panel-chat").hidden).toBe(false);
+  });
+
+  it("makes no bubble for what a history load brought, and one for what comes live after it", async () => {
+    const seated = tableState().seats[0]!;
+    const said = (id: number): ChatMessageView => ({ ...msg(id), username: seated.username });
+    const page = render(<TablePage tableId={1} />);
+    await settle();
+    mocks.chat = { ...chat([]), messages: [msg(1), said(2)], historyTop: 2 };
+    page.rerender(<TablePage tableId={1} />);
+    await settle();
+    expect(document.querySelectorAll('[data-testid$="-speech"]')).toHaveLength(0);
+    mocks.chat = { ...chat([]), messages: [msg(1), said(2), said(3)], historyTop: 2 };
+    page.rerender(<TablePage tableId={1} />);
+    await settle();
+    expect(screen.getByTestId(`seat-${seated.seat}-speech`).textContent).toBe("m3");
   });
 
   it.each(["off", "loading"] as const)("has no tab, no button and no panel while the chat is %s", async (phase) => {

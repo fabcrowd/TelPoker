@@ -211,7 +211,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
 
   const username = session.me?.profile?.username ?? null;
   const { chat, shown: chatShown, unread, markRead, hidden, hide, showAll } = useChatRoom(username, drawerOpen && drawerTab === "chat");
-  const speech = useSpeech(chatShown, chat.phase === "on");
+  const speech = useSpeech(chatShown, chat.phase === "on", chat.historyTop);
   const mySeatView = state && username ? state.seats.find((s) => s.username === username) : undefined;
   const mySeat = mySeatView?.seat ?? null;
   useTurnTitle(mySeat !== null && state?.hand?.turn?.seat === mySeat && state.hand.turn.received !== true);

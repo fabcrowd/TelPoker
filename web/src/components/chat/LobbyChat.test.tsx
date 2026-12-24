@@ -1,7 +1,9 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import type { ChatEvent, ChatMessageView, ChatView, MyAccount } from "@telcoinpoker/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../lib/api";
+import { HIDDEN_RELOAD_MS, HISTORY_TIMEOUT_MS, useChat } from "../../lib/chat/useChat";
+import { useSpeech } from "../../lib/chat/useSpeech";
 
 const api = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock("../../lib/api", async (original) => ({ ...(await original<object>()), apiRequest: api.request }));
@@ -32,7 +34,8 @@ let current: ChatView | Error;
 const settle = (ms = 0): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const texts = (): (string | null | undefined)[] => screen.queryAllByTestId("chat-message").map((m) => m.querySelector("p")?.textContent);
 const socket = (): FakeSocket => FakeSocket.all.at(-1) as FakeSocket;
-const gets = (): number => api.request.mock.calls.filter(([, o]) => o === undefined).length;
+type Options = { method?: string; body?: { text: string }; timeoutMs?: number };
+const gets = (): number => api.request.mock.calls.filter(([, o]) => (o as Options | undefined)?.method === undefined).length;
 
 const expand = (): void => void fireEvent.click(screen.getByTestId("lobby-chat-open"));
 async function open(account: MyAccount | null = me, whole = true): Promise<void> {
@@ -56,8 +59,8 @@ beforeEach(() => {
   localStorage.clear();
   current = view();
   api.request.mockReset();
-  api.request.mockImplementation(async (_path: string, options?: { body: { text: string } }) => {
-    if (options !== undefined) return { data: msg(9, "alice", options.body.text) };
+  api.request.mockImplementation(async (_path: string, options?: Options) => {
+    if (options?.method === "POST") return { data: msg(9, "alice", options.body?.text) };
     if (current instanceof Error) throw current;
     return { data: current };
   });
@@ -133,7 +136,7 @@ describe("LobbyChat", () => {
     await open();
     await write("see https://x.io");
     expect(screen.getByTestId("chat-problem").textContent).toBe("Links are not allowed in the chat.");
-    expect(api.request).not.toHaveBeenCalledWith("/api/chat", expect.anything());
+    expect(api.request).not.toHaveBeenCalledWith("/api/chat", expect.objectContaining({ method: "POST" }));
     api.request.mockRejectedValueOnce(new ApiError("RATE_LIMITED", "Too fast.", 429));
     await write("hello");
     expect(screen.getByTestId("chat-problem").textContent).toBe("Too fast.");
@@ -226,5 +229,176 @@ describe("LobbyChat", () => {
     await settle();
     expect(api.request).toHaveBeenLastCalledWith("/api/chat/moderate", { method: "POST", body: { id: 1, action: "remove" } });
     expect(texts()).toEqual([]);
+  });
+});
+
+describe("a chat connection that died without saying so", () => {
+  const online = (): void => void act(() => void window.dispatchEvent(new Event("online")));
+  const turn = (to: DocumentVisibilityState): void => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue(to);
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  };
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("loads the history and opens a new socket when the network returns", async () => {
+    await open();
+    const first = socket();
+    const closed = vi.spyOn(first, "close");
+    const before = gets();
+    current = view({ messages: [msg(1), msg(2)] });
+    online();
+    await settle();
+    expect(gets()).toBe(before + 1);
+    expect(FakeSocket.all).toHaveLength(2);
+    expect(closed).toHaveBeenCalled();
+    expect(screen.queryByText(/Connecting to the chat/)).toBeNull();
+    act(() => socket().onopen?.());
+    await settle();
+    act(() => socket().emit({ type: "message", message: msg(3) }));
+    act(() => first.emit({ type: "message", message: msg(8) }));
+    expect(texts()).toEqual(["m1", "m2", "m3"]);
+    await settle(60_000);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("does the same when the page comes back after a long time hidden, and nothing after a short one", async () => {
+    await open();
+    const before = gets();
+    turn("hidden");
+    await settle(5_000);
+    turn("visible");
+    await settle();
+    expect([gets(), FakeSocket.all.length]).toEqual([before, 1]);
+    turn("hidden");
+    await settle(HIDDEN_RELOAD_MS + 1_000);
+    turn("visible");
+    await settle();
+    expect([gets(), FakeSocket.all.length]).toEqual([before + 1, 2]);
+  });
+
+  it("opens one socket when a second reason to reload comes while the history is on its way", async () => {
+    await open();
+    online();
+    online();
+    await settle();
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("does not try a second time on the timer of an earlier loss", async () => {
+    await open();
+    act(() => socket().onclose?.());
+    online();
+    await settle(60_000);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("leaves the unread count where it was", async () => {
+    current = view({ messages: [msg(1)] });
+    await open(me, false);
+    act(() => socket().emit({ type: "message", message: msg(2) }));
+    current = view({ messages: [msg(1), msg(2)] });
+    online();
+    await settle();
+    expect(FakeSocket.all).toHaveLength(2);
+    expect(screen.getByTestId("chat-unread").textContent).toBe("1");
+  });
+
+  /** A history request on a dead connection: nothing ends it but the caller's own limit. */
+  const stall = (): void =>
+    void api.request.mockImplementationOnce(
+      (_path: string, options?: Options) =>
+        new Promise((_, reject) => {
+          if (options?.timeoutMs !== undefined) setTimeout(() => reject(new ApiError("NETWORK", "Timed out.", 0)), options.timeoutMs);
+        }),
+    );
+  async function room(): Promise<{ current: ReturnType<typeof useChat> }> {
+    const { result } = renderHook(() => useChat(null));
+    await settle();
+    act(() => socket().onopen?.());
+    await settle();
+    return result;
+  }
+
+  it.each([
+    ["never answers", stall, HISTORY_TIMEOUT_MS],
+    ["is rejected", (): void => void api.request.mockRejectedValueOnce(new ApiError("NETWORK", "Offline.", 0)), 0],
+  ] as const)("shows the loss and tries again on one timer when a reload's history %s", async (_name, fail, wait) => {
+    const chat = await room();
+    fail();
+    online();
+    await settle(wait);
+    expect(chat.current.live).toBe(false);
+    expect(vi.getTimerCount()).toBe(1);
+    const before = gets();
+    await settle(1000);
+    expect(gets()).toBe(before + 1);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("limits the first history load too", async () => {
+    stall();
+    renderHook(() => useChat(null));
+    await settle(HISTORY_TIMEOUT_MS + 1000);
+    expect(gets()).toBe(2);
+    expect(FakeSocket.all).toHaveLength(1);
+  });
+
+  it("keeps the old socket until the history is in, and shows what it brought once", async () => {
+    await open();
+    const first = socket();
+    const closed = vi.spyOn(first, "close");
+    let answer: (value: { data: ChatView }) => void = () => undefined;
+    api.request.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    online();
+    act(() => first.emit({ type: "message", message: msg(2) }));
+    expect(texts()).toEqual(["m1", "m2"]);
+    expect(closed).not.toHaveBeenCalled();
+    await act(async () => answer({ data: view({ messages: [msg(1), msg(2)] }) }));
+    expect(closed).toHaveBeenCalled();
+    expect(FakeSocket.all).toHaveLength(2);
+    expect(texts()).toEqual(["m1", "m2"]);
+  });
+
+  it("opens one socket when the old one is lost while the history is on its way", async () => {
+    await open();
+    let answer: (value: { data: ChatView }) => void = () => undefined;
+    api.request.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    online();
+    act(() => socket().onclose?.());
+    await act(async () => answer({ data: view() }));
+    await settle(60_000);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+
+  it("stops listening when the chat leaves the page", async () => {
+    const removed = vi.spyOn(window, "removeEventListener");
+    await open();
+    cleanup();
+    expect(removed).toHaveBeenCalledWith("online", expect.any(Function));
+    const before = gets();
+    turn("hidden");
+    await settle(HIDDEN_RELOAD_MS + 1_000);
+    turn("visible");
+    online();
+    await settle();
+    expect(gets()).toBe(before);
+  });
+
+  it("makes no speech bubble for what a reload brought, only for what arrives live", async () => {
+    const { result } = renderHook(() => {
+      const chat = useChat(null);
+      return useSpeech(chat.messages, chat.phase === "on", chat.historyTop);
+    });
+    await settle();
+    act(() => socket().onopen?.());
+    await settle();
+    expect(result.current.size).toBe(0);
+    current = view({ messages: [msg(1), msg(2)] });
+    act(() => socket().onclose?.());
+    await settle(1000);
+    expect(gets()).toBe(3);
+    expect(result.current.size).toBe(0);
+    act(() => socket().emit({ type: "message", message: msg(3, "carol") }));
+    expect([...result.current.values()].map((m) => m.id)).toEqual([3]);
   });
 });
