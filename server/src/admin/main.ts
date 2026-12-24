@@ -41,6 +41,7 @@ const reader =
   env.chain === null || chain === null || writer === null
     ? null
     : startChainReader({ db: writer, source: connectChainSource(chain, env.chain.rpcUrl), vault: env.chain.vault, log });
+if (env.chain !== null && writer === null) log("it needs WEB_ORIGIN", "the chain reader is off");
 
 const app = buildAdminApp({
   db,

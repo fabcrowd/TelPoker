@@ -71,7 +71,7 @@ afterEach(async () => {
   for (const r of readers) await r.stop();
   await db.close();
 });
-function start(over: { sleep?: (ms: number) => Promise<void> } = {}): ChainReader {
+function start(over: { sleep?: (ms: number) => Promise<void>; now?: () => number } = {}): ChainReader {
   const reader = startChainReader({
     db, source: node, vault: VAULT, roundMs: 1_000_000, now: () => 1_790_000_500_000,
     log: (reason, msg) => void lines.push(`${msg}: ${reason}`),
@@ -107,6 +107,38 @@ describe("the deployment block", () => {
     await reader.round();
     expect((await readCursor(db, VAULT))?.firstBlock).toBe(150n);
   });
+
+  it("is asked for again when the vault still named no ledger beside its TableVaultSet", async () => {
+    let asked = 0;
+    node.addresses = async () => ({ ledger: asked++ === 0 ? `0x${"0".repeat(40)}` : LEDGER, registry: REGISTRY });
+    const reader = start();
+    await reader.round();
+    expect(await readCursor(db, VAULT)).toBeNull();
+    await reader.round();
+    expect(await readCursor(db, VAULT)).toMatchObject({ ledger: LEDGER, firstBlock: 50n });
+  });
+
+  it("is looked for at the pace of the receipt reads", async () => {
+    node.headBlock = 25_100n;
+    node.chain = [];
+    await start().round();
+    expect(node.ranges).toHaveLength(3);
+    expect(sleeps).toEqual([125, 125]);
+  });
+
+  it("is looked for in at most 100 ranges a round, going on in the next", async () => {
+    node.headBlock = 1_500_000n;
+    node.chain = [vaultSet(1_200_000n)];
+    const reader = start();
+    await reader.round();
+    expect(node.ranges).toHaveLength(100);
+    expect(await readCursor(db, VAULT)).toBeNull();
+    expect(lines).toEqual([]);
+    node.ranges = [];
+    await reader.round();
+    expect(node.ranges[0]).toEqual([1_000_000n, 1_009_999n, 1]);
+    expect((await readCursor(db, VAULT))?.firstBlock).toBe(1_200_000n);
+  });
 });
 
 describe("ranges", () => {
@@ -126,6 +158,15 @@ describe("ranges", () => {
     await reader.round();
     expect(node.ranges).toHaveLength(before);
     expect(lines).toEqual([]);
+  });
+
+  it("say when the node was last asked, also with nothing new to read", async () => {
+    let clock = 1_790_000_500_000;
+    const reader = start({ now: () => clock });
+    await reader.round();
+    clock += 60_000;
+    await reader.round();
+    expect((await readCursor(db, VAULT))?.readAt).toEqual(new Date(clock));
   });
 
   it("are halved within the round when the node refuses one as too large", async () => {

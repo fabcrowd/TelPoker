@@ -47,7 +47,7 @@ export async function seedChainPreview(db: Db, vault: string, now: number = Date
     for (let i = 0; i < 2 + (day % 3); i++) {
       const handId = BigInt(++hand);
       const owners = [player(hand), player(hand + 1), player(hand + 2)];
-      tx(RELAYER, [{ event: "HandOpened", tableId: 1, handId, owners }]);
+      tx(RELAYER, [{ event: "HandOpened", tableId: hand % 3 === 0 ? 2 : 1, handId, owners }]);
       tx(RELAYER, [{ event: "HandStarted", handId }, { event: "HandFeeCharged", handId, amount: 3n * FEE }]);
       tx(RELAYER, [{ event: "BlindPosted", handId, seat: 0, amount: 1n * CHIP }]);
       tx(RELAYER, [{ event: "BlindPosted", handId, seat: 1, amount: 2n * CHIP }]);

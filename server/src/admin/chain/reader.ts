@@ -10,6 +10,7 @@ const ROUND_MS = 30_000;
 const SEARCH_SPAN = 10_000n;
 const READ_SPAN = 2_000n;
 const RANGES_PER_ROUND = 20;
+const SEARCH_RANGES_PER_ROUND = 100;
 /** The RPC is shared with the tables, and its limit is not known. */
 const FILL_CALLS_PER_SECOND = 8;
 const FILL_CALLS_PER_ROUND = 200;
@@ -61,18 +62,21 @@ export function startChainReader({ db, source, vault: address, log, now = Date.n
     const { ledger, registry } = await source.addresses(vault);
     const head = await source.head();
     let span = SEARCH_SPAN;
-    while (searchFrom <= head && !stopped) {
+    for (let ranges = 0; ranges < SEARCH_RANGES_PER_ROUND && searchFrom <= head && !stopped; ranges++) {
+      if (ranges > 0) await sleep(1000 / FILL_CALLS_PER_SECOND);
       const got = await read([vault], searchFrom, head, span);
       span = got.span;
       const set = got.logs.find((l) => decodeLog("vault", l)?.event === "TableVaultSet");
-      if (set !== undefined && ledger !== NO_ADDRESS) {
+      if (set !== undefined) {
+        // The addresses were read before the vault had its ledger: stay on this range, so the next round asks again.
+        if (ledger === NO_ADDRESS) return null;
         const cursor = { vault, ledger, registry, firstBlock: set.blockNumber, nextBlock: set.blockNumber, headBlock: head, readAt: new Date(now()) };
         await writeRange(db, cursor, []);
         return cursor;
       }
       searchFrom = got.to + 1n;
     }
-    if (!stopped && !saidNotFound) {
+    if (searchFrom > head && !stopped && !saidNotFound) {
       saidNotFound = true;
       log(`no TableVaultSet event of ${vault} up to block ${head}`, "the chain reader found no deployment yet");
     }

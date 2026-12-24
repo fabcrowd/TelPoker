@@ -35,15 +35,62 @@ export interface Figures {
   senders: number;
   gas: string;
   fee: string;
+  /** Per transaction with a receipt, in wei. Null when none has one. */
+  feeAverage: string | null;
   events: number;
   /** By event name: how many, and the sum of their amounts in wei. */
   byEvent: ReadonlyMap<string, { n: number; wei: string }>;
-  kinds: { kind: string; n: number }[];
+  kinds: Kind[];
+  tables: Table[];
   /** The sender of the most transactions. */
   relayer: { sender: string; fee: string } | null;
   dealt: number;
   /** Oldest first, today last. */
   days: Day[];
+}
+
+export interface Kind {
+  kind: string;
+  n: number;
+  /** Of all transactions, in percent with one decimal. */
+  share: string;
+  receipts: number;
+  /** Null when no transaction of the kind has a receipt. */
+  gasAverage: string | null;
+  gas: string;
+  fee: string;
+}
+
+export interface Table {
+  table: string;
+  opened: number;
+  settled: number;
+  voided: number;
+  rake: string;
+  fees: string;
+  players: number;
+}
+
+/** A hand's later events carry no table: they are joined to the hand's HandOpened. */
+async function perTable(db: Db, vault: string): Promise<Table[]> {
+  const [hands, players] = await Promise.all([
+    db.query<Omit<Table, "players">>(
+      `select o.table_id::text as "table", count(*) filter (where l.event = 'HandOpened')::int as opened,
+         count(*) filter (where l.event = 'HandSettled')::int as settled, count(*) filter (where l.event = 'HandVoided')::int as voided,
+         coalesce(sum(l.amount) filter (where l.event = 'HandSettled'), 0)::text as rake,
+         coalesce(sum(l.amount) filter (where l.event = 'HandFeeCharged'), 0)::text as fees
+       from admin_chain_logs o join admin_chain_logs l on l.vault = o.vault and l.hand_id = o.hand_id
+       where o.vault = $1 and o.event = 'HandOpened' group by o.table_id order by o.table_id`,
+      [vault],
+    ),
+    db.query<{ table: string; n: number }>(
+      `select o.table_id::text as "table", count(distinct p.player)::int as n
+       from admin_chain_logs o join admin_chain_hand_players p on p.vault = o.vault and p.hand_id = o.hand_id
+       where o.vault = $1 and o.event = 'HandOpened' group by o.table_id`,
+      [vault],
+    ),
+  ]);
+  return hands.map((h) => ({ ...h, players: players.find((p) => p.table === h.table)?.n ?? 0 }));
 }
 
 /** Read most recently first. The reader makes its tables, so they may not be there. */
@@ -100,10 +147,11 @@ async function perDay(db: Db, vault: string, now: number): Promise<Day[]> {
 }
 
 export async function figures(db: Db, vault: string, now: number): Promise<Figures> {
-  const [totals, events, kinds, relayer, dealt, days] = await Promise.all([
-    db.query<{ txs: number; waiting: number; untimed: number; senders: number; gas: string; fee: string }>(
+  const [totals, events, kinds, relayer, dealt, days, tables] = await Promise.all([
+    db.query<{ txs: number; waiting: number; untimed: number; senders: number; gas: string; fee: string; feeAverage: string | null }>(
       `select count(*)::int as txs, count(*) filter (where sender is null)::int as waiting, count(*) filter (where block_time is null)::int as untimed,
-         count(distinct sender)::int as senders, coalesce(sum(gas_used), 0)::text as gas, coalesce(sum(fee_wei), 0)::text as fee
+         count(distinct sender)::int as senders, coalesce(sum(gas_used), 0)::text as gas, coalesce(sum(fee_wei), 0)::text as fee,
+         round(avg(fee_wei))::text as "feeAverage"
        from admin_chain_txs where vault = $1`,
       [vault],
     ),
@@ -111,7 +159,12 @@ export async function figures(db: Db, vault: string, now: number): Promise<Figur
       "select event, count(*)::int as n, coalesce(sum(amount), 0)::text as wei from admin_chain_logs where vault = $1 group by event",
       [vault],
     ),
-    db.query<{ kind: string; n: number }>("select kind, count(*)::int as n from admin_chain_txs where vault = $1 group by kind order by n desc, kind", [vault]),
+    db.query<Kind>(
+      `select kind, count(*)::int as n, round(count(*) * 100.0 / sum(count(*)) over (), 1)::text as share, count(sender)::int as receipts,
+         round(avg(gas_used))::text as "gasAverage", coalesce(sum(gas_used), 0)::text as gas, coalesce(sum(fee_wei), 0)::text as fee
+       from admin_chain_txs where vault = $1 group by kind order by n desc, kind`,
+      [vault],
+    ),
     db.query<{ sender: string; fee: string }>(
       `select sender, coalesce(sum(fee_wei), 0)::text as fee from admin_chain_txs where vault = $1 and sender is not null
        group by sender order by count(*) desc, sender limit 1`,
@@ -119,6 +172,7 @@ export async function figures(db: Db, vault: string, now: number): Promise<Figur
     ),
     db.query<{ n: number }>("select count(distinct player)::int as n from admin_chain_hand_players where vault = $1", [vault]),
     perDay(db, vault, now),
+    perTable(db, vault),
   ]);
   const [t] = totals;
   if (t === undefined) throw new Error("the chain totals query gave no row");
@@ -130,5 +184,6 @@ export async function figures(db: Db, vault: string, now: number): Promise<Figur
     relayer: relayer[0] ?? null,
     dealt: dealt[0]?.n ?? 0,
     days,
+    tables,
   };
 }
