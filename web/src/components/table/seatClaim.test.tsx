@@ -22,6 +22,10 @@ vi.mock("../../lib/table/signing", async (load) => {
 import { newClaimId } from "../../lib/table/seatClaim";
 import { TablePage } from "./TablePage";
 import { useSeatClaim } from "./useSeatClaim";
+import { setDisplayChain } from "../../lib/unit";
+
+// The amounts here are asserted in TEL: name a chain that shows TEL, or the page takes chips from the config.
+setDisplayChain(731);
 
 const TEL = 10n ** 18n;
 const ADDRESS = "0x00000000000000000000000000000000000000d4";

@@ -14,6 +14,10 @@ vi.mock("../../lib/table/useTableSocket", () => ({ useTableSocket: () => socket 
 vi.mock("../../lib/table/useTxList", () => ({ useTxList: () => ({ txs: [], run: mocks.deposit, runOutcome: vi.fn() }) }));
 import { ApiError } from "../../lib/api";
 import { TablePage } from "./TablePage";
+import { setDisplayChain } from "../../lib/unit";
+
+// The amounts here are asserted in TEL: name a chain that shows TEL, or the page takes chips from the config.
+setDisplayChain(731);
 
 const TEL = 10n ** 18n;
 const ADDRESS = "0x00000000000000000000000000000000000000d4";

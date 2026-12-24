@@ -21,7 +21,7 @@ import { useWakeLock } from "../../lib/table/useWakeLock";
 import { renewSessionKey } from "../../lib/table/renewKey";
 import { exactLabel } from "../../lib/table/amounts";
 import { needsRenewal } from "../../lib/table/sessionKey";
-import { unitName } from "../../lib/unit";
+import { displayChainKnown, setDisplayChain, unitName } from "../../lib/unit";
 import { useTableSettings } from "../../lib/table/settings";
 import { FLAT_QUERY, PHONE_QUERY } from "../../lib/table/layout";
 import { heldForOthers } from "../../lib/table/topUp";
@@ -121,18 +121,20 @@ function useButtonRequest() {
   return { waiting: request !== 0, slow: useSilentWallet(asked), run, done };
 }
 
-export function TablePage({ tableId, initialMe = null }: { tableId: number; initialMe?: MyAccount | null }) {
+export function TablePage({ tableId, initialMe = null, meKnown = true }: { tableId: number; initialMe?: MyAccount | null; meKnown?: boolean }) {
   const mounted = useMounted();
   return (
     <div className={`tp ${styles.shell}`} data-testid="table-page">
-      {mounted ? <LiveTable tableId={tableId} initialMe={initialMe} /> : <p className="t-small c-3" style={{ padding: 24 }} data-testid="table-loading">Loading the table...</p>}
+      {mounted ? <LiveTable tableId={tableId} initialMe={initialMe} meKnown={meKnown} /> : <p className="t-small c-3" style={{ padding: 24 }} data-testid="table-loading">Loading the table...</p>}
     </div>
   );
 }
 
-function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccount | null }) {
+function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe: MyAccount | null; meKnown: boolean }) {
   const reconnectRef = useRef<() => void>(() => undefined);
   const { config, error: configLoadError, remembered, reload: reloadConfig } = useTableConfig(tableId, () => reconnectRef.current());
+  // The server may not have read the chain for this page load: set while rendering, so no child formats amounts before it.
+  if (config !== null && !displayChainKnown()) setDisplayChain(config.chainId);
   const configError = remembered ? REMEMBERED_CONFIG_TEXT : configLoadError;
   const [sitSeat, setSitSeat] = useState<number | null>(null);
   const [sitting, setSitting] = useState<number | null>(null);
@@ -163,7 +165,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     };
   }, []);
 
-  const session = useWalletSession(config, initialMe, remembered);
+  const session = useWalletSession(config, initialMe, remembered, meKnown);
   const { chain, account, sessionKey, refresh } = session;
   const probes = useMemo(() => (config ? viewProbes(config) : {}), [config]);
   const onSettled = useCallback(() => void refresh(), [refresh]);

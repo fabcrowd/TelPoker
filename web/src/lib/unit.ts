@@ -10,6 +10,8 @@ export function setDisplayChain(chainId: number | null): void {
   tableChain = chainId;
 }
 
+export const displayChainKnown = (): boolean => tableChain !== null;
+
 export const displayUnit = (): DisplayUnit => displayUnitFor(tableChain);
 
 /** True while amounts are shown in something else than TEL, which is what a wallet shows. */

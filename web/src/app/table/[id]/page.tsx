@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { TablePage } from "../../../components/table/TablePage";
 import { TABLE_ID_PATTERN, tableTitle } from "../../../lib/pageTitles";
-import { getMe } from "../../../lib/server-api";
+import { getMeIfKnown } from "../../../lib/server-api";
 import "../lamplight.css";
 
 export const dynamic = "force-dynamic";
@@ -16,6 +16,7 @@ export default async function TableRoute({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const table = TABLE_ID_PATTERN.test(id) ? Number(id) : null;
   if (table === null) notFound();
-  // The server already knows who is signed in; passing it down means the browser never asks /api/me (and never logs a 401).
-  return <TablePage tableId={table} initialMe={await getMe()} />;
+  // The server already knows who is signed in; passing it down means the browser asks /api/me only when the server could not (and so logs no 401).
+  const { me, known } = await getMeIfKnown();
+  return <TablePage tableId={table} initialMe={me} meKnown={known} />;
 }

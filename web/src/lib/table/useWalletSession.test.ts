@@ -136,6 +136,82 @@ describe("useWalletSession forgets what it read for an account it leaves", () =>
   });
 });
 
+describe("useWalletSession when the server could not say who is signed in", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  const signedInAnswer = (): Response => new Response(JSON.stringify({ success: true, data: ME }));
+  const signedOutAnswer = (): Response => new Response(JSON.stringify({ success: false, error: { code: "UNAUTHENTICATED", message: "no" } }), { status: 401 });
+  const down = (): Promise<Response> => Promise.reject(new Error("down"));
+  const tick = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  async function opened(answer: () => Response | Promise<Response>, serviceDown = false, known = false) {
+    vi.useFakeTimers();
+    const fetcher = vi.fn(async (_input: unknown, _init?: unknown) => answer());
+    vi.stubGlobal("fetch", fetcher);
+    vi.mocked(resolveWallet).mockResolvedValue({ provider: sharingWallet([ME.address]), wallets: [] });
+    const { result } = renderHook(() => useWalletSession(CONFIG, null, serviceDown, known));
+    await tick();
+    const asked = (): number => fetcher.mock.calls.filter(([input]) => String(input).endsWith("/api/me")).length;
+    return { result, asked, fetcher };
+  }
+
+  it("asks the browser's own /api/me once and takes the account", async () => {
+    const { result, asked } = await opened(signedInAnswer);
+    expect(asked()).toBe(1);
+    expect(result.current.me).toEqual(ME);
+    await tick(20_000);
+    expect(asked()).toBe(1);
+  });
+
+  it("stops asking when the visitor is signed out", async () => {
+    const { result, asked } = await opened(signedOutAnswer);
+    expect(asked()).toBe(1);
+    await tick(20_000);
+    expect(asked()).toBe(1);
+    expect(result.current.me).toBeNull();
+  });
+
+  it("asks again at the next tick after a failure", async () => {
+    let failing = true;
+    const { result, asked } = await opened(() => (failing ? down() : signedInAnswer()));
+    expect(asked()).toBe(1);
+    expect(result.current.me).toBeNull();
+    failing = false;
+    await tick(8000);
+    expect(asked()).toBe(2);
+    expect(result.current.me).toEqual(ME);
+  });
+
+  it("never has two requests at once", async () => {
+    const { asked } = await opened(() => new Promise<Response>(() => undefined));
+    await tick(20_000);
+    expect(asked()).toBe(1);
+  });
+
+  it("does not ask when the server did know", async () => {
+    const { asked } = await opened(signedInAnswer, false, true);
+    await tick(20_000);
+    expect(asked()).toBe(0);
+  });
+
+  it("does not ask while the service is down", async () => {
+    const { asked } = await opened(signedInAnswer, true);
+    await tick(20_000);
+    expect(asked()).toBe(0);
+  });
+
+  it("stops asking once another wallet is chosen, and drops the answer in flight", async () => {
+    let answer: (r: Response) => void = () => undefined;
+    const { result, asked } = await opened(() => new Promise<Response>((done) => void (answer = done)));
+    const first = answer;
+    await act(async () => result.current.chooseWallet("other.rdns"));
+    first(signedInAnswer());
+    await tick(20_000);
+    expect(result.current.me).toBeNull();
+    expect(asked()).toBe(1);
+  });
+});
+
 describe("useWalletSession sign-in", () => {
   it("pressed before the search for wallets has ended, waits for it and signs in", async () => {
     const wallet: Eip1193Provider = {

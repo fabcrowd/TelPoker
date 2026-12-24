@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import { notFound } from "next/navigation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "../../app/login/page";
 import PlayerPage from "../../app/players/[username]/page";
@@ -48,6 +49,16 @@ describe("a player's profile", () => {
     expect(screen.getByText("Netherlands · Member since December 20, 2026")).toBeTruthy();
     expect(screen.getByRole("link", { name: "All time" }).getAttribute("href")).toBe("/players/night_owl?period=all");
     expect(screen.queryByText(BOT_LINE)).toBeNull();
+  });
+
+  it("is not found, without asking the API, for a name longer than the rules allow", async () => {
+    vi.mocked(serverApi).mockClear();
+    vi.mocked(notFound).mockImplementationOnce(() => {
+      throw new Error("NEXT_NOT_FOUND");
+    });
+    const page = PlayerPage({ params: Promise.resolve({ username: "x".repeat(17) }), searchParams: Promise.resolve({}) });
+    await expect(page).rejects.toThrow("NEXT_NOT_FOUND");
+    expect(serverApi).not.toHaveBeenCalled();
   });
 
   it("keeps a house bot's tag and its line", async () => {

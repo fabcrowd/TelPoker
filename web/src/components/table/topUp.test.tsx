@@ -17,6 +17,10 @@ vi.mock("../../lib/table/useTableSocket", () => ({ useTableSocket: () => mocks.s
 
 import { TablePage } from "./TablePage";
 import { TOPPING_UP_TEXT, UNFINISHED_TEXT } from "./useTopUp";
+import { setDisplayChain } from "../../lib/unit";
+
+// The amounts here are asserted in TEL: name a chain that shows TEL, or the page takes chips from the config.
+setDisplayChain(731);
 
 const noop = async (): Promise<void> => undefined;
 const ADDRESS = "0x00000000000000000000000000000000000000d4";

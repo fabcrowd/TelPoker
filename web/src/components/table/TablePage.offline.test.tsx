@@ -4,6 +4,7 @@ import { decodeFunctionData, encodeFunctionResult, zeroAddress, type Abi, type H
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIG, LEDGER, tableState, VAULT } from "../../lib/table/fixtures";
 import type { TableSocket } from "../../lib/table/useTableSocket";
+import { setDisplayChain, showsChips } from "../../lib/unit";
 
 const EARLIER = "0x00000000000000000000000000000000000000e5";
 const mocks = vi.hoisted(() => {
@@ -87,6 +88,8 @@ beforeEach(() => {
   world = { connected: true, chainId: "0x7e1", code: "0x6080", seated: true, readsFail: false };
   mocks.api.mockReset();
   mocks.socket = socketOf(null, false);
+  // The amounts here are asserted in TEL: name a chain that shows TEL, or the page takes chips from the config.
+  setDisplayChain(731);
   vi.stubGlobal("ethereum", wallet);
   vi.stubGlobal("fetch", async () => Promise.reject(new Error("no network in tests")));
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
@@ -95,6 +98,23 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+});
+
+describe("the display unit after a page load on which the server could not read the chain", () => {
+  it("is taken from the table's config", async () => {
+    setDisplayChain(null);
+    mocks.api.mockImplementation(async () => ({ data: CONFIG, meta: undefined }));
+    render(<TablePage tableId={1} />);
+    await waitFor(() => expect(showsChips()).toBe(true));
+  });
+
+  it("is not overwritten when the server did set it", async () => {
+    setDisplayChain(731);
+    mocks.api.mockImplementation(async () => ({ data: CONFIG, meta: undefined }));
+    render(<TablePage tableId={1} />);
+    await waitFor(() => expect(localStorage.length).toBeGreaterThan(0));
+    expect(showsChips()).toBe(false);
+  });
 });
 
 describe("the page opened while the table service is down", () => {

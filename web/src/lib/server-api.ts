@@ -48,6 +48,16 @@ export async function getMeOrThrow(): Promise<MyAccount | null> {
   }
 }
 
+/** The signed-in account, and whether the API could say: `known: false` means the visitor may well be signed in. */
+export async function getMeIfKnown(): Promise<{ me: MyAccount | null; known: boolean }> {
+  try {
+    return { me: await getMeOrThrow(), known: true };
+  } catch (error) {
+    if (error instanceof ApiError) return { me: null, known: false };
+    throw error;
+  }
+}
+
 /** The signed-in account, or null when signed out or the API is unreachable. */
 export async function getMe(): Promise<MyAccount | null> {
   try {

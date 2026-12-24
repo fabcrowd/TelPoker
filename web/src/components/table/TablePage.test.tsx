@@ -16,6 +16,10 @@ vi.mock("../../lib/table/useWalletSession", () => ({ useWalletSession: () => moc
 vi.mock("../../lib/table/useTableSocket", () => ({ useTableSocket: () => mocks.socket }));
 
 import { TablePage } from "./TablePage";
+import { setDisplayChain } from "../../lib/unit";
+
+// The amounts here are asserted in TEL: name a chain that shows TEL, or the page takes chips from the config.
+setDisplayChain(731);
 
 const noop = async (): Promise<void> => undefined;
 const base: WalletSession = {

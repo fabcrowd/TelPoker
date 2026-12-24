@@ -1,4 +1,4 @@
-import type { PlayerProfileView } from "@telcoinpoker/shared";
+import { USERNAME_MAX_LENGTH, type PlayerProfileView } from "@telcoinpoker/shared";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PlayerIdentity } from "../../../components/account/PlayerIdentity";
@@ -24,6 +24,8 @@ export async function generateMetadata({ params }: Pick<Props, "params">): Promi
 export default async function PlayerPage({ params, searchParams }: Props) {
   const { username } = await params;
   const period = parsePeriod((await searchParams).period);
+  // No player has such a name, and the API answers it with an error that reads as an outage.
+  if (username.length > USERNAME_MAX_LENGTH) notFound();
   let result;
   try {
     result = await serverApi<PlayerProfileView>(`/players/${encodeURIComponent(username)}?period=${period}`);
