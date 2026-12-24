@@ -133,6 +133,13 @@ export class TableHub implements TableSink {
     return state.count > RATE_MAX_MESSAGES;
   }
 
+  /** To this connection only, and not to one that has closed meanwhile: the table gives the reason out once. */
+  #tellMissedRemoval(state: ConnState, loop: TableLoop, table: number): void {
+    if (state.owner === null || !this.#conns.has(state)) return;
+    const message = loop.takeMissedRemoval(state.owner);
+    if (message !== null) this.#error(state, "REMOVED", message, table);
+  }
+
   async #receive(state: ConnState, raw: string): Promise<void> {
     if (this.#limited(state)) {
       // One notice per window: an answer to every message would queue without end for a client that does not read.
@@ -159,6 +166,7 @@ export class TableHub implements TableSink {
     if (msg.type === "watch") {
       state.watching.add(msg.table);
       for (const m of loop.replayFor(state.owner)) state.conn.send(m);
+      this.#tellMissedRemoval(state, loop, msg.table);
       return;
     }
     const owner = state.owner;
@@ -212,6 +220,7 @@ export class TableHub implements TableSink {
       const loop = loops.get(table);
       if (loop === undefined) continue;
       for (const m of loop.replayFor(owner)) state.conn.send(m);
+      this.#tellMissedRemoval(state, loop, table);
       loop.clientOnline();
     }
     for (const loop of loops.values()) loop.clientOnline();

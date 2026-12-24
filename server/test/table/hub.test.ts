@@ -82,7 +82,7 @@ afterEach(async () => {
   stop = null;
 });
 
-function build(): { hub: TableHub; ledger: FakeLedger; loop: TableLoop; a: Client; b: Client } {
+function build(offlineGraceMs = TEST_LOOP_OPTIONS.offlineGraceMs): { hub: TableHub; ledger: FakeLedger; loop: TableLoop; a: Client; b: Client } {
   const ledger = new FakeLedger();
   const loops = new Map<number, TableLoop>();
   const ref: { hub: TableHub | null } = { hub: null };
@@ -99,7 +99,7 @@ function build(): { hub: TableHub; ledger: FakeLedger; loop: TableLoop; a: Clien
     sink,
     identity: async (o) => (names.has(o.toLowerCase()) ? { username: names.get(o.toLowerCase()) as string, country: "US" } : null),
     handIds: createHandIdGenerator(),
-    options: TEST_LOOP_OPTIONS,
+    options: { ...TEST_LOOP_OPTIONS, offlineGraceMs },
   });
   loops.set(1, loop);
   const hub = new TableHub({ chain: ledger, loops, identity: async (o) => (names.has(o.toLowerCase()) ? { username: names.get(o.toLowerCase()) as string, country: "US" } : null) });
@@ -245,6 +245,85 @@ describe("TableHub", () => {
     await a.send({ type: "watch", table: 1 });
     expect(hub.isOnline(a.owner.address)).toBe(true);
     expect(a.lastState()?.table).toBe(1);
+  });
+
+  describe("a removal its owner missed", () => {
+    const missed: ServerMessage = {
+      type: "error",
+      code: "REMOVED",
+      message: "You were offline for a minute, so you were removed from the table. Your chips are in your lobby balance.",
+      table: 1,
+    };
+    const notices = (c: Client): ServerMessage[] => c.inbox.filter((m) => m.type === "error" && m.code === "REMOVED");
+
+    /** Both seated players never connect, so the table removes them. */
+    async function removed(): Promise<ReturnType<typeof build>> {
+      const built = build(50);
+      await built.loop.start();
+      await until(() => built.ledger.core.seats.size === 0 && built.loop.state().seats.length === 0, "both removals");
+      return built;
+    }
+
+    it("is told once, after the proof, to the first connection watching its table", async () => {
+      const { hub, a } = await removed();
+      await a.send({ type: "watch", table: 1 });
+      expect(notices(a)).toEqual([]);
+      await a.auth();
+      const second = new Client(hub, a.owner, a.session);
+      await second.send({ type: "watch", table: 1 });
+      await second.auth();
+      await a.send({ type: "watch", table: 1 });
+      expect(notices(a)).toEqual([missed]);
+      expect(notices(second)).toEqual([]);
+      const types = a.inbox.map((m) => m.type);
+      expect(types.slice(types.indexOf("authed"), types.indexOf("authed") + 3)).toEqual(["authed", "state", "error"]);
+    });
+
+    it("is told on the watch of a connection that proved its owner first, after the state", async () => {
+      const { b } = await removed();
+      await b.auth();
+      expect(notices(b)).toEqual([]);
+      await b.send({ type: "watch", table: 1 });
+      expect(notices(b)).toEqual([missed]);
+      expect(b.inbox.slice(-2).map((m) => m.type)).toEqual(["state", "error"]);
+    });
+
+    it("stays while the connection watches only another table", async () => {
+      const { ledger, loop, a } = await removed();
+      const other = new TableLoop({
+        table: 2,
+        chain: ledger,
+        sink: { publish: () => undefined, sendTo: () => undefined, isOnline: () => false, offlineSince: () => null },
+        identity: async () => null,
+        handIds: createHandIdGenerator(),
+        options: TEST_LOOP_OPTIONS,
+      });
+      const hub = new TableHub({ chain: ledger, loops: new Map([[1, loop], [2, other]]), identity: async () => null });
+      const elsewhere = new Client(hub, a.owner, a.session);
+      await elsewhere.send({ type: "watch", table: 2 });
+      await elsewhere.auth();
+      expect(notices(elsewhere)).toEqual([]);
+      const later = new Client(hub, a.owner, a.session);
+      await later.auth();
+      await later.send({ type: "watch", table: 1 });
+      expect(notices(later)).toEqual([missed]);
+    });
+
+    it("is not used up by a connection that closed while it proved its owner", async () => {
+      const { ledger, loop, a } = await removed();
+      let answer: () => void = () => undefined;
+      const slow = new Promise<null>((resolve) => (answer = () => resolve(null)));
+      const identity = vi.fn(() => slow);
+      const hub = new TableHub({ chain: ledger, loops: new Map([[1, loop]]), identity });
+      const gone = new Client(hub, a.owner, a.session);
+      await gone.send({ type: "watch", table: 1 });
+      const proof = gone.auth();
+      await until(() => identity.mock.calls.length === 1, "the username read");
+      gone.handle.closed();
+      answer();
+      await proof;
+      expect(loop.takeMissedRemoval(a.owner.address)).toBe(missed.type === "error" ? missed.message : "");
+    });
   });
 
   it("knows since when an owner is offline: from its last connection to close, not an earlier one", async () => {

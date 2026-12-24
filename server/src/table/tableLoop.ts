@@ -109,6 +109,8 @@ const REVERT_LIMITED_MESSAGE = "Too many of your requests were refused by the ch
 export const STOP_HAND_GRACE_MS = 15_000;
 /** A seat that timed out on every turn it had, this many hands running, is removed before the next hand opens. */
 export const MAX_TIMED_OUT_HANDS = 2;
+/** Long enough for a player who comes back the next day, short enough that the list stays small. */
+export const MISSED_REMOVAL_MS = 24 * 60 * 60_000;
 /** The contract's MIN_BIG_BLINDS: raised blinds leave the largest buy-in worth at least this many big blinds. */
 const MIN_BIG_BLINDS = 20n;
 /** New blinds the chain refuses are tried again at once this often (a lagging node still shows the last hand open), then after a pause. */
@@ -168,6 +170,8 @@ export class TableLoop {
   /** Owner (lower case) to the times, by the injected clock, of its reverted relayed requests inside the window. */
   #reverts = new Map<string, number[]>();
   readonly #timeouts = new TimeoutStreaks();
+  /** Owner (lower case) to the reason of the latest removal it had no connection to hear. */
+  readonly #missedRemovals = new Map<string, { message: string; atMs: number }>();
   /** Seat to its owner and the time this process first saw that owner in it. */
   #seenSeated = new Map<number, { owner: Address; at: number }>();
   readonly #votes: TableVotes;
@@ -927,6 +931,25 @@ export class TableLoop {
     return !seat.leaving && seat.stack > (this.#config as OnChainTableConfig).handFee;
   }
 
+  /** The reason of a removal the owner had no connection to hear, once; null when there is none. */
+  takeMissedRemoval(owner: Address): string | null {
+    this.#dropOldRemovals();
+    const missed = this.#missedRemovals.get(lower(owner));
+    this.#missedRemovals.delete(lower(owner));
+    return missed?.message ?? null;
+  }
+
+  #dropOldRemovals(): void {
+    const now = this.#now();
+    for (const [owner, { atMs }] of this.#missedRemovals) if (now - atMs > MISSED_REMOVAL_MS) this.#missedRemovals.delete(owner);
+  }
+
+  #tellRemoved(owner: Address, message: string): void {
+    this.#dropOldRemovals();
+    if (this.#sink.isOnline(owner)) this.#sink.sendTo(owner, { type: "error", code: "REMOVED", message, table: this.table });
+    else this.#missedRemovals.set(lower(owner), { message, atMs: this.#now() });
+  }
+
   /** `reason` is told to the owner; null removes silently. False when the seat had already been given up. */
   async #removeSeat(seat: ChainSeat, reason: string | null): Promise<boolean> {
     try {
@@ -937,7 +960,7 @@ export class TableLoop {
       this.#log?.warn({ table: this.table, seat: seat.seat }, "removeSeat was refused: the seat was already given up");
       return false;
     }
-    if (reason !== null) this.#sink.sendTo(seat.owner, { type: "error", code: "REMOVED", message: reason, table: this.table });
+    if (reason !== null) this.#tellRemoved(seat.owner, reason);
     return true;
   }
 
