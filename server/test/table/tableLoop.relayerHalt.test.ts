@@ -79,6 +79,9 @@ describe("a halt of the shared relayer", () => {
 
     s.ledger.core.halted = "x";
     s.loop.relayerHalted("x");
+    // At once, before any send of this table has failed.
+    expect(s.sink.lastState()).toMatchObject({ status: "halted", haltReason: "x" });
+    expect(s.sink.lastState().hand).not.toBeNull();
 
     await until(() => s.sink.lastState().hand === null, "the hand to end");
     expect(s.sink.lastState()).toMatchObject({ status: "halted", haltReason: "x" });
