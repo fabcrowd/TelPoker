@@ -9,6 +9,8 @@
     "start:prod": "node --import tsx src/main.ts",
     "bots": "node --import tsx src/bot/main.ts",
     "admin": "node --import tsx src/admin/main.ts",
+    "admin:preview": "node --import tsx scripts/admin-preview.ts",
+    "admin:check": "node --import tsx scripts/admin-check.ts",
     "seed": "tsx scripts/seed.ts",
     "e2e:start": "tsx scripts/e2e-start.ts",
     "typecheck": "tsc --noEmit",
