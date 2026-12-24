@@ -279,6 +279,11 @@ export class TableLoop {
     return this.#status;
   }
 
+  /** The relayer this table shares with the others halted, at whichever table: nothing can be sent for this one either. */
+  relayerHalted(reason: string): void {
+    if (!this.#stopping) this.#halt(new HaltedError(reason));
+  }
+
   rules(): TableRulesView {
     const c = this.#config as OnChainTableConfig;
     return {

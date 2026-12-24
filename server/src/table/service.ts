@@ -32,6 +32,11 @@ export function tableState(status: TableStatus, stopping: boolean): TableHealthS
   return stopping || status === "stopped" ? "stopping" : "running";
 }
 
+/** Every table shares one relayer, so its halt halts them all. */
+export function haltAll(loops: Iterable<Pick<TableLoop, "relayerHalted">>, reason: string): void {
+  for (const loop of loops) loop.relayerHalted(reason);
+}
+
 /** What a seat shows about its owner, read from the stored profile. */
 export function identityFrom(players: PlayersRepo): IdentityResolver {
   return async (owner) => {
@@ -46,12 +51,17 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
   const chain = chainFor(config.telcoin.network, env.rpcUrl);
   const { publicClient, address, transport } = createViemTransport({ chain, rpcUrl: env.rpcUrl, privateKey: env.relayerKey, pollMs: env.pollMs });
   const timings = new TxTimings();
+  // Made before the relayer, so that a halt at any moment finds the map, empty or not.
+  const loops = new Map<number, TableLoop>();
   const relayer = await Relayer.create({
     transport,
     expectedChainId: config.telcoin.network.chainId,
     feeCeilingWei: env.feeCeilingWei,
     receiptTimeoutMs: env.receiptTimeoutMs,
-    onHalt: (reason) => log.error({ reason }, "relayer halted"),
+    onHalt: (reason) => {
+      log.error({ reason }, "relayer halted");
+      haltAll(loops.values(), reason);
+    },
     onReceipt: (timing) => timings.record(timing),
   });
   const adapter = createChainAdapter({
@@ -71,7 +81,6 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
     logger: log,
   });
   const handIds = createHandIdGenerator();
-  const loops = new Map<number, TableLoop>();
   const hubRef: { hub: TableHub | null } = { hub: null };
   const sink = {
     publish: (table: number, message: Parameters<TableHub["publish"]>[1]) => hubRef.hub?.publish(table, message),
