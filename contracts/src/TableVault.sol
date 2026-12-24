@@ -212,8 +212,8 @@ abstract contract TableVault {
     /// @notice Drops a seat that is not in an open hand, on the relayer's initiative, and pays it at once.
     /// @dev Lets the relayer clear a seat that stalls the seed round, once that hand is voided. Never reads pause or
     ///      flags; the stack always goes to the owner's lobby balance. Reverts for an empty seat, and with
-    ///      `HandInProgress` for a seat in the open hand's snapshot: only the owner's own leave request marks such a
-    ///      seat, so the relayer can never take away its action clock.
+    ///      `HandInProgress` for a seat in the open hand's snapshot, so the relayer cannot mark a seat on its own: a
+    ///      seat in a hand is marked only by a leave request its owner signed or sent.
     function removeSeat(uint32 table, uint8 seat) external onlyRelayer(table) {
         Table storage t = tables[table];
         if (seat >= t.cfg.maxSeats) revert BadSeat();

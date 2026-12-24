@@ -2,7 +2,7 @@
 import { Phase } from "@telcoinpoker/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { shutDown, STOP_TABLES_LIMIT_MS } from "../../src/table/shutdown";
-import { setup, until, type Scenario } from "./harness";
+import { refuseRemovals, setup, until, type Scenario } from "./harness";
 
 afterEach(() => {
   vi.useRealTimers();
@@ -216,7 +216,7 @@ describe("stop with a relayed buy-in or leave under way", () => {
 
   it("tells a player whose queued leave meets a halted table to leave from their wallet", async () => {
     const s = setup([...pair(true), { seat: 2, stack: 500n, noSessionKey: true }]);
-    s.ledger.core.failNext.add("removeSeat");
+    refuseRemovals(s.ledger);
     const releaseKeys = s.ledger.holdKeyReads();
     await s.loop.start();
     await wait(20);

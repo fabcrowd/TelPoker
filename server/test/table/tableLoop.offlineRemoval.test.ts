@@ -2,7 +2,7 @@ import type { Address } from "viem";
 import { afterEach, describe, expect, it } from "vitest";
 import { createHandIdGenerator, MISSED_REMOVAL_MS, TableLoop } from"../../src/table/tableLoop";
 import { DEFAULT_LOOP_OPTIONS } from "../../src/table/types";
-import { TEST_LOOP_OPTIONS, setup, until, type PlayerSpec, type Scenario, type SetupOptions, type TestPlayer } from "./harness";
+import { TEST_LOOP_OPTIONS, refuseRemovals, setup,until, type PlayerSpec, type Scenario, type SetupOptions, type TestPlayer } from "./harness";
 
 let current: Scenario | null = null;
 let second: TableLoop | null = null;
@@ -195,6 +195,19 @@ describe("after a restart with nobody connected", () => {
   });
 });
 
+describe("the fake chain's removeSeat, like the contract's", () => {
+  it("refuses a seat dealt into the open hand, while the player's own leave marks it", async () => {
+    const s = start(seats(2, { silentAction: true }));
+    await s.loop.start();
+    await until(() => s.sink.lastState().hand?.turn != null, "a hand in Betting");
+    await expect(s.ledger.removeSeat(1, 1)).rejects.toThrow("removeSeat");
+    expect(s.ledger.core.seats.get(1)?.leaving).toBe(false);
+    s.ledger.externalLeave(1);
+    expect(s.ledger.core.seats.get(1)?.leaving).toBe(true);
+    expect(s.ledger.core.halted).toBeNull();
+  });
+});
+
 describe("a removeSeat that reverts", () => {
   /** The seat changes on the chain between the server's reload and its removeSeat, which then reverts. */
   const beforeRemoval = (s: Scenario, change: () => void): void => {
@@ -277,10 +290,21 @@ describe("a removeSeat that reverts", () => {
     await playsOn(s);
   });
 
+  it("tries again when a removal is refused once after a hand: a node a block behind still shows the hand open", async () => {
+    const s = start([...seats(2), { seat: 2, stack: 500n, silentAction: true }], { config: { actTimeout: 1 } });
+    s.ledger.core.failNext.add("removeSeat"); // the first removal only, which follows carol's second timed-out hand
+    await s.loop.start();
+    await until(() => notices(s, 2).length > 0 || s.loop.status === "halted", "carol's removal or a halt", 20_000);
+    expect(s.loop.status).not.toBe("halted");
+    expect(s.ledger.core.halted).toBeNull();
+    expect(s.ledger.core.seats.has(2)).toBe(false);
+    expect(removals(s)).toBe(2);
+  }, 25_000);
+
   it("still halts the table when the same owner keeps the seat", async () => {
     const s = start(seats(3));
     player(s, 2).online = false;
-    s.ledger.core.failNext.add("removeSeat");
+    refuseRemovals(s.ledger);
     await s.loop.start();
     await until(() => s.loop.status === "halted", "the halt");
     expect(s.sink.lastState().haltReason).toContain("removeSeat of seat 2 reverted");

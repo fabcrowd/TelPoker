@@ -116,6 +116,8 @@ const MIN_BIG_BLINDS = 20n;
 /** New blinds the chain refuses are tried again at once this often (a lagging node still shows the last hand open), then after a pause. */
 const BLINDS_TRIES = 4;
 const BLINDS_PAUSE_MS = 30_000;
+/** A refused removeSeat of a seat still held is tried this often in all (a lagging node still shows the last hand open). */
+const REMOVE_TRIES = 4;
 
 /**
  * Per seat, the consecutive hands in which it had a turn, every turn timed out and it sent no signed action in time. A hand without
@@ -958,13 +960,19 @@ export class TableLoop {
 
   /** `reason` is told to the owner; null removes silently. False when the seat had already been given up. */
   async #removeSeat(seat: ChainSeat, reason: string | null): Promise<boolean> {
-    try {
-      await this.#chain.removeSeat(this.table, seat.seat);
-    } catch (error) {
-      if (!(error instanceof CallRevertedError)) throw error;
-      if (await this.#stillHolds(seat)) throw new Error(`removeSeat of seat ${seat.seat} reverted although its owner still holds it`);
-      this.#log?.warn({ table: this.table, seat: seat.seat }, "removeSeat was refused: the seat was already given up");
-      return false;
+    for (let tries = 1; ; tries++) {
+      try {
+        await this.#chain.removeSeat(this.table, seat.seat);
+        break;
+      } catch (error) {
+        if (!(error instanceof CallRevertedError)) throw error;
+        if (!(await this.#stillHolds(seat))) {
+          this.#log?.warn({ table: this.table, seat: seat.seat }, "removeSeat was refused: the seat was already given up");
+          return false;
+        }
+        if (tries === REMOVE_TRIES) throw new Error(`removeSeat of seat ${seat.seat} reverted although its owner still holds it`);
+        await new Promise<void>((resolve) => setTimeout(resolve, this.#options.tooEarlyRetryMs));
+      }
     }
     if (reason !== null) this.#tellRemoved(seat.owner, reason);
     return true;

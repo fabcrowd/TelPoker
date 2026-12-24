@@ -397,6 +397,24 @@ contract CheatsTest is Fixture {
         assertEq(address(ledger).balance, 3000);
     }
 
+    /// @dev A documented limit, not a guarantee: PLAN §3.3 (a signed leave stays valid until its deadline).
+    function test_documentedLimit_heldBackSignedLeaveMarksTheSeatInALaterHand() public {
+        _three();
+        uint64 dl = uint64(block.timestamp + 30 minutes);
+        bytes memory sig = _leaveSig(table, 0, 900, dl); // signed between hands, and held back by the relayer
+        _beginHand(table, 1);
+        (, uint8 seat,) = _actor(1);
+        assertEq(seat, 0, "the signer is to act");
+        vm.expectRevert(HandLedger.TooEarly.selector);
+        ledger.timeout(1);
+        vm.prank(relayer);
+        ledger.requestLeave(ownerOf(0), table, 900, dl, sig);
+        (,, bool leaving) = ledger.seatOf(table, 0);
+        assertTrue(leaving);
+        ledger.timeout(1); // no time has passed since the refusal above
+        assertEq(_nextSeq(1), 1);
+    }
+
     // ------------------------------------------------------------ leaving cannot escape a hand
 
     function test_leaveDuringHandCannotRecoverCommittedChipsBeforeSettle() public {

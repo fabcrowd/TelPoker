@@ -94,6 +94,23 @@ export async function waitForNoHand(reader: ChainReader, maxMs: number = HAND_EN
   return false;
 }
 
+/** The open hand (0 when none) and the seats dealt into it. */
+async function openHandSeats(reader: ChainReader): Promise<{ open: bigint; dealtIn: number[] }> {
+  const open = await openHandId(reader);
+  const meta = open === 0n ? undefined : ((await reader.client.readContract({ address: reader.deployment.ledger, abi: ledgerAbi, functionName: "handMeta", args: [open] })) as readonly unknown[]);
+  return { open, dealtIn: ((meta?.[7] as readonly number[] | undefined) ?? []).map(Number) };
+}
+
+/** The seats removeSeat accepts. A seat dealt into a hand that is still open is printed and left to the rescue tool. */
+export async function seatsOutOfHand(reader: ChainReader, seats: readonly OutsideSeat[], runId: string, print: (line: string) => void): Promise<OutsideSeat[]> {
+  const { dealtIn } = await openHandSeats(reader);
+  return seats.filter((s) => {
+    if (!dealtIn.includes(s.seat)) return true;
+    print(`seat ${s.seat} of ${s.owner} is in a hand and is left for the rescue tool, npm run adiri:table:rescue -- ${runId}`);
+    return false;
+  });
+}
+
 /**
  * The server is stopped, so the relayer key has one sender on its nonce line: it removes every seat still held by an
  * outside owner. The stack goes to that owner's lobby balance, which only the owner can withdraw. Returns the owners paid.
@@ -122,9 +139,7 @@ export async function closeSeatsAfterFailure(
 ): Promise<number | null> {
   const failed = (what: string, error: unknown): void => print(`${what}: ${redact((error instanceof Error ? error.message : String(error)).split("\n")[0] ?? "error")}`);
   try {
-    const open = await openHandId(reader);
-    const meta = open === 0n ? undefined : ((await reader.client.readContract({ address: reader.deployment.ledger, abi: ledgerAbi, functionName: "handMeta", args: [open] })) as readonly unknown[]);
-    const dealtIn = ((meta?.[7] as readonly number[] | undefined) ?? []).map(Number);
+    const { open, dealtIn } = await openHandSeats(reader);
     if (dealtIn.length > 0) print(`seats ${dealtIn.join(", ")} are in open hand ${open} and are not removed; the rescue frees them when the hand is over`);
     for (const s of (await outsideSeats(reader, [])).filter((seat) => !seat.leaving && !dealtIn.includes(seat.seat))) {
       try {

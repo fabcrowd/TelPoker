@@ -5,7 +5,7 @@ import type { Address } from "viem";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { CLAIM_COOLDOWN_MS, SeatClaims } from "../../src/table/seatClaims";
 import type { ClaimBlocker } from "../../src/table/types";
-import { setup, TestPlayer, until, type PlayerSpec, type Scenario, type SetupOptions } from "./harness";
+import { refuseRemovals, setup, TestPlayer, until, type PlayerSpec, type Scenario, type SetupOptions } from "./harness";
 
 const STACK = 5_000n;
 const TAKEN = "A player took this seat.";
@@ -586,7 +586,7 @@ describe("a claim and the rest of the table", () => {
     if (s.players[0]) s.players[0].online = false;
     const dave = s.newcomer("dave");
     await s.loop.start();
-    s.ledger.core.failNext.add("removeSeat");
+    refuseRemovals(s.ledger);
     expect(await claim(s, dave, 1)).toEqual({ ok: true });
     await until(() => s.loop.status === "halted", "the halt");
     expect(told(s, dave.address)).toEqual([STOPPED]);

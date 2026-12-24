@@ -5,7 +5,7 @@ import { closeStopPath, stopLine, stopOutcome, stopServer, SERVER_STOPPED_LINE, 
 import type { ChainReader } from "../../src/table/browser/chainView.js";
 import { relayerIdle } from "../../src/table/browser/finish.js";
 import { pageChecksSkipped } from "../../src/table/browser/handEnd.js";
-import { closeSeatsAfterFailure } from "../../src/table/browser/playClose.js";
+import { closeSeatsAfterFailure, seatsOutOfHand } from "../../src/table/browser/playClose.js";
 import { chainWaitMs } from "../../src/table/browser/waits.js";
 import { RunLog, type Actor } from "../../src/table/chain.js";
 import { claimDecision, claimHandFees, type MoneyEnv } from "../../src/table/driverMoney.js";
@@ -117,6 +117,27 @@ describe("closing the seats after a failure", () => {
     const printed = await attempts(7n);
     expect(printed.match(/removeSeat of seat \d failed/g)).toEqual(["removeSeat of seat 2 failed"]);
     expect(printed).toContain("seats 0, 1 are in open hand 7 and are not removed; the rescue frees them when the hand is over");
+  });
+});
+
+describe("the seats removed at a normal close", () => {
+  const seats = [0, 1, 2].map((seat) => ({ seat, owner: `0x${String(seat + 1).repeat(40)}` as const, stack: 5n, leaving: false, lobby: 0n }));
+  const free = async (open: bigint): Promise<{ kept: number[]; lines: string[] }> => {
+    const lines: string[] = [];
+    const answers: Record<string, unknown> = { openHandOf: open, handMeta: [0, 0, 0, 0, 0, 0, 0, [0, 2], [], []] };
+    const reader = { client: { readContract: async (c: { functionName: string }) => answers[c.functionName] }, deployment: { ledger: "0x01", table: 1 } } as unknown as ChainReader;
+    const kept = await seatsOutOfHand(reader, seats, "run7", (l) => lines.push(l));
+    return { kept: kept.map((s) => s.seat), lines };
+  };
+
+  it("are all of them with no hand open", async () => {
+    expect(await free(0n)).toEqual({ kept: [0, 1, 2], lines: [] });
+  });
+
+  it("leave out each seat dealt into a hand that is still open, with one line naming the rescue tool", async () => {
+    const { kept, lines } = await free(7n);
+    expect(kept).toEqual([1]);
+    expect(lines).toEqual([0, 2].map((n) => `seat ${n} of ${seats[n]?.owner} is in a hand and is left for the rescue tool, npm run adiri:table:rescue -- run7`));
   });
 });
 
