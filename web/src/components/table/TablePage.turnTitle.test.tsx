@@ -67,6 +67,13 @@ describe("the tab title of a table", () => {
     expect(document.title).toBe(BASE);
   });
 
+  it("drops Your turn once the server has the player's action", async () => {
+    const update = await open(turnOf(0, 1));
+    const answered = turnOf(0, 1);
+    update({ ...answered, hand: answered.hand && { ...answered.hand, turn: answered.hand.turn && { ...answered.hand.turn, received: true } } });
+    expect(document.title).toBe(BASE);
+  });
+
   it("is left alone on another seat's turn", async () => {
     await open(turnOf(1, 1));
     expect(document.title).toBe(BASE);

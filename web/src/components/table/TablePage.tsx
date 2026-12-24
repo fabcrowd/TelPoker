@@ -214,7 +214,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const speech = useSpeech(chatShown, chat.phase === "on");
   const mySeatView = state && username ? state.seats.find((s) => s.username === username) : undefined;
   const mySeat = mySeatView?.seat ?? null;
-  useTurnTitle(mySeat !== null && state?.hand?.turn?.seat === mySeat);
+  useTurnTitle(mySeat !== null && state?.hand?.turn?.seat === mySeat && state.hand.turn.received !== true);
   const myPendingBuyIn = state && username ? state.pending.some((p) => p.kind === "buyIn" && p.username === username) : false;
   // Table actions are signed with the session key, so they do not need the wallet to be on the table chain.
   const ready = session.decision === "ready" && sessionKey !== null && account !== null;

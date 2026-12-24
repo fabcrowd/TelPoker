@@ -288,6 +288,8 @@ export class HandPlay {
     if (control.closed || this.#control !== control) return refuse("STALE", "That turn is over.");
     control.closed = true;
     control.submitted.resolve(call);
+    control.turn = { ...control.turn, received: true };
+    this.ctx.changed();
     return OK;
   }
 

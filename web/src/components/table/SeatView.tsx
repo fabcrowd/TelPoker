@@ -38,6 +38,8 @@ export interface SeatViewProps {
   sitting?: boolean;
   /** Whole seconds left on the action clock while it is this seat's turn. */
   seconds?: number | null;
+  /** The server holds this seat's action for its turn: the clock stops and the seat says so. */
+  received?: boolean;
   pendingLeave: boolean;
   canSit: boolean;
   /** The bot in this seat can be asked to leave for the viewer. */
@@ -184,10 +186,11 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
         <>
           <div className="tp-avatar">
             <Portrait name={seat.username} code={seat.portrait} />
-            {p.deadlineMs != null && p.totalMs ? <DrainRing key={`${p.deadlineMs}:${p.totalMs}`} deadlineMs={p.deadlineMs} totalMs={p.totalMs} low={p.clockLow} /> : <Ring clock={p.clock ?? null} low={p.clockLow} />}
+            {p.received ? <Ring clock={null} low={false} /> : p.deadlineMs != null && p.totalMs ? <DrainRing key={`${p.deadlineMs}:${p.totalMs}`} deadlineMs={p.deadlineMs} totalMs={p.totalMs} low={p.clockLow} /> : <Ring clock={p.clock ?? null} low={p.clockLow} />}
             {!p.isHero && p.isTurn && p.seconds != null ? (
-              <span className={`${styles.count} ${p.clockLow ? styles.countLow : ""}`} data-testid={`seat-${p.seatNo}-seconds`} aria-hidden="true">
-                {p.seconds}
+              <span className={`${styles.count} ${p.clockLow && !p.received ? styles.countLow : ""}`} data-testid={`seat-${p.seatNo}-seconds`} data-received={p.received ? "true" : undefined} aria-hidden="true">
+                {/* A mark, not the word: the pill must stay as narrow as two digits, or it covers the flag. */}
+                {p.received ? "✓" : p.seconds}
               </span>
             ) : null}
             <span className={styles.flagSlot}>
@@ -217,9 +220,15 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
               </span>
             </div>
             {p.isHero && p.isTurn && p.seconds != null ? (
-              <span className={styles.heroTurn} data-testid="hero-turn">
-                YOUR TURN
-                <time data-testid="hero-clock">{clockText(p.seconds)}</time>
+              <span className={styles.heroTurn} data-testid="hero-turn" data-received={p.received ? "true" : undefined}>
+                {p.received ? (
+                  "Acted"
+                ) : (
+                  <>
+                    YOUR TURN
+                    <time data-testid="hero-clock">{clockText(p.seconds)}</time>
+                  </>
+                )}
               </span>
             ) : null}
             {p.take && seat.bot ? (

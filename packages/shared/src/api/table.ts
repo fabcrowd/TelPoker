@@ -205,6 +205,11 @@ export interface TurnView {
   deadlineMs: number;
   /** Unix seconds when the contract lets anyone time this turn out: the hand's `lastProgress` plus `actTimeout`. */
   deadlineAt?: number;
+  /**
+   * The server holds this seat's signed action for this turn and is sending it to the chain. It says nothing about which action.
+   * Absent until then, and always absent from a server older than this field.
+   */
+  received?: true;
 }
 
 /**

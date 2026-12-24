@@ -48,6 +48,9 @@ export interface ActionAreaProps {
   onAct: (action: 0 | 1 | 2 | 3, amount: bigint, shown: { handId: string; seq: number }, queued?: boolean) => boolean | void | Promise<boolean | void>;
 }
 
+/** The lock of my turn when the server has the action and this page did not send it (another tab or device did). */
+const RECEIVED_TEXT = "Action received, waiting for the chain";
+
 /** What each server hand stage means, in words that are true while no seat has the turn. */
 export const STAGE_TEXT: Record<HandStage, string> = {
   opening: "Opening the hand on the chain.",
@@ -82,6 +85,8 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
   const hand = state.hand;
   const turn = hand?.turn ?? null;
   const mine = turn !== null && mySeat === turn.seat;
+  // The server has the acting seat's action: its clock no longer matters.
+  const received = turn?.received === true;
   const turnSeat = turn ? state.seats.find((s) => s.seat === turn.seat) : undefined;
   const me = state.seats.find((s) => s.seat === mySeat);
 
@@ -114,7 +119,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
   const owed = owedRaw <= 0n ? 0n : owedRaw < stack ? owedRaw : stack;
   const sent = useRef<string | null>(null);
   const [sentLock, setSentLock] = useState<{ key: string; text: string; seqAtSend: number } | null>(null);
-  const autoChoice = mine && turn && pre ? resolvePre(pre, turn.legal) : null;
+  const autoChoice = mine && turn && pre && !received ? resolvePre(pre, turn.legal) : null;
   useEffect(() => {
     if (queued !== null && (pre === null || (!waiting && !mine) || (!mine && !keepPre(pre, owed)))) setQueued(null);
   }, [waiting, mine, owed, queued, pre]);
@@ -137,7 +142,8 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
     sent.current = turnKey;
     const chosen = resolvePre(pre, now.turn.legal);
     setQueued(null);
-    if (chosen) {
+    // A turn that was answered already takes the queued choice with it, unsent.
+    if (chosen && now.turn.received !== true) {
       setSentLock({ key: turnKey, text: `${chosen.label} sent (queued), waiting for the chain`, seqAtSend: now.refusalSeq });
       void Promise.resolve(now.onAct(chosen.action, 0n, { handId: now.hand.handId, seq: now.turn.seq }, true)).then((ok) => {
         if (ok === false) setSentLock(null);
@@ -200,7 +206,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
 
   return (
     <footer ref={bandRef} className={styles.actionArea} data-testid="action-band" data-my-turn={mine ? "true" : "false"} data-log={portrait ? "none" : band.mode} data-portrait={portrait ? "true" : undefined}>
-      <ClockBar deadlineMs={mine && turn ? turnDeadlineMs(turn) : null} totalMs={state.rules.actionSeconds * 1000} />
+      <ClockBar deadlineMs={mine && turn && !received ? turnDeadlineMs(turn) : null} totalMs={state.rules.actionSeconds * 1000} />
       {column ? (
         <aside className={styles.bandLeft} data-testid="queue-column">
           {dealtIn && !resultShowing && hand.stage === "betting" ? (
@@ -229,7 +235,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
                 {turnSeat ? turnSeat.username : `Seat ${turn.seat + 1}`}
                 {turnSeat?.bot ? <BotTag /> : null}
                 {` to act${mine ? " (you)" : ""}`}
-                <TimeLeft deadlineMs={turnDeadlineMs(turn)} nowMs={nowMs} />
+                {received ? null : <TimeLeft deadlineMs={turnDeadlineMs(turn)} nowMs={nowMs} />}
               </>
             )
             : hand
@@ -251,7 +257,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
             refusal={refusal}
             refusalSeq={refusalSeq}
             blocked={blocked}
-            lockedText={autoChoice && blocked === null ? `${autoChoice.label} sent (queued), waiting for the chain` : sentLock && sentLock.key === `${hand.handId}:${turn.seq}` ? sentLock.text : null}
+            lockedText={autoChoice && blocked === null ? `${autoChoice.label} sent (queued), waiting for the chain` : sentLock && sentLock.key === `${hand.handId}:${turn.seq}` ? sentLock.text : received ? RECEIVED_TEXT : null}
           />
         ) : (
           <div className={styles.actionHint} role="status">

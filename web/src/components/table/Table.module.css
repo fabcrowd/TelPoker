@@ -312,6 +312,9 @@
 .heroTurn time { font-size: 15px; font-variant-numeric: tabular-nums; color: var(--text); }
 :global(.tp-stage.portrait) .heroTurn { gap: 6px; padding: 2px 5px; font-size: max(11px, min(13px, calc(12px / var(--fit, 1)))); }
 :global(.tp-stage.portrait) .heroTurn time { font-size: 14px; }
+/* Without the countdown's larger digits the line stays as tall, so the plate does not move. */
+.heroTurn[data-received="true"] { line-height: 18px; }
+:global(.tp-stage.portrait) .heroTurn[data-received="true"] { line-height: 17px; }
 
 .compactDock { z-index: 5; }
 /* The shares of the hero's card are REVEAL_SCALE in lib/table/layout.ts. The narrow stage has no room for the winning lift; the brass outline stays. */
