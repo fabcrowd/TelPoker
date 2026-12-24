@@ -143,6 +143,40 @@ describe("a refused action of the bot process", () => {
   });
 });
 
+describe("a bot whose stack can no longer pay the hand fee", () => {
+  it("asks to leave its seat, once", async () => {
+    wire.receive = null;
+    wire.sent.length = 0;
+    const env = parseBotEnv({
+      HOUSE_BOT_KEYS: `1:${generatePrivateKey()}`, TELCOIN_NETWORK: "adiri", BOT_API_ORIGIN: "http://127.0.0.1:1", BOT_WEB_ORIGIN: "http://127.0.0.1:2",
+      HAND_LEDGER_ADDRESS: "0x00000000000000000000000000000000000000a1", PLAYER_VAULT_ADDRESS: "0x00000000000000000000000000000000000000a2",
+    });
+    const bot = createHouseBot({ env, spec: env.bots[0] as BotSpec, index: 0, botNames: new Set(), log: createLogger(() => undefined), options: { tickMs: 60_000 } });
+    bot.start();
+    await vi.waitFor(() => expect(wire.receive).not.toBeNull());
+    const base = new Table([6_000n, 6_000n], [0, 1, 2, 3, 4]).view();
+    const [visitor, mine] = base.seats;
+    const state = {
+      ...base,
+      hand: null,
+      rules: { ...base.rules, handFee: "5" },
+      seats: [
+        { ...visitor!, username: "alice", bot: false, inHand: false },
+        { ...mine!, username: "p0", bot: true, inHand: false, stack: "5" },
+      ],
+    };
+    stop = async () => {
+      deliver({ type: "state", state: { ...state, seats: [] }  });
+      await bot.stop();
+    };
+    deliver({ type: "state", state });
+    deliver({ type: "state", state });
+    await vi.waitFor(() => expect(wire.sent.filter((m) => m.type === "leave")).toHaveLength(1));
+    await quiet();
+    expect(wire.sent.map((m) => m.type)).toEqual(["leave"]);
+  });
+});
+
 describe("the cards of the bot process", () => {
   it("raises the aces the server sent it, and logs no card", async () => {
     const { action, logs } = await answer(hole("1"));

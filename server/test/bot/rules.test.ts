@@ -113,6 +113,23 @@ describe("leave rule", () => {
     expect(shouldLeave(unlabeled, null, 0, IDLE_LEAVE_MS)).toBe(true);
   });
 
+  const withFee = (stack: string, handFee: string | undefined, over: Partial<PublicTableState> = {}) =>
+    view({ rules: { ...state().rules, handFee }, seats: [seat(0, "alice"), meSeated({ stack })], ...over });
+
+  it("leaves at once a seat whose stack can no longer pay the hand fee", () => {
+    expect(shouldLeave(withFee("5", "5"), null, 0, IDLE_LEAVE_MS)).toBe(true);
+    expect(shouldLeave(withFee("1", "5"), null, 0, IDLE_LEAVE_MS)).toBe(true);
+  });
+
+  it.each([
+    ["its stack is one wei over the hand fee", withFee("6", "5")],
+    ["its stack is zero, which the contract frees itself", withFee("0", "5")],
+    ["the table states no hand fee", withFee("1", undefined)],
+    ["its short stack has a request of its own pending", withFee("5", "5", { pending: [{ id: "1", kind: "leave", username: ME, seat: 1, amount: null, bot: true }] })],
+  ])("stays while %s", (_name, v) => {
+    expect(shouldLeave(v, null, 0, IDLE_LEAVE_MS)).toBe(false);
+  });
+
   it("on a stop, waits out a hand and a pending request, then leaves, then is done", () => {
     expect(stopStep(view({ seats: [meSeated({ inHand: true })] }))).toBe("wait");
     expect(stopStep(view({ pending: [{ id: "1", kind: "buyIn", username: ME, seat: 1, amount: "80", bot: true }] }))).toBe("wait");
