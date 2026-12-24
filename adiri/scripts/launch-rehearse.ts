@@ -37,7 +37,7 @@ import { launchBrowsers, type Browsers } from "../src/table/browser/launch.js";
 import { layoutFails } from "../src/table/browser/layoutGeometry.js";
 import { addTel, signInAndClaim, sitDown, withdrawAll } from "../src/table/browser/onboard.js";
 import { Orchestrator } from "../src/table/browser/orchestrator.js";
-import { PHONE_BOT_INDEX, PHONE_SPECTATOR } from "../src/table/browser/phone.js";
+import { PHONE_BOT_INDEX } from "../src/table/browser/phone.js";
 import { botsLeave } from "../src/table/browser/playClose.js";
 import type { Player } from "../src/table/browser/player.js";
 import { mulberry } from "../src/table/browser/policy.js";
@@ -209,7 +209,7 @@ async function main(): Promise<number> {
     const startBlock = (await client.getBlockNumber({ cacheTime: 0 })) + 1n;
     const pageKeys: RunKeys = { runId: "launch", relayer: generatePrivateKey(), treasury: generatePrivateKey(), players: visitors };
     browsers = await launchBrowsers(pageKeys, wallets, log, "fork", false, undefined, { botIndex: PHONE_BOT_INDEX });
-    const { players, spectator, phoneSpectator } = browsers;
+    const { players, spectator, phoneSpectators } = browsers;
     /** Where the players' pages really went: API calls and game channels. */
     const called = new Set<string>();
     for (const p of players) {
@@ -217,9 +217,9 @@ async function main(): Promise<number> {
       p.page.on("websocket", (ws) => void called.add(ws.url()));
     }
     await spectator.page.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
-    await phoneSpectator?.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
+    for (const p of phoneSpectators) await p.page.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
     const phone = players[PHONE_BOT_INDEX] as Player;
-    film = new Film("fork", "launch", (players[0] as Player).page, spectator.page, print, undefined, false, [...(phoneSpectator !== undefined ? [{ name: PHONE_SPECTATOR, page: phoneSpectator }] : []), { name: `phone-${phone.label}`, page: phone.page }]);
+    film = new Film("fork", "launch", (players[0] as Player).page, spectator.page, print, undefined, false, [...phoneSpectators, { name: `phone-${phone.label}`, page: phone.page }]);
     film.start();
 
     await Promise.all(players.map((p, i) => signInAndClaim(p, PLAYER_COUNTRIES[i] as string)));

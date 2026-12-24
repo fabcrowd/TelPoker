@@ -23,7 +23,6 @@ import { allRecords, auditFromChain, claimedFeesFromChain, claimLeftoverFees, ex
 import { Film, FILM_VIEWPORT } from "../src/table/browser/film.js";
 import { layoutFails } from "../src/table/browser/layoutGeometry.js";
 import { launchBrowsers, type Browsers } from "../src/table/browser/launch.js";
-import { PHONE_SPECTATOR } from "../src/table/browser/phone.js";
 import type { Player } from "../src/table/browser/player.js";
 import { addTel, signInAndClaim, sitDown } from "../src/table/browser/onboard.js";
 import { playAndEnd } from "../src/table/browser/play.js";
@@ -96,10 +95,9 @@ async function main(): Promise<number> {
     browsers = await launchBrowsers(keys, chain.wallets, chain.log, mode, headed, filmed ? FILM_VIEWPORT : undefined, measured ? {} : undefined);
     shots = new Shots(mode);
     await browsers.spectator.page.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
-    await browsers.phoneSpectator?.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
+    for (const p of browsers.phoneSpectators) await p.page.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
     if (measured) {
-      const phones = browsers.phoneSpectator !== undefined ? [{ name: PHONE_SPECTATOR, page: browsers.phoneSpectator }] : [];
-      film = new Film(mode, keys.runId, (browsers.players[0] as Player).page, browsers.spectator.page, print, RESULTS_ROOT, filmed, phones);
+      film = new Film(mode, keys.runId, (browsers.players[0] as Player).page, browsers.spectator.page, print, RESULTS_ROOT, filmed, browsers.phoneSpectators);
       film.start();
     }
     await Promise.all(browsers.players.map((p, i) => signInAndClaim(p, PLAYER_COUNTRIES[i] as string)));

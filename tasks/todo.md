@@ -72,6 +72,10 @@ Owner's words: "review the readme and this repo. then, run deep debugging and en
   - Cold reviews (helpers, read-only): the first said "sign off with fixes" (a reload whose request stalls could leave the chat dead; a choice ticked during a deal was shown as queued and then dropped; a wiring test was missing): all three fixed. A second review of the chat's socket swap said "sign off". Left as they are: during an all-in run-out the "Flop" heading leaves the log while the cards turn and returns after; a page that misses every state with the full board keeps a heading without cards in "Previous hand"; a message posted in the moment a socket is being replaced gets no bubble. `docs/PLAN.md` line 275 still lists speech bubbles as "not built"; they exist (not corrected here).
   - Proofs, run by the main session: `npm run check` exit 0 (shared 246, server 796, web 1,504, adiri 823 passed; production build compiled); `TP_PORT_OFFSET=10 npm run e2e` 83 passed; `TP_PORT_OFFSET=10 npm run adiri:table:play:fork -- --guest --minutes 3 --film` ended `ADIRI table play fork: PASS` (5 hands settled, 126 transactions, `Layout: 0 problems`).
 - [ ] Round 7 (debugging): a read-only hunt in sign-in and the server's public endpoints (sessions, the claim, the operator's dashboard, rate limits), and in the lobby, leaderboard, profile and account pages with their API routes; fixes for what it confirms. A fix for a hole that the running host has stays on a local branch and is reported, not pushed.
+## Fix (2026-12-23): three phone defects of the table page
+
+- [x] The sign-in card left the felt, a spectator's action area is as tall as its content, and a phone on its side has its own low table with the controls in a column (`web/e2e/table-phone.spec.ts`; the fork run also measures a watching page at 844x390)
+- [x] Review follow-ups: the card stays for a seated player and beside a held seat, the username step shows while the table loads, Fold, Call and Raise stay on screen sideways with a vote open, and large phones on their side (932x430, 956x440) get the low table too
 
 ## Fix (owner, 2026-12-23): a long chat message cuts off the phone's table
 
