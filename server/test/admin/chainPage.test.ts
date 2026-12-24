@@ -126,11 +126,13 @@ describe("the chain page", () => {
   it("says which transactions the gas and fee figures cover while some wait for their receipt", async () => {
     await fill();
     const { body } = await open();
-    for (const label of ["Gas used", "Network fees paid", "Relayer&#39;s network fees"]) expect(tileOf(body, label)[1]).toContain("of the 11 transactions with a receipt");
+    for (const label of ["Gas used", "Network fees paid", "Network fee per settled hand"]) expect(tileOf(body, label)[1]).toContain("of the 11 transactions with a receipt");
+    // Two of the eleven receipts are the player's own.
+    expect(tileOf(body, "Relayer&#39;s network fees")[1]).toContain("of the relayer's 9 transactions with a receipt");
     expect(tileOf(body, "Relayer&#39;s network fees")[1]).toContain("hand fees claimed cover all transactions, so the two are not comparable until every receipt is read");
     const note = body.match(/<p class="note">([^<]*)<\/p>/)?.[1] ?? "missing";
     expect(note).toContain("gas and fee columns");
-    expect(note).toContain("of the 11 transactions with a receipt");
+    expect(note).toBe("1 transaction in all still waits for its receipt, so the gas and fee columns may be low.");
     expect(body.indexOf('<p class="note">')).toBeGreaterThan(body.indexOf("Last 14 days"));
     expect(body.indexOf('<p class="note">')).toBeLessThan(body.indexOf("<th>Day (UTC)</th><th class=\"num\">Transactions</th><th class=\"num\">Hands settled</th>"));
   });
@@ -139,7 +141,8 @@ describe("the chain page", () => {
     await fill();
     await setReceipt(db, VAULT, "t12", { gasUsed: 1000n, gasPrice: 7n, from: RELAYER });
     const { body } = await open();
-    for (const label of ["Gas used", "Network fees paid", "Relayer&#39;s network fees"]) expect(tileOf(body, label)[1]).toContain("of the 12 transactions with a receipt");
+    for (const label of ["Gas used", "Network fees paid", "Network fee per settled hand"]) expect(tileOf(body, label)[1]).toContain("of the 12 transactions with a receipt");
+    expect(tileOf(body, "Relayer&#39;s network fees")[1]).toContain("of the relayer's 10 transactions with a receipt");
     expect(body).not.toContain("not comparable");
     expect(body).not.toContain('class="note"');
   });
@@ -204,6 +207,8 @@ describe("the chain page", () => {
     expect(tileOf(body, "Network fee per settled hand")[1]).toContain("average fee times the transactions per settled hand");
     expect(tileOf(body, "Hand fee per hand")[0]).toBe(chips(6n));
     expect(tileOf(body, "Hand fees not yet claimed")[0]).toBe(chips(7n));
+    // A fee is charged when a hand starts and can be claimed only once it is settled.
+    expect(tileOf(body, "Hand fees not yet claimed")[1]).toContain("fees held for hands that are still open");
   });
 
   it("never shows a negative amount to claim, and a dash for what has nothing to divide by", async () => {

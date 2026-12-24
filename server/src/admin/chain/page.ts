@@ -62,15 +62,15 @@ function tiles(f: Figures): Html {
     ${moved("Seat payouts", "SeatPaid")}
     ${tile("Gas used", big(f.gas), covered)}
     ${tile("Network fees paid", wei(f.fee), `gas used times gas price, ${covered}`)}
-    <div><dt>${"Relayer's network fees"}</dt><dd class="value">${f.relayer === null ? "–" : wei(f.relayer.fee)}</dd><dd class="muted">${covered}, against ${chips(claimed)} chips (${wei(claimed)}) of hand fees claimed; the relayer is taken to be the sender of the most transactions${
+    <div><dt>${"Relayer's network fees"}</dt><dd class="value">${f.relayer === null ? "–" : wei(f.relayer.fee)}</dd><dd class="muted">of the relayer's ${plural(f.relayer?.n ?? 0, "transaction", "transactions")} with a receipt, against ${chips(claimed)} chips (${wei(claimed)}) of hand fees claimed; the relayer is taken to be the sender of the most transactions${
       relayer !== undefined && html`, <span title="${relayer}">${relayer.slice(0, 6)}…${relayer.slice(-4)}</span>`
     }${f.waiting > 0 && ". The hand fees claimed cover all transactions, so the two are not comparable until every receipt is read"}</dd></div>
     ${tile("Players dealt into a hand", count(f.dealt), "wallets, house bots included")}
     ${tile("Wallets that sent a transaction", count(f.senders), "nearly every transaction is sent by the relayer")}
     ${tile("Network fee per transaction", f.feeAverage === null ? "–" : wei(f.feeAverage), `average ${covered}`)}
-    ${tile("Network fee per settled hand", feePerSettled, "the average fee times the transactions per settled hand")}
+    ${tile("Network fee per settled hand", feePerSettled, `the average fee times the transactions per settled hand, ${covered}`)}
     ${tile("Hand fee per hand", n("HandStarted") === 0 ? "–" : chips(String(weiOf("HandFeeCharged") / BigInt(n("HandStarted")))), "chips charged, divided by hands started")}
-    ${tile("Hand fees not yet claimed", chips(String(unclaimed < 0n ? 0n : unclaimed)), "chips charged, less those refunded and claimed")}
+    ${tile("Hand fees not yet claimed", chips(String(unclaimed < 0n ? 0n : unclaimed)), "chips charged, less those refunded and claimed; this includes the fees held for hands that are still open")}
   </dl>`;
 }
 
@@ -129,7 +129,7 @@ function dayTable(f: Figures): Html {
   });
   return html`<h2>Last ${TABLE_DAYS} days</h2>
     ${f.untimed > 0 && html`<p class="muted">${plural(f.untimed, "transaction is", "transactions are")} not timed yet: counted in the totals above and in no day.</p>`}
-    ${f.waiting > 0 && html`<p class="note">The gas and fee columns are of the ${plural(f.txs - f.waiting, "transaction", "transactions")} with a receipt: ${count(f.waiting)} still ${f.waiting === 1 ? "waits" : "wait"}.</p>`}
+    ${f.waiting > 0 && html`<p class="note">${plural(f.waiting, "transaction", "transactions")} in all still ${f.waiting === 1 ? "waits for its receipt" : "wait for their receipts"}, so the gas and fee columns may be low.</p>`}
     ${grid(headings("Day (UTC)", COLUMNS), rows, COLUMNS.length + 1, "No days.")}`;
 }
 

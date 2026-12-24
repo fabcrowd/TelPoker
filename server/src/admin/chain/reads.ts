@@ -43,7 +43,8 @@ export interface Figures {
   kinds: Kind[];
   tables: Table[];
   /** The sender of the most transactions. */
-  relayer: { sender: string; fee: string } | null;
+  /** `n`: its transactions with a receipt, which `fee` sums. */
+  relayer: { sender: string; fee: string; n: number } | null;
   dealt: number;
   /** Oldest first, today last. */
   days: Day[];
@@ -165,8 +166,8 @@ export async function figures(db: Db, vault: string, now: number): Promise<Figur
        from admin_chain_txs where vault = $1 group by kind order by n desc, kind`,
       [vault],
     ),
-    db.query<{ sender: string; fee: string }>(
-      `select sender, coalesce(sum(fee_wei), 0)::text as fee from admin_chain_txs where vault = $1 and sender is not null
+    db.query<{ sender: string; fee: string; n: number }>(
+      `select sender, coalesce(sum(fee_wei), 0)::text as fee, count(*)::int as n from admin_chain_txs where vault = $1 and sender is not null
        group by sender order by count(*) desc, sender limit 1`,
       [vault],
     ),
