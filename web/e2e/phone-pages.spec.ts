@@ -174,5 +174,41 @@ for (const viewport of [...PHONES, ...SIDEWAYS_PHONES]) {
       );
       expect((player?.left ?? 0) - (rank?.right ?? 0), "gap between the Rank and Player headers").toBeGreaterThanOrEqual(MIN_HEADER_GAP_PX);
     });
+
+    // The "You" tag sits in the same place, so this covers its row too.
+    if (viewport.width <= 360) {
+      test("a tagged leaderboard row keeps a readable name", async ({ page }) => {
+        await page.goto("/leaderboard");
+        const row = page.getByTestId("leaderboard-row").first();
+        await expect(row).toBeVisible();
+        await page.evaluate(async () => void (await document.fonts.ready));
+        const link = row.getByRole("link");
+        await link.evaluate((el, text) => (el.textContent = text), LONGEST_NAME);
+        await row.getByTestId("leaderboard-value").evaluate((el, text) => (el.textContent = text), `${HUGE_FIGURE}.88`);
+        // The seed has no house bot and nobody is signed in, so the test adds the tag as BotTag renders it, after the link.
+        await link.evaluate((el) => {
+          const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]);
+          const className = rules.map((rule) => /^\.([\w-]*botTag[\w-]*)$/.exec((rule as CSSStyleRule).selectorText ?? "")?.[1]).find(Boolean);
+          if (!className) throw new Error("the page has no style for the bot tag");
+          const tag = document.createElement("span");
+          tag.className = className;
+          tag.textContent = "BOT";
+          tag.dataset.testid = "added-tag";
+          el.after(tag);
+        });
+
+        const name = await box(link);
+        const tag = await box(row.getByTestId("added-tag"));
+        const whole = await box(row);
+        const figure = await box(row.getByTestId("leaderboard-value"));
+        expect(name.width, "width left for the name").toBeGreaterThanOrEqual(80);
+        expect(tag.y, "tag below the row's top").toBeGreaterThanOrEqual(whole.y);
+        expect(tag.y + tag.height, "tag above the row's bottom").toBeLessThanOrEqual(whole.y + whole.height);
+        expect(tag.x, "tag right of the row's left edge").toBeGreaterThanOrEqual(whole.x);
+        expect(tag.x + tag.width, "tag short of the figure's cell").toBeLessThanOrEqual(figure.x);
+        const apart = tag.x >= name.x + name.width || tag.y >= name.y + name.height - SLACK;
+        expect(apart, "tag beside or below the name, not over it").toBe(true);
+      });
+    }
   });
 }

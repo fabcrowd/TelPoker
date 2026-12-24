@@ -117,4 +117,6 @@
   /* The flag goes under the portrait, so the line of other values has the name's width and wraps once, not twice. */
   .player { grid-template: "portrait name" auto "flag others" auto / 30px minmax(0, 1fr); }
   .flag { justify-self: center; }
+  /* A "Bot" or "You" tag drops under a long name instead of taking half of its room. */
+  .name { flex-wrap: wrap; row-gap: 0; }
 }
