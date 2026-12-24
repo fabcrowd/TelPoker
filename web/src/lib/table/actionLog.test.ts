@@ -1,6 +1,7 @@
 import type { PublicSeatView, PublicTableState } from "@telcoinpoker/shared";
 import { describe, expect, it } from "vitest";
-import { emptyTracker, trackState, type ActionTracker } from "./actionLog";
+import { emptyTracker, trackState, withoutFreshStreets, type ActionTracker } from "./actionLog";
+import { eventAnnouncements } from "./announce";
 import { tableState } from "./fixtures";
 
 const E = 10n ** 18n;
@@ -99,5 +100,49 @@ describe("trackState", () => {
     expect(t.previous?.handId).toBe("7");
     expect(t.handId).toBe("8");
     expect(texts(t)).toHaveLength(2);
+  });
+});
+
+// The server publishes the new street as soon as the betting closes; the board grows later, when the deal is confirmed.
+describe("a street heading whose cards come after the street", () => {
+  const FULL = [1, 2, 3, 4, 5];
+  const seats = [seat(0, "ann", { committed: w(2) }), seat(1, "bo", { committed: w(2) })];
+  const at = (street: number, cards: number, p: Partial<Spec> = {}): PublicTableState => state({ street, board: FULL.slice(0, cards), toMatch: 0, turn: null, seq: 0, seats, ...p });
+  const listed = (s: PublicTableState): PublicTableState => ({ ...s, hand: { ...s.hand!, actions: [] } as PublicTableState["hand"] });
+  const steps = [at(0, 0, { turn: 0, seq: 1 }), at(1, 0), at(1, 3), at(2, 3), at(2, 4), at(3, 4), at(3, 5)];
+  const boards = (t: ActionTracker): number[][] => t.entries.flatMap((e) => (e.type === "street" && e.street > 0 ? [e.board] : []));
+  const spoken = (states: PublicTableState[]): string[] => {
+    let t = emptyTracker();
+    return states.map((s) => eventAnnouncements((t = trackState(t, s)).fresh)).filter((x) => x !== "");
+  };
+  const headings = (line: string): string[] => line.match(/(Flop|Turn|River):[^.]*\./g) ?? [];
+
+  it.each([
+    { path: "the server's action list", states: steps.map(listed) },
+    { path: "compared states", states: steps },
+  ])("ends with the street's full board ($path)", ({ states }) => {
+    expect(boards(run(states.slice(0, 3)))).toEqual([[1, 2, 3]]);
+    expect(boards(run(states.slice(0, 5)))).toEqual([[1, 2, 3], [1, 2, 3, 4]]);
+    expect(boards(run(states))).toEqual([[1, 2, 3], [1, 2, 3, 4], [1, 2, 3, 4, 5]]);
+  });
+
+  it.each([
+    { path: "the server's action list", states: steps.map(listed) },
+    { path: "compared states", states: steps },
+  ])("is spoken once, with all its cards ($path)", ({ states }) => {
+    const lines = spoken(states).flatMap(headings);
+    expect(lines.map((x) => [x.split(":")[0], x.split(",").length])).toEqual([["Flop", 3], ["Turn", 4], ["River", 5]]);
+  });
+
+  it("shows no part of the board when the page first sees the hand during a deal", () => {
+    expect(run([at(2, 3)]).entries).toEqual([{ type: "street", street: 2, board: [] }]);
+    expect(boards(run([at(2, 3), at(2, 4)]))).toEqual([[1, 2, 3, 4]]);
+  });
+
+  it("is held back with the other new streets while a run-out lies face down", () => {
+    const t = run([at(0, 0, { turn: 0, seq: 1 }), at(1, 0), at(3, 5)]);
+    expect(boards(t)).toEqual([[1, 2, 3], [1, 2, 3, 4], [1, 2, 3, 4, 5]]);
+    expect(boards(withoutFreshStreets(t))).toEqual([]);
+    expect(headings(eventAnnouncements(t.fresh))).toHaveLength(3);
   });
 });

@@ -6,7 +6,7 @@ import { potOddsPercent, winnableWei } from "../../lib/table/odds";
 import { bandLayout, PORTRAIT_MAX_PX } from "../../lib/table/layout";
 import { exactLabel, amountText, unitText, type AmountContext } from "../../lib/table/amounts";
 import { cannotCoverFee, STACK_UNDER_FEE_TEXT, turnDeadlineMs } from "../../lib/table/fee";
-import { keepPre, livePre, resolvePre, type PreAction, type QueuedPre } from "../../lib/table/preAction";
+import { cardsDue, keepPre, livePre, resolvePre, type PreAction, type QueuedPre } from "../../lib/table/preAction";
 import { handSummary } from "../../lib/table/resultLines";
 import type { TableSettings } from "../../lib/table/settings";
 import { useLocalNow } from "../../lib/table/useLocalNow";
@@ -157,9 +157,11 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
     const timer = setTimeout(() => setSentLock(null), PENDING_TIMEOUT_MS);
     return () => clearTimeout(timer);
   }, [sentLock, refusalSeq]);
-  const toggle = (next: PreAction): void => setQueued(hand === null || pre?.kind === next.kind ? null : { pre: next, handId: hand.handId, street: hand.street });
+  const toggle = (next: PreAction): void => setQueued(hand === null || pre?.kind === next.kind ? null : { pre: next, handId: hand.handId, street: hand.street, board: hand.board.length });
+  // During a deal nothing can be queued: the card would clear the choice again. The buttons stay in place, disabled.
+  const dealing = hand !== null && cardsDue(hand);
   const preButton = (next: PreAction, label: string, disabled = false): ReactNode => (
-    <button type="button" className={`tp-preact${pre?.kind === next.kind ? " on" : ""}`} aria-pressed={pre?.kind === next.kind} disabled={disabled} onClick={() => toggle(next)} data-testid={`pre-${next.kind}`}>
+    <button type="button" className={`tp-preact${pre?.kind === next.kind ? " on" : ""}`} aria-pressed={pre?.kind === next.kind} disabled={disabled || dealing} onClick={() => toggle(next)} data-testid={`pre-${next.kind}`}>
       <span className="box" aria-hidden="true" />
       <span>{label}</span>
     </button>

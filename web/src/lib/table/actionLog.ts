@@ -106,9 +106,27 @@ function exactTag(a: ServerAction): ActionTag {
 type Seat = PublicTableState["seats"][number];
 const who = (seat: Seat): { username: string; bot?: true } => ({ username: seat.username, ...(seat.bot ? { bot: true as const } : {}) });
 
+/** A street's full board, or none of it: the server names a new street before its cards are dealt. */
+const streetBoard = (street: number, board: readonly number[]): number[] => (board.length >= street + 2 ? board.slice(0, street + 2) : []);
+
 /** One entry for every street after `from`: an all-in run-out brings several at once. */
 function streetEntries(from: number, to: number, board: readonly number[]): LogEntry[] {
-  return Array.from({ length: Math.max(0, to - from) }, (_, k) => ({ type: "street", street: from + k + 1, board: board.slice(0, from + k + 3) }));
+  return Array.from({ length: Math.max(0, to - from) }, (_, k) => ({ type: "street", street: from + k + 1, board: streetBoard(from + k + 1, board) }));
+}
+
+/** Gives the headings still without cards their board once the state has it. A filled heading is a new entry, so it counts as fresh. */
+function fillStreets(entries: readonly LogEntry[], board: readonly number[]): LogEntry[] {
+  return entries.map((e) => {
+    if (e.type !== "street" || e.street === 0 || e.board.length > 0) return e;
+    const cards = streetBoard(e.street, board);
+    return cards.length > 0 ? { ...e, board: cards } : e;
+  });
+}
+
+/** The entries of `after` that `before` did not hold. */
+function added(before: readonly LogEntry[], after: readonly LogEntry[]): LogEntry[] {
+  const known = new Set(before);
+  return after.filter((e) => !known.has(e));
 }
 
 /** The tracker without the streets its last state brought: while run-out cards still lie face down, no text may name them. */
@@ -140,7 +158,8 @@ function trackActions(tracker: ActionTracker, next: PublicTableState, acts: Serv
   }
   const prevBets = tracker.last ? tracker.last.seats.map((x) => ({ seat: x.seat, amount: wei(x.streetBet) })).filter((b) => b.amount > 0n) : [];
   const lastSeq = fresh.length > 0 ? Math.max(...fresh.map((a) => a.seq)) : base.lastSeq;
-  return { ...base, street: hand.street, entries, tags, last: next, fresh: entries.slice(base.entries.length), prevBets, batch: tracker.batch + 1, lastSeq };
+  const filled = fillStreets(entries, hand.board);
+  return { ...base, street: hand.street, entries: filled, tags, last: next, fresh: added(base.entries, filled), prevBets, batch: tracker.batch + 1, lastSeq };
 }
 
 /** Folds the next table state into the tracker. Pure: returns a new tracker. */
@@ -159,7 +178,7 @@ export function trackState(tracker: ActionTracker, next: PublicTableState): Acti
       return trackActions(tracker, next, acts, base);
     }
     const tags: Record<number, ActionTag> = {};
-    const entries: LogEntry[] = [{ type: "street", street: hand.street, board: [...hand.board] }];
+    const entries: LogEntry[] = [{ type: "street", street: hand.street, board: streetBoard(hand.street, hand.board) }];
     for (const [seat, t] of blindTags(next)) {
       tags[seat.seat] = t;
       entries.push({ type: "action", seat: seat.seat, ...who(seat), tag: t });
@@ -188,5 +207,6 @@ export function trackState(tracker: ActionTracker, next: PublicTableState): Acti
     tags = Object.fromEntries(Object.entries(tags).filter(([, t]) => t.kind === "fold" || t.kind === "allin").map(([k, t]) => [k, t]));
     entries.push(...streetEntries(tracker.street, hand.street, hand.board));
   }
-  return { ...tracker, street: hand.street, entries, tags, last: next, fresh: entries.slice(tracker.entries.length), prevBets, batch: tracker.batch + 1 };
+  const filled = fillStreets(entries, hand.board);
+  return { ...tracker, street: hand.street, entries: filled, tags, last: next, fresh: added(tracker.entries, filled), prevBets, batch: tracker.batch + 1 };
 }

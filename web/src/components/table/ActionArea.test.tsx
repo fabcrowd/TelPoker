@@ -25,7 +25,7 @@ function spot({ turnSeat, seq, toMatch, street = 0, handId = "9" }: Spot): Publi
   return {
     ...s,
     seats: s.seats.map((x) => (x.seat === 0 ? { ...x, streetBet: "0" } : x)),
-    hand: { handId, stage: "betting", buttonSeat: 0, street, board: [], pot: w(3), betToMatch: w(toMatch), turn: { seat: turnSeat, seq, legal: { fold: true, check: toMatch === 0, call: toMatch === 0 ? null : w(toMatch), raiseMin: null, raiseMax: null }, deadlineMs: Date.now() + 30000 } },
+    hand: { handId, stage: "betting", buttonSeat: 0, street, board: [1, 2, 3, 4, 5].slice(0, street === 0 ? 0 : street + 2), pot: w(3), betToMatch: w(toMatch), turn: { seat: turnSeat, seq, legal: { fold: true, check: toMatch === 0, call: toMatch === 0 ? null : w(toMatch), raiseMin: null, raiseMax: null }, deadlineMs: Date.now() + 30000 } },
   };
 }
 
@@ -60,6 +60,74 @@ describe("a queued pre-action ends with its street, its hand and its amount", ()
     fireEvent.click(screen.getByTestId("pre-check"));
     rerender(area(spot({ turnSeat: 1, seq: 1, toMatch: 2, street: 1, handId: "10" })));
     expect(screen.queryByTestId("pre-queued")).toBeNull();
+  });
+});
+
+// The server publishes the new street as soon as the betting closes; the board grows later, when the deal is confirmed.
+describe("a queued pre-action never survives a new board card", () => {
+  const onStreet = (s: PublicTableState, street: number, cards: number): PublicTableState => ({ ...s, hand: { ...s.hand!, street, board: [1, 2, 3, 4, 5].slice(0, cards) } });
+  const waitingAt = (street: number, cards: number): PublicTableState => onStreet(spot({ turnSeat: 1, seq: 1, toMatch: 2 }), street, cards);
+  const dealingAt = (street: number, cards: number): PublicTableState => {
+    const s = waitingAt(street, cards);
+    return { ...s, hand: { ...s.hand!, turn: null } };
+  };
+
+  it("is dropped when a card lands before my turn", () => {
+    const onAct = vi.fn();
+    const { rerender } = render(area(waitingAt(1, 3), onAct));
+    fireEvent.click(screen.getByTestId("pre-callany"));
+    expect(pressed("pre-callany")).toBe("true");
+    rerender(area(onStreet(spot({ turnSeat: 0, seq: 2, toMatch: 2 }), 1, 4), onAct));
+    expect(onAct).not.toHaveBeenCalled();
+    rerender(area(onStreet(spot({ turnSeat: 1, seq: 3, toMatch: 2 }), 1, 4), onAct));
+    expect(screen.queryByTestId("pre-queued")).toBeNull();
+  });
+
+  it("is dropped when the board changes while I still wait", () => {
+    const onAct = vi.fn();
+    const { rerender } = render(area(waitingAt(1, 3), onAct));
+    fireEvent.click(screen.getByTestId("pre-callany"));
+    rerender(area(waitingAt(1, 4), onAct));
+    expect(pressed("pre-callany")).toBe("false");
+    expect(screen.queryByTestId("pre-queued")).toBeNull();
+  });
+
+  it("is sent as before when it was made on the street's full board", () => {
+    const onAct = vi.fn();
+    const { rerender } = render(area(waitingAt(2, 4), onAct));
+    fireEvent.click(screen.getByTestId("pre-callany"));
+    rerender(area(onStreet(spot({ turnSeat: 0, seq: 2, toMatch: 2 }), 2, 4), onAct));
+    expect(onAct).toHaveBeenCalledWith(2, 0n, { handId: "9", seq: 2 }, true);
+  });
+
+  it.each([
+    { street: 1, cards: 0 },
+    { street: 2, cards: 3 },
+    { street: 3, cards: 4 },
+  ])("stays on the page but cannot be used while street $street has $cards cards", ({ street, cards }) => {
+    // A bet to match, so that Fold is held back by the deal alone; a free check is checked in the second pass.
+    for (const toMatch of [2, 0]) {
+      const dealing = onStreet(dealingAt(street, cards), street, cards);
+      const at = (s: PublicTableState): PublicTableState => ({ ...s, hand: { ...s.hand!, betToMatch: w(toMatch) } });
+      const ids = toMatch > 0 ? ["pre-fold", "pre-checkfold", "pre-call", "pre-callany"] : ["pre-checkfold", "pre-check", "pre-callany"];
+      const { rerender, unmount } = render(area(at(dealing)));
+      for (const id of ids) {
+        const button = screen.getByTestId(id) as HTMLButtonElement;
+        expect(button.disabled).toBe(true);
+        fireEvent.click(button);
+        expect(pressed(id)).toBe("false");
+        expect(screen.queryByTestId("pre-queued")).toBeNull();
+      }
+      expect(screen.getByTestId("turn-indicator").textContent).toBe("Dealing…");
+      rerender(area(at(waitingAt(street, street + 2))));
+      for (const id of ids) {
+        expect((screen.getByTestId(id) as HTMLButtonElement).disabled).toBe(false);
+        fireEvent.click(screen.getByTestId(id));
+        expect(pressed(id)).toBe("true");
+        expect(screen.getByTestId("pre-queued")).toBeTruthy();
+      }
+      unmount();
+    }
   });
 });
 
