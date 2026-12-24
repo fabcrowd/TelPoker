@@ -14,6 +14,7 @@ const PAGES: readonly string[] = [
   "/admin/players?filter=claim-failed",
   "/admin/players?q=river",
   "/admin/ecosystem",
+  "/admin/chain",
   "/admin/chat",
   "/admin/actions",
 ];

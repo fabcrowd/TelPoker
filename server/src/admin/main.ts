@@ -5,6 +5,8 @@ import { createFaucetWallet } from "../faucet/wallet";
 import { chainFor, DEFAULT_RECEIPT_POLL_MS } from "../table/viemTransport";
 import { AdminActions } from "./actions";
 import { buildAdminApp } from "./app";
+import { startChainReader } from "./chain/reader";
+import { connectChainSource } from "./chain/source";
 import { createBalanceReader } from "./balances";
 import { loadAdminEnv } from "./env";
 import { Gifts } from "./gifts";
@@ -34,6 +36,12 @@ function openGifts(): { gifts: Gifts; webOrigin: string } | undefined {
 
 const chainState = env.chain === null || chain === null ? undefined : connectChainState(chain, env.chain.rpcUrl, env.chain.vault);
 
+// The chain reader keeps tables of its own, so it needs the connection that may write. It holds no key.
+const reader =
+  env.chain === null || chain === null || writer === null
+    ? null
+    : startChainReader({ db: writer, source: connectChainSource(chain, env.chain.rpcUrl), vault: env.chain.vault, log });
+
 const app = buildAdminApp({
   db,
   username: env.username,
@@ -54,6 +62,7 @@ const stop = async (): Promise<void> => {
   if (stopping) return;
   stopping = true;
   await app.close();
+  await reader?.stop();
   await Promise.all([db.close(), writer?.close()]);
   process.exit(0);
 };
@@ -61,3 +70,4 @@ process.once("SIGINT", () => void stop());
 process.once("SIGTERM", () => void stop());
 
 await app.listen({ host: env.host, port: env.port });
+void reader?.round();

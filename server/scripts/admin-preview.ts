@@ -8,6 +8,7 @@ import type { AdminContext } from "../src/admin/context";
 import type { ServerStatus } from "../src/admin/serverStatus";
 import { MODULES } from "../src/admin/modules";
 import { createDb, migrate } from "../src/db";
+import { seedChainPreview } from "./lib/chainPreview";
 import { runSeed } from "./lib/seedData";
 
 if (process.env.NODE_ENV === "production") throw new Error("Refusing to preview when NODE_ENV=production.");
@@ -24,6 +25,8 @@ await migrate(db);
 await runSeed(db, () => undefined);
 // The dashboard counts hands played on the chain only, and the sample hands are marked as samples.
 await db.query("update hands set source = 'chain'");
+// What the chain reader would have stored: the preview reads no chain.
+await seedChainPreview(db, `0x${"d1".repeat(20)}`);
 
 async function addressOf(username: string): Promise<string> {
   const [row] = await db.query<{ address: string }>("select address from players where username = $1", [username]);
