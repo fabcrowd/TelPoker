@@ -171,6 +171,8 @@ services:
       ADMIN_PORT: "4300"
       ADMIN_USERNAME: ${ADMIN_USERNAME:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      # The AdminPass contract whose holders may open the dashboard (npm run launch:env writes it).
+      ADMIN_PASS_ADDRESS: ${ADMIN_PASS_ADDRESS:-}
       ADMIN_SERVER_URL: http://server:4000
       # Giving chips is off while this key is empty.
       ADMIN_GIFT_KEY: ${ADMIN_GIFT_KEY:-}

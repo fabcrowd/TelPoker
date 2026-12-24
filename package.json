@@ -33,6 +33,7 @@
     "launch:fund-operator": "npm run launch:ops -w @telcoinpoker/adiri -- fund-operator",
     "launch:deploy": "npm run launch:deploy -w @telcoinpoker/adiri -- real",
     "launch:deploy:fork": "npm run launch:deploy -w @telcoinpoker/adiri -- fork",
+    "launch:admin-pass": "npm run launch:admin-pass -w @telcoinpoker/adiri --",
     "launch:env": "npm run launch:ops -w @telcoinpoker/adiri -- env",
     "launch:status": "npm run launch:ops -w @telcoinpoker/adiri -- status",
     "launch:fund-relayer": "npm run launch:ops -w @telcoinpoker/adiri -- fund-relayer",
