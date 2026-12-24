@@ -12,6 +12,7 @@ import { botCount, loadLaunchConfig } from "../src/launch/config.js";
 import { deployLaunch } from "../src/launch/deploy.js";
 import { proveDrain, proveMove } from "../src/launch/drainRehearsal.js";
 import { cleanStops, DockerStack, STACK_API_ORIGIN, STACK_WS_URL, stackSettings } from "../src/launch/dockerStack.js";
+import { portOffset } from "../src/ports.js";
 import { envFileText, parseEnvFile } from "../src/launch/envFile.js";
 import { timedOutLine, timedOutTurns } from "../src/launch/handStory.js";
 import { botKeyName, createLaunchKeys, LAUNCH_ROLES, loadLaunchKey, writeSecretFile, type HelperKeyName } from "../src/launch/keys.js";
@@ -100,6 +101,7 @@ async function main(): Promise<number> {
   const kind = parseFlags(process.argv.slice(2), ["--stack"]).get("--stack");
   if (kind !== undefined && kind !== "docker") throw new Error("--stack takes docker; without it the server is a child process");
   const docker = kind === "docker";
+  if (docker && portOffset() !== 0) throw new Error("--stack docker publishes fixed ports; run it without TP_PORT_OFFSET");
   const title = `LAUNCH rehearsal ${docker ? "docker" : "fork"}`;
   const workDir = newForkDir();
   const target = forkTarget(workDir);

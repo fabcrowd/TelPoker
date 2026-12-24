@@ -1,9 +1,10 @@
 import { ADIRI } from "./network.js";
+import { portOffset } from "./ports.js";
 
 export type Mode = "real" | "fork";
 
-/** Fixed local port of the anvil fork, started only by scripts/run-live.ts. */
-export const FORK_PORT = 8547;
+/** Local port of the anvil fork, started only by scripts/run-live.ts: 8547 unless `TP_PORT_OFFSET` moves it. */
+export const FORK_PORT = 8547 + portOffset();
 export const FORK_RPC_URL = `http://127.0.0.1:${FORK_PORT}`;
 
 export function currentMode(env: Record<string, string | undefined> = process.env): Mode {
