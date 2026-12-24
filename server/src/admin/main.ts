@@ -8,6 +8,8 @@ import { buildAdminApp } from "./app";
 import { createBalanceReader } from "./balances";
 import { loadAdminEnv } from "./env";
 import { Gifts } from "./gifts";
+import { MODULES } from "./modules";
+import { connectChainState } from "./players/chainState";
 import { readServerStatus } from "./serverStatus";
 
 /** Shorter than the web host waits for a page. A gift that takes longer is settled at a later look. */
@@ -30,6 +32,8 @@ function openGifts(): { gifts: Gifts; webOrigin: string } | undefined {
   return { gifts: new Gifts({ db: writer, wallet, busyAccounts, log }), webOrigin: env.gifts.webOrigin };
 }
 
+const chainState = env.chain === null || chain === null ? undefined : connectChainState(chain, env.chain.rpcUrl, env.chain.vault);
+
 const app = buildAdminApp({
   db,
   username: env.username,
@@ -39,7 +43,9 @@ const app = buildAdminApp({
   balances: env.chain === null || chain === null ? undefined : createBalanceReader(chain, env.chain.rpcUrl, env.chain.vault),
   gifting: openGifts(),
   actions: env.actions === null || writer === null ? undefined : { log: new AdminActions(writer), webOrigin: env.actions.webOrigin },
-  modules: [],
+  playerChain: chainState?.playerChain,
+  systemChips: chainState?.systemChips,
+  modules: MODULES,
   logger: true,
 });
 

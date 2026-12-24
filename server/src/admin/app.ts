@@ -49,7 +49,7 @@ const WRONG_TRIES = 20;
 const WRONG_WINDOW_MS = 10 * 60_000;
 const MAX_SEARCH = 64;
 const MAX_PAGE = 100_000;
-const BODY_LIMIT_BYTES = 1024;
+const BODY_LIMIT_BYTES = 4096;
 const addressSchema = z.string().regex(/^0x[0-9a-fA-F]{40}$/).transform((a) => a.toLowerCase());
 const giftBody = z.object({ id: z.uuid(), chips: z.string().max(30) });
 const HEADERS = {

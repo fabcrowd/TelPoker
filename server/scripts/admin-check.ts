@@ -3,17 +3,112 @@
 // into PAGES, a new operator action into ACTIONS.
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from "@playwright/test";
 
-const PAGES: readonly string[] = ["/admin"];
+const PAGES: readonly string[] = [
+  "/admin",
+  "/admin/players",
+  "/admin/players?filter=muted&sort=name",
+  "/admin/players?filter=claim-failed",
+  "/admin/players?q=river",
+  "/admin/ecosystem",
+  "/admin/chat",
+  "/admin/actions",
+];
+/** Players of the preview's data whose profiles are opened as pages too: an ordinary one, a muted, an excluded, one with a failed claim, a house bot. */
+const PROFILES: readonly string[] = ["river_rat", "slowroller", "cbet_king", "fold_equity", "bluffmaster"];
+
+/** The profile's address is not known before the preview runs: the player list links to it. */
+async function openProfile(page: Page, username: string): Promise<void> {
+  await page.goto(`/admin/players?q=${username}`, { waitUntil: "networkidle" });
+  await page.getByRole("link", { name: username, exact: true }).click();
+  await page.waitForURL(/\/admin\/players\/0x[0-9a-f]{40}/);
+}
+
+async function says(page: Page, text: string): Promise<void> {
+  await page.getByText(text, { exact: false }).first().waitFor({ state: "visible", timeout: 10_000 });
+}
+
+/** Presses a support button on a player's profile and waits for the words that say it was done. */
+async function support(page: Page, username: string, button: string, done: string, fill?: (page: Page) => Promise<void>): Promise<void> {
+  await openProfile(page, username);
+  await fill?.(page);
+  await page.getByRole("button", { name: button, exact: true }).click();
+  await says(page, done);
+}
+
+/** The newest line of the log is this kind of action. */
+async function logged(page: Page, kind: string): Promise<void> {
+  await page.goto("/admin/actions", { waitUntil: "networkidle" });
+  const first = (await page.locator("tbody tr").first().innerText()).replace(/\s+/g, " ");
+  if (!first.includes(kind)) throw new Error(`the log's newest line is not ${kind}: ${first.slice(0, 120)}`);
+}
+
 /**
  * Each does one operator action on the page it is given and throws when the page does not show its effect. It starts with
  * page.goto("/admin…"). They run once each, at the desktop size, after the pages, in this order, on the same data.
  */
-const ACTIONS: readonly ((page: Page) => Promise<void>)[] = [];
+const ACTIONS: readonly ((page: Page) => Promise<void>)[] = [
+  async function mute(page) {
+    await support(page, "ace_hunter", "Mute for 24 hours", "Muted for 24 hours.");
+    await page.getByRole("button", { name: "Unmute", exact: true }).waitFor();
+    await logged(page, "chat-mute");
+  },
+  async function unmute(page) {
+    await support(page, "slowroller", "Unmute", "The mute is ended.");
+    await page.getByRole("button", { name: "Mute for 24 hours", exact: true }).waitFor();
+    await logged(page, "chat-unmute");
+  },
+  async function removeMessage(page) {
+    await page.goto("/admin/chat", { waitUntil: "networkidle" });
+    const buttons = page.getByRole("button", { name: /remove/i });
+    const before = await buttons.count();
+    if (before === 0) throw new Error("the chat page offers no message to remove");
+    await buttons.first().click();
+    await says(page, "The message is removed.");
+    if ((await buttons.count()) !== before - 1) throw new Error("the removed message still has its button");
+    await logged(page, "chat-remove");
+  },
+  async function signOut(page) {
+    await support(page, "river_rat", "End sign-ins", "Their web sign-ins are ended.");
+    if ((await page.getByRole("button", { name: "End sign-ins", exact: true }).count()) !== 0) throw new Error("the sign-ins are still offered to end");
+    await logged(page, "sign-out");
+  },
+  async function exclude(page) {
+    await support(page, "nutflush", "Exclude", "The player is excluded.", (p) => p.getByLabel("Reason").selectOption("staff").then(() => undefined));
+    await logged(page, "exclude");
+    await support(page, "nutflush", "Clear the exclusion", "The exclusion is cleared.");
+  },
+  async function clearSelfExclusion(page) {
+    await openProfile(page, "cbet_king");
+    await page.getByLabel("Username").fill("someone_else");
+    await page.getByLabel("Note").fill("asked by email");
+    await page.getByRole("button", { name: "Clear the exclusion", exact: true }).click();
+    await says(page, "Nothing was done: type the player's username exactly");
+    await page.getByLabel("Username").fill("cbet_king");
+    await page.getByLabel("Note").fill("asked by email, identity checked");
+    await page.getByRole("button", { name: "Clear the exclusion", exact: true }).click();
+    await says(page, "The exclusion is cleared.");
+    await logged(page, "exclusion-cleared");
+  },
+  async function claimAgain(page) {
+    await support(page, "fold_equity", "Allow a new claim", "The failed claim is removed.");
+    if ((await page.getByRole("button", { name: "Allow a new claim", exact: true }).count()) !== 0) throw new Error("the failed claim is still offered to remove");
+    await logged(page, "claim-reset");
+  },
+  async function csv(page) {
+    const response = await page.request.get("/admin/players.csv?filter=all&sort=name");
+    const text = await response.text();
+    if (response.status() !== 200 || !(response.headers()["content-type"] ?? "").startsWith("text/csv")) throw new Error(`the CSV answered ${response.status()}`);
+    if (!text.startsWith("username,address,") || !text.includes("river_rat")) throw new Error("the CSV lacks its header or a player");
+  },
+];
 
 const PASSWORD = "admin-check-password";
+const SHOTS = process.env.ADMIN_CHECK_SHOTS || undefined;
+let shot = 0;
 const START_LIMIT_MS = 5 * 60_000;
 const MIN_TEXT_PX = 11;
 const SHOWN_SMALL = 3;
@@ -113,6 +208,8 @@ async function checkPage(page: Page, path: string, problems: string[]): Promise<
   const { overflow, small } = await page.evaluate<{ overflow: number; small: string[] }>(MEASURE);
   if (overflow > 1) problems.push(`scrolls sideways by ${overflow}px`);
   if (small.length > 0) problems.push(`${small.length} texts under ${MIN_TEXT_PX}px, such as ${small.slice(0, SHOWN_SMALL).join(" | ")}`);
+  // To look at the pages: ADMIN_CHECK_SHOTS=<folder> saves a picture of each one at each size.
+  if (SHOTS !== undefined) await page.screenshot({ path: join(SHOTS, `${String(++shot).padStart(2, "0")}-${page.viewportSize()?.width ?? 0}-${path.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}.png`), fullPage: true });
 }
 
 let found = 0;
@@ -133,6 +230,14 @@ try {
   for (const path of PAGES) {
     for (const { name, options } of SIZES) {
       report(`${path} ${name}`, await withPage(browser, origin, options, (page, problems) => checkPage(page, path, problems)));
+    }
+  }
+  for (const username of PROFILES) {
+    for (const { name, options } of SIZES) {
+      report(`profile of ${username} ${name}`, await withPage(browser, origin, options, async (page, problems) => {
+        await openProfile(page, username);
+        await checkPage(page, new URL(page.url()).pathname, problems);
+      }));
     }
   }
   for (const [i, action] of ACTIONS.entries()) {

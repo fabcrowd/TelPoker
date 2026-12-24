@@ -62,7 +62,7 @@ svg.chart .axis { stroke: var(--line-strong); stroke-width: 1; }
 svg.chart .rule { stroke: var(--line); stroke-width: 1; }
 svg.chart .label { fill: var(--text-3); font-size: 12px; }
 svg.chart .value { fill: var(--text-2); font-size: 12px; }
-figure.chart { margin: 0; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; display: grid; gap: 8px; }
+figure.chart { margin: 0; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; display: grid; gap: 8px; align-content: start; }
 figure.chart figcaption { color: var(--text-2); font-size: 13px; }
 ul.legend { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--text-2); font-size: 13px; }
 ul.legend i { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 2px; background: var(--series-1); }
@@ -100,6 +100,9 @@ async function refresh() {
     busy = false;
   }
 }
-setInterval(refresh, 15000);
-document.addEventListener("visibilitychange", refresh);
+// A page without live parts (a list, a profile, a form) is never fetched again.
+if (note && document.querySelector("[data-live]")) {
+  setInterval(refresh, 15000);
+  document.addEventListener("visibilitychange", refresh);
+}
 `;

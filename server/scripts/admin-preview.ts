@@ -6,6 +6,7 @@ import { AdminActions } from "../src/admin/actions";
 import type { BalanceReader } from "../src/admin/balances";
 import type { AdminContext } from "../src/admin/context";
 import type { ServerStatus } from "../src/admin/serverStatus";
+import { MODULES } from "../src/admin/modules";
 import { createDb, migrate } from "../src/db";
 import { runSeed } from "./lib/seedData";
 
@@ -41,6 +42,8 @@ await db.query(
    ($3, 1000000000000000000, 3, '0xpreview-stuck', '0x', now(), 'preview', now() - interval '30 minutes', null, null)`,
   [river, failedClaim, stuckClaim],
 );
+// Two sign-ins of one player, for the action that ends them.
+await db.query("insert into sessions (token_hash, address, expires_at) values ('preview-1', $1, now() + interval '1 day'), ('preview-2', $1, now() + interval '1 day')", [river]);
 await db.query("insert into chat_mutes (address, muted_until, muted_by) values ($1, now() + interval '1 day', 'preview')", [muted]);
 await db.query(
   `insert into chat_messages (address, body, created_at) values
@@ -101,7 +104,7 @@ const app = buildAdminApp({
   playerChain,
   systemChips: async () => ({ vault: 2_065_912n * 10n ** 12n, ledger: 2_484n * 10n ** 12n }),
   actions: { log: new AdminActions(db), webOrigin: origin },
-  modules: [],
+  modules: MODULES,
   serverStatus: async () => status,
 });
 
