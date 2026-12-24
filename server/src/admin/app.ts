@@ -14,8 +14,9 @@ import type { AdminContext, PageModule } from "./context";
 import { GiftError, type Gifts } from "./gifts";
 import { NAV_MORE, navMore } from "./layout";
 import { dashboard, giftPage, type GiftSummary, type Snapshot } from "./page";
-import { checkSession, cookieToken } from "./pass/access";
+import { checkSession, cookieToken, type Access } from "./pass/access";
 import type { PassReader } from "./pass/chain";
+import { createPassHolders } from "./pass/list";
 import { unreadablePage } from "./pass/pages";
 import { OPEN_ROUTES, registerPassRoutes } from "./pass/routes";
 import { AdminSessions } from "./pass/sessions";
@@ -121,7 +122,21 @@ export function buildAdminApp({ db, username = "", password, adminPass, serverUr
   const sessions = adminPass === undefined ? null : new AdminSessions(adminPass.db);
   /** The requests that a wallet's session let in, with the wallet. */
   const wallets = new WeakMap<FastifyRequest, string>();
-  const operator = (req: FastifyRequest): string => wallets.get(req) ?? (sentLogin(req.headers.authorization)?.username || "operator");
+  // A password login is marked as one: with no ADMIN_USERNAME it may choose a wallet's address as its name.
+  const operator = (req: FastifyRequest): string => wallets.get(req) ?? `password:${sentLogin(req.headers.authorization)?.username || "operator"}`;
+  const holders = adminPass === undefined ? null : createPassHolders(adminPass.reader, now, (reason) => app.log.error({ reason }, "the admin pass holders could not be read"));
+
+  /** What the request's session cookie says; "out" without one. Sessions that cannot be read do not stop the password. */
+  const cookieAccess = async (req: FastifyRequest): Promise<Access> => {
+    const token = cookieToken(req.headers.cookie);
+    if (sessions === null || holders === null || token === null) return { state: "out" };
+    try {
+      return await checkSession(sessions, holders, token, now());
+    } catch (error) {
+      app.log.error({ reason: error instanceof Error ? error.message : "unknown" }, "a dashboard session could not be checked");
+      return { state: "unknown" };
+    }
+  };
 
   app.addHook("onRequest", async (req, reply) => {
     reply.headers(HEADERS);
@@ -131,6 +146,13 @@ export function buildAdminApp({ db, username = "", password, adminPass, serverUr
     // /admin?password=1 asks for the password. It is /admin itself because a browser sends a password, unasked, only to
     // paths below the one that asked for it.
     const passwordLink = adminPass !== undefined && password !== "" && url === BASE && req.method === "GET" && (req.query as Record<string, unknown>).password !== undefined;
+    // The session comes first: a browser may also send a password it remembers, and neither a wrong one, with the lockout it
+    // counts into, nor a right one, which would take the wallet's name off the log, may replace a wallet's session.
+    const access = await cookieAccess(req);
+    if (access.state === "in") {
+      wallets.set(req, access.address);
+      return passwordLink ? reply.redirect(BASE, 303) : undefined;
+    }
     const sent = password === "" ? null : sentLogin(req.headers.authorization);
     if (sent !== null) {
       for (const [login, at] of wrong) if (now() - at >= WRONG_WINDOW_MS) wrong.delete(login);
@@ -141,13 +163,8 @@ export function buildAdminApp({ db, username = "", password, adminPass, serverUr
       if (passwordOk && nameOk) return passwordLink ? reply.redirect(BASE, 303) : undefined;
       wrong.set(digest(`${sent.username}:${sent.password}`).toString("hex"), now());
     }
-    if (adminPass !== undefined && sessions !== null && !passwordLink) {
-      const token = cookieToken(req.headers.cookie);
-      if (token !== null) {
-        const access = await checkSession(sessions, adminPass.reader, token, now());
-        if (access.state === "in") return void wallets.set(req, access.address);
-        if (access.state === "unknown") return reply.code(503).type("text/html; charset=utf-8").send(unreadablePage(password !== ""));
-      }
+    if (adminPass !== undefined && !passwordLink) {
+      if (access.state === "unknown") return reply.code(503).type("text/html; charset=utf-8").send(unreadablePage(password !== ""));
       if (req.method === "GET" && (req.headers.accept ?? "").includes("text/html")) return reply.redirect(`${BASE}/login`, 303);
     }
     if (password === "") return reply.code(401).type("text/plain").send("Sign in required.");
@@ -239,9 +256,9 @@ export function buildAdminApp({ db, username = "", password, adminPass, serverUr
   app.get(`${BASE}/style.css`, async (_req, reply) => reply.type("text/css; charset=utf-8").send(STYLE));
   app.get(`${BASE}/app.js`, async (_req, reply) => reply.type("text/javascript; charset=utf-8").send(SCRIPT));
   app.get("/healthz", async () => ({ ok: true }));
-  if (adminPass !== undefined && sessions !== null) {
-    const { reader, webOrigin, network } = adminPass;
-    registerPassRoutes(app, { reader, sessions, webOrigin, chainId: network.chainId, hasPassword: password !== "", now });
+  if (adminPass !== undefined && sessions !== null && holders !== null) {
+    const { webOrigin, network } = adminPass;
+    registerPassRoutes(app, { holders, sessions, webOrigin, chainId: network.chainId, hasPassword: password !== "", now });
   }
 
   const ctx: AdminContext = {

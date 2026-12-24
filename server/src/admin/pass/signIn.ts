@@ -5,8 +5,11 @@ import { getAddress, recoverMessageAddress, type Hex } from "viem";
 import { createSiweMessage } from "viem/siwe";
 
 export const NONCE_TTL_MS = 10 * 60_000;
-/** Anyone may ask for a message, so the memory they take is bounded: past this the oldest goes. */
-const MAX_OUTSTANDING = 500;
+/**
+ * Anyone may ask for a message, so the memory they take is bounded: past this the oldest goes. High enough that others do not
+ * push out the message a holder is signing, and about 5 MB at most; a flood beyond it is a flood the proxy must stop.
+ */
+const MAX_OUTSTANDING = 10_000;
 const NONCE_BYTES = 16;
 const STATEMENT = "Sign in to the TelcoinPoker admin dashboard. This signature moves nothing and costs nothing.";
 
@@ -36,8 +39,9 @@ export function createSignIn({ webOrigin, chainId, now }: SignInDeps) {
         issuedAt: new Date(at),
         expirationTime: new Date(at + NONCE_TTL_MS),
       });
-      for (const oldest of pending.keys()) {
-        if (pending.size < MAX_OUTSTANDING) break;
+      // All last equally long, so the oldest come first: the expired ones go, and only then live ones, to make room.
+      for (const [oldest, { expiresAt }] of pending) {
+        if (at < expiresAt && pending.size < MAX_OUTSTANDING) break;
         pending.delete(oldest);
       }
       pending.set(nonce, { address: checksummed.toLowerCase(), message, expiresAt: at + NONCE_TTL_MS });

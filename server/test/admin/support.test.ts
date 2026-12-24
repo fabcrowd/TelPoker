@@ -120,7 +120,7 @@ const to = (kind: string): string => `/admin/players/${ALICE}?done=${kind}#suppo
 const CASES: Case[] = [
   {
     name: "mute", url: "/admin/players/mute", fields: { address: ALICE }, kind: "chat-mute", detail: /24 hours.*2 messages/, location: to("chat-mute"),
-    effect: (db) => one(db, `select count(*)::int as v from chat_messages where address = '${ALICE}' and removed_by = 'admin'`), expected: 2,
+    effect: (db) => one(db, `select count(*)::int as v from chat_messages where address = '${ALICE}' and removed_by = 'password:admin'`), expected: 2,
   },
   {
     name: "unmute", url: "/admin/players/unmute", fields: { address: ALICE }, prepare: (db) => mute(db, ALICE), kind: "chat-unmute", detail: /mute ended/i, location: to("chat-unmute"),
@@ -128,7 +128,7 @@ const CASES: Case[] = [
   },
   {
     name: "remove", url: "/admin/chat/remove", fields: { message: "1" }, kind: "chat-remove", detail: /message 1/, location: "/admin/chat?done=chat-remove",
-    effect: (db) => one(db, "select string_agg(id::text, ',') as v from chat_messages where removed_at is not null and removed_by = 'admin'"), expected: "1",
+    effect: (db) => one(db, "select string_agg(id::text, ',') as v from chat_messages where removed_at is not null and removed_by = 'password:admin'"), expected: "1",
   },
   {
     name: "sign out", url: "/admin/players/sign-out", fields: { address: ALICE }, kind: "sign-out", detail: /2 sign-ins/, location: to("sign-out"),
@@ -169,7 +169,7 @@ describe("every support action", () => {
     expect(await effect(db)).toEqual(expected);
     const rows = await log.list(null, 10);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ id: form.id, operator: "admin", kind, target: ALICE });
+    expect(rows[0]).toMatchObject({ id: form.id, operator: "password:admin", kind, target: ALICE });
     expect(rows[0]?.detail).toMatch(detail);
   });
 
@@ -261,7 +261,7 @@ describe("mute", () => {
       await db.query("insert into chat_mutes values ($1, now() - interval '1 hour', 'mod')", [ALICE]);
       await db.query("update chat_messages set removed_at = now(), removed_by = 'mod' where id = 1");
     }
-    await chatRepo(theirs).muteAuthor(ALICE, "admin", 24);
+    await chatRepo(theirs).muteAuthor(ALICE, "password:admin", 24);
     await act("/admin/players/mute", { address: ALICE });
     const rows = async (db: Db) => [
       await db.query("select address, muted_by, round(extract(epoch from muted_until - now()) / 3600)::int as hours from chat_mutes order by address"),

@@ -10,6 +10,7 @@ import { AdminActions } from "../../src/admin/actions";
 import { buildAdminApp, postAction, type AdminAppDeps } from "../../src/admin/app";
 import type { PageModule } from "../../src/admin/context";
 import type { PassReader } from "../../src/admin/pass/chain";
+import { checkAtStart } from "../../src/admin/pass/list";
 import { createSignIn } from "../../src/admin/pass/signIn";
 import type { Db } from "../../src/db/types";
 import { addr, freshDb } from "../helpers";
@@ -25,25 +26,34 @@ let db: Db;
 beforeAll(async () => void (db = await freshDb()));
 afterAll(() => db.close());
 
+const RPC = "https://private-rpc.example/secret-key";
+
 function fakeReader() {
-  const state = { holding: new Set<string>(), down: false, reads: 0 };
+  /** Address to pass number. A number is never used again, as on the chain. */
+  const ids = new Map<string, bigint>();
+  let last = 0n;
+  const holding = { add: (address: string) => void (ids.has(address) || ids.set(address, ++last)), delete: (address: string) => void ids.delete(address), has: (address: string) => ids.has(address) };
+  const state = { holding, down: false, reads: 0, /** Runs inside each read. */ during: async (): Promise<void> => undefined };
   const reader: PassReader = {
-    holds: async (address) => {
+    holders: async () => {
       state.reads++;
-      if (state.down) throw new Error("https://private-rpc.example/secret is down");
-      return state.holding.has(address.toLowerCase());
+      const found = [...ids].map(([address, id]) => ({ address, id }));
+      await state.during();
+      // As viem words it: the request and the RPC address come after the first line.
+      if (state.down) throw new Error(`HTTP request failed.\n\nURL: ${RPC}\nRequest body: {}`);
+      return found;
     },
-    holders: async () => [...state.holding].map((address, i) => ({ address, id: BigInt(i + 1) })),
-    issuer: async () => [...state.holding][0] ?? addr(0),
+    issuer: async () => [...ids.keys()][0] ?? addr(0),
   };
   return { state, reader };
 }
 
-function setup({ password = PASSWORD, username = "", webOrigin = ORIGIN, modules = [] as PageModule[], actions = undefined as AdminAppDeps["actions"], database = db } = {}) {
+function setup({ password = PASSWORD, username = "", webOrigin = ORIGIN, modules = [] as PageModule[], actions = undefined as AdminAppDeps["actions"], database = db, sessionDb = undefined as Db | undefined, logger = undefined as AdminAppDeps["logger"] } = {}) {
   const clock = { at: Date.parse("2026-12-24T12:00:00Z") };
   const { state, reader } = fakeReader();
   const app = buildAdminApp({
     db: database,
+    logger,
     username,
     password,
     serverUrl: "http://unused",
@@ -52,7 +62,7 @@ function setup({ password = PASSWORD, username = "", webOrigin = ORIGIN, modules
     now: () => clock.at,
     modules,
     actions,
-    adminPass: { reader, address: addr(0x9a55), network: loadTelcoinNetwork(ADIRI_PRESET_ENV), webOrigin, db: database },
+    adminPass: { reader, address: addr(0x9a55), network: loadTelcoinNetwork(ADIRI_PRESET_ENV), webOrigin, db: sessionDb ?? database },
   });
   const post = (url: string, fields: Record<string, string>, headers: Record<string, string> = {}) =>
     app.inject({ method: "POST", url, headers: { "content-type": "application/x-www-form-urlencoded", origin: webOrigin, ...headers }, payload: new URLSearchParams(fields).toString() });
@@ -63,7 +73,10 @@ function setup({ password = PASSWORD, username = "", webOrigin = ORIGIN, modules
   };
   /** The cookie header of a fresh session of a wallet that holds a pass. */
   const session = async (who = account()): Promise<{ who: PrivateKeyAccount; cookie: string }> => {
-    state.holding.add(who.address.toLowerCase());
+    if (!state.holding.has(who.address.toLowerCase())) {
+      state.holding.add(who.address.toLowerCase());
+      clock.at += 10_001; // until the list of holders is read again
+    }
     const res = await signIn(who);
     expect(res.statusCode).toBe(200);
     return { who, cookie: String(res.headers["set-cookie"]).split(";")[0] as string };
@@ -136,14 +149,30 @@ describe("the message to sign", () => {
     expect(state.reads).toBe(0);
   });
 
-  it("keeps at most 500 outstanding, and drops the oldest", async () => {
+  it("keeps at most 10,000 outstanding: 9,999 other requests do not push out a pending one", { timeout: 60_000 }, async () => {
     const signIn = createSignIn({ webOrigin: ORIGIN, chainId: 2017, now: () => 0 });
     const who = account();
-    const made = Array.from({ length: 501 }, () => signIn.challenge(who.address));
-    const verify = async (i: number) => signIn.verify(made[i]?.nonce as string, await who.signMessage({ message: made[i]?.message as string }));
-    expect(await verify(0)).toBeNull();
-    expect(await verify(1)).toBe(who.address.toLowerCase());
-    expect(await verify(500)).toBe(who.address.toLowerCase());
+    const stranger = account().address;
+    const mine = signIn.challenge(who.address);
+    for (let i = 0; i < 9_999; i++) signIn.challenge(stranger);
+    expect(await signIn.verify(mine.nonce, await who.signMessage({ message: mine.message }))).toBe(who.address.toLowerCase());
+    const oldest = signIn.challenge(who.address);
+    for (let i = 0; i < 10_000; i++) signIn.challenge(stranger);
+    expect(await signIn.verify(oldest.nonce, await who.signMessage({ message: oldest.message }))).toBeNull();
+  });
+
+  it("drops the expired ones before any that is still good", { timeout: 60_000 }, async () => {
+    const clock = { at: 0 };
+    const signIn = createSignIn({ webOrigin: ORIGIN, chainId: 2017, now: () => clock.at });
+    const who = account();
+    const stranger = account().address;
+    for (let i = 0; i < 5_000; i++) signIn.challenge(stranger);
+    clock.at = 5 * 60_000;
+    const mine = signIn.challenge(who.address);
+    for (let i = 0; i < 4_999; i++) signIn.challenge(stranger);
+    clock.at = 10 * 60_000;
+    for (let i = 0; i < 5_000; i++) signIn.challenge(stranger);
+    expect(await signIn.verify(mine.nonce, await who.signMessage({ message: mine.message }))).toBe(who.address.toLowerCase());
   });
 
   it("is given for an address only, and only to the site's own pages", async () => {
@@ -178,7 +207,7 @@ describe("signing in", () => {
     expect(String((await signIn(who)).headers["set-cookie"])).toMatch(/; Max-Age=43200$/);
   });
 
-  it("tells a wallet without a pass, remembers it for 30 seconds, and then asks again", async () => {
+  it("tells a wallet without a pass, and sees a new pass within 10 seconds", async () => {
     const { signIn, state, clock, rows } = setup();
     const who = account();
     for (let i = 0; i < 3; i++) {
@@ -188,19 +217,82 @@ describe("signing in", () => {
     expect(state.reads).toBe(1);
     expect(await rows(who.address)).toBe(0);
     state.holding.add(who.address.toLowerCase());
-    clock.at += 29_000;
+    clock.at += 10_000;
     expect((await signIn(who)).statusCode).toBe(403);
-    clock.at += 2_000;
+    clock.at += 1;
     expect((await signIn(who)).statusCode).toBe(200);
   });
 
-  it("asks the chain at most 30 times a minute for all strangers together", async () => {
+  it("answers strangers from the same list: 100 of them neither cost 100 reads nor lock a holder out", { timeout: 60_000 }, async () => {
     const { signIn, state, clock } = setup();
-    for (let i = 0; i < 30; i++) expect((await signIn(account())).statusCode).toBe(403);
-    expect((await signIn(account())).statusCode).toBe(429);
-    expect(state.reads).toBe(30);
+    const who = account();
+    state.holding.add(who.address.toLowerCase());
+    for (let i = 0; i < 100; i++) {
+      expect((await signIn(account())).statusCode).toBe(403);
+      clock.at += 250;
+    }
+    expect((await signIn(who)).statusCode).toBe(200);
+    // 25 seconds have passed on the clock: the list was read at the start, after 10 and after 20.
+    expect(state.reads).toBe(3);
+  });
+
+  it("has one read in flight, which everybody who waits shares", async () => {
+    const { signIn, state } = setup();
+    let open = (): void => undefined;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    state.during = () => gate;
+    const all = Promise.all([1, 2, 3, 4, 5].map(() => signIn(account())));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    open();
+    expect((await all).map((r) => r.statusCode)).toEqual([403, 403, 403, 403, 403]);
+    expect(state.reads).toBe(1);
+  });
+
+  it("does not keep a read that failed", async () => {
+    const { signIn, state } = setup();
+    const who = account();
+    state.holding.add(who.address.toLowerCase());
+    state.down = true;
+    expect((await signIn(who)).statusCode).toBe(503);
+    state.down = false;
+    expect((await signIn(who)).statusCode).toBe(200);
+    expect(state.reads).toBe(2);
+  });
+
+  it("logs a failed read once a minute, without the RPC address", async () => {
+    const lines: string[] = [];
+    const { signIn, state, clock } = setup({ logger: { stream: { write: (line: string) => void lines.push(line) } } });
+    state.down = true;
+    for (let i = 0; i < 3; i++) expect((await signIn(account())).statusCode).toBe(503);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("HTTP request failed.");
+    expect(lines[0]).not.toContain("private-rpc");
     clock.at += 60_000;
-    expect((await signIn(account())).statusCode).toBe(403);
+    await signIn(account());
+    expect(lines).toHaveLength(2);
+  });
+
+  it("says at start when the contract cannot be read, and nothing when it can", async () => {
+    const { state, reader } = fakeReader();
+    const lines: string[] = [];
+    const log = (reason: string, msg: string): void => void lines.push(`${reason} | ${msg}`);
+    await checkAtStart(reader, log);
+    expect(lines).toEqual([]);
+    reader.issuer = async () => Promise.reject(new Error(`No data at ${RPC}\nURL: ${RPC}`));
+    state.down = true;
+    await checkAtStart(reader, log);
+    expect(lines).toEqual(["No data at [url] | the admin pass contract could not be read at start; wallet sign-in will not work until it can"]);
+  });
+
+  it("dates a check from before the read, however long the read takes", async () => {
+    const { signIn, state, clock } = setup();
+    const who = account();
+    state.holding.add(who.address.toLowerCase());
+    const before = clock.at;
+    state.during = async () => void (clock.at += 5_000);
+    expect((await signIn(who)).statusCode).toBe(200);
+    const [row] = await db.query<{ checked_at: Date }>("select checked_at from admin_sessions where address = $1", [who.address.toLowerCase()]);
+    expect(row?.checked_at.getTime()).toBe(before);
   });
 
   it("answers 503 while the chain cannot be read, and never says where it asked", async () => {
@@ -267,26 +359,85 @@ describe("the gate", () => {
     expect(state.reads).toBe(0);
   });
 
-  it("keeps the lockout, and lets a wallet session in beside it", async () => {
-    const { view, session } = setup();
-    const { cookie } = await session();
+  it("keeps the lockout, and lets a wallet session in beside it, whatever password the browser also sends", async () => {
+    const { view, session } = setup({ username: "Owner1" });
+    const { who, cookie } = await session();
     for (let i = 0; i < 20; i++) await view("/admin", { authorization: basic("a", `guess-${i}`) });
-    expect((await view("/admin", { authorization: basic("a", PASSWORD) })).statusCode).toBe(429);
-    expect((await view("/admin", { cookie })).statusCode).toBe(200);
+    expect((await view("/admin", { authorization: basic("Owner1", PASSWORD) })).statusCode).toBe(429);
+    for (const authorization of [undefined, basic("Owner1", "old-password-old"), basic("Owner1", PASSWORD)]) {
+      const res = await view("/admin", authorization === undefined ? { cookie } : { cookie, authorization });
+      expect(res.statusCode).toBe(200);
+      expect(res.body).toContain(who.address.toLowerCase());
+      expect(res.body).toContain('action="/admin/logout"');
+    }
+    expect((await view("/admin?password=1", { cookie, authorization: basic("Owner1", PASSWORD) })).headers.location).toBe("/admin");
   });
 
-  it("asks the chain again only when the last answer is older than 30 seconds", async () => {
+  it("falls back to the password when the cookie does not let the request in", async () => {
+    const { view, session, state, clock } = setup();
+    const { cookie } = await session();
+    const authorization = basic("a", PASSWORD);
+    expect((await view("/admin", { cookie: `tp_admin=${"0".repeat(64)}`, authorization })).statusCode).toBe(200);
+    state.down = true;
+    clock.at += 21_000;
+    const res = await view("/admin", { cookie, authorization });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toContain("password:a");
+    expect((await view("/admin?password=1", { cookie })).statusCode).toBe(401);
+  });
+
+  it("lets the password in when the sessions cannot be read", async () => {
+    const broken: Db = { ...db, exec: () => Promise.reject(new Error("down")), query: () => Promise.reject(new Error("down")) };
+    const { view } = setup({ sessionDb: broken });
+    const cookie = `tp_admin=${"1".repeat(64)}`;
+    expect((await view("/admin", { cookie, authorization: basic("a", PASSWORD) })).statusCode).toBe(200);
+    expect((await view("/admin", { cookie })).statusCode).toBe(503);
+  });
+
+  it("checks a session against the list again only when its last check is older than 20 seconds", async () => {
     const { view, session, state, clock } = setup();
     const { cookie } = await session();
     const read = state.reads;
-    clock.at += 29_000;
+    clock.at += 20_000;
     expect((await view("/admin", { cookie })).statusCode).toBe(200);
     expect(state.reads).toBe(read);
-    clock.at += 2_000;
+    clock.at += 1;
     expect((await view("/admin", { cookie })).statusCode).toBe(200);
     expect(state.reads).toBe(read + 1);
     expect((await view("/admin", { cookie })).statusCode).toBe(200);
     expect(state.reads).toBe(read + 1);
+  });
+
+  it("is out within 30 seconds of a revocation, also when the list was just read and the session just checked", async () => {
+    const { view, signIn, state, clock } = setup();
+    const who = account();
+    state.holding.add(who.address.toLowerCase());
+    expect((await signIn(account())).statusCode).toBe(403); // the list is read now
+    state.holding.delete(who.address.toLowerCase());
+    const revoked = clock.at;
+    clock.at = revoked + 10_000;
+    // The list still names the wallet, for the last moment.
+    const res = await signIn(who);
+    expect(res.statusCode).toBe(200);
+    const cookie = String(res.headers["set-cookie"]).split(";")[0] as string;
+    expect((await view("/admin", { cookie })).statusCode).toBe(200);
+    clock.at = revoked + 30_000;
+    expect((await view("/admin", { cookie })).statusCode).toBe(303);
+  });
+
+  it("does not let an old cookie back in when the pass is issued again", async () => {
+    const { view, session, signIn, state, clock, rows } = setup();
+    const { who, cookie } = await session();
+    const address = who.address.toLowerCase();
+    state.holding.delete(address);
+    state.holding.add(address); // a new number, with no request in between
+    clock.at += 21_000;
+    expect((await view("/admin", { cookie })).statusCode).toBe(303);
+    expect(await rows(address)).toBe(0);
+    const again = await signIn(who);
+    expect(again.statusCode).toBe(200);
+    expect((await view("/admin", { cookie: String(again.headers["set-cookie"]).split(";")[0] as string })).statusCode).toBe(200);
+    expect((await view("/admin", { cookie })).statusCode).toBe(303);
   });
 
   it("puts a revoked wallet out, and deletes all its sessions", async () => {
@@ -359,7 +510,7 @@ describe("the gate", () => {
     expect(wallet).toContain('action="/admin/logout"');
     expect(wallet).toContain('<a href="/admin/admins">Admins</a>');
     const password = (await view("/admin", { authorization: basic("Owner1", PASSWORD) })).body;
-    expect(password).toContain("Owner1");
+    expect(password).toContain("password:Owner1");
     expect(password).not.toContain('action="/admin/logout"');
   });
 
@@ -383,7 +534,7 @@ describe("the gate", () => {
     expect((await post("/admin/note", { id: randomUUID() }, { authorization: basic("Owner1", PASSWORD) })).statusCode).toBe(303);
     expect((await post("/admin/note", { id: randomUUID() }, { cookie, origin: "https://evil.example" })).statusCode).toBe(403);
     const operators = (await log.list(null, 10)).map((r) => r.operator).sort();
-    expect(operators).toEqual([who.address.toLowerCase(), who.address.toLowerCase(), "Owner1"].sort());
+    expect(operators).toEqual([who.address.toLowerCase(), who.address.toLowerCase(), "password:Owner1"].sort());
     await own.close();
   });
 

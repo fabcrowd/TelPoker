@@ -3,7 +3,6 @@ import { adminPassAbi } from "@telcoinpoker/shared";
 import { createPublicClient, http, type Address, type Chain } from "viem";
 
 export interface PassReader {
-  holds(address: string): Promise<boolean>;
   /** By pass number. Addresses in lower case. */
   holders(): Promise<{ address: string; id: bigint }[]>;
   issuer(): Promise<string>;
@@ -16,7 +15,6 @@ export function connectPass(chain: Chain, rpcUrl: string, passAddress: Address):
   const client = createPublicClient({ chain, transport: http(rpcUrl, { batch: true, timeout: HTTP_TIMEOUT_MS, retryCount: 0 }) });
   const contract = { address: passAddress, abi: adminPassAbi } as const;
   return {
-    holds: async (address) => (await client.readContract({ ...contract, functionName: "balanceOf", args: [address as Address] })) > 0n,
     holders: async () => {
       const wallets = await client.readContract({ ...contract, functionName: "holders" });
       const found = await Promise.all(wallets.map(async (who) => ({ address: who.toLowerCase(), id: await client.readContract({ ...contract, functionName: "passOf", args: [who] }) })));

@@ -296,8 +296,10 @@ describe("page modules and actions", () => {
       ],
     });
     const who = async (name: string) => (await app.inject({ url: "/admin/who", headers: { authorization: basic(name, PASSWORD) } })).json();
-    expect(await who("Owner1")).toEqual({ who: "Owner1", built: true });
-    expect(await who("")).toEqual({ who: "operator", built: true });
+    // Marked as a password login, so that no chosen user name reads like a wallet in the log.
+    expect(await who("Owner1")).toEqual({ who: "password:Owner1", built: true });
+    expect(await who("")).toEqual({ who: "password:operator", built: true });
+    expect(await who(addr(1))).toEqual({ who: `password:${addr(1)}`, built: true });
     const [ctx, other] = seen;
     expect(other).toBe(ctx);
     expect([ctx?.actions, ctx?.webOrigin, ctx?.now(), ctx?.db === db]).toEqual([null, null, 1234, true]);
@@ -336,7 +338,7 @@ describe("page modules and actions", () => {
       expect([res.statusCode, res.headers.location]).toEqual([303, "/admin?noted=1"]);
     }
     expect(runs).toEqual(["hello"]);
-    expect(await log.list(null, 10)).toMatchObject([{ operator: "admin", kind: "note", detail: "hello" }]);
+    expect(await log.list(null, 10)).toMatchObject([{ operator: "password:admin", kind: "note", detail: "hello" }]);
     await own.close();
   });
 });

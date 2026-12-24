@@ -12,6 +12,7 @@ import { loadAdminEnv } from "./env";
 import { Gifts } from "./gifts";
 import { MODULES } from "./modules";
 import { connectPass } from "./pass/chain";
+import { checkAtStart } from "./pass/list";
 import { connectChainState } from "./players/chainState";
 import { readServerStatus } from "./serverStatus";
 
@@ -48,7 +49,9 @@ if (env.chain !== null && writer === null) log("it needs WEB_ORIGIN", "the chain
 function openPass() {
   if (env.pass === null || writer === null) return undefined;
   const { address, network, rpcUrl, webOrigin } = env.pass;
-  return { reader: connectPass(chainFor(network, rpcUrl), rpcUrl, address), address, network, webOrigin, db: writer };
+  const reader = connectPass(chainFor(network, rpcUrl), rpcUrl, address);
+  void checkAtStart(reader, log); // not waited for: the password works without the chain
+  return { reader, address, network, webOrigin, db: writer };
 }
 
 const app = buildAdminApp({

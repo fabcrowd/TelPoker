@@ -12,7 +12,6 @@ export function previewPass(issuer: string): PassReader {
     { address: PREVIEW_OTHER as string, id: 2n },
   ];
   return {
-    holds: async (address) => holders.some((h) => h.address === address.toLowerCase()),
     holders: async () => holders,
     issuer: async () => issuer.toLowerCase(),
   };

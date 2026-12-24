@@ -1,9 +1,9 @@
 // Signing in and out with a wallet. These routes are open to everyone (app.ts), so each POST takes the site's own pages
-// only, and what a stranger can make the dashboard do is bounded (signIn.ts, access.ts).
+// only, and what a stranger can make the dashboard do is bounded (signIn.ts, list.ts).
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { clearedCookie, cookieToken, createPassCheck, SESSION_MS, sessionCookie, type PassAnswer } from "./access";
-import type { PassReader } from "./chain";
+import { clearedCookie, cookieToken, SESSION_MS, sessionCookie } from "./access";
+import type { PassHolders } from "./list";
 import { loginPage } from "./pages";
 import { LOGIN_SCRIPT } from "./script";
 import type { AdminSessions } from "./sessions";
@@ -13,7 +13,7 @@ import { createSignIn } from "./signIn";
 export const OPEN_ROUTES: ReadonlySet<string> = new Set(["/admin/login", "/admin/login.js", "/admin/login/nonce", "/admin/logout", "/admin/style.css"]);
 
 export interface PassRouteDeps {
-  reader: PassReader;
+  holders: PassHolders;
   sessions: AdminSessions;
   webOrigin: string;
   chainId: number;
@@ -25,17 +25,13 @@ const nonceBody = z.object({ address: z.string().regex(/^0x[0-9a-fA-F]{40}$/) })
 const loginBody = z.object({ nonce: z.string().max(64), signature: z.string().regex(/^0x[0-9a-fA-F]+$/) });
 
 const NOT_VERIFIED = "This sign-in could not be verified: the request is used up or too old, or the signature is not this wallet's. Try again. Wallets that are contracts are not supported.";
-const REFUSALS: Record<Exclude<PassAnswer, "holds">, [code: number, text: string]> = {
-  none: [403, "This wallet holds no admin pass."],
-  busy: [429, "Too many sign-ins. Wait a minute."],
-  unreadable: [503, "The pass cannot be checked right now. Try again in a moment."],
-};
+const NO_PASS = "This wallet holds no admin pass.";
+const UNREADABLE = "The pass cannot be checked right now. Try again in a moment.";
 
 const text = (reply: FastifyReply, code: number, message: string): FastifyReply => reply.code(code).type("text/plain; charset=utf-8").send(message);
 
-export function registerPassRoutes(app: FastifyInstance, { reader, sessions, webOrigin, chainId, hasPassword, now }: PassRouteDeps): void {
+export function registerPassRoutes(app: FastifyInstance, { holders, sessions, webOrigin, chainId, hasPassword, now }: PassRouteDeps): void {
   const signIn = createSignIn({ webOrigin, chainId, now });
-  const holds = createPassCheck(reader, now);
   const secure = webOrigin.startsWith("https:");
   const foreign = (req: FastifyRequest): boolean => req.headers.origin !== webOrigin;
 
@@ -55,9 +51,11 @@ export function registerPassRoutes(app: FastifyInstance, { reader, sessions, web
     if (!body.success) return text(reply, 400, "Invalid form.");
     const address = await signIn.verify(body.data.nonce, body.data.signature);
     if (address === null) return text(reply, 401, NOT_VERIFIED);
-    const answer = await holds(address);
-    if (answer !== "holds") return text(reply, ...REFUSALS[answer]);
-    const token = await sessions.create(address, now(), SESSION_MS);
+    const list = await holders();
+    if (list === null) return text(reply, 503, UNREADABLE);
+    const passId = list.ids.get(address);
+    if (passId === undefined) return text(reply, 403, NO_PASS);
+    const token = await sessions.create({ address, passId, checkedAt: list.at, now: now(), lastsMs: SESSION_MS });
     return reply.header("set-cookie", sessionCookie(token, secure)).send({ to: "/admin" });
   });
 

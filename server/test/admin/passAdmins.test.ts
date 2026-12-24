@@ -22,12 +22,10 @@ beforeAll(async () => void (db = await freshDb()));
 afterAll(() => db.close());
 
 const reader: PassReader = {
-  holds: async () => true,
   holders: async () => [{ address: ISSUER, id: 1n }, { address: OTHER, id: 3n }],
   issuer: async () => ISSUER,
 };
 const down: PassReader = {
-  holds: () => Promise.reject(new Error("down")),
   holders: () => Promise.reject(new Error("down")),
   issuer: () => Promise.reject(new Error("down")),
 };

@@ -79,6 +79,7 @@ describe.skipIf(!RUN)("admin pass on a local anvil", () => {
     const data = encodeFunctionData({ abi: adminPassAbi, functionName: "issue", args: [second.address] });
     const hash = await anvil.wallet(issuer).sendTransaction({ to: pass, data, account: issuer, chain: anvil.chain });
     expect((await anvil.publicClient.waitForTransactionReceipt({ hash, pollingInterval: 200 })).status).toBe("success");
+    clock.ahead += 11_000; // the list of holders is kept for 10 seconds
     const other = cookieOf(await signIn(second));
     expect((await view("/admin", other)).statusCode).toBe(200);
 
@@ -96,6 +97,16 @@ describe.skipIf(!RUN)("admin pass on a local anvil", () => {
     expect((await view("/admin/admins", owner)).body).toContain(second.address.toLowerCase());
     expect(await sendPrepared(revoke, owner, stranger)).toBe("reverted");
     expect((await view("/admin/admins", owner)).body).toContain(second.address.toLowerCase());
+
+    // Revoked and issued again with no request in between: the pass has a new number, and the old cookie stays out.
+    clock.ahead += 11_000;
+    const old = cookieOf(await signIn(second));
+    expect(await sendPrepared(revoke, owner, issuer)).toBe("success");
+    expect(await sendPrepared(issue, owner, issuer)).toBe("success");
+    clock.ahead += 31_000;
+    expect((await view("/admin", old)).statusCode).toBe(303);
+    expect(await sessionRows(second)).toBe(0);
+    expect((await view("/admin", cookieOf(await signIn(second)))).statusCode).toBe(200);
     await app.close();
   });
 });

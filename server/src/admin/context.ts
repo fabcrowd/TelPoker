@@ -36,7 +36,7 @@ export interface AdminContext {
   actions: AdminActions | null;
   /** The only origin that may send an action's form; null when actions are off. */
   webOrigin: string | null;
-  /** The wallet's address (lower case) for a wallet session. For the password, its user name, or "operator" when it has none. */
+  /** The wallet's address (lower case) for a wallet session. For the password, "password:" and its user name, or "password:operator" when it has none. */
   operator(req: FastifyRequest): string;
   /** Missing without a pass contract. `network` is the public one, for the person's wallet. */
   adminPass?: { reader: PassReader; address: string; network: TelcoinNetwork };
