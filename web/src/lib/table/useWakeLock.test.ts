@@ -80,6 +80,18 @@ describe("useWakeLock", () => {
     expect(sentinels).toHaveLength(1);
   });
 
+  it("asks again when the page came back while a request that is then refused was pending", async () => {
+    let refuse: (error: unknown) => void = () => undefined;
+    request.mockImplementationOnce(() => new Promise<FakeSentinel>((_resolve, reject) => (refuse = reject)));
+    await mount(true);
+    await setVisibility("hidden");
+    await setVisibility("visible");
+    expect(request).toHaveBeenCalledTimes(1);
+    await act(async () => refuse(new DOMException("refused", "NotAllowedError")));
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(sentinels).toHaveLength(1);
+  });
+
   it("releases a lock that arrives after it unmounted, and never asks twice at once", async () => {
     let arrive: (sentinel: FakeSentinel) => void = () => undefined;
     request.mockImplementation(() => new Promise<FakeSentinel>((resolve) => (arrive = resolve)));
