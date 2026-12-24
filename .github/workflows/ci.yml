@@ -41,6 +41,9 @@ jobs:
         run: |
           forge build
           forge test
+          # The admin pass is built apart, so that it cannot change the table contracts' code (foundry.toml).
+          FOUNDRY_PROFILE=pass forge build
+          FOUNDRY_PROFILE=pass forge test
 
       # Offline checks only. The Playwright E2E, the fork runs and the real-chain runs are never part of CI.
       - run: npm run check

@@ -71,6 +71,13 @@ details.rows summary { min-height: 40px; display: flex; align-items: center; cur
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 12px; }
 td.heat { text-align: right; font-variant-numeric: tabular-nums; color: var(--text); }
 td.heat.h1 { background: rgba(51, 140, 237, 0.12); } td.heat.h2 { background: rgba(51, 140, 237, 0.26); } td.heat.h3 { background: rgba(51, 140, 237, 0.42); } td.heat.h4 { background: rgba(51, 140, 237, 0.6); }
+.who { margin-left: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-width: 0; overflow-wrap: anywhere; color: var(--text-2); font-size: 13px; }
+.who form { margin: 0; }
+.long { overflow-wrap: anywhere; }
+.choices { display: flex; flex-wrap: wrap; gap: 8px; }
+.choices:empty { display: none; }
+main.narrow { max-width: 560px; gap: 16px; }
+a.tap { display: inline-flex; align-items: center; min-height: 44px; }
 @media (max-width: 700px) { main { padding: 16px; } nav.top { padding: 12px 16px 0; } }
 @media (pointer: coarse) {
   nav.top a, nav.tabs a, form a, form button, form input, form select, form textarea { min-height: 44px; }

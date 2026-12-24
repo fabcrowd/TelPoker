@@ -14,7 +14,10 @@ export interface AdminEnv {
   port: number;
   /** Empty: any user name is accepted. */
   username: string;
+  /** Empty only with a pass contract: the dashboard is then open to pass holders only. */
   password: string;
+  /** Null without ADMIN_PASS_ADDRESS: the password is then the only way in. `rpcUrl` may be private and never reaches a page; `network` is the public one. */
+  pass: { address: Address; network: TelcoinNetwork; rpcUrl: string; webOrigin: string } | null;
   /** Lower-case addresses of the house bots. A label only. */
   houseBots: ReadonlySet<string>;
   /** Null without PLAYER_VAULT_ADDRESS: balances are then not shown. */
@@ -52,15 +55,26 @@ const schema = z.object({
   ADMIN_HOST: z.string().min(1).default("127.0.0.1"),
   ADMIN_PORT: z.coerce.number().int().min(1).max(65535).default(DEFAULT_PORT),
   ADMIN_USERNAME: z.string().trim().regex(/^[^:]*$/).default(""),
-  ADMIN_PASSWORD: z.string().min(MIN_PASSWORD),
+  ADMIN_PASSWORD: z.string().refine((v) => v === "" || v.length >= MIN_PASSWORD).default(""),
+  ADMIN_PASS_ADDRESS: z.string().trim().refine((v) => v === "" || isAddress(v, { strict: false })).default(""),
   HOUSE_BOTS: z.string().default(""),
   PLAYER_VAULT_ADDRESS: z.string().trim().refine((v) => v === "" || isAddress(v, { strict: false })).default(""),
   ADMIN_GIFT_KEY: z.string().trim().refine((v) => v === "" || isKey(v)).default(""),
 });
 
+const rpcOf = (env: Record<string, string | undefined>, network: TelcoinNetwork): string => env.TABLE_RPC_URL?.trim() || (network.rpcUrls[0] as string);
+
 function loadChain(env: Record<string, string | undefined>, vault: Address): NonNullable<AdminEnv["chain"]> {
   const network = loadTelcoinNetwork(env);
-  return { network, vault, rpcUrl: env.TABLE_RPC_URL?.trim() || (network.rpcUrls[0] as string) };
+  return { network, vault, rpcUrl: rpcOf(env, network) };
+}
+
+/** The pass contract stands apart from the tables: it needs a chain and the site's origin, not the vault. */
+function loadPass(env: Record<string, string | undefined>, address: Address): NonNullable<AdminEnv["pass"]> {
+  const webOrigin = siteOrigin(env);
+  if (webOrigin === null) throw new Error("Invalid config key WEB_ORIGIN");
+  const network = loadTelcoinNetwork(env);
+  return { address, network, rpcUrl: rpcOf(env, network), webOrigin };
 }
 
 /** WEB_ORIGIN as an origin, or null when it is not one of a web page. */
@@ -82,6 +96,7 @@ export function loadAdminEnv(env: Record<string, string | undefined>): AdminEnv 
   const parsed = schema.safeParse(env);
   if (!parsed.success) throw new Error(`Invalid config key ${String(parsed.error.issues[0]?.path[0] ?? "env")}`);
   const v = parsed.data;
+  if (v.ADMIN_PASSWORD === "" && v.ADMIN_PASS_ADDRESS === "") throw new Error("Invalid config key ADMIN_PASSWORD");
   const chain = v.PLAYER_VAULT_ADDRESS === "" ? null : loadChain(env, v.PLAYER_VAULT_ADDRESS as Address);
   const webOrigin = siteOrigin(env);
   return {
@@ -91,6 +106,7 @@ export function loadAdminEnv(env: Record<string, string | undefined>): AdminEnv 
     port: v.ADMIN_PORT,
     username: v.ADMIN_USERNAME,
     password: v.ADMIN_PASSWORD,
+    pass: v.ADMIN_PASS_ADDRESS === "" ? null : loadPass(env, v.ADMIN_PASS_ADDRESS as Address),
     chain,
     gifts: v.ADMIN_GIFT_KEY === "" ? null : loadGifts(env, v.ADMIN_GIFT_KEY as Hex, v.DATABASE_URL, chain?.network),
     actions: webOrigin === null ? null : { databaseUrl: v.DATABASE_URL, webOrigin },

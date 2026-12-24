@@ -26,6 +26,7 @@
     "launch:keygen": "tsx scripts/launch-keygen.ts",
     "launch:deploy": "tsx scripts/launch-deploy.ts",
     "launch:ops": "tsx scripts/launch-ops.ts",
+    "launch:admin-pass": "tsx scripts/launch-admin-pass.ts",
     "launch:rehearse": "tsx scripts/launch-rehearse.ts"
   },
   "dependencies": {

@@ -296,8 +296,10 @@ describe("page modules and actions", () => {
       ],
     });
     const who = async (name: string) => (await app.inject({ url: "/admin/who", headers: { authorization: basic(name, PASSWORD) } })).json();
-    expect(await who("Owner1")).toEqual({ who: "Owner1", built: true });
-    expect(await who("")).toEqual({ who: "operator", built: true });
+    // Marked as a password login, so that no chosen user name reads like a wallet in the log.
+    expect(await who("Owner1")).toEqual({ who: "password:Owner1", built: true });
+    expect(await who("")).toEqual({ who: "password:operator", built: true });
+    expect(await who(addr(1))).toEqual({ who: `password:${addr(1)}`, built: true });
     const [ctx, other] = seen;
     expect(other).toBe(ctx);
     expect([ctx?.actions, ctx?.webOrigin, ctx?.now(), ctx?.db === db]).toEqual([null, null, 1234, true]);
@@ -336,7 +338,7 @@ describe("page modules and actions", () => {
       expect([res.statusCode, res.headers.location]).toEqual([303, "/admin?noted=1"]);
     }
     expect(runs).toEqual(["hello"]);
-    expect(await log.list(null, 10)).toMatchObject([{ operator: "admin", kind: "note", detail: "hello" }]);
+    expect(await log.list(null, 10)).toMatchObject([{ operator: "password:admin", kind: "note", detail: "hello" }]);
     await own.close();
   });
 });
@@ -418,7 +420,7 @@ describe("separation", () => {
 
   /** Whether the file (a path from src) may import this. A relative import is judged by where it leads. */
   const mayImport = (file: string, specifier: string): boolean => {
-    if (!specifier.startsWith(".")) return /^(fastify|zod|viem(\/accounts)?|node:crypto|@telcoinpoker\/shared)$/.test(specifier);
+    if (!specifier.startsWith(".")) return /^(fastify|zod|viem(\/(accounts|siwe))?|node:crypto|@telcoinpoker\/shared)$/.test(specifier);
     const target = posix.join(posix.dirname(file), specifier);
     return target.startsWith("admin/") || ["db", "db/types", "faucet/wallet", "table/viemTransport", "stats/ratios"].includes(target);
   };
@@ -438,7 +440,7 @@ describe("separation", () => {
 
   it("writes to no table but its own and the few that its actions are about", () => {
     const writes = /\b(?:insert\s+into|delete\s+from|update(?=\s+(?:only\s+)?[\w."${}]+(?:\s+(?:as\s+)?\w+)?\s+set\b)(?:\s+only)?|(?:create|alter|drop)\s+table(?:\s+if(?:\s+not)?\s+exists)?|drop\s+(?:index|view|schema|type|function)(?:\s+if\s+exists)?|truncate(?:\s+table)?(?=\s+[a-z_$]))\s+([\w."${}]+)/gi;
-    const allowed = /^(admin_gifts|admin_actions|chat_mutes|chat_messages|sessions|players|faucet_claims|admin_chain_\w*)$/;
+    const allowed = /^(admin_gifts|admin_actions|admin_sessions|chat_mutes|chat_messages|sessions|players|faucet_claims|admin_chain_\w*)$/;
     const tables = adminFiles().flatMap(({ file, text }) => [...text.matchAll(writes)].map((m) => ({ file, table: m[1] as string })));
     expect([...new Set(tables.map((t) => t.table))].sort()).toEqual(expect.arrayContaining(["admin_actions", "admin_gifts"]));
     expect(tables.filter((t) => !allowed.test(t.table))).toEqual([]);
@@ -449,7 +451,7 @@ describe("separation", () => {
     const service = /\n {2}admin:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? "";
     expect(service).not.toMatch(/env_file|ports:/);
     const names = [...(/environment:\n([\s\S]*?)\n {4}healthcheck/.exec(service)?.[1] ?? "").matchAll(/^ {6}(\w+):/gm)].map((m) => m[1]);
-    expect(names).toEqual(["NODE_ENV", "ADMIN_HOST", "ADMIN_PORT", "ADMIN_USERNAME", "ADMIN_PASSWORD", "ADMIN_SERVER_URL", "ADMIN_GIFT_KEY", "WEB_ORIGIN", "TELCOIN_NETWORK", "PLAYER_VAULT_ADDRESS", "TABLE_RPC_URL", "DATABASE_URL", "HOUSE_BOTS"]);
+    expect(names).toEqual(["NODE_ENV", "ADMIN_HOST", "ADMIN_PORT", "ADMIN_USERNAME", "ADMIN_PASSWORD", "ADMIN_PASS_ADDRESS", "ADMIN_SERVER_URL","ADMIN_GIFT_KEY", "WEB_ORIGIN", "TELCOIN_NETWORK", "PLAYER_VAULT_ADDRESS", "TABLE_RPC_URL", "DATABASE_URL", "HOUSE_BOTS"]);
     // Twice: once on the API's name and once on the web app's.
     const forwarded = ["@admin path /admin /admin/*", "reverse_proxy @admin admin:4300"];
     expect(read("../../../infra/Caddyfile").match(/.*admin.*/g)?.map((l) => l.trim())).toEqual([...forwarded, ...forwarded]);

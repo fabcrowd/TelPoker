@@ -2,6 +2,20 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Admin pass (owner, 2026-12-24 about 10:40): an NFT in the wallet opens the admin dashboard
+
+The owner's words: "i want to be able to mint an "admin nft" that gives access to the admin dashboard if found in the wallet. i need to have the ability to issue and revoke. similar to tel95.con", and "or you can look on the telcoin.org forums for how members can claim their issuanxe". The model is the Telcoin Association's council NFT (public audit copy of `CouncilMember.sol`): an ERC-721 that only a governance role mints, burns or moves, and holding it is what authorizes the holder. Design in PLAN 3.15.
+
+Decisions taken by the session (the owner can overrule each): the pass cannot be transferred by its holder; one pass per wallet; the issuer is the contract's owner, a wallet of the owner's own, and the dashboard holds no key for it (issue and revoke are transactions that wallet signs in the browser); a revoked wallet loses the dashboard within 30 seconds; the password stays as the way in when the chain cannot be read, and may be left empty once a pass contract is set.
+
+- [x] P1. Contract `contracts/src/AdminPass.sol` and `contracts/test/AdminPass.t.sol` (sole writer in `contracts/`). Check: `forge test --match-path test/AdminPass.t.sol`.
+- [x] P2. Main session: `npm run gen-abi -w @telcoinpoker/shared` with `AdminPass` added to the list, shared build.
+- [x] P3. Wallet sign-in of the dashboard: `server/src/admin/pass/*`, the sign-in page and its script, sessions, `server/test/admin/pass*.test.ts`. Check: `npx vitest run test/admin`.
+- [x] P4. The Admins page (holders, issue, revoke through the owner's wallet): `server/src/admin/pass/admins.ts` and its test. Same check.
+- [x] P5. Launch tooling and settings: `adiri/src/launch/adminPass.ts`, `adiri/scripts/launch-admin-pass.ts`, `infra/docker-compose.yml`, `server/.env.example`, the env file writer. Check: `npx vitest run test/unit` in `adiri/`.
+- [x] P6. Main session: proof on a local chain (deploy, sign in, revoke, access lost), `admin:check` with a wallet, `npm run check`, cold reviews (twice: keys and access), records, pull request.
+- [ ] P7. Waits for the owner: the deployment on Adiri (a real transaction with the launch key, and the owner's wallet address as issuer), and the host's new image.
+
 ## Goal (owner, 2026-12-24 about 08:50): the admin dashboard supports active players, and shows the whole ecosystem
 
 The owner's words: "review and improve the admin dashboard with all actions needed to support active players. plan out deep analytics on this page too, focused around the chain activity generated, overall fees, etc etc. i want ecosystem wide views and the ability to view user profiles/user profile lists".

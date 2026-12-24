@@ -1,6 +1,8 @@
 // The admin dashboard on made-up data, to look at and to check (npm run admin:preview -w @telcoinpoker/server). An in-memory
 // database, a canned game server, fake balances and chain state, actions on and gifting off. Nothing leaves this machine.
 // Log in as "admin" with PASSWORD below. Open it at the printed address: an action's form is taken from that origin only.
+// The admin pass is made up too: ADMIN_PREVIEW_HOLDER names the wallet that holds pass 1 and is the issuer.
+import { ADIRI_PRESET_ENV, loadTelcoinNetwork } from "@telcoinpoker/shared";
 import { buildAdminApp } from "../src/admin/app";
 import { AdminActions } from "../src/admin/actions";
 import type { BalanceReader } from "../src/admin/balances";
@@ -9,6 +11,7 @@ import type { ServerStatus } from "../src/admin/serverStatus";
 import { MODULES } from "../src/admin/modules";
 import { createDb, migrate } from "../src/db";
 import { seedChainPreview } from "./lib/chainPreview";
+import { PREVIEW_PASS, previewPass } from "./lib/passPreview";
 import { runSeed } from "./lib/seedData";
 
 if (process.env.NODE_ENV === "production") throw new Error("Refusing to preview when NODE_ENV=production.");
@@ -101,6 +104,7 @@ const app = buildAdminApp({
   db,
   username: "admin",
   password: PASSWORD,
+  adminPass: { reader: previewPass(process.env.ADMIN_PREVIEW_HOLDER || `0x${"ab".repeat(20)}`), address: PREVIEW_PASS, network: loadTelcoinNetwork(ADIRI_PRESET_ENV), webOrigin: origin, db },
   serverUrl: "http://unused",
   houseBots: new Set([bot]),
   balances,

@@ -1,8 +1,9 @@
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import type { Hex } from "viem";
+import type { Address, Hex } from "viem";
 import { rpcUrlFor } from "../mode.js";
 import { addressOf } from "../table/keys.js";
+import { loadAdminPass } from "./adminPass.js";
 import { botSlots } from "./config.js";
 import { botKeyName, loadLaunchKey, loadRecordedKey, writeSecretFile } from "./keys.js";
 import { isInside, REPO_ROOT, type LaunchTarget } from "./paths.js";
@@ -13,6 +14,8 @@ export interface ServerHelpers {
   faucetKey: Hex;
   claimWei?: bigint;
   bots: readonly { tableId: number; value: string }[];
+  /** The AdminPass contract, when one is recorded for this launch. */
+  adminPass?: Address;
 }
 
 /** Pure: `tableId:a,b;tableId:c`, the shape of HOUSE_BOTS (addresses) and HOUSE_BOT_KEYS (keys). */
@@ -35,6 +38,7 @@ export function serverSettings(record: LaunchRecord, relayerKey: Hex, relayerLow
     FAUCET_PRIVATE_KEY: helpers.faucetKey,
     ...(helpers.claimWei === undefined ? {} : { FAUCET_CLAIM_WEI: helpers.claimWei.toString() }),
     ...(helpers.bots.length === 0 ? {} : { HOUSE_BOTS: byTable(helpers.bots) }),
+    ...(helpers.adminPass === undefined ? {} : { ADMIN_PASS_ADDRESS: helpers.adminPass }),
   };
 }
 
@@ -88,7 +92,9 @@ const writtenLines = (out: string, what: string, settings: Readonly<Record<strin
 export function writeServerEnv(target: LaunchTarget, out: string, relayerLowWei: bigint, claimWei?: bigint): string[] {
   assertSecretOut(out);
   const record = loadRecord(target);
+  const adminPass = loadAdminPass(target);
   const helpers: ServerHelpers = {
+    ...(adminPass === null ? {} : { adminPass: adminPass.address }),
     faucetKey: loadLaunchKey(target.keyDir, "faucet"),
     ...(claimWei === undefined ? {} : { claimWei }),
     bots: botKeys(target, record).map(({ tableId, key }) => ({ tableId, value: addressOf(key) })),

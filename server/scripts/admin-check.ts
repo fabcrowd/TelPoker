@@ -1,11 +1,17 @@
 // Opens the admin preview in the system's Chrome, at a desktop and a phone size, and fails on what a look would catch
 // (npm run admin:check -w @telcoinpoker/server). It starts the preview on a free port and stops it again. A new page goes
-// into PAGES, a new operator action into ACTIONS.
+// into PAGES, a new operator action into ACTIONS. The pages and actions are used with the password; a second run signs in
+// with a wallet that holds an admin pass (walletRun).
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type BrowserContext, type BrowserContextOptions, type Page } from "@playwright/test";
+import { adminPassAbi } from "@telcoinpoker/shared";
+import { encodeFunctionData } from "viem";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { installWallet } from "./lib/checkWallet";
+import { PREVIEW_OTHER, PREVIEW_PASS } from "./lib/passPreview";
 
 const PAGES: readonly string[] = [
   "/admin",
@@ -17,6 +23,10 @@ const PAGES: readonly string[] = [
   "/admin/chain",
   "/admin/chat",
   "/admin/actions",
+  "/admin/admins",
+  `/admin/admins/issue?to=0x${"ee".repeat(20)}`,
+  `/admin/admins/revoke?holder=${PREVIEW_OTHER}`,
+  "/admin/login",
 ];
 /** Players of the preview's data whose profiles are opened as pages too: an ordinary one, a muted, an excluded, one with a failed claim, a house bot. */
 const PROFILES: readonly string[] = ["river_rat", "slowroller", "cbet_king", "fold_equity", "bluffmaster"];
@@ -108,6 +118,8 @@ const ACTIONS: readonly ((page: Page) => Promise<void>)[] = [
 ];
 
 const PASSWORD = "admin-check-password";
+/** Made for this run. The preview is told its address, as the issuer of the made-up pass. */
+const HOLDER = privateKeyToAccount(generatePrivateKey());
 const SHOTS = process.env.ADMIN_CHECK_SHOTS || undefined;
 let shot = 0;
 const START_LIMIT_MS = 5 * 60_000;
@@ -153,7 +165,7 @@ function freePort(): Promise<number> {
 function startPreview(port: number): { child: ChildProcess; ready: Promise<void> } {
   const child = spawn(process.execPath, ["--import", "tsx", "scripts/admin-preview.ts"], {
     cwd: fileURLToPath(new URL("..", import.meta.url)),
-    env: { ...process.env, ADMIN_PREVIEW_PORT: String(port), ADMIN_PREVIEW_PASSWORD: PASSWORD },
+    env: { ...process.env, ADMIN_PREVIEW_PORT: String(port), ADMIN_PREVIEW_PASSWORD: PASSWORD, ADMIN_PREVIEW_HOLDER: HOLDER.address },
     stdio: ["ignore", "pipe", "pipe"],
   });
   const ready = new Promise<void>((resolve, reject) => {
@@ -193,6 +205,8 @@ async function withPage(browser: Browser, origin: string, options: BrowserContex
   try {
     context = await browser.newContext({ ...options, baseURL: origin, httpCredentials: { username: "admin", password: PASSWORD } });
     const page = await context.newPage();
+    // The dashboard asks for the password at this address only; the browser then sends it everywhere by itself.
+    await page.goto("/admin?password=1");
     watch(page, problems);
     await use(page, problems);
   } catch (error) {
@@ -206,11 +220,59 @@ async function withPage(browser: Browser, origin: string, options: BrowserContex
 async function checkPage(page: Page, path: string, problems: string[]): Promise<void> {
   const response = await page.goto(path, { waitUntil: "networkidle" });
   if (response?.status() !== 200) problems.push(`the page answered ${response?.status() ?? "nothing"}`);
+  if (path !== "/admin/login" && new URL(page.url()).pathname === "/admin/login") problems.push("the password did not get in");
+  await measure(page, path, problems);
+}
+
+async function measure(page: Page, path: string, problems: string[]): Promise<void> {
   const { overflow, small } = await page.evaluate<{ overflow: number; small: string[] }>(MEASURE);
   if (overflow > 1) problems.push(`scrolls sideways by ${overflow}px`);
   if (small.length > 0) problems.push(`${small.length} texts under ${MIN_TEXT_PX}px, such as ${small.slice(0, SHOWN_SMALL).join(" | ")}`);
   // To look at the pages: ADMIN_CHECK_SHOTS=<folder> saves a picture of each one at each size.
   if (SHOTS !== undefined) await page.screenshot({ path: join(SHOTS, `${String(++shot).padStart(2, "0")}-${page.viewportSize()?.width ?? 0}-${path.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}.png`), fullPage: true });
+}
+
+/** No password: a wallet signs in, revokes the other holder's pass, and signs out. */
+async function walletRun(browser: Browser, origin: string, options: BrowserContextOptions): Promise<string[]> {
+  const problems: string[] = [];
+  const context = await browser.newContext({ ...options, baseURL: origin });
+  try {
+    const sent = await installWallet(context, HOLDER);
+    const page = await context.newPage();
+    watch(page, problems);
+    const atLogin = (): Promise<void> => page.waitForURL(`${origin}/admin/login`);
+
+    await page.goto("/admin", { waitUntil: "networkidle" });
+    await atLogin();
+    await measure(page, "wallet-login", problems);
+    await page.getByRole("button", { name: "Sign in with your wallet", exact: true }).click();
+    await page.waitForURL(`${origin}/admin`);
+    await says(page, "Signed in as");
+    await measure(page, "wallet-overview", problems);
+
+    await page.getByRole("link", { name: "Admins", exact: true }).click();
+    await says(page, HOLDER.address.toLowerCase());
+    await says(page, PREVIEW_OTHER);
+    await measure(page, "wallet-admins", problems);
+
+    await page.getByRole("row").filter({ hasText: PREVIEW_OTHER }).getByRole("link", { name: "Revoke", exact: true }).click();
+    await page.getByRole("button", { name: "Revoke the pass in your wallet", exact: true }).click();
+    await says(page, "Sent. Transaction");
+    await measure(page, "wallet-sent", problems);
+    const data = encodeFunctionData({ abi: adminPassAbi, functionName: "revoke", args: [PREVIEW_OTHER] });
+    const expected = JSON.stringify([{ from: HOLDER.address, to: PREVIEW_PASS, data }]);
+    if (JSON.stringify(sent.map(({ from, to, data }) => ({ from, to, data }))) !== expected) problems.push(`the wallet was asked to send ${JSON.stringify(sent)}`);
+
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await atLogin();
+    await page.goto("/admin", { waitUntil: "networkidle" });
+    await atLogin();
+  } catch (error) {
+    problems.push(firstLine(error));
+  } finally {
+    await context.close();
+  }
+  return problems;
 }
 
 let found = 0;
@@ -241,6 +303,7 @@ try {
       }));
     }
   }
+  for (const { name, options } of SIZES) report(`wallet run ${name}`, await walletRun(browser, origin, options));
   for (const [i, action] of ACTIONS.entries()) {
     report(`action ${action.name || i + 1}`, await withPage(browser, origin, SIZES[0]?.options ?? {}, (page) => action(page)));
   }
