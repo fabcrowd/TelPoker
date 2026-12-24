@@ -27,9 +27,9 @@ export function botSeatsToTake(table: LobbyTableView): number {
 
 export const botSeatsText = (n: number): string => `Full · ${n} bot ${n === 1 ? "seat" : "seats"} you can take`;
 
-export function filterTables(tables: readonly LobbyTableView[], { hideFull, search }: LobbyFilter): LobbyTableView[] {
+export function filterTables(tables: readonly LobbyTableView[], { hideFull, search }: LobbyFilter, username: string | null = null): LobbyTableView[] {
   const wanted = search.trim().toLowerCase();
-  return tables.filter((t) => !(hideFull && isFull(t) && botSeatsToTake(t) === 0) && t.name.toLowerCase().includes(wanted));
+  return tables.filter((t) => !(hideFull && isFull(t) && botSeatsToTake(t) === 0 && !hasSeatFor(t, username)) && t.name.toLowerCase().includes(wanted));
 }
 
 export function mySeat(table: LobbyTableView, username: string | null): LobbySeatView | null {

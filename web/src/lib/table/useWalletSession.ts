@@ -62,6 +62,8 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
   const [sessionKey, setSessionKey] = useState<Hex | null>(null);
   const [error, setError] = useState<string | null>(null);
   const wasOnChain = useRef(false);
+  // Counts the accounts left, so a read that was in flight for an earlier one writes nothing back.
+  const accountGeneration = useRef(0);
 
   const network = useMemo(() => (config ? networkForChain(config.chainId) : null), [config]);
   const networkName = network?.chainName ?? "the table network";
@@ -76,6 +78,7 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
   useEffect(() => pickWallet(), [pickWallet]);
 
   const chooseWallet = useCallback((rdns: string): void => {
+    accountGeneration.current += 1;
     rememberWalletChoice(rdns);
     void apiRequest<Record<string, never>>("/api/auth/logout", { method: "POST" }).catch(() => undefined);
     setMe(null);
@@ -121,6 +124,7 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
   }, [ledgerKey]);
 
   const dropSession = useCallback(async (why: string): Promise<void> => {
+    accountGeneration.current += 1;
     setError(why);
     setAccount(null);
     setSessionKey(null);
@@ -137,8 +141,10 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
     if (!provider || !config || (!me && !walletOnly)) return;
     // A reconnection empties the account list for a moment; signing the player out for it would undo what the reconnection is for.
     if (isWalletReconnecting(provider)) return;
+    const generation = accountGeneration.current;
     try {
       const accounts = (await provider.request({ method: "eth_accounts" })) as string[];
+      if (generation !== accountGeneration.current) return;
       if (me && accounts[0]?.toLowerCase() !== me.address.toLowerCase()) {
         await dropSession(
           accounts[0] === undefined
@@ -151,6 +157,7 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
       setAccount(address);
       if (address === null) return;
       const onChain = (await walletChainId(provider)) === config.chainId;
+      if (generation !== accountGeneration.current) return;
       setChainOk(onChain);
       if (!onChain && wasOnChain.current) {
         setError(`Your wallet switched to another network. Switch back to ${networkName} to add TEL, withdraw or leave from your wallet. Actions signed with your session key keep working.`);
@@ -159,6 +166,7 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
       if (!chain) return;
       if (!me) {
         const [w, l] = await Promise.all([walletBalance(chain.reader, address), lobbyBalance(chain, address)]);
+        if (generation !== accountGeneration.current) return;
         setWallet(w);
         setLobby(l);
         readFailures.current = 0;
@@ -167,6 +175,7 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
       }
       // Read together: the public reader sends the three as one request.
       const [w, l, key] = await Promise.all([walletBalance(chain.reader, me.address), lobbyBalance(chain, me.address), sessionKeyOf(chain, me.address)]);
+      if (generation !== accountGeneration.current) return;
       const stored = refreshStoredKey(localStorage, me.address, config.chainId, config.contracts.playerVault, key.key);
       const d = decideSessionKey({ stored, onChainKey: key.key, onChainExpiry: key.expiry, nowSeconds: Math.floor(Date.now() / 1000) });
       setWallet(w);

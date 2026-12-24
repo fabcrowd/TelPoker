@@ -113,6 +113,27 @@ describe("useWalletSession forgets what it read for an account it leaves", () =>
     await act(() => result.current.refresh());
     expect(read(result.current)).toEqual(NOTHING);
   });
+
+  it.each([
+    ["a signed-in player", ME, false],
+    ["a wallet alone, with the service down", null, true],
+  ])("and a read still in flight for %s does not bring it back", async (_, me, serviceDown) => {
+    readsAnswer();
+    let answer: (wei: bigint) => void = () => undefined;
+    vi.mocked(lobbyBalance).mockReturnValue(new Promise<bigint>((done) => void (answer = done)));
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ success: true, data: {} }))));
+    vi.mocked(resolveWallet).mockResolvedValue({ provider: sharingWallet([ME.address]), wallets: [] });
+    const { result } = renderHook(() => useWalletSession(CONFIG, me, serviceDown));
+    const tick = () => act(async () => void (await new Promise((done) => setTimeout(done, 0))));
+    await tick();
+    const held = answer;
+    // Whatever is asked after the switch never answers, so only the old read can write.
+    vi.mocked(lobbyBalance).mockReturnValue(new Promise<bigint>(() => undefined));
+    await act(async () => result.current.chooseWallet("other.rdns"));
+    held(42n);
+    await tick();
+    expect(read(result.current)).toEqual(NOTHING);
+  });
 });
 
 describe("useWalletSession sign-in", () => {

@@ -4,7 +4,7 @@ import { ensureTelcoinNetwork, type FaucetView, type LobbyTableView, type MyAcco
 import type { EIP1193Provider } from "viem";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadBalances, type Balances } from "../lobby/load";
-import { mySeat } from "../lobby/tables";
+import { hasSeatFor } from "../lobby/tables";
 import { walletChainId } from "../table/chain";
 import { watchWalletEvents } from "../table/pickProvider";
 import { isUserRejection, resolveWallet, type Eip1193Provider } from "../wallet";
@@ -163,7 +163,7 @@ export function useOnboarding(network: TelcoinNetwork, me: MyAccount | null, tab
   const { faucet } = claiming;
 
   const username = me?.profile?.username ?? null;
-  const seatedAt = tables.find((t) => mySeat(t, username) !== null)?.id ?? null;
+  const seatedAt = tables.find((t) => hasSeatFor(t, username))?.id ?? null;
   const states = stepStates({
     wallet,
     network: chain,

@@ -67,6 +67,16 @@ describe("lobby tables", () => {
     expect(filterTables(many, { hideFull: false, search: "x" })).toEqual([]);
   });
 
+  it("keeps a full table the viewer has a seat at when full tables are hidden", () => {
+    const mine = lobbyTable(1, 1, { maxSeats: 2, held: [{ seat: 1, username: "zoe" }] });
+    const hide = { hideFull: true, search: "" };
+    expect(filterTables([mine], hide, "zoe").map((t) => t.id)).toEqual([1]);
+    expect(filterTables([full], hide, "alice").map((t) => t.id)).toEqual([1]);
+    expect(filterTables([mine], hide, "bob")).toEqual([]);
+    expect(filterTables([mine], hide)).toEqual([]);
+    expect(filterTables([mine], { hideFull: true, search: "x" }, "zoe")).toEqual([]);
+  });
+
   it("quick seat takes the first table with a free seat where the player does not sit yet", () => {
     expect(quickSeat([full, free, lobbyTable(4, 0)], null)?.id).toBe(2);
     expect(quickSeat([full, free, lobbyTable(4, 0)], "alice")?.id).toBe(4);

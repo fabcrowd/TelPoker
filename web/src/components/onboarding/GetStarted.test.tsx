@@ -378,6 +378,11 @@ describe("GetStarted when finished", () => {
     await show(ME, [lobbyTable(1, 2)]);
     expect(screen.queryByTestId("get-started")).toBeNull();
   });
+
+  it("goes away too for the player a seat is held for", async () => {
+    await show(ME, [lobbyTable(1, 1, { held: [{ seat: 1, username: "bob" }] })]);
+    expect(screen.queryByTestId("get-started")).toBeNull();
+  });
 });
 
 describe("a claim that is on its way", () => {

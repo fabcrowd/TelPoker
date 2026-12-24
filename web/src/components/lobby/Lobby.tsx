@@ -51,9 +51,9 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
   const lastListed = useRef(FALLBACK_TABLE);
   lastListed.current = all[0]?.id ?? lastListed.current;
   const canFilter = all.length > 1;
-  const visible = canFilter ? filterTables(all, filter) : all;
-  const selected = visible.find((t) => t.id === selectedId) ?? visible[0] ?? null;
   const username = me?.profile?.username ?? null;
+  const visible = canFilter ? filterTables(all, filter, username) : all;
+  const selected = visible.find((t) => t.id === selectedId) ?? visible[0] ?? null;
   const owner = me?.address ?? null;
   const money = useMoney(owner, all.length > 0, moneyRound);
   const reachWei = money.balances === null ? null : reach(money.balances);
