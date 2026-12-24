@@ -19,9 +19,9 @@ export function myClaim(state: PublicTableState | null, username: string | null)
 }
 
 /** The seat held for me after a claim: the bot's, or one that came free while I waited. */
-export function myClaimHold(state: PublicTableState | null, username: string | null, nowMs: number): SeatHoldView | null {
+export function myClaimHold(state: PublicTableState | null, username: string | null): SeatHoldView | null {
   if (username === null) return null;
-  return state?.holds?.find((h) => h.claim === true && h.username === username && h.untilMs > nowMs) ?? null;
+  return state?.holds?.find((h) => h.claim === true && h.username === username) ?? null;
 }
 
 // Per table and account, not per seat: the hold may name another seat than the one claimed.

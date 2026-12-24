@@ -7,7 +7,7 @@ import { bandLayout, FLAT_QUERY, PORTRAIT_MAX_PX } from "../../lib/table/layout"
 import { exactLabel, amountText, unitText, type AmountContext } from "../../lib/table/amounts";
 import { cannotCoverFee, STACK_UNDER_FEE_TEXT, turnDeadlineMs } from "../../lib/table/fee";
 import { keepPre, livePre, resolvePre, type PreAction, type QueuedPre } from "../../lib/table/preAction";
-import { handSummary } from "../../lib/table/resultLines";
+import { handSummary, resultSeatOf } from "../../lib/table/resultLines";
 import type { TableSettings } from "../../lib/table/settings";
 import { useLocalNow } from "../../lib/table/useLocalNow";
 import { ActionBar, PENDING_TIMEOUT_MS } from "./ActionBar";
@@ -173,7 +173,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
   const shownAmount = (wei: string | bigint): string => amountText(wei, amounts).text;
   // Between hands: what the last hand paid, for a player at the table.
   const lastResult = result ?? state.lastResult;
-  const summary = resultShowing && !turn && me !== undefined && lastResult && (hand === null || hand.handId === lastResult.handId) ? handSummary(lastResult, me.seat, shownAmount) : null;
+  const summary = resultShowing && !turn && me !== undefined && lastResult && (hand === null || hand.handId === lastResult.handId) ? handSummary(lastResult, resultSeatOf(lastResult, me.username), shownAmount) : null;
   const betweenHands = resultShowing && !turn && me !== undefined;
   const yourHand = ownHandName !== null || callWei !== null ? (
     <div className={styles.yourHand} data-testid="your-hand">

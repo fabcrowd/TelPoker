@@ -10,7 +10,7 @@ import { networkForChain, publicChain } from "../../lib/table/readClient";
 import { missingFor } from "../../lib/table/funds";
 import { claimOnItsWay, claimOpen, useFaucet } from "../../lib/onboarding/useFaucet";
 import { emptyTracker, trackState, withoutFreshStreets } from "../../lib/table/actionLog";
-import { resultLines } from "../../lib/table/resultLines";
+import { resultLines, resultSeatOf } from "../../lib/table/resultLines";
 import { handTitle } from "../../lib/table/handName";
 import { isStickyNotice, NOTICE_MS, useAuthResolved, useExpiringNotice, useLocalNotice, useRemovalResolved } from "../../lib/table/notices";
 import { useCommitmentCheck } from "../../lib/table/useCommitmentCheck";
@@ -251,7 +251,10 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   useEffect(() => {
     if (topUp.popup) closeSit();
   }, [topUp.popup, closeSit]);
+  // The presses that may stand, so that a refused wallet exit takes back only its own mark.
+  const leavePresses = useRef(0);
   const onLeave = useCallback((): void => {
+    leavePresses.current += 1;
     choseToLeave.current = handRef.current;
     void actRef.current.leave().then((sent) => {
       if (sent) setLeaving(true);
@@ -276,11 +279,23 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     const claimId = newClaimId();
     if (actRef.current.claimSeat(seat, claimId)) rememberClaim(wei, claimId);
   }, [onConfirmSit, rememberClaim]);
-  const onLeaveDirect = useCallback((): void => {
+  // A wallet exit that sent nothing chose nothing: what stood before the press stands again.
+  const leaveByWallet = useCallback((exit: () => Promise<boolean>): void => {
+    const before = choseToLeave.current;
+    const press = ++leavePresses.current;
     choseToLeave.current = handRef.current;
+    void exit().then((sent) => {
+      // A later press stands: its mark is not this one's to take back.
+      if (sent || leavePresses.current !== press) return;
+      choseToLeave.current = before;
+      // Taken back, so an earlier prompt that is still open counts as the last press again.
+      leavePresses.current -= 1;
+    });
+  }, []);
+  const onLeaveDirect = useCallback((): void => {
     clearLocal();
-    void actRef.current.leaveDirect();
-  }, [clearLocal]);
+    leaveByWallet(actRef.current.leaveDirect);
+  }, [clearLocal, leaveByWallet]);
   const onVoid = useCallback((openHand: bigint | null) => void actRef.current.voidStalled(openHand), []);
   const onStartVote = useCallback((motion: Motion): void => actRef.current.startVote(motion), []);
   const onCastVote = useCallback((voteId: string, yes: boolean): void => actRef.current.castVote(voteId, yes), []);
@@ -296,10 +311,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const menuFor = botMenu !== null && rawState?.seats.some((s) => s.seat === botMenu.seat && s.bot && s.username === botMenu.username) ? botMenu : null;
   // Votes are never held back with the finished hand: they run on the newest state.
   const votes = rawState?.votes ?? null;
-  const onForceExit = useCallback((): void => {
-    choseToLeave.current = handRef.current;
-    void actRef.current.forceExit();
-  }, []);
+  const onForceExit = useCallback((): void => leaveByWallet(actRef.current.forceExit), [leaveByWallet]);
 
   const onShowCards = useCallback((handId: string, cards: [boolean, boolean]): boolean => actRef.current.showCards(handId, cards), []);
 
@@ -310,7 +322,9 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   useEffect(() => {
     lastShownResult.current = result;
   }, [result]);
-  useAutoShow(result, mySeat, settings.afterHand === "show" && socket.authed, onShowCards);
+  // My row of the result, which may be another seat than mine now. Showing still needs a seat.
+  const myResultSeat = resultSeatOf(result, username);
+  useAutoShow(result, mySeat === null ? null : myResultSeat, settings.afterHand === "show" && socket.authed, onShowCards);
   const readChain = useMemo(() => chain ?? (config ? publicChain(config) : null), [chain, config]);
   // The newest notice wins: one from the server ends a local one raised before it.
   useEffect(() => {
@@ -451,7 +465,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
 
   const shownHand = state?.hand ?? null;
   const ownHandTitle = useMemo(() => (hole && shownHand && !held.runout && hole.handId === shownHand.handId ? handTitle([...hole.cards, ...shownHand.board]) : null), [hole, shownHand, held.runout]);
-  const resultText = useMemo(() => (result ? resultLines(result, mySeat).join(" ") : ""), [result, mySeat]);
+  const resultText = useMemo(() => (result ? resultLines(result, myResultSeat).join(" ") : ""), [result, myResultSeat]);
   const bigBlind = state?.rules.bigBlind;
   const logAmounts = useMemo(() => (bigBlind === undefined ? undefined : { units: settings.units, bigBlind }), [settings.units, bigBlind]);
   const log = useCallback((roomy: boolean) => <ActionLog key={roomy ? "column" : "strip"} tracker={spoken} defaultOpen={roomy && !portrait} amounts={logAmounts} />, [spoken, portrait, logAmounts]);
@@ -619,6 +633,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
                 <Stage
                   state={state}
                   mySeat={mySeat}
+                  username={username}
                   hole={hole}
                   commitment={commitment}
                   result={result}
@@ -722,7 +737,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={mySeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} data-testid={accountStep === null ? undefined : "action-band"}>
@@ -769,7 +784,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
           receipt: (
             <>
               {result ? (
-                <ResultPanel key={result.handId} result={result} mySeat={mySeat} onVerify={readChain ? () => verifyDeckOnChain(readChain, result) : null} />
+                <ResultPanel key={result.handId} result={result} mySeat={myResultSeat} onVerify={readChain ? () => verifyDeckOnChain(readChain, result) : null} />
               ) : (
                 <p className="t-small c-2">No receipt yet. It shows here when a hand ends.</p>
               )}
