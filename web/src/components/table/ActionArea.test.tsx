@@ -191,3 +191,23 @@ describe("the turn line", () => {
     expect(screen.getByTestId("turn-indicator").textContent).toContain("20s left");
   });
 });
+
+describe("the hand's name leads to the hand kinds", () => {
+  const named = (onHandRanks?: () => void) => <ActionArea state={spot({ turnSeat: 1, seq: 1, toMatch: 2 })} mySeat={0} nowMs={Date.now()} hint="" ownHandName="Pair of kings" onHandRanks={onHandRanks} onAct={() => {}} />;
+
+  it("is a button that asks for them once per press, with the same words", () => {
+    const onHandRanks = vi.fn();
+    render(named(onHandRanks));
+    const name = screen.getByRole("button", { name: "Pair of kings: see which hand wins" });
+    expect(name).toBe(screen.getByTestId("own-hand-name"));
+    expect(name.getAttribute("type")).toBe("button");
+    expect(name.textContent).toBe("Pair of kings");
+    fireEvent.click(name);
+    expect(onHandRanks).toHaveBeenCalledTimes(1);
+  });
+
+  it("is plain text where there is nowhere to go", () => {
+    render(named());
+    expect(screen.getByTestId("own-hand-name").tagName).toBe("DIV");
+  });
+});

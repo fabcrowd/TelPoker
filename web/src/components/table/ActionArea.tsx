@@ -34,6 +34,8 @@ export interface ActionAreaProps {
   log?: ((open: boolean) => ReactNode) | null;
   /** The name of my hand from my hole cards and the board ("Pair of kings"), or null. */
   ownHandName?: string | null;
+  /** Opens the list of hand kinds; with it the hand's name is a button. */
+  onHandRanks?: () => void;
   /** The finished hand's result is on the felt: the queue column hides until the next hand's cards are dealt. */
   resultShowing?: boolean;
   /** The result on the felt is a voided hand. */
@@ -81,7 +83,7 @@ function RunningClockBar({ deadlineMs, totalMs }: { deadlineMs: number; totalMs:
 }
 
 /** The bottom band: the turn line, the clock bar and, on the player's own turn only, the action bar. Its height never changes. */
-export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal = null, refusalSeq = 0, blocked = null, log = null, ownHandName = null, resultShowing = false, resultVoided = false, result = null, afterHand = null, units = "tel", onAct }: ActionAreaProps) {
+export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal = null, refusalSeq = 0, blocked = null, log = null, ownHandName = null, onHandRanks, resultShowing = false, resultVoided = false, result = null, afterHand = null, units = "tel", onAct }: ActionAreaProps) {
   const hand = state.hand;
   const turn = hand?.turn ?? null;
   const mine = turn !== null && mySeat === turn.seat;
@@ -195,7 +197,11 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
   const yourHand = ownHandName !== null || callWei !== null ? (
     <div className={styles.yourHand} data-testid="your-hand">
       <div className={styles.bandTitle}>Your hand</div>
-      {ownHandName ? <div className={styles.handTitle} data-testid="own-hand-name">{ownHandName}</div> : null}
+      {!ownHandName ? null : onHandRanks ? (
+        <button type="button" className={`${styles.handTitle} ${styles.handNameButton}`} aria-label={`${ownHandName}: see which hand wins`} onClick={onHandRanks} data-testid="own-hand-name">{ownHandName}</button>
+      ) : (
+        <div className={styles.handTitle} data-testid="own-hand-name">{ownHandName}</div>
+      )}
       {callWei !== null ? (
         <dl className={styles.oddsList}>
           <dt>To call</dt>

@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { PROJECT_URL } from "../../lib/site";
 import { onboardingNetwork } from "../onboarding/OnboardingScope";
+import { HandRanks } from "../table/HandRanks";
 import styles from "./Faq.module.css";
 import { SetupCheck, type SetupCheckProps } from "./SetupCheck";
 
@@ -94,6 +95,10 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
       {
         q: "How do I pick a table?",
         a: <p>The <a href="#tables">table list</a> shows the blinds, the buy-in range and the free seats. Press Sit to open a table. You can watch without taking a seat. Some tables have bots that join when you sit.</p>,
+      },
+      {
+        q: "Which hand beats which?",
+        a: <HandRanks plain />,
       },
       {
         q: "What do the buttons do on my turn?",

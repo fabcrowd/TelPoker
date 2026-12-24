@@ -180,6 +180,15 @@ describe("the common questions", () => {
     expect(add.textContent).toContain("Auto top up");
   });
 
+  it("answer which hand beats which, with the ten hand kinds, before the buttons", async () => {
+    await show(null);
+    const ranks = answer("Which hand beats which?");
+    expect(answer("What do the buttons do on my turn?").previousElementSibling).toBe(ranks);
+    expect(within(ranks).getAllByRole("listitem", { hidden: true })).toHaveLength(10);
+    expect(within(ranks).queryByTestId("hand-ranks-current")).toBeNull();
+    expect(within(ranks).getByTestId("hand-ranks").classList.contains("tp-panel")).toBe(false);
+  });
+
   it("say that a sent move shows dimmed at once", async () => {
     await show(null);
     expect(answer("Why does the table wait after I act?").textContent).toContain("dimmed");

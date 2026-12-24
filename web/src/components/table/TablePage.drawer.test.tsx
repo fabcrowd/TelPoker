@@ -156,6 +156,56 @@ describe("each control opens its own tab", () => {
   });
 });
 
+describe("the hand kinds in the Help tab", () => {
+  // Ac 6d in hand; Ah 6c Qh 2s 3c on the board: two pair.
+  const hand = { handId: "9", stage: "betting" as const, buttonSeat: 0, street: 3, board: [38, 4, 36, 39, 1], pot: "0", betToMatch: "0", turn: null };
+  const hole = { handId: "9", seat: 0, cards: [12, 17] as [number, number], salt: "0x00" as const };
+  const marked = (): (string | undefined)[] => within(byId("hand-ranks")).queryAllByRole("listitem", { hidden: true }).filter((r) => r.getAttribute("aria-current") === "true").map((r) => r.querySelector("strong")?.textContent ?? "");
+
+  it("marks the current hand, and the hand's name opens them", async () => {
+    mocks.socket = socketOf(tableState({ hand }), { hole });
+    await show();
+    const scrolled = vi.fn();
+    byId("hand-ranks").scrollIntoView = scrolled;
+    press("own-hand-name");
+    expect(openTab()).toBe("Help");
+    expect(scrolled).toHaveBeenCalled();
+    expect(byId("hand-ranks").closest<HTMLElement>("[role=tabpanel]")?.dataset.testid).toBe("drawer-panel-help");
+    expect(marked()).toEqual(["Two pair"]);
+    // The ways out stay first, and the trust facts stay last.
+    expect(byId("exits").compareDocumentPosition(byId("hand-ranks")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(byId("hand-ranks").compareDocumentPosition(byId("trust-note")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("marks nothing for cards of an earlier hand", async () => {
+    mocks.socket = socketOf(tableState({ hand }), { hole: { ...hole, handId: "8" } });
+    await show();
+    press("how-it-works");
+    fireEvent.click(byId("drawer-tab-help"));
+    expect(marked()).toEqual([]);
+  });
+
+  it("marks nothing once I am out of the hand, as the action area names no hand then", async () => {
+    const state = tableState({ hand });
+    mocks.socket = socketOf({ ...state, seats: state.seats.map((s) => ({ ...s, inHand: false })) }, { hole });
+    await show();
+    expect(screen.queryByTestId("own-hand-name")).toBeNull();
+    press("how-it-works");
+    fireEvent.click(byId("drawer-tab-help"));
+    expect(marked()).toEqual([]);
+  });
+
+  it("marks nothing without cards in hand", async () => {
+    mocks.socket = socketOf(tableState({ hand }));
+    await show();
+    press("how-it-works");
+    fireEvent.click(byId("drawer-tab-help"));
+    expect(within(byId("hand-ranks")).getAllByRole("listitem")).toHaveLength(10);
+    expect(marked()).toEqual([]);
+    expect(screen.queryByTestId("hand-ranks-current")).toBeNull();
+  });
+});
+
 describe("closing", () => {
   it("returns the focus to the button that opened it, by the close button and by Escape", async () => {
     await show();
