@@ -2,6 +2,33 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Goal (owner, 2026-12-23 23:49, overnight until 08:00 on 2026-12-24): debugging and enhancement rounds
+
+Owner's words: "review the readme and this repo. then, run deep debugging and enhancements on a loop overnight tonight. do not overhandle fixes you already addressed ... being innovative with end user experience and ease of use in mind. do not overhandle or overcomplicate processes ... do not stop the looping until 8am. Stay on a steady pace that isnt overkill. dont start a new loop until the previous is completed, and dont repeat what you already fixed. you are fully in charge. give me a full debrief in the morning".
+
+**End state.** Rounds run one after another until 08:00 local time; no round starts before the one before it has its record here. Each round has a record: what was read or tried, and for each change its trigger or the player problem it solves, the test that failed before it, the proof commands with their results, and the merged pull request; or "no confirmed defect" with what was traced. After the last merge `npm run check` exits 0 on `origin/main` and CI on that commit is green. The owner gets a debrief (the final report and `tasks/handoff.md`).
+
+**Rounds alternate** between a debugging round (code merged since the ten rounds of 2026-12-23, which read up to `dc2177f`; the areas those rounds cleared are not read again) and an enhancement round (a player-facing improvement, first the ones players or the owner asked for on 2026-12-23).
+
+**Bar.** A defect is fixed only with a concrete trigger and a real cost to a player or the table (the `deep-bug-hunt` bar of the earlier goal); the rest is a watch item. An enhancement must be the smallest change that removes a real point of friction, must not change a rule of the game or of money, and gets a failing test first.
+
+**Constraints (the earlier overnight goal's, still in force).** The design properties of `CLAUDE.md`. No deploy and no change on the host: merged work is not live until the owner orders it. No transaction on the real chain, no launch or real-run key. No change to a claim cap. No contract change. A page change must work with an older server and a server change with an older page (the page shows a feature only when the server sends it). A fix for a hole the running host still has is never pushed to this public repository: it stays on a local branch and is reported. Other sessions' worktrees, branches and uncommitted files are not touched. Work in the worktree `TelcoinPoker-overnight`, one branch per round from `origin/main`. Fork and browser runs one at a time, on ports 3100, 4100, 3200, 4200 and 8547 only when they are free. A change to the table page needs `npm run adiri:table:play:fork -- --guest`; a change to the get-started steps, the claim, the bots or the chips display needs `npm run adiri:newcomer:fork`; a change to the lobby, leaderboard, login or profile pages needs `npm run e2e`.
+
+**Bound.** At most three changes per round. A fix that fails twice on the same error gets a root-cause review and one changed approach, then is recorded as open. No new round starts after 07:15; the time left goes to the final proof and the debrief.
+
+**Changed at 23:55 after a cold audit of this goal, which found a second session at work (these lines override the ones above where they differ).**
+- A second session runs in `TelcoinPoker-debug` (branch `debug-rounds-2`, goal "the open phone defects live, then ten more debugging rounds live", started at the same time). Its rounds: the three phone defects of the table page, out of chips and top-up, taking a bot's seat, a seat's life (sit, buy-in, leave, removal), portraits and profile edits, show and muck on the page, waiting for the wallet and the chain, the ways out and earlier deployments, restart and recovery, hosting, the get-started steps. This goal takes none of those areas for debugging. It takes enhancements, and debugging by using the pages in a browser in areas neither that list nor the rounds of 2026-12-23 name (first: keyboard and screen-reader use, empty and error states, the action buttons' feedback).
+- That session deploys the head of `main` when it ends. So this goal merges nothing into `main`: all rounds are commits on one branch, `overnight-2026-12-24`, behind one draft pull request, each change its own commit named in the round's record, so the owner can take all of it or revert one commit. A round counts as done when its proofs ran on that branch, a cold review is done and CI on the pull request is green. Before the final proof the branch gets `origin/main` merged in (never a rebase of pushed commits) and the proofs run again.
+- A change whose required run fails or cannot be made stays a draft and is marked "proof missing" in its record. CI passing alone is not enough. A change under `server/src/table/` also needs `npm run adiri:table:play:fork -- --guest`.
+- Host versions to stay compatible with: server `fa0fc4a`, web `6e6a177` (`tasks/handoff.md`), and whatever the other session deploys. Each page change has a test with the new server field absent; each server change keeps an old-shape request working; no migration.
+- Only processes this session started are stopped, by process id. A busy port means wait or defer, never a kill.
+- Each round ends within 90 minutes; unfinished work is recorded as open. A round with no change is a valid result. The candidate list below is kept current; when it is empty the next round is a read-only walk of a page not yet walked. No round is skipped for lack of ideas before 07:15, and the debrief is written by 08:00 whatever the state, naming any part of the end state not reached.
+- A watch item or a declined item of an earlier round is reopened only with a new trigger. Each record names its paths, and each round reads the earlier records first.
+
+**Candidates (enhancements asked for on 2026-12-23, then found by use).** The player's own fold, check or call shown at once while the chain confirms; "Wait, or press again" removed; a press lost in a reconnect and a press refused before `authed`; "Sit out" and "Sit in"; a link to the cashier when the lobby lists no table; proof runs on other ports so that sessions do not wait on each other.
+
+- [ ] Round 1 (enhancement): the action buttons' feedback (own action shown at once, no "press again", a lost or refused press explained)
+
 ## Fix (owner, 2026-12-23): a long chat message cuts off the phone's table
 
 - [x] A long newest message widened the table's main column past a phone's screen; the column is now bound (`.main` in `Table.module.css`), with an E2E test (`web/e2e/chat-long.spec.ts`) and a layout check of the sides (`layoutCheck.ts`)
