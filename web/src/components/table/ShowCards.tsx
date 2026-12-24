@@ -26,7 +26,7 @@ export function useAutoShow(result: HandResultView | null, mySeat: number | null
 }
 
 /** After a hand: show both cards, one of them, or muck. Mucking sends nothing, because cards stay down until their player shows them. */
-export function ShowCards({ result, mySeat, mode, onShow }: { result: HandResultView; mySeat: number; mode: TableSettings["afterHand"]; onShow: ShowHandler }) {
+export function ShowCards({ result, mySeat, mode, onShow }: { result: HandResultView; /** The seat of my row in this result. */ mySeat: number | null; mode: TableSettings["afterHand"]; onShow: ShowHandler }) {
   const [mucked, setMucked] = useState(false);
   const mine = myChoice(result, mySeat);
   if (mine === null) return null;
