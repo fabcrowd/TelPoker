@@ -87,6 +87,36 @@ describe("LobbyChat", () => {
     expect(document.activeElement).toBe(screen.getByTestId("lobby-chat-open"));
   });
 
+  describe("when the browser blocks storage", () => {
+    beforeEach(() => {
+      for (const method of ["getItem", "setItem"] as const)
+        vi.spyOn(Storage.prototype, method).mockImplementation(() => {
+          throw new DOMException("blocked", "SecurityError");
+        });
+    });
+    afterEach(() => void vi.restoreAllMocks());
+
+    it("still counts and clears the unread messages", async () => {
+      await open(me, false);
+      expect(screen.queryByTestId("chat-unread")).toBeNull();
+      act(() => socket().emit({ type: "message", message: msg(2) }));
+      expect(screen.getByTestId("chat-unread").textContent).toBe("1");
+      expand();
+      fireEvent.click(screen.getByTestId("lobby-chat-close"));
+      expect(screen.queryByTestId("chat-unread")).toBeNull();
+    });
+
+    it("still hides a player for the life of the page and brings everyone back", async () => {
+      current = view({ messages: [msg(1), msg(2, "carol")] });
+      await open();
+      fireEvent.click(screen.getAllByTestId("chat-more")[0] as HTMLElement);
+      fireEvent.click(screen.getByRole("button", { name: "Hide bob" }));
+      expect(texts()).toEqual(["m2"]);
+      fireEvent.click(screen.getByTestId("chat-show-all"));
+      expect(texts()).toEqual(["m1", "m2"]);
+    });
+  });
+
   it("counts what came since this browser last read the chat, on any page", async () => {
     localStorage.setItem("tp-chat-seen", "1");
     current = view({ messages: [msg(1), msg(2), msg(3)] });

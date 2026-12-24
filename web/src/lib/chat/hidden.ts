@@ -17,10 +17,20 @@ export function parseHidden(raw: string | null): string[] {
 /** The players whose messages this browser does not show. Usernames never change, so a name is enough. */
 export function useHiddenPlayers(): { hidden: ReadonlySet<string>; hide: (username: string) => void; showAll: () => void } {
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
-  useEffect(() => setHidden(new Set(parseHidden(localStorage.getItem(STORAGE_KEY)))), []);
+  useEffect(() => {
+    try {
+      setHidden(new Set(parseHidden(localStorage.getItem(STORAGE_KEY))));
+    } catch {
+      // Blocked storage reads as nobody hidden.
+    }
+  }, []);
   const save = useCallback((next: ReadonlySet<string>): void => {
     setHidden(next);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify([...next]));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify([...next]));
+    } catch {
+      // Without storage the list lives as long as the page does.
+    }
   }, []);
   const hide = useCallback((username: string) => save(new Set([...hidden, username])), [hidden, save]);
   const showAll = useCallback(() => save(new Set()), [save]);

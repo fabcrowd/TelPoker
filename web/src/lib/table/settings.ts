@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export type Felt = "teal" | "green" | "blue" | "wine" | "slate";
 
@@ -51,15 +51,52 @@ export function parseSettings(raw: string | null): TableSettings {
   }
 }
 
+/** The settings storage holds now, or null when the browser blocks storage. */
+function readStored(): TableSettings | null {
+  try {
+    return parseSettings(localStorage.getItem(STORAGE_KEY));
+  } catch {
+    return null;
+  }
+}
+
 export function useTableSettings(): { settings: TableSettings; update: (patch: Partial<TableSettings>) => void } {
   const [settings, setSettings] = useState<TableSettings>(DEFAULT_SETTINGS);
-  useEffect(() => setSettings(parseSettings(localStorage.getItem(STORAGE_KEY))), []);
-  const update = useCallback((patch: Partial<TableSettings>): void => {
-    setSettings((current) => {
-      const next = { ...current, ...patch };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      return next;
-    });
+  // What this tab holds, and whether storage refused it: then storage is behind the tab and is not read back.
+  const latest = useRef<TableSettings>(DEFAULT_SETTINGS);
+  const unsaved = useRef(false);
+  const show = useCallback((next: TableSettings): void => {
+    latest.current = next;
+    setSettings(next);
   }, []);
+  useEffect(() => {
+    const load = (): void => {
+      const stored = readStored();
+      if (stored === null) return;
+      unsaved.current = false;
+      show(stored);
+    };
+    // A change made in another tab of this browser; a null key means storage was cleared.
+    const onStorage = (event: StorageEvent): void => {
+      if (event.key === STORAGE_KEY || event.key === null) load();
+    };
+    load();
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [show]);
+  const update = useCallback(
+    (patch: Partial<TableSettings>): void => {
+      // On top of what storage holds now, so a tab that missed a change does not write the old value back.
+      const next = { ...((unsaved.current ? null : readStored()) ?? latest.current), ...patch };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        unsaved.current = false;
+      } catch {
+        unsaved.current = true;
+      }
+      show(next);
+    },
+    [show],
+  );
   return { settings, update };
 }
