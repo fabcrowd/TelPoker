@@ -15,6 +15,7 @@ export const NAV: readonly NavEntry[] = [
   { id: "players", href: "/admin/players", label: "Players" },
   { id: "ecosystem", href: "/admin/ecosystem", label: "Ecosystem" },
   { id: "chat", href: "/admin/chat", label: "Chat" },
+  { id: "log", href: "/admin/actions", label: "Log" },
 ];
 
 const TEL_DIGITS = 4;

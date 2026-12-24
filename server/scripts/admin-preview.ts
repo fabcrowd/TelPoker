@@ -99,6 +99,7 @@ const app = buildAdminApp({
   houseBots: new Set([bot]),
   balances,
   playerChain,
+  systemChips: async () => ({ vault: 2_065_912n * 10n ** 12n, ledger: 2_484n * 10n ** 12n }),
   actions: { log: new AdminActions(db), webOrigin: origin },
   modules: [],
   serverStatus: async () => status,

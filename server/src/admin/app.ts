@@ -30,6 +30,8 @@ export interface AdminAppDeps {
   actions?: { log: AdminActions; webOrigin: string };
   /** Omitted when a player's chain state is not shown. */
   playerChain?: AdminContext["playerChain"];
+  /** Omitted when the contracts' holdings are not shown. */
+  systemChips?: AdminContext["systemChips"];
   modules?: readonly PageModule[];
   logger?: FastifyServerOptions["logger"];
   now?: () => number;
@@ -94,7 +96,7 @@ export function postAction<S extends z.ZodType>(app: FastifyInstance, ctx: Admin
   });
 }
 
-export function buildAdminApp({ db, username = "", password, serverUrl, houseBots, balances, gifting, actions, playerChain, modules = [], logger, now = Date.now, serverStatus }: AdminAppDeps): FastifyInstance {
+export function buildAdminApp({ db, username = "", password, serverUrl, houseBots, balances, gifting, actions, playerChain, systemChips, modules = [], logger, now = Date.now, serverStatus }: AdminAppDeps): FastifyInstance {
   const app = Fastify({
     logger: logger ?? false,
     bodyLimit: BODY_LIMIT_BYTES,
@@ -207,6 +209,7 @@ export function buildAdminApp({ db, username = "", password, serverUrl, houseBot
     houseBots,
     balances,
     playerChain,
+    systemChips,
     status,
     now,
     actions: actions?.log ?? null,

@@ -51,7 +51,7 @@ select, textarea { min-height: 40px; max-width: 100%; padding: 0 12px; font: inh
 textarea { width: min(480px, 100%); padding: 8px 12px; }
 form.filters label, form.action label { display: grid; gap: 2px; color: var(--text-2); font-size: 13px; }
 p.note { padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--blue); border-radius: 8px; }
-svg.chart { display: block; width: 100%; height: auto; }
+svg.chart { display: block; width: 100%; overflow: visible; }
 svg.chart .bar { fill: var(--series-1); }
 svg.chart .line { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 svg.chart .dot { fill: var(--series-1); stroke: var(--panel); stroke-width: 2; }

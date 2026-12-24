@@ -26,6 +26,8 @@ export interface AdminContext {
   balances?: BalanceReader;
   /** Missing when a player's chain state is not shown. */
   playerChain?: (address: string) => Promise<PlayerChainState | null>;
+  /** What the two contracts hold, in wei: the vault (the sum of the lobby balances) and the ledger (stacks, pots, rake and fees not yet paid out). Missing when not shown; null when it could not be read. */
+  systemChips?: () => Promise<{ vault: bigint; ledger: bigint } | null>;
   status(): Promise<ServerStatus>;
   now(): number;
   /** Null when actions are off. */
@@ -47,4 +49,5 @@ export interface ProfilePlayer {
 }
 
 /** A part of the player profile that another module draws, such as the support actions. */
-export type ProfileSection = (ctx: AdminContext, player: ProfilePlayer) => Promise<Html>;
+/** `query` is the profile request's query string, so that a section can say how its last action ended. */
+export type ProfileSection = (ctx: AdminContext, player: ProfilePlayer, query: Readonly<Record<string, string>>) => Promise<Html>;
