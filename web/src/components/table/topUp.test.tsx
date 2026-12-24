@@ -238,6 +238,14 @@ describe("auto top up", () => {
     expect(query("top-up-open")).not.toBeNull();
   });
 
+  it("buys in once on a device whose clock is 90 s past the hold's time", async () => {
+    autoOn();
+    const late = held({ holds: [{ ...hold, untilMs: NOW - 90_000 }] });
+    await show(late);
+    await next(late);
+    expect(sent("buyIn")).toEqual([expect.objectContaining({ seat: 2 })]);
+  });
+
   it("waits for the lobby balance to be known", async () => {
     autoOn();
     mocks.session = { ...session, lobby: null };

@@ -2,7 +2,7 @@ import type { PublicTableState } from "@telcoinpoker/shared";
 import { describe, expect, it } from "vitest";
 import { tableState } from "./fixtures";
 import { myClaimHold } from "./seatClaim";
-import { clampBuyIn, clockText, heldForOthers, myHold } from "./topUp";
+import { clampBuyIn, clockText, heldForOthers, holdEndMs, myHold } from "./topUp";
 
 const hold = { seat: 2, username: "carol", untilMs: 60_000 };
 const held = (over: Partial<PublicTableState> = {}): PublicTableState => tableState({ holds: [hold], ...over });
@@ -25,6 +25,13 @@ describe("a device clock that runs fast", () => {
   it("does not end a hold the server still lists", () => {
     expect(myHold(held({ holds: [listed] }), "carol")).toEqual(listed);
     expect(myClaimHold(held({ holds: [{ ...listed, claim: true }] }), "carol")).toEqual({ ...listed, claim: true });
+  });
+});
+
+describe("holdEndMs", () => {
+  it("gives a hold 60 s from the first sight when a slow device clock puts its time much later", () => {
+    const seen = 1_700_000_000_000;
+    expect(holdEndMs(seen + 5 * 60_000, seen)).toBe(seen + 60_000);
   });
 });
 

@@ -191,6 +191,14 @@ describe("the seat is held for me", () => {
     expect(screen.queryByTestId("sit-panel")).toBeNull();
   });
 
+  it("buys in once on a device whose clock is 90 s past the hold's time", async () => {
+    const hold = freed({ holds: [{ ...myHold(2), untilMs: Date.now() - 90_000 }] });
+    serve(hold);
+    const view = await show();
+    await view.next(again(hold));
+    expect(sent("buyIn")).toEqual([expect.objectContaining({ seat: 2, amount: (50n * TEL).toString() })]);
+  });
+
   it("sends nothing for a hold that arrives while my buy-in is already pending", async () => {
     serve(freed({ pending: [{ kind: "buyIn", seat: 2, username: "carol" } as never] }));
     await show();
