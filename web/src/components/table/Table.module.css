@@ -333,6 +333,7 @@
   /* Without a seat there are no buttons to keep room for. A seated player's band keeps its height, so the felt never jumps at a turn. */
   .actionArea:not([data-seated]) { min-height: 0; }
   .actionArea:not([data-seated]) .actionHint { justify-content: center; text-align: center; }
+  .actionArea:not([data-seated]) .pickBar { justify-content: center; }
   .signInBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; width: 100%; }
   .signInBar > button { flex: 1 0 100%; min-height: 44px; }
   /* A step the player must take stands on its own row above the queue, not beside it. */
@@ -373,8 +374,13 @@
   .actionArea[data-my-turn="true"] { border-left: 2px solid var(--brass-400, #e9b44c); }
   .actionArea:not([data-seated]) .actionMain { justify-content: center; }
   .actionArea:not([data-seated]) .actionHint { flex: none; }
-  .actionMain { padding: 4px 0; }
+  .actionMain { padding: 2px 0; gap: 4px; }
   .actionHint:has(> .preRow) > .pickBar { flex-wrap: wrap; }
+  /* The column is too narrow for the hand's name beside the pot odds: one line each, tight enough for a 375 px high screen. */
+  .handLine { height: auto; }
+  .handLine .yourHand { flex-direction: column; align-items: stretch; gap: 0; }
+  .handLine .handTitle { font-size: 14px; line-height: 16px; }
+  .handLine .oddsList { margin-left: 0; font-size: 12px; line-height: 14px; }
 }
 
 .keyChip { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: var(--r-s); border: 1px solid var(--tel-400); background: rgba(31, 111, 92, 0.25); color: var(--text); font-size: 12px; font-weight: 700; white-space: nowrap; flex: none; }

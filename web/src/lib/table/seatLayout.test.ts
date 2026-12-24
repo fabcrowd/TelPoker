@@ -65,6 +65,16 @@ describe("while a hand is played", () => {
   });
 });
 
+// Below the felt a chip or the button reads as nobody's: it lies on the dark floor, far from the seat it belongs to.
+it("keeps the bottom seat's bet and dealer button on the felt of a phone on its side", () => {
+  const L = LAYOUTS.short;
+  const radius = L.table.h / 2;
+  const [first, last] = [L.table.l + radius, L.table.l + L.table.w - radius];
+  for (const [x, y] of [L.bets[0]!, L.dealer[0]!]) {
+    expect(Math.hypot(x - Math.min(last, Math.max(first, x)), y - (L.table.t + radius)), `${x},${y}`).toBeLessThanOrEqual(radius);
+  }
+});
+
 describe("speech bubbles", () => {
   it("leave the tags, bets, pot, board, corner panels, other seats and the hero's cards free", () => {
     eachCase((L, name, fit, cs, seated) => {

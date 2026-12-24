@@ -57,7 +57,11 @@ async function scriptTable(page: Page, first: PublicTableState): Promise<(state:
   let send: (state: PublicTableState) => void = () => undefined;
   await page.route("**/api/table/config", (route) => route.fulfill({ json: { success: true, data: CONFIG } }));
   await page.routeWebSocket("**/scripted-table", (ws) => {
-    send = (state) => ws.send(JSON.stringify({ type: "state", state }));
+    send = (state) => {
+      ws.send(JSON.stringify({ type: "state", state }));
+      // The viewer in seat 0 is dealt two aces, so the column has a hand name to hold.
+      if (state.seats[0]?.username !== NAMES[0]) ws.send(JSON.stringify({ type: "hole", table: 1, handId: "77", seat: 0, cards: [12, 25], salt: `0x${"11".repeat(32)}` }));
+    };
     ws.onMessage(() => undefined);
     ws.send(JSON.stringify({ type: "hello", nonce: "ab", chainId: 2017, handLedger: LEDGER, authMessage: "x" }));
     send(latest);
@@ -86,8 +90,11 @@ async function resize(page: Page, size: Size): Promise<void> {
   let last = "";
   await expect
     .poll(async () => {
-      const now = JSON.stringify([await page.getByTestId("stage").boundingBox(), await page.getByTestId("table-view").boundingBox()]);
-      const settled = now === last;
+      const [stage, view] = [await boxOf(page, '[data-testid="stage"]'), await boxOf(page, '[data-testid="table-view"]')];
+      const now = JSON.stringify([stage, view]);
+      // Two equal readings are not enough: on a slow run both can come before the rescale, so the stage must also fill its new room.
+      const spare = Math.min(view.width - stage.width, view.height - stage.height);
+      const settled = now === last && Math.abs(spare) <= 1;
       last = now;
       return settled;
     }, { intervals: [150] })
@@ -197,6 +204,10 @@ test.describe("signed in", () => {
         expect.soft(Math.min(box.width, box.height), `${name} hit area ${where}`).toBeGreaterThanOrEqual(MIN_HIT_PX - TOLERANCE_PX);
         if (preset) expect.soft(box.y + box.height <= size.height && box.y >= 0, `${name} height on screen ${where}`).toBe(true);
         else expect.soft(inside(box, size), `${name} on screen ${where} ${JSON.stringify(box)}`).toBe(true);
+      }
+      if (size.width > size.height) {
+        const whole = await page.getByTestId("own-hand-name").evaluate((e) => e.scrollWidth <= e.clientWidth);
+        expect.soft(whole, `the hand's name is not cut ${where}`).toBe(true);
       }
       // Upright, the seated band keeps its fixed height; only on its side is a felt share asked of it.
       if (size.width > size.height) await expectFelt(page, size);
