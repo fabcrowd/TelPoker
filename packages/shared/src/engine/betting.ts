@@ -37,10 +37,16 @@ function matched(state: HandState, pos: number): boolean {
   return (state.streetCommitted[pos] as bigint) >= state.betToMatch;
 }
 
+/** No other unfolded seat has put more in on this street: a short big blind leaves the bet to match above them all. */
+function coversOpponents(state: HandState, pos: number): boolean {
+  const own = state.streetCommitted[pos] as bigint;
+  return state.streetCommitted.every((c, i) => i === pos || state.folded[i] || c <= own);
+}
+
 function streetIsOver(state: HandState): boolean {
   const bettors = state.stacks.map((_, i) => i).filter((i) => canBet(state, i));
   if (bettors.length === 0) return true;
-  if (bettors.length === 1) return matched(state, bettors[0] as number);
+  if (bettors.length === 1) return coversOpponents(state, bettors[0] as number);
   return bettors.every((i) => state.acted[i] && matched(state, i));
 }
 

@@ -542,29 +542,35 @@ contract HandLedger is TableVault {
     }
 
     /// @dev PLAN 3.12 order after the blinds, a deal and every action: one unfolded seat ends betting; else a street
-    ///      is over when no seat can bet, or one can bet and has matched, or all who can bet have acted and matched.
+    ///      is over when no seat can bet, or one can bet and covers every other unfolded seat on this street (a short big
+    ///      blind leaves the bet to match above them all), or all who can bet have acted and matched.
     function _advance(Hand storage h, uint8 from) private {
         Table storage t = tables[h.table];
         uint8 n = h.n;
         uint16 bettors;
         uint8 unfolded;
-        uint8 lastBettor;
+        uint128 lone; // street commitment of the last seat that can bet
+        uint128 top; // largest street commitment of the all-in seats
         bool allDone = true;
-        for (uint8 i = 0; i < n; i++) {
+        for (uint256 i = 0; i < n; i++) {
             if ((h.foldedMask >> i) & 1 == 1) continue;
             unfolded++;
             Pos storage p = h.pos[i];
-            if (t.seats[p.seat].stack == 0) continue;
+            uint128 put = p.street;
+            if (t.seats[p.seat].stack == 0) {
+                if (put > top) top = put;
+                continue;
+            }
             bettors |= (uint16(1) << i);
-            lastBettor = i;
-            if ((h.actedMask >> i) & 1 == 0 || p.street < h.betToMatch) allDone = false;
+            lone = put;
+            if ((h.actedMask >> i) & 1 == 0 || put < h.betToMatch) allDone = false;
         }
         h.toAct = NO_ACTOR;
         if (unfolded == 1) {
             h.phase = AWAIT_SETTLE;
             return;
         }
-        bool over = bettors == 0 || (bettors & (bettors - 1) == 0 ? h.pos[lastBettor].street >= h.betToMatch : allDone);
+        bool over = bettors == 0 || (bettors & (bettors - 1) == 0 ? lone >= top : allDone);
         if (!over) {
             uint8 nxt = from;
             while (true) {
@@ -583,7 +589,7 @@ contract HandLedger is TableVault {
         h.betToMatch = 0;
         h.lastRaise = t.cfg.bigBlind;
         h.actedMask = 0;
-        for (uint8 i = 0; i < n; i++) {
+        for (uint256 i = 0; i < n; i++) {
             h.pos[i].street = 0;
         }
     }

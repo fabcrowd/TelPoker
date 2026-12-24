@@ -144,6 +144,72 @@ describe("short blinds", () => {
   });
 });
 
+describe("a lone bettor who already covers every opponent", () => {
+  const notAsked = (s: HandState): void => {
+    expectDeal(s, 1);
+    expect(runOut(s, 1).phase).toBe(Phase.AwaitSettle);
+  };
+
+  it("heads-up, big blind all in for less than the small blind: nobody is asked and the cards decide", () => {
+    const s = preflop([100n, 3n]);
+    expect(s.committed).toEqual([5n, 3n]);
+    notAsked(s);
+    const done = runOut(s, 1);
+    expect(done.nextSeq).toBe(0);
+    const lost = settle(done, [1, 2]);
+    expect(lost.uncalled).toBe(2n);
+    expect(lost.state.stacks).toEqual([97n, 6n]);
+    expect(settle(done, [2, 1]).state.stacks).toEqual([103n, 0n]);
+  });
+
+  it("heads-up, big blind all in for exactly the small blind: nobody is asked", () => {
+    notAsked(preflop([100n, 5n]));
+  });
+
+  it("heads-up, big blind all in above the small blind: the small blind is asked, as before", () => {
+    let s = preflop([100n, 7n]);
+    expectActor(s, 0);
+    expect(legal(s)).toEqual({ fold: true, check: false, call: 5n, raiseTo: { min: 20n, max: 100n } });
+    s = call(s, 0);
+    expectDeal(s, 1);
+    expect(settle(runOut(s, 1), [2, 1]).uncalled).toBe(3n);
+  });
+
+  it("three-handed, the third seat folds: the small blind is not asked", () => {
+    let s = preflop([100n, 100n, 3n]);
+    expectActor(s, 0);
+    s = fold(s, 0);
+    notAsked(s);
+  });
+
+  it("three-handed, the third seat calls: two seats can bet and the small blind owes the full big blind", () => {
+    let s = preflop([100n, 100n, 3n]);
+    s = call(s, 0);
+    expectActor(s, 1);
+    expect(legal(s).call).toBe(5n);
+  });
+
+  it("three-handed, the third seat all in below the small blind: not asked; above it: asked", () => {
+    notAsked(call(preflop([4n, 100n, 3n]), 0));
+    const s = call(preflop([8n, 100n, 3n]), 0);
+    expectActor(s, 1);
+    expect(legal(s).call).toBe(5n);
+  });
+
+  it("a later street: a bet called all in for less ends the street, as before", () => {
+    let s = preflop([100n, 30n]);
+    s = applyDeal(check(call(s, 0), 1), 1);
+    s = call(raise(check(s, 1), 0, 50n), 1);
+    expectDeal(s, 2);
+  });
+
+  it("the big blind as the lone bettor facing a short all-in small blind: not asked, as before", () => {
+    const s = preflop([3n, 100n]);
+    expect(s.committed).toEqual([3n, 10n]);
+    notAsked(s);
+  });
+});
+
 describe("raise reopening", () => {
   it("a short all-in raise does not reopen for a seat that acted, and leaves raising open for one that had not", () => {
     let s = preflop([45n, 100n, 100n, 100n]);

@@ -95,6 +95,14 @@ const FEE_SCENARIOS: readonly Scenario[] = [
   },
 ];
 
+// A short big blind that the one seat able to bet already covers: nobody is asked (scripts hold the only actions).
+const COVERED_SCENARIOS: readonly Scenario[] = [
+  { name: "covered blind: big blind all in below the small blind", stacks: [100n, 3n], script: [] },
+  { name: "covered blind: big blind all in for the small blind", stacks: [100n, 5n], script: [] },
+  { name: "covered blind: third seat folds", stacks: [100n, 100n, 3n], script: [F(0)] },
+  { name: "covered blind: third seat all in below the small blind", stacks: [4n, 100n, 3n], script: [C(0)] },
+];
+
 function build(list: readonly Scenario[], firstHandId: bigint): RecordedHand[] {
   return list.map((sc, i) => {
     const handId = firstHandId + BigInt(i);
@@ -122,4 +130,8 @@ export function buildScenarios(firstHandId: bigint): RecordedHand[] {
 
 export function buildFeeScenarios(firstHandId: bigint): RecordedHand[] {
   return build(FEE_SCENARIOS, firstHandId);
+}
+
+export function buildCoveredScenarios(firstHandId: bigint): RecordedHand[] {
+  return build(COVERED_SCENARIOS, firstHandId);
 }
