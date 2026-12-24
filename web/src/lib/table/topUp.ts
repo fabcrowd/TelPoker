@@ -3,11 +3,28 @@ import { parseWeiString, type PublicTableState, type SeatHoldView, type TableRul
 
 const AMOUNT_KEY = "tp-buy-in-";
 
-/** The seat held for me that I can still buy into: not over, not taken back by a seat or a request of mine. A seat held because I took a bot's seat is no bust. */
-export function myHold(state: PublicTableState | null, username: string | null, nowMs: number): SeatHoldView | null {
+/**
+ * How long the table service keeps a seat (`SEAT_HOLD_MS`, the `ms` of server/src/table/seatHolds.ts). The table state does not
+ * carry it, nor the server's time.
+ */
+export const SEAT_HOLD_MS = 60_000;
+
+/**
+ * When the page's own count of a hold ends, by the device's clock. `untilMs` is the server's clock, so it is taken only while it
+ * fits the hold's length from when the page first saw the hold.
+ */
+export function holdEndMs(untilMs: number, seenMs: number): number {
+  return untilMs > seenMs && untilMs - seenMs <= SEAT_HOLD_MS ? untilMs : seenMs + SEAT_HOLD_MS;
+}
+
+/**
+ * The seat held for me that I can still buy into: listed, not taken back by a seat or a request of mine. A seat held because I took a
+ * bot's seat is no bust. The server lists live holds only, so the device's clock is not asked here.
+ */
+export function myHold(state: PublicTableState | null, username: string | null): SeatHoldView | null {
   if (state === null || username === null) return null;
   if (state.seats.some((s) => s.username === username) || state.pending.some((p) => p.kind === "buyIn" && p.username === username)) return null;
-  return state.holds?.find((h) => h.username === username && h.claim !== true && h.untilMs > nowMs) ?? null;
+  return state.holds?.find((h) => h.username === username && h.claim !== true) ?? null;
 }
 
 /** The free seats kept for other players: they are not offered. */

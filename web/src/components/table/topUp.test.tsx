@@ -90,12 +90,22 @@ describe("when the popup shows", () => {
     ["for a hold of another player", held({ holds: [{ ...hold, username: "dan" }] })],
     ["while I am seated", held({ seats: [...seats, carol] })],
     ["while my buy-in is on its way", held({ pending: [{ kind: "buyIn", username: "carol", seat: 2 }] as never })],
-    ["once the time is over", held({ holds: [{ ...hold, untilMs: NOW }] })],
   ])("not %s", async (_, state) => {
     autoOn();
     await show(state);
     for (const id of ["top-up-panel", "top-up-open", "top-up-status"]) expect(query(id)).toBeNull();
     expect(send).not.toHaveBeenCalled();
+  });
+
+  // `untilMs` is the server's clock: a device clock that runs fast reads a listed hold as over.
+  it("counts the hold's length from when it first saw it, once, when the device clock says the time is over", async () => {
+    await show(held({ holds: [{ ...hold, untilMs: NOW - 30_000 }] }));
+    expect(text("top-up-countdown")).toBe("1:00");
+    await wait(15_000);
+    await next(held({ holds: [{ ...hold, untilMs: NOW - 30_000 }] }));
+    expect(text("top-up-countdown")).toBe("0:45");
+    await wait(45_000);
+    for (const id of ["top-up-panel", "top-up-open"]) expect(query(id)).toBeNull();
   });
 
   it("goes away by itself when the time is over, even if the state is late", async () => {

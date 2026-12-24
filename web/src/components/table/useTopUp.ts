@@ -1,8 +1,8 @@
 "use client";
 
-import type { PublicTableState } from "@telcoinpoker/shared";
+import type { PublicTableState, SeatHoldView } from "@telcoinpoker/shared";
 import { useCallback, useEffect, useReducer, useRef, useState, type RefObject } from "react";
-import { clampBuyIn, myHold, readBuyIn, rememberBuyIn } from "../../lib/table/topUp";
+import { clampBuyIn, holdEndMs, myHold, readBuyIn, rememberBuyIn } from "../../lib/table/topUp";
 
 export const BUY_WAIT_MS = 60_000;
 export const TOPPING_UP_TEXT = "Topping up…";
@@ -69,21 +69,35 @@ function useTopUpBuy({ tableId, state, username, noticeSeq, actions }: TopUpInpu
   return { sending, unfinished, send };
 }
 
-/** Renders again when the hold's time is over, in case the server's word of it is late. */
-function useExpiry(untilMs: number | undefined): void {
+/**
+ * A listed hold with its end by the device's clock (`holdEndMs`), or null once that has passed. Renders again then, in case the
+ * server's word of it is late.
+ */
+export function useOwnEnd(hold: SeatHoldView | null): SeatHoldView | null {
+  // By the server's own name for each hold, so that a later state does not start the count afresh.
+  const ends = useRef(new Map<string, number>());
   const [, expired] = useReducer((n: number) => n + 1, 0);
+  let end: number | undefined;
+  if (hold !== null) {
+    const name = `${hold.seat}:${hold.untilMs}`;
+    end = ends.current.get(name) ?? holdEndMs(hold.untilMs, Date.now());
+    ends.current.set(name, end);
+  }
   useEffect(() => {
-    if (untilMs === undefined) return;
-    const timer = setTimeout(expired, Math.max(0, untilMs - Date.now()));
+    if (end === undefined) return;
+    const timer = setTimeout(expired, Math.max(0, end - Date.now()));
     return () => clearTimeout(timer);
-  }, [untilMs]);
+  }, [end]);
+  if (hold === null || end === undefined || end <= Date.now()) return null;
+  return end === hold.untilMs ? hold : { ...hold, untilMs: end };
 }
 
 export function useTopUp(input: TopUpInput) {
   const { tableId, state, username, ready, lobby, auto, saveAuto, actions, left } = input;
   const { sending, unfinished, send } = useTopUpBuy(input);
-  const mine = ready ? myHold(state, username, Date.now()) : null;
-  useExpiry(mine?.untilMs);
+  // Counted also before the session key is ready: the count starts when the page first sees the hold.
+  const counted = useOwnEnd(myHold(state, username));
+  const mine = ready ? counted : null;
   const key = mine === null ? null : `${mine.seat}:${mine.untilMs}`;
   // Once a hold has been shown, the later hands of the others do not take it off the screen again.
   const surfaced = useRef<string | null>(null);
