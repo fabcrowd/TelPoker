@@ -6,6 +6,8 @@ import { loadBalances, loadTables } from "../../lib/lobby/load";
 import { Lobby } from "./Lobby";
 
 vi.mock("../../lib/lobby/load", () => ({ loadTables: vi.fn(), loadBalances: vi.fn() }));
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh }) }));
 
 const ME: MyAccount = {
   address: "0x00000000000000000000000000000000000000d4",
@@ -210,6 +212,31 @@ describe("Lobby without tables or without a connection", () => {
     expect(screen.queryByTestId("lobby-empty")).toBeNull();
     expect(screen.getByTestId("lobby-unknown")).toBeTruthy();
     expect(screen.getByTestId("lobby-connection").textContent).toContain("Connection lost, retrying");
+  });
+});
+
+describe("Lobby the server rendered without the list", () => {
+  it("asks the server to render the page again, once, when the browser gets the list", async () => {
+    vi.mocked(loadTables).mockImplementation(async () => [lobbyTable(1, 2)]);
+    await show(null);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await settle(5_000);
+    await settle(5_000);
+    expect(loadTables).toHaveBeenCalledTimes(3);
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for nothing when the server had the list", async () => {
+    await show([lobbyTable(1, 2)]);
+    await settle(5_000);
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("asks for nothing while the browser cannot get the list either", async () => {
+    vi.mocked(loadTables).mockRejectedValue(new Error("down"));
+    await show(null);
+    await settle(5_000);
+    expect(refresh).not.toHaveBeenCalled();
   });
 });
 

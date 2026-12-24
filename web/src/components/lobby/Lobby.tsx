@@ -2,7 +2,8 @@
 
 import { ADIRI_PRESET_ENV, type LobbyTableView, type MyAccount } from "@telcoinpoker/shared";
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { loadBalances, loadTables, type Balances } from "../../lib/lobby/load";
 import { filterTables, mySeat, quickSeat, summary, type LobbyFilter } from "../../lib/lobby/tables";
 import { usePolled } from "../../lib/lobby/usePolled";
@@ -43,6 +44,15 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
   const { value: tables, lost } = usePolled<LobbyTableView[] | null>(loadTables, { initial: initialTables, intervalMs: REFRESH_MS });
   const [filter, setFilter] = useState(NO_FILTER);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+
+  const router = useRouter();
+  const askedServer = useRef(false);
+  useEffect(() => {
+    if (askedServer.current || initialTables !== null || tables === null) return;
+    askedServer.current = true;
+    // The server could not say who is signed in or which chain the tables run on; now it can.
+    router.refresh();
+  }, [initialTables, tables, router]);
 
   const [moneyRound, setMoneyRound] = useState(0);
   const rereadMoney = (): void => setMoneyRound((n) => n + 1);

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ serverApi: vi.fn(), getMe: vi.fn() }));
 vi.mock("../../lib/server-api", () => mocks);
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
 
 import HomePage from "../../app/page";
 import { ApiError } from "../../lib/api";
