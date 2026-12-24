@@ -24,18 +24,22 @@ class Client {
     readonly owner = privateKeyToAccount(generatePrivateKey()),
     readonly session = privateKeyToAccount(generatePrivateKey()),
     readonly seat = -1,
+    readonly clientKey?: string,
   ) {
     this.handle = this.connect();
   }
 
   connect(): ConnectionHandle {
-    return this.hub.connect({
-      send: (m) => {
-        this.inbox.push(m);
-        void this.react(m);
+    return this.hub.connect(
+      {
+        send: (m) => {
+          this.inbox.push(m);
+          void this.react(m);
+        },
+        close: () => undefined,
       },
-      close: () => undefined,
-    });
+      this.clientKey,
+    );
   }
 
   send(msg: ClientMessage | string): Promise<void> {
@@ -366,5 +370,123 @@ describe("TableHub", () => {
     third.handle.closed();
     expect(hub.offlineSince(owner)).toBe(5_000);
     expect(hub.offlineSince(b.owner.address)).toBeNull(); // never connected to this hub
+  });
+});
+
+describe("TableHub: failed session-key proofs", () => {
+  const WRONG = "That is not the active session key of that owner.";
+  const TOO_MANY = "Too many failed proofs from this address. Try again in a minute.";
+  const BUSY = "A proof is already being checked.";
+
+  function proving() {
+    const { ledger, loop, a } = build();
+    const clock = { now: 1_000 };
+    const hub = new TableHub({ chain: ledger, loops: new Map([[1, loop]]), identity: async () => null, now: () => clock.now });
+    const read = vi.spyOn(ledger, "activeSessionKey");
+    const client = (key?: string): Client => new Client(hub, a.owner, a.session, -1, key);
+    return { clock, read, client };
+  }
+
+  const wrong = privateKeyToAccount(generatePrivateKey());
+  const fail = async (c: Client, times: number): Promise<void> => {
+    for (let i = 0; i < times; i++) await c.auth(wrong);
+  };
+  const messages = (c: Client): string[] => c.inbox.flatMap((m) => (m.type === "error" ? [m.message] : []));
+  const authed = (c: Client): number => c.inbox.filter((m) => m.type === "authed").length;
+
+  it("stops reading the chain after 10 failed proofs", async () => {
+    const { read, client } = proving();
+    const c = client("one");
+    await fail(c, 12);
+    expect(read).toHaveBeenCalledTimes(10);
+    expect(messages(c)).toEqual([...Array<string>(10).fill(WRONG), TOO_MANY, TOO_MANY]);
+    expect(c.errors()).toEqual(Array<string>(12).fill("AUTH_FAILED"));
+  });
+
+  it("shares the budget between connections of one client key, and only those", async () => {
+    const { read, client } = proving();
+    const first = client("one");
+    const second = client("one");
+    await fail(first, 5);
+    await fail(second, 5);
+    await fail(first, 1);
+    await fail(second, 1);
+    expect(messages(first).at(-1)).toBe(TOO_MANY);
+    expect(messages(second).at(-1)).toBe(TOO_MANY);
+    const other = client("two");
+    await fail(other, 1);
+    expect(messages(other)).toEqual([WRONG]);
+    expect(read).toHaveBeenCalledTimes(11);
+  });
+
+  it("keeps the budget per connection when no client key is given", async () => {
+    const { client } = proving();
+    const first = client();
+    await fail(first, 11);
+    expect(messages(first).at(-1)).toBe(TOO_MANY);
+    const second = client();
+    await fail(second, 1);
+    expect(messages(second)).toEqual([WRONG]);
+  });
+
+  it("checks a proof again once the window has passed", async () => {
+    const { clock, read, client } = proving();
+    const c = client("one");
+    await fail(c, 10);
+    clock.now += 60_000;
+    await c.auth();
+    expect(messages(c).at(-1)).toBe(TOO_MANY);
+    expect(authed(c)).toBe(0);
+    clock.now += 1;
+    await c.auth();
+    expect(authed(c)).toBe(1);
+    expect(read).toHaveBeenCalledTimes(11);
+  });
+
+  it("counts no successful proof, and lets one reset nothing", async () => {
+    const { read, client } = proving();
+    const c = client("one");
+    await fail(c, 9);
+    for (let i = 0; i < 11; i++) await c.auth();
+    expect(authed(c)).toBe(11);
+    await fail(c, 2);
+    expect(messages(c).slice(-2)).toEqual([WRONG, TOO_MANY]);
+    expect(read).toHaveBeenCalledTimes(21);
+  });
+
+  it("checks one proof at a time on a connection", async () => {
+    const { read, client } = proving();
+    let release = (): void => undefined;
+    const c = client("one");
+    read.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(c.session.address);
+        }),
+    );
+    const first = c.auth();
+    await until(() => read.mock.calls.length === 1, "the first key read");
+    await c.auth();
+    expect(messages(c)).toEqual([BUSY]);
+    expect(read).toHaveBeenCalledTimes(1);
+    release();
+    await first;
+    expect(authed(c)).toBe(1);
+    await c.auth();
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(authed(c)).toBe(2);
+  });
+
+  it("does not count a key read that throws", async () => {
+    const { read, client } = proving();
+    const c = client("one");
+    for (let i = 0; i < 11; i++) {
+      read.mockRejectedValueOnce(new Error("rpc down"));
+      await expect(c.auth()).rejects.toThrow("rpc down");
+    }
+    expect(read).toHaveBeenCalledTimes(11);
+    await fail(c, 11);
+    expect(read).toHaveBeenCalledTimes(21);
+    expect(messages(c).slice(-2)).toEqual([WRONG, TOO_MANY]);
   });
 });

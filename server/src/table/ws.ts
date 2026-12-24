@@ -41,10 +41,13 @@ export function registerTableRoutes(app: FastifyInstance, deps: TableRoutesDeps,
     },
     (socket, req) => {
       if (!admit(socket, req)) return;
-      const handle = hub.connect({
-        send: (message) => sendJson(socket, message),
-        close: () => socket.close(POLICY_VIOLATION),
-      });
+      const handle = hub.connect(
+        {
+          send: (message) => sendJson(socket, message),
+          close: () => socket.close(POLICY_VIOLATION),
+        },
+        limits.clientKey(req),
+      );
       socket.on("message", (data) => {
         handle.receive(data.toString()).catch((error: unknown) => {
           app.log.error({ err: error }, "game channel message failed");
