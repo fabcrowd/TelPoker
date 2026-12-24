@@ -425,6 +425,40 @@ A contract change needs a new deployment: new contracts, a new relayer and so a 
 - A player who is still seated on the old contracts sees "Seat at table N of an earlier deployment" in the cashier, once step 19 has named the old vault. "Leave this seat" moves the stack to the old vault, and Withdraw then sends it to the wallet. For a stalled hand the same row offers the timed exits when the contract permits them. This needs no operator key: it works from the player's own wallet, also when the old relayer has no gas.
 - You can do it for everyone. A seat on the old `HandLedger` can still be cleared after step 14 while the old relayer holds gas: `npm run launch:clear-seats -- --server-stopped --record infra/launch/deployment.adiri.<block>.json --dir <home>/.telcoinpoker/launch/adiri-old`, with `--dry-run` first. If that relayer was drained, send test TEL to its address first: `launch:fund-relayer` pays only the relayer of the current record.
 
+## 9b. The Telegram group and its help bot
+
+The site's community group on Telegram is served by one bot that we wrote (`server/src/telegram/`, PLAN §3.16). It answers the common questions, shows the open tables and whether the room is up, checks every person who joins, and removes links to other sites. It runs as its own process by long polling, so it opens no port and needs no address. It holds no wallet key and reads no database: it knows only its Telegram token and the public addresses of the site.
+
+**No other bot is an admin of the group.** The well-known moderation bots ask for every admin right and are each run by one person or company. Copies of "verification" bots are the usual way accounts are stolen in crypto groups: they send a person to a page, or ask for a code or a QR scan. Our join check is six buttons inside Telegram and nothing else. If you ever add a second bot, never give it the right to add admins.
+
+**What Telegram's rules say (read 2026-12-24; read them again before the group grows).** The Bot Developer Terms (telegram.org/tos/bot-developers) forbid, in 5.2(h), a bot that links to or helps with "regulated or questionable goods and services". Telegram decides what that covers, and a card-game site could be read that way even on a testnet. If Telegram removes the bot, the group stays and loses its help and its join check: switch "Approve new members" to approval by hand. Section 7 of the same terms allows only TON-based crypto in Mini Apps and in the bots of Mini Apps. This bot has no Mini App and must never get one. Telegram's ad rules ban ads for real-money gambling, so do not buy Telegram ads for the group.
+
+**Set it up once, on your own Telegram account.**
+
+1. Turn on two-step verification for your account (Settings, Privacy and Security). The group is only as safe as its owner's account.
+2. Create the bot: in a chat with `@BotFather` send `/newbot`, give a name and a username that ends in `bot`. BotFather answers with the token. Put it straight into the key file `~/.telcoinpoker/telegram/telegram.env` (copy `infra/telegram.env.example` there and fill in `TELEGRAM_BOT_TOKEN`). Never paste the token into a chat, an issue or a commit. If it was ever shown somewhere, send `/revoke` to BotFather and use the new one.
+3. Create the group (New Group, add the bot as its first member), then in the group's settings: Group Type "Public" with a short link; "Approve new members" on; Permissions for members: sending text and photos on, everything else off (videos, stickers and GIFs, music, files, voice and video messages, polls, embedding links, adding members, pinning, changing the group's info); Slow Mode 10 seconds; "Chat history for new members" visible. No topics at the start: a small group is easier to follow as one chat.
+4. Make the bot an admin with exactly three rights: "Delete messages", "Ban users", "Invite users via link". Every other right stays off, above all "Add new admins", "Change group info" and "Remain anonymous".
+5. Learn the group's number: start the bot (below) while `TELEGRAM_GROUP_ID` is empty. It logs one line with the id and the title of the group it is in. Put the id into the key file and start the bot again. From then on it moderates that group and leaves every other group it is added to.
+6. For `/report`: create a second, private group for the admins, add the bot, read its id from the log the same way, and set `TELEGRAM_ADMIN_CHAT_ID`.
+7. Send `/rules` in the group and pin the bot's answer. Set the group's description to: "Help and talk for telcoinpoker.com, a poker room on Telcoin's Adiri test network. Test chips have no value. Admins never message you first. Nobody asks you in Telegram for a seed phrase, a code, a QR scan or a wallet connection."
+8. Test it with a second Telegram account: ask to join and tap the right symbol (you are let in); ask again with another account or after leaving and tap a wrong one (declined); post a link to another site as a member (removed, with a short notice); send `/tables` and `/status`.
+
+**Run it.** On your own machine: `npm run telegram -w @telcoinpoker/server` with the key file's values in the environment. On the host: copy the filled-in file to `infra/.env.telegram` (`chmod 600`), then `dc --profile telegram up -d telegram`; `dc logs -f telegram` shows it. It runs from the server image, so it needs an image that contains it. **Only one process may run with one token**: two take each other's updates. Stop the one on your machine before you start the one on the host.
+
+**Day to day.**
+
+- The bot's answers are in `server/src/telegram/answers.ts`. They name the site's buttons, so change them together with the site's common questions.
+- A site whose links may stay in the group goes into `TELEGRAM_ALLOWED_HOSTS` (exact host names). The site itself, the Adiri explorer and the faucet are always allowed.
+- The join check works only while "Approve new members" is on. If it is switched off, anybody can join unchecked; the bot then logs one line and tells the admins' chat, and does nothing to the people who join.
+- Members may send text and photos, and the bot removes every other kind of message from a person who is not an admin. If you allow more in the group's permissions, the bot still removes it until `ALLOWED_KINDS` in `server/src/telegram/hygiene.ts` is changed.
+- A log line "a message field this bot does not know" means Telegram has added a field. Nothing was deleted because of it; add the field's name to the fitting list in `hygiene.ts`.
+- An admin who posts in the name of their own channel has that post removed. Post as yourself or as the group.
+- A person who fails the join check three times in a day has every further request declined at once for a day, so they never show in the "Join requests" list. To let a real person in sooner, add them to the group yourself.
+- After a restart of the bot, a join request that was waiting gets no automatic answer any more. Look at "Join requests" after a restart and approve or decline what is left.
+- The bot keeps no message and logs no message text. Do not switch on grammY's `DEBUG` output on the host: it prints request addresses, and those contain the token.
+- At 100 members Telegram lets the owner hide the member list, and at 200 it lets the owner switch on its own "Aggressive Anti-Spam" (both in the group's settings; a bot cannot switch them). Switch both on then.
+
 ## 10. When something goes wrong
 
 **The relayer key is lost.** A table's relayer is fixed when the table is created and cannot be changed. That table can never play again.

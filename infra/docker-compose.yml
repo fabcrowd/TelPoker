@@ -153,6 +153,29 @@ services:
       - edge
     logging: *logging
 
+  # The Telegram help and moderation bot, by long polling: no inbound port. Off unless the profile is named:
+  # docker compose -f infra/docker-compose.yml --profile telegram up -d telegram
+  telegram:
+    image: ${SERVER_IMAGE:?set it in infra/.env}
+    profiles:
+      - telegram
+    restart: unless-stopped
+    command: ["npm", "run", "telegram", "-w", "@telcoinpoker/server"]
+    # Its own values only: it must never see a wallet key or the database (infra/telegram.env.example).
+    env_file:
+      - path: ./.env.telegram
+        required: false
+    # The image's health check asks the server's port, which this process does not open.
+    healthcheck:
+      disable: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - edge
+    logging: *logging
+
   # The operator's dashboard at /admin, behind a password or, with ADMIN_PASS_ADDRESS, a wallet that holds an admin pass.
   # It reads the database, the server's public routes and the chain. Its one key opens the gift wallet; never give it the
   # relayer's or the faucet's. Without ADMIN_PASSWORD and without ADMIN_PASS_ADDRESS it refuses to start.
