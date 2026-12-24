@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyTracker, trackState } from "../../lib/table/actionLog";
 import { tableState } from "../../lib/table/fixtures";
 import { potWinners, seatOutcome } from "../../lib/table/heldResult";
-import { FLAT_QUERY, LAYOUTS, PORTRAIT_BAND, PORTRAIT_MAX_PX } from "../../lib/table/layout";
+import { FLAT_QUERY, LAYOUTS, MIN_TEXT_FIT, PORTRAIT_BAND, PORTRAIT_MAX_PX } from "../../lib/table/layout";
 import { forceReducedMotion } from "../../lib/table/motion";
 import { handSummary, resultLines } from "../../lib/table/resultLines";
 import { DEFAULT_SETTINGS } from "../../lib/table/settings";
@@ -254,5 +254,14 @@ describe("the CSS and the layout plan use the same sizes", () => {
     expect(lamplight).toContain(".tp-stage.portrait .tp-seat { width: 80px; }");
     expect(lamplight).toContain(".tp-stage .tp-act { font-size: max(12px, calc(11px / var(--fit, 1))); }");
     expect(LAYOUTS.port.w).toBe(390);
+  });
+
+  it("keeps the Receipt button's text at 11 px on screen at the smallest phone scale", () => {
+    const rule = /\.resultRow \.receiptInRow \{[^}]*font-size: max\((\d+)px, min\((\d+)px, calc\(12px \/ var\(--fit, 1\)\)\)\);/.exec(css("src/components/table/Table.module.css"));
+    const [floor, cap] = [Number(rule?.[1]), Number(rule?.[2])];
+    for (const layout of ["port", "short"] as const) {
+      const fit = MIN_TEXT_FIT[layout];
+      expect(Math.min(cap, Math.max(floor, 12 / fit)) * fit, layout).toBeGreaterThanOrEqual(11);
+    }
   });
 });
