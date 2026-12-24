@@ -13,6 +13,7 @@ Owner's words: "enable customizable PFPs in settings".
 - [x] Web: `Portrait` draws a chosen code and is unchanged for everyone else; the editor in the account settings; the portrait on the profile panel; the code passed at the table, lobby and leaderboard
 - [x] Proofs: `npm run check`, `npm run e2e` (new portrait test and the signed-in `/account` layout test at desktop and phone size), a fork run of the table page for the layout check
 - [x] Cold review of the diff, pull request, merge after CI (PR #22, merged 2026-12-23 as `97669a2`)
+- [x] Phone layout of the site pages (2026-12-23): the landing picture fits the width (also sideways), no cut net result on a profile, no broken name on the leaderboard (`web/e2e/phone-pages.spec.ts`)
 - [ ] Not done by the session (deploy is outside its grant): the API host needs the new server image (it applies migration 005 at start). Until then the site hides the Portrait row, because the older server sends no `portrait` field.
 
 ## Goal (owner, 2026-12-23, overnight): ten debugging rounds, and the other sessions' work finalized

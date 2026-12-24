@@ -99,4 +99,18 @@
   .row .value { overflow-wrap: anywhere; white-space: normal; }
   .player { grid-template: "portrait name name" auto "portrait flag others" auto / 30px auto minmax(0, 1fr); align-content: center; gap: 2px 8px; min-height: 60px; padding: 6px 0; }
   .others { grid-area: others; display: block; color: var(--text-3); font-size: 12px; line-height: 16px; font-weight: 500; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; }
+  /* A username is one word: end it with dots rather than break it. The row's hit area is the link's ::after, which this does not clip. */
+  .name a { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
+
+/* Narrow phones: the number columns give up their spare room to the name. */
+@media (max-width: 400px) {
+  .table .rank { width: 36px; }
+  .table thead .rank, .row > .rank { padding: 0 4px; }
+  .table .value { width: 104px; }
+  .table .value, .table thead .value { padding-right: 8px; }
+  .row > .playerCell, .table thead th:nth-child(2) { padding: 0 4px; }
+  /* The flag goes under the portrait, so the line of other values has the name's width and wraps once, not twice. */
+  .player { grid-template: "portrait name" auto "flag others" auto / 30px minmax(0, 1fr); }
+  .flag { justify-self: center; }
 }
