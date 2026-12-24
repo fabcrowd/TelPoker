@@ -5,6 +5,8 @@ export const SITE_NAME = "TelcoinPoker";
 export const SITE_DESCRIPTION =
   "No-limit hold'em on Telcoin's Adiri testnet. Blinds, bets, deals and results are transactions on chain. Played with test TEL, which has no value.";
 export const PROJECT_URL = "https://github.com/fabcrowd/TelPoker";
+/** The site's own Telegram group (docs/LAUNCH.md 9b). Its help bot names this site's buttons, so no other group goes here. */
+export const COMMUNITY_URL = "https://t.me/telcoinpoker";
 
 /** --ink-900 of globals.css, the page's ground: the browser's bar and the installed app take it. */
 export const GROUND_COLOR = "#0b0f12";

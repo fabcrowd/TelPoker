@@ -36,6 +36,15 @@ describe("/help", () => {
     expect(questions.querySelectorAll("details")).toHaveLength(21);
   });
 
+  it("names the site's own Telegram group in its first line, as the place to ask a person", async () => {
+    await show();
+    const intro = screen.getByTestId("help-intro");
+    expect(intro.textContent).toBe("Check your setup, find your question below, or ask in the Telegram group.");
+    const group = screen.getByRole("link", { name: "Telegram group" });
+    expect(group.getAttribute("href")).toBe("https://t.me/telcoinpoker");
+    expect(intro.contains(group)).toBe(true);
+  });
+
   it("shows neither for another chain, where the testnet words would be wrong", async () => {
     mocks.chainId.mockResolvedValueOnce(2018);
     await show();
