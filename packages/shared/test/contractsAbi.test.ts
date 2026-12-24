@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { complianceRegistryAbi, handLedgerAbi, playerVaultAbi } from "../src/index.js";
+import { adminPassAbi, complianceRegistryAbi, handLedgerAbi, playerVaultAbi } from "../src/index.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const outDir = join(here, "..", "..", "..", "contracts", "out");
@@ -13,6 +13,7 @@ const CASES = [
   { name: "ComplianceRegistry", file: "complianceRegistry.ts", abi: complianceRegistryAbi },
   { name: "PlayerVault", file: "playerVault.ts", abi: playerVaultAbi },
   { name: "HandLedger", file: "handLedger.ts", abi: handLedgerAbi },
+  { name: "AdminPass", file: "adminPass.ts", abi: adminPassAbi },
 ];
 
 describe("committed contract ABIs", () => {

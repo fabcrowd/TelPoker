@@ -12,6 +12,7 @@ const CONTRACTS = [
   { name: "ComplianceRegistry", variable: "complianceRegistryAbi", file: "complianceRegistry.ts" },
   { name: "PlayerVault", variable: "playerVaultAbi", file: "playerVault.ts" },
   { name: "HandLedger", variable: "handLedgerAbi", file: "handLedger.ts" },
+  { name: "AdminPass", variable: "adminPassAbi", file: "adminPass.ts" },
 ];
 
 const header = (name) =>
@@ -24,4 +25,5 @@ for (const { name, variable, file } of CONTRACTS) {
   writeFileSync(join(targetDir, file), body);
 }
 const index = CONTRACTS.map(({ file }) => `export * from "./${file.replace(/\.ts$/, ".js")}";`).join("\n");
-writeFileSync(join(targetDir, "index.ts"), `${index}\n`);
+// hasFunction.ts is written by hand and lives beside the generated files.
+writeFileSync(join(targetDir, "index.ts"), `${index}\nexport * from "./hasFunction.js";\n`);
