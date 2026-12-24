@@ -6,7 +6,7 @@ import { BrandLockup } from "./BrandMark";
 import "./globals.css";
 
 /** Shown when the root layout itself fails, so it brings its own document, type and styles. Its links load the site afresh. */
-export default function GlobalErrorPage({ reset }: { error: Error; reset: () => void }) {
+export default function GlobalErrorPage({ retry }: { error: Error; retry: () => void }) {
   return (
     <html lang="en">
       <body>
@@ -14,7 +14,7 @@ export default function GlobalErrorPage({ reset }: { error: Error; reset: () => 
         <main className="page">
           <BrandLockup />
           <StatusPage title="Something went wrong" text="We could not load the site. Your TEL is held by the contracts, not by this page." lamp="out">
-            <button type="button" className="btn" onClick={reset}>
+            <button type="button" className="btn" onClick={retry}>
               Try again
             </button>
             <a href="/" className="btn btn-secondary">

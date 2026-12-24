@@ -8,17 +8,17 @@ afterEach(cleanup);
 
 describe("the global error page", () => {
   it("tries again on request and leads back", () => {
-    const reset = vi.fn();
+    const retry = vi.fn();
     // It brings its own <html>, so it is rendered into the document itself.
-    render(<GlobalErrorPage error={new Error("secret detail")} reset={reset} />, { container: document as unknown as HTMLElement });
+    render(<GlobalErrorPage error={new Error("secret detail")} retry={retry} />, { container: document as unknown as HTMLElement });
     expect(screen.getByRole("link", { name: "Go to the lobby" }).getAttribute("href")).toBe("/");
     expect(screen.getByRole("link", { name: "See the leaderboard" }).getAttribute("href")).toBe("/leaderboard");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    expect(reset).toHaveBeenCalledTimes(1);
+    expect(retry).toHaveBeenCalledTimes(1);
   });
 
   it("brings its own document and brand, and nothing the Content-Security-Policy refuses", () => {
-    const html = renderToStaticMarkup(<GlobalErrorPage error={new Error("secret detail")} reset={() => undefined} />);
+    const html = renderToStaticMarkup(<GlobalErrorPage error={new Error("secret detail")} retry={() => undefined} />);
     expect(html).toMatch(/^<html lang="en">/);
     expect(html).toContain("Your TEL is held by the contracts, not by this page.");
     expect(html).toContain("Telcoin<b>Poker</b>");

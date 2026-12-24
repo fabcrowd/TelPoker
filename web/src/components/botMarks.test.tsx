@@ -14,7 +14,7 @@ import { ActionLog, CompactLog } from "./table/ActionLog";
 import { ResultPanel } from "./table/ResultPanel";
 import { Stage } from "./table/Stage";
 
-const mocks = vi.hoisted(() => ({ serverApi: vi.fn(), getMe: vi.fn() }));
+const mocks = vi.hoisted(() => ({ serverApi: vi.fn(), getMe: vi.fn(), getMeOrThrow: vi.fn() }));
 vi.mock("../lib/server-api", () => mocks);
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => {}, refresh: () => {} }) }));
 
@@ -113,7 +113,7 @@ describe.each([true, false])("a seat whose bot flag is %s", (bot) => {
 
   it("on the account page", async () => {
     const profile = { username: name, country: "US", memberSince: "2026-12-01T00:00:00.000Z", showOnLeaderboards: true, bot };
-    mocks.getMe.mockResolvedValue({ address: "0x0000000000000000000000000000000000000001", profile });
+    mocks.getMeOrThrow.mockResolvedValue({ address: "0x0000000000000000000000000000000000000001", profile });
     mocks.serverApi.mockResolvedValue({ data: { player: profile, stats: { hands: 0, netWei: "0", bb100: null, vpip: null, pfr: null, threeBet: null, cbet: null, wtsd: null, wsd: null, wwsf: null, af: null } } });
     render(await AccountPage({ searchParams: Promise.resolve({}) }));
     expect(tags()).toBe(expected);
