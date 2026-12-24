@@ -70,10 +70,45 @@ export class DockerStack {
     return this.#run(["compose", "--env-file", this.envFile, ...FILES, ...args]);
   }
 
-  /** The image is built from the working tree every time, so the rehearsal never runs an older server. */
+  /** The image is built from the working tree every time, so the rehearsal never runs an older server or web app. */
   static async build(): Promise<void> {
-    await new DockerStack("", {}).#run(["build", "-f", "infra/Dockerfile.server", "-t", IMAGE, "."]);
+    const values = { NEXT_PUBLIC_API_ORIGIN: STACK_API_ORIGIN, NEXT_PUBLIC_SITE_ORIGIN: WEB_ORIGIN };
+    const args = Object.entries(values).flatMap(([name, value]) => ["--build-arg", `${name}=${value}`]);
+    await new DockerStack("", {}).#run(["build", "-f", "infra/Dockerfile.server", "-t", IMAGE, ...args, "."]);
   }
+
+  /** The image's config and every step of its build history, as text. */
+  async imageDescription(): Promise<string> {
+    return `${await this.#run(["image", "inspect", IMAGE])}\n${await this.#run(["history", "--no-trunc", "--format", "{{.CreatedBy}}", IMAGE])}`;
+  }
+
+  /** The names of the web container's environment. The values stay here, so that no caller can print one. */
+  async webEnvNames(): Promise<string[]> {
+    const id = (await this.#compose("ps", "--all", "--quiet", "web")).trim();
+    const env = JSON.parse(await this.#run(["inspect", "--format", "{{json .Config.Env}}", id])) as string[];
+    return env.map((entry) => entry.split("=")[0] as string);
+  }
+
+  /** Waits until Docker calls the web container healthy. Returns the milliseconds from its start to that check. */
+  async webHealthyAfter(): Promise<number> {
+    const id = (await this.#compose("ps", "--all", "--quiet", "web")).trim();
+    const deadline = Date.now() + READY_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      const [started, state] = (await this.#run(["inspect", "--format", "{{.State.StartedAt}}|{{json .State.Health}}", id])).trim().split("|") as [string, string];
+      const health = JSON.parse(state) as { Log: { End: string; ExitCode: number }[] | null };
+      const good = health.Log?.find((check) => check.ExitCode === 0);
+      if (good !== undefined) return Date.parse(good.End) - Date.parse(started);
+      await new Promise((resolve) => setTimeout(resolve, READY_POLL_MS));
+    }
+    throw new Error(`the web container did not become healthy in time:\n${await this.webLog()}`);
+  }
+
+  async webMemory(): Promise<string> {
+    const id = (await this.#compose("ps", "--all", "--quiet", "web")).trim();
+    return (await this.#run(["stats", "--no-stream", "--format", "{{.MemUsage}}", id])).trim();
+  }
+
+  webLog = (): Promise<string> => this.#compose("logs", "--no-log-prefix", "--no-color", "web");
 
   /** Refuses to touch a stack that is already there. */
   async assertNone(): Promise<void> {

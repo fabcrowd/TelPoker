@@ -1,4 +1,4 @@
-# The API host: Caddy (TLS and reverse proxy), one server process, Postgres and a daily database dump.
+# The API host: Caddy (TLS and reverse proxy), one server process, the web app, Postgres and a daily database dump.
 # Values come from infra/.env (copy infra/.env.example). Start: docker compose -f infra/docker-compose.yml up -d
 # `docker compose config` prints the values, secrets included: never paste its output anywhere.
 name: telcoinpoker
@@ -23,6 +23,11 @@ services:
     environment:
       API_SITE_ADDRESS: ${API_SITE_ADDRESS:?set it in infra/.env}
       ACME_EMAIL: ${ACME_EMAIL:?set it in infra/.env}
+      # The web app's two names. The defaults ask for no certificate, so the stack starts before DNS points here.
+      WEB_SITE_ADDRESS: ${WEB_SITE_ADDRESS:-http://web.localhost}
+      WEB_WWW_ADDRESS: ${WEB_WWW_ADDRESS:-http://www.web.localhost}
+      # Where the www name redirects to.
+      WEB_ORIGIN: ${WEB_ORIGIN:?set it in infra/.env}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
@@ -83,6 +88,44 @@ services:
     networks:
       - edge
       - data
+    logging: *logging
+
+  # The web app, from the server's image. WEB_IMAGE updates it alone, without a restart of the table server.
+  web:
+    image: ${WEB_IMAGE:-${SERVER_IMAGE:?set it in infra/.env}}
+    restart: unless-stopped
+    working_dir: /app/web
+    # node directly, without npm in between: one process less in 512 MB.
+    command: ["node", "/app/node_modules/next/dist/bin/next", "start", "--hostname", "0.0.0.0", "--port", "3000"]
+    # No published port: only Caddy reaches it.
+    expose:
+      - "3000"
+    environment:
+      NODE_ENV: production
+      # Under the memory limit below, so that Node collects garbage before the kernel kills the container.
+      NODE_OPTIONS: --max-old-space-size=384
+      API_ORIGIN: http://server:4000
+      SSR_SHARED_SECRET: ${SSR_SHARED_SECRET:-}
+      # Caddy writes the visitor's address into X-Forwarded-For and drops what the visitor sent. This tells the web app
+      # to believe it. Never set it where visitors reach the web app without Caddy.
+      TRUST_EDGE_FORWARDED_FOR: "1"
+    # Replaces the image's check, which asks the server's port.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/about').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 4
+      start_period: 60s
+      start_interval: 2s
+    mem_limit: 512m
+    # The host has one core, and the table server shares it: when both are busy the server (1024) must win.
+    cpu_shares: 256
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - edge
     logging: *logging
 
   # The house bots: ordinary players run by the operator. Off unless the profile is named:

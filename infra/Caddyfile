@@ -1,4 +1,4 @@
-# Public entry point of the API: TLS, then a reverse proxy to the one server process.
+# Public entry point of the API and of the web app: TLS, then a reverse proxy to the process behind each name.
 # Every value that differs between hosts comes from infra/.env through docker-compose.yml.
 {
 	email {$ACME_EMAIL}
@@ -34,4 +34,32 @@
 	# That is the default only while no `trusted_proxies` is set here, so never set it unless a CDN is put in front.
 	# https://caddyserver.com/docs/caddyfile/directives/reverse_proxy
 	reverse_proxy server:4000
+}
+
+# The web app. It sends its security headers itself, on pages and on files, so none is added here: a second copy
+# would be sent beside the first. The same X-Forwarded-For rule as above gives it the visitor's address.
+{$WEB_SITE_ADDRESS:http://web.localhost} {
+	encode
+
+	# The web app takes no uploads. Next holds in memory a request body that passes its proxy (web/src/proxy.ts), and
+	# the container has 512 MB.
+	request_body {
+		max_size 64KB
+	}
+
+	header -Server
+
+	@admin path /admin /admin/*
+	reverse_proxy @admin admin:4300
+
+	reverse_proxy web:3000
+}
+
+# The www name sends the browser to the web app's own origin, with the same path and query.
+{$WEB_WWW_ADDRESS:http://www.web.localhost} {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	redir {$WEB_ORIGIN:http://web.localhost}{uri} permanent
 }

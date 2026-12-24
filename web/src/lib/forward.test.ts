@@ -1,6 +1,41 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { buildApiHeaders, visitorProof } from "./forward";
+import { buildApiHeaders, lastForwardedAddress, visitorProof } from "./forward";
+
+describe("lastForwardedAddress", () => {
+  it("takes the last entry, trimmed, which the nearest proxy wrote", () => {
+    expect(lastForwardedAddress("203.0.113.9")).toBe("203.0.113.9");
+    expect(lastForwardedAddress("198.51.100.50,  203.0.113.9 ")).toBe("203.0.113.9");
+  });
+
+  it("accepts IPv6 addresses", () => {
+    for (const address of ["::1", "2001:db8::7", "2001:DB8:0:0:0:0:0:7", "::ffff:203.0.113.9"]) {
+      expect(lastForwardedAddress(address)).toBe(address);
+    }
+  });
+
+  it.each([
+    null,
+    "",
+    "   ",
+    "203.0.113.9,",
+    "unknown",
+    "203.0.113",
+    "203.0.113.256",
+    "203.0.113.09",
+    "203.0.113.9.1",
+    "203.0.113.9:443",
+    "[2001:db8::7]",
+    "[2001:db8::7]:443",
+    "2001:db8::7]",
+    "2001:db8:::7",
+    "1:2:3:4:5:6:7:8:9",
+    "fe80::1%eth0",
+    "cafe",
+  ])("gives null for %j", (header) => {
+    expect(lastForwardedAddress(header)).toBeNull();
+  });
+});
 
 describe("buildApiHeaders", () => {
   it("forwards the visitor's cookies and x-forwarded-for chain unchanged", () => {

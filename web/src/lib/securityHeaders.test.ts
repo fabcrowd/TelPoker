@@ -103,6 +103,45 @@ describe("proxy", () => {
     expect(response.headers.get("content-security-policy")).toBeNull();
   });
 
+  const behindProxy = (forwardedFor: string) =>
+    proxy(new NextRequest("https://site.example/about", { headers: { cookie: "tp_session=abc", "x-forwarded-for": forwardedFor, ...forged } }));
+  const trusting = () => {
+    hosted();
+    vi.stubEnv("TRUST_EDGE_FORWARDED_FOR", "1");
+  };
+
+  async function expectVisitor(response: Response, address: string): Promise<void> {
+    expect(forwarded(response, "x-tp-visitor-address")).toBe(address);
+    expect(forwarded(response, "x-tp-visitor-proof")).toBe(await visitorProof(SECRET, address));
+  }
+
+  it.each(["", "0", "true"])("ignores X-Forwarded-For, which a visitor can set, when the trust flag is %j", async (flag) => {
+    hosted();
+    vi.stubEnv("TRUST_EDGE_FORWARDED_FOR", flag);
+    expectNoVisitorHeaders(await behindProxy("203.0.113.9"));
+  });
+
+  it("takes the address from X-Forwarded-For when told to trust the edge proxy, over what the visitor sent", async () => {
+    trusting();
+    await expectVisitor(await behindProxy("203.0.113.9"), "203.0.113.9");
+  });
+
+  it("uses the last of two entries, the one the nearest proxy wrote", async () => {
+    trusting();
+    await expectVisitor(await behindProxy("198.51.100.50, 203.0.113.9"), "203.0.113.9");
+  });
+
+  it.each(["unknown", "", "203.0.113.9:443"])("names no visitor for the forwarded value %j", async (value) => {
+    trusting();
+    expectNoVisitorHeaders(await behindProxy(value));
+  });
+
+  it("prefers Netlify's address over X-Forwarded-For", async () => {
+    trusting();
+    atEdge();
+    await expectVisitor(await behindProxy("198.51.100.50"), "203.0.113.9");
+  });
+
   it("gives prefetch requests no policy, by skipping them in the matcher", () => {
     expect(config).toEqual({
       matcher: [

@@ -12,8 +12,15 @@
 !server/tsconfig.json
 !server/src/**
 !server/migrations/**
-# Manifests only: `npm ci` checks them against the lock file. Neither workspace is installed or copied.
 !web/package.json
+!web/next.config.ts
+!web/tsconfig.json
+!web/public/**
+!web/src/**
+# The build type-checks what it finds, and the tests are not part of the site.
+web/src/**/*.test.ts
+web/src/**/*.test.tsx
+# A manifest only: `npm ci` checks it against the lock file. The workspace is not installed or copied.
 !adiri/package.json
 
 **/node_modules

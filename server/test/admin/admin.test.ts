@@ -314,6 +314,8 @@ describe("separation", () => {
     expect(service).not.toMatch(/env_file|ports:/);
     const names = [...(/environment:\n([\s\S]*?)\n {4}healthcheck/.exec(service)?.[1] ?? "").matchAll(/^ {6}(\w+):/gm)].map((m) => m[1]);
     expect(names).toEqual(["NODE_ENV", "ADMIN_HOST", "ADMIN_PORT", "ADMIN_USERNAME", "ADMIN_PASSWORD", "ADMIN_SERVER_URL", "ADMIN_GIFT_KEY", "WEB_ORIGIN", "TELCOIN_NETWORK", "PLAYER_VAULT_ADDRESS", "TABLE_RPC_URL", "DATABASE_URL", "HOUSE_BOTS"]);
-    expect(read("../../../infra/Caddyfile").match(/.*admin.*/g)?.map((l) => l.trim())).toEqual(["@admin path /admin /admin/*", "reverse_proxy @admin admin:4300"]);
+    // Twice: once on the API's name and once on the web app's.
+    const forwarded = ["@admin path /admin /admin/*", "reverse_proxy @admin admin:4300"];
+    expect(read("../../../infra/Caddyfile").match(/.*admin.*/g)?.map((l) => l.trim())).toEqual([...forwarded, ...forwarded]);
   });
 });

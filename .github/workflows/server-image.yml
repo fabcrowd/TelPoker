@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - server/**
+      - web/**
       - packages/shared/**
       - infra/**
       - package.json
@@ -48,11 +49,24 @@ jobs:
             type=sha,format=long,prefix=
             type=raw,value=latest
 
+      # The web app's public build values, one NAME=value per line. An image without the two origins would call itself
+      # for the API, so their absence fails the run.
+      - id: web
+        run: |
+          grep -q '^NEXT_PUBLIC_API_ORIGIN=https://' infra/launch/web.env
+          grep -q '^NEXT_PUBLIC_SITE_ORIGIN=https://' infra/launch/web.env
+          {
+            echo 'args<<END_OF_ARGS'
+            grep '^NEXT_PUBLIC_' infra/launch/web.env
+            echo 'END_OF_ARGS'
+          } >> "$GITHUB_OUTPUT"
+
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: infra/Dockerfile.server
           platforms: linux/amd64
+          build-args: ${{ steps.web.outputs.args }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
