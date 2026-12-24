@@ -2,6 +2,50 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Goal (owner, 2026-12-24 afternoon): streamline the site's views
+
+The owner's words: "take a holistic view of the UI and look at how to streamline views. focus on more collapsible sections and submenus/subdomains, as well as cutting out redundant explainer texts. focus the wireframe like a professional website. be thorough with your ui/ux skills and designer and do deep research as well".
+
+**What was found (scouts and research of 2026-12-24).** `/` for a signed-out visitor stacks about fourteen sections. The same idea is explained in many places: "chips have no value" in nine, the claim in seven, cash-out in five, a wallet in five. Only the common questions fold, and there is no menu. Research (Nielsen Norman Group, GOV.UK Design System, W3C, web.dev, EIP-4361; links in the pull request): show what everyone needs and fold only what some need; a sub-page often beats a stack of folds; keep navigation visible, at most four links on a phone; one home for each explanation and links to it; keep trust and legal notices visible; sub-paths, not subdomains, because a wallet's permission and the sign-in message are bound to the exact site address.
+
+**The new structure.**
+
+- Header: Cash games (`/`), Leaderboard, a Help menu (Common questions, Check my setup, How it works, Terms, and the community group when its address is set), and at the right the account menu (Account, public profile, Sign out) or Sign in. The same four items stay visible on a phone, down to 360 px.
+- `/`: for a signed-out visitor a short hero (headline, one line, two buttons, the picture of the table as today) and one row of three facts, never folded, that link to their home ("Test chips are free and have no value.", "The operator can see live cards in v1.", "The contracts are not audited."); then the lobby. The landing's three explaining sections go, because `/about` already holds them. The get-started steps show the open step in full and each finished step as one ticked line. "How a seat works" folds. The common questions and the setup check leave `/` for `/help`; one row of two links stays.
+- `/help` (new): the setup check on top, then the common questions in their three groups, folded, with "Open all". A link to one question opens it. Old links to the questions and the setup check on `/` lead to `/help`. The answers lose what another page already says: about 950 words in all, from about 1,240.
+- `/about` is the one home of "how it works": the header calls it "How it works".
+- `/login`, `/leaderboard`, `/account`, a profile: side explanations fold ("What signing in does", "How it is computed", "Privacy", "What these numbers mean").
+- The table's drawer: in Help, "If the table stops" and "How this table works" (the four trust facts) stay open and the other two sections fold; in the cashier the explaining paragraphs fold under "How the cashier works", while balances, fee and buy-in range stay visible. Leave table, Withdraw, the exits of "If the table stops", their warnings and the balances are never inside a fold.
+- Footer: link columns (Play, Help, Project); its three trust facts and the testnet line stay as today (the fourth fact, on the session key, stays at the table and on `/about`).
+- No subdomain now. A status page on its own host is the one case the research supports; it is recorded as an option, not built.
+
+**End state, each point checkable.**
+
+1. The measuring spec `web/e2e/site-shape.spec.ts` passes. For every page at 1440x900 and 390x844 it reads the height in screens, the visible words of the main area with every fold closed and with every fold open, and writes a picture. Its budgets are the goal. `/` signed out: at most 415 words and 3.8 screens on a desktop (today 829 and 6.3), 410 and 5.4 on a phone (today 820 and 9.0). `/login` 130 words, `/leaderboard` 250 (desktop) and 310 (phone), `/about` at most 460, `/terms` unchanged, `/help` at most 380 with folds closed. All pages together with every fold open: at most 2,940 words on a desktop (today 3,456), so that folding alone cannot meet the goal.
+2. One home per idea: a unit test (`web/src/copyHomes.test.ts`) lists the ideas that were repeated (chips have no value, the claim, getting a wallet, adding the network, one signature and no gas, how a hand goes on the chain, the session key, cash-out, what happens if the server stops, bots) with the files that may state each, and fails when a sentence of that idea appears in another file.
+3. Every fold of content is a native `details` element (so that the browser's find-in-page opens it); it opens by keyboard; a link to a folded answer opens it. A menu is a button with `aria-expanded`. Check: the spec's fold test and unit tests.
+4. The header shows its four items at 360, 390 and 1440 px without sideways scroll, with 44 px tap areas on a phone; the Help menu and the account menu open by click and by keyboard and close on Escape. Check: `web/e2e/site-layout.spec.ts` (extended to `/help` and the open menus) and unit tests.
+5. The trust facts stay word for word where they are today (footer, table, `/about`) and on `/` in the facts row; none of the forbidden words appears (`docs/UI-DESIGN.md` 11.1). Check: the existing tests and the facts row's test.
+6. `npm run check` exits 0, `npm run e2e` passes, `npm run adiri:newcomer:fork` ends `ADIRI newcomer fork: PASS`, and, for the table's drawer, `npm run adiri:table:play:fork -- --guest` ends with `Layout: 0 problems`; a browser test opens the drawer's Help and Cashier at 360 and 390 px and finds the exits and Withdraw visible without opening a fold.
+7. Wireframes of the new structure exist as artboards in `docs/design/canvas/project/` (site map, home signed out and signed in, help, at desktop and phone size), are listed in `canvas.json` and in the inventory of `docs/UI-DESIGN.md` section 4, and pass `node docs/design/check.mjs` and `node docs/design/visual.mjs --artboards-only`. Before and after pictures of the real pages are in the pull request.
+8. `docs/UI-DESIGN.md` has the rules that keep it this way (one home per explanation, when to fold, word budgets, the menu), and `docs/PLAN.md`, `CLAUDE.md` and `tasks/handoff.md` are updated (`grep` finds `/help` in each).
+
+**Must not change.** Nothing is deployed. Test ids and button names that the new-player run and the table runs use (`step-*`, `lobby-row-*`, `get-started`, `login-button`, `setup-check`, the claim and seat buttons); the Lamplight tokens and type sizes; money-out controls; the answers' button names stay equal to the real buttons.
+
+**Slices.**
+
+- [x] U0. Measuring spec and today's numbers (sole writer). Check: it passes on unchanged pages with budgets equal to today's numbers.
+- [x] U1. Shell and help: shared fold style, menu component, header, footer, `/help` with the questions and the setup check moved from `/`, the row of links on `/`, the shorter answers. Files: `web/src/app/{Header,Footer,layout,globals.css}*`, `web/src/components/{nav,faq}/`, `web/src/app/help/`, the FAQ lines of `web/src/components/lobby/Lobby.tsx`, their tests; it owns `web/e2e/site-layout.spec.ts`, `onboarding.spec.ts` and `titles.spec.ts` in this round.
+- [x] U2. Home: hero and facts row, get-started steps, "How a seat works", `/about` taking in what the landing loses, the test of one home per idea. Files: `web/src/components/{landing,onboarding}/`, `lobby/HowASeatWorks*`, `Lobby.tsx` after U1, `web/src/app/about/`, their tests; after U1 it owns `web/e2e/site-layout.spec.ts` and `phone-pages.spec.ts`; `adiri/src/table/browser/newcomer/` only if a selector must follow.
+- [x] U3. Other pages: `/login`, leaderboard side panels, account and profile statistics. Files: `web/src/app/login/`, `web/src/components/{leaderboard,account}/`, `StatsGrid*`; a spec file of its own.
+- [x] U4. Table drawer: Help and cashier folds. Files: `web/src/components/table/{Drawer,Cashier,Exits,HandRanks,InviteFriend,Banners}*`; a spec file of its own.
+- [x] U5. Wireframe artboards and the rules in `docs/UI-DESIGN.md`. Files: `docs/design/`, `docs/UI-DESIGN.md`.
+- [ ] U6. Main session: budgets tightened to the goal, all proofs, cold review, records, pull request.
+
+U1 runs first and alone in `web/`; then U2, U3 and U4 run together (their files do not overlap); U5 runs beside all of them.
+
+**Bound.** Three build rounds per slice at most; then report what is open.
+
 ## Goal (owner, 2026-12-24 afternoon): a Telegram group with spam verification and a help bot
 
 The owner's words: "deploy a telegram group using my telegram on this desktop with the appropriate helper bots for the website including spam verification and a custom bot to help users with the website. add all the customization you feel is best, and make it helpful for users".

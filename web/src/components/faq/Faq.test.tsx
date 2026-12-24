@@ -5,7 +5,7 @@ import { apiRequest } from "../../lib/api";
 import { lobbyTable, TEL } from "../../lib/lobby/fixtures";
 import { loadBalances, loadTables } from "../../lib/lobby/load";
 import { resolveWallet, type Eip1193Provider } from "../../lib/wallet";
-import { Lobby } from "../lobby/Lobby";
+import { HelpView } from "./HelpView";
 
 const shared = vi.hoisted(() => ({ ensure: vi.fn() }));
 vi.mock("@telcoinpoker/shared", async (original) => ({ ...(await original<object>()), ensureTelcoinNetwork: shared.ensure }));
@@ -21,12 +21,15 @@ let chainId = "0x7e1";
 let faucet = OFFER;
 let account: string = ME.address;
 const provider: Eip1193Provider = { request: async ({ method }) => (method === "eth_chainId" ? chainId : [account]) };
+const scrolled = vi.fn();
 
 beforeEach(() => {
   vi.useFakeTimers();
   chainId = "0x7e1";
   faucet = OFFER;
   account = ME.address;
+  // jsdom has no scrolling.
+  Element.prototype.scrollIntoView = scrolled;
   vi.mocked(resolveWallet).mockResolvedValue({ provider, wallets: [] });
   vi.mocked(loadTables).mockResolvedValue([lobbyTable(1, 0)]);
   vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: 0n });
@@ -34,17 +37,17 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  window.location.hash = "";
   vi.useRealTimers();
   vi.resetAllMocks();
 });
 
 const settle = (): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(10)));
 async function show(me: MyAccount | null = ME, chain: number | null = 2017): Promise<void> {
-  render(<Lobby initialTables={[lobbyTable(1, 0)]} me={me} networkName={null} chainId={chain} />);
+  render(<HelpView initialTables={[lobbyTable(1, 0)]} me={me} chainId={chain} />);
   await settle();
 }
 const check = () => within(screen.getByTestId("setup-check"));
-const steps = () => within(screen.getByTestId("get-started"));
 const found = (): string | null => screen.getByTestId("setup-check").getAttribute("data-found");
 
 describe("the setup check", () => {
@@ -79,26 +82,24 @@ describe("the setup check", () => {
     expect(check().getByText(silent)).toBeTruthy();
   });
 
-  it("claims for an account without chips, and the get-started steps know it at once", async () => {
+  it("claims for an account without chips, and goes on to the cashier", async () => {
     await show();
     expect(found()).toBe("getTel");
-    expect(steps().getByRole("button", { name: /^Claim / })).toBeTruthy();
     vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: TEL });
     fireEvent.click(check().getByRole("button", { name: /^Claim / }));
     await settle();
-    expect(steps().queryByRole("button", { name: /^Claim / })).toBeNull();
+    expect(check().queryByRole("button", { name: /^Claim / })).toBeNull();
     expect(check().getByRole("link", { name: /at table 1$/ }).getAttribute("href")).toBe("/table/1");
   });
 
-  it("is one claim with the steps' button, and says it was sent while the balance is still being read", async () => {
+  it("says the claim was sent while the balance is still being read", async () => {
     await show();
     let answer: (value: never) => void = () => undefined;
     vi.mocked(apiRequest).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
     vi.mocked(loadBalances).mockReturnValue(new Promise(() => undefined));
     fireEvent.click(check().getByRole("button", { name: /^Claim / }));
     await settle();
-    const sending = screen.getAllByRole<HTMLButtonElement>("button", { name: "Sending your TEL…" });
-    expect(sending.map((b) => b.disabled)).toEqual([true, true]);
+    expect(check().getByRole<HTMLButtonElement>("button", { name: "Sending your TEL…" }).disabled).toBe(true);
     answer({ data: CLAIM, meta: undefined } as never);
     await settle();
     expect(check().getByText(/^Your claim was sent/)).toBeTruthy();
@@ -120,12 +121,11 @@ describe("the setup check", () => {
     expect(check().getByRole("link", { name: "Open the public Adiri faucet" }).getAttribute("href")).toBe(ADIRI_FAUCET_URL);
   });
 
-  it("stays when the get-started steps are gone, and shows both balances", async () => {
+  it("shows both balances", async () => {
     vi.mocked(loadTables).mockResolvedValue([lobbyTable(1, 2)]);
     vi.mocked(loadBalances).mockResolvedValue({ lobby: TEL, wallet: 2n * TEL });
-    render(<Lobby initialTables={[lobbyTable(1, 2)]} me={ME} networkName={null} chainId={2017} />);
+    render(<HelpView initialTables={[lobbyTable(1, 2)]} me={ME} chainId={2017} />);
     await settle();
-    expect(screen.queryByTestId("get-started")).toBeNull();
     expect(found()).toBe("seated");
     expect(check().getByText("Lobby balance").parentElement?.textContent).toContain("1");
     expect(check().getByText("In your wallet").parentElement?.textContent).toContain("2");
@@ -136,7 +136,7 @@ describe("the setup check", () => {
     ["has a seat held", lobbyTable(1, 1, { held: [{ seat: 1, username: "bob" }] }), "A seat is held for you."],
   ])("tells the player who %s just that", async (_name, table, words) => {
     vi.mocked(loadTables).mockResolvedValue([table]);
-    render(<Lobby initialTables={[table]} me={ME} networkName={null} chainId={2017} />);
+    render(<HelpView initialTables={[table]} me={ME} chainId={2017} />);
     await settle();
     expect(check().getByText(words)).toBeTruthy();
     expect(check().getByRole("link", { name: "Go to your seat" }).getAttribute("href")).toBe("/table/1");
@@ -144,18 +144,56 @@ describe("the setup check", () => {
 });
 
 describe("the common questions", () => {
-  it("start closed, each with a question and an answer", async () => {
+  const all = (): HTMLDetailsElement[] => [...document.querySelectorAll<HTMLDetailsElement>("#questions details")];
+  const answer = (question: string): HTMLElement => screen.getByText(question).closest("details") as HTMLElement;
+
+  it("start closed, each with a question, an answer and an id of its own", async () => {
     await show(null);
-    const all = [...document.querySelectorAll("#faq details")];
-    expect(all.length).toBeGreaterThan(0);
-    for (const one of all) {
-      expect(one.hasAttribute("open")).toBe(false);
+    expect(all()).toHaveLength(21);
+    for (const one of all()) {
+      expect(one.open).toBe(false);
       expect(one.querySelector("summary")?.textContent).toMatch(/\?$/);
       expect(one.querySelector("div")?.textContent).toBeTruthy();
+      expect(one.id).toMatch(/^q-[a-z-]+$/);
     }
+    expect(new Set(all().map((one) => one.id)).size).toBe(21);
   });
 
-  const answer = (question: string): HTMLElement => screen.getByText(question).closest("details") as HTMLElement;
+  it("open all at once, and close all again", async () => {
+    await show(null);
+    fireEvent.click(screen.getByRole("button", { name: "Open all" }));
+    expect(all().every((one) => one.open)).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Close all" }));
+    expect(all().some((one) => one.open)).toBe(false);
+    expect(screen.getByRole("button", { name: "Open all" })).toBeTruthy();
+  });
+
+  it("offer Open all again once the reader closes one", async () => {
+    await show(null);
+    fireEvent.click(screen.getByRole("button", { name: "Open all" }));
+    await settle();
+    all()[0]!.open = false;
+    await settle();
+    expect(screen.getByRole("button", { name: "Open all" })).toBeTruthy();
+  });
+
+  it("open the answer the address points to, and scroll to it", async () => {
+    window.location.hash = "#q-faucet";
+    await show(null);
+    expect(all().filter((one) => one.open).map((one) => one.id)).toEqual(["q-faucet"]);
+    // The hash set above also reaches the page as a hashchange, so it may scroll twice.
+    expect(scrolled.mock.contexts.length).toBeGreaterThan(0);
+    for (const to of scrolled.mock.contexts) expect(to).toBe(document.getElementById("q-faucet"));
+  });
+
+  it("open another answer when the hash changes on the page", async () => {
+    await show(null);
+    await act(async () => {
+      window.location.hash = "#q-bots";
+      window.dispatchEvent(new HashChangeEvent("hashchange"));
+    });
+    expect(answer("Am I playing against bots?").hasAttribute("open")).toBe(true);
+  });
 
   it("say that this site sends the chips, with no outside faucet in the steps", async () => {
     await show(null);
@@ -170,7 +208,7 @@ describe("the common questions", () => {
     const need = answer("Do I need a faucet?");
     expect(next).toBe(need);
     expect(need.querySelector("div")?.textContent).toBe(
-      "No. This site holds test TEL and sends some to your wallet when you press the claim button. Telcoin's public Adiri faucet is a separate site. It is a second source of test TEL if you have used your claim here and run out of chips, or if the claims here are used up for the day.",
+      "No. The claim button sends test TEL. Telcoin's public Adiri faucet, a separate site, is a second source when your claim is used or the day's claims are gone.",
     );
     const link = within(need).getByRole("link", { name: "public Adiri faucet", hidden: true });
     expect(link.getAttribute("href")).toBe(ADIRI_FAUCET_URL);
@@ -181,6 +219,11 @@ describe("the common questions", () => {
   it("say that a bot's seat at a full table can be taken, where the page offers it", async () => {
     await show(null);
     expect(answer("Am I playing against bots?").textContent).toContain("Where a full table shows Take this seat on a bot, you can take that seat: the bot leaves when the current hand ends and you join the next one.");
+  });
+
+  it("say that a table without the bot label has no house bots", async () => {
+    await show(null);
+    expect(answer("Am I playing against bots?").textContent).toContain("Tables without that label in the list have no house bots.");
   });
 
   it("answer whether chips can be added while seated", async () => {
@@ -205,31 +248,38 @@ describe("the common questions", () => {
     const friend = answer("How do I play with a friend?");
     expect(answer("How do I pick a table?").nextElementSibling).toBe(friend);
     expect(friend.querySelector("div")?.textContent).toBe(
-      "Open the table you want, then open the drawer with the Cashier button at the top, or the menu button on a small screen. In the Help tab, press Invite a friend. It shares or copies the link to that table. Your friend can watch at once and sits down after the get-started steps. Both of you pick a free seat at the same table.",
+      "Open a table and its drawer (the Cashier or menu button). In the Help tab, Invite a friend shares the link. Your friend watches at once and picks a seat after the get-started steps.",
     );
   });
 
-  it("say that a sent move shows dimmed at once", async () => {
+  it("say that a sent move shows dimmed at once, and leave how a hand goes on the chain to its own page", async () => {
     await show(null);
-    expect(answer("Why does the table wait after I act?").textContent).toContain("dimmed");
+    const wait = answer("Why does the table wait after I act?");
+    expect(wait.textContent).toContain("dimmed");
+    expect(within(wait).getByRole("link", { name: "How it works", hidden: true }).getAttribute("href")).toBe("/about#how-a-hand-works");
   });
 
-  it("link only to parts of the page that exist", async () => {
+  it("link only to parts of the page that exist, and to the table list on the home page", async () => {
     await show(null);
-    const inPage = [...document.querySelectorAll<HTMLAnchorElement>('#faq a[href^="#"]')];
+    const inPage = [...document.querySelectorAll<HTMLAnchorElement>('#questions a[href^="#"]')];
     expect(inPage.length).toBeGreaterThan(0);
     for (const link of inPage) expect(document.querySelector(link.getAttribute("href") ?? "")).not.toBeNull();
+    expect(within(answer("How do I pick a table?")).getByRole("link", { name: "table list", hidden: true }).getAttribute("href")).toBe("/#tables");
   });
 
   it("say plainly that the operator can see live cards, and claim no more than v1 does", async () => {
     await show(null);
-    const text = document.querySelector("#faq")?.textContent ?? "";
+    const text = document.querySelector("#questions")?.textContent ?? "";
     expect(text).toContain("Yes, in this version the operator's server can see live cards.");
     expect(text).not.toMatch(/provably|trustless|gasless|instant|cannot see|real money|licen[cs]ed/i);
   });
 
   it("are not there for another chain, where the testnet words would be wrong", async () => {
     await show(null, 2018);
-    expect(document.querySelector("#faq")).toBeNull();
+    expect(document.querySelector("#questions")).toBeNull();
+    expect(screen.queryByTestId("setup-check")).toBeNull();
+    // The header's Help menu leads here on every network, so the page is never left empty.
+    expect(screen.getByText(/written for the Adiri testnet/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "How it works" }).getAttribute("href")).toBe("/about");
   });
 });

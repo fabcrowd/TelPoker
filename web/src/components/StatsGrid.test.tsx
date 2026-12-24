@@ -51,10 +51,16 @@ describe("StatsGrid", () => {
     expect(rule).toContain("white-space: nowrap");
   });
 
-  it("shows a definition beside every stat, without hovering", () => {
+  it("shows every number with its name, and keeps what they mean in one closed fold", () => {
     render(<StatsGrid stats={base} />);
-    expect(screen.getByText(/Share of hands where the player put money in preflop by choice/)).toBeTruthy();
-    for (const key of Object.keys(base)) expect(screen.getByTestId(`stat-${key}`).nextElementSibling?.textContent, key).toMatch(/\w+\.$|\)\.$/);
+    const fold = screen.getByText("What these numbers mean").closest("details") as HTMLDetailsElement;
+    expect(fold.open).toBe(false);
+    for (const key of Object.keys(base)) expect(screen.getByTestId(`stat-${key}`).closest("details"), key).toBeNull();
+    expect(fold.contains(screen.getByText(/Share of hands where the player put money in preflop by choice/))).toBe(true);
+    // Every stat but "Hands", whose name and period already say it all.
+    const named = [...fold.querySelectorAll("dt")].map((term) => term.textContent);
+    expect(named).toEqual(["Net won", "BB/100", "VPIP", "PFR", "3-bet", "C-bet", "AF", "WWSF", "WTSD", "W$SD"]);
+    for (const meaning of fold.querySelectorAll("dd")) expect(meaning.textContent).toMatch(/\w+\.$|\)\.$/);
   });
 
   it("puts the result before how the player plays", () => {

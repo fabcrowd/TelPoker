@@ -47,8 +47,9 @@
   transition: color var(--t-tap) linear;
 }
 .link:hover, .link[aria-current] { color: var(--text); }
-/* The brass inlay of the table's rail, on the header's own edge, marks the page you are on. */
-.link[aria-current]::after {
+.link[data-current] { color: var(--text); }
+/* The brass inlay of the table's rail, on the header's own edge, marks the page you are on. A menu's button carries it for its pages. */
+.link[aria-current]::after, .link[data-current]::after {
   content: "";
   position: absolute;
   right: var(--space-3);
@@ -62,16 +63,26 @@
 /* A long username ends in an ellipsis before it pushes the bar wider than the window. */
 .account [data-username] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* The two pages take a row of their own under the brand and the account. */
+/* One row down to 360 px: the four items close up, and a long name shortens. */
 @media (max-width: 700px) {
-  .inner { flex-wrap: wrap; padding: 0 var(--space-4); }
-  .brand { min-height: 60px; margin-right: var(--space-3); }
-  /* What is left of the row beside the brand, so a long name shortens and never wraps the bar. */
+  .inner { padding: 0 var(--space-2); }
+  .brand { min-height: 60px; margin-right: var(--space-1); }
+  .nav { gap: 0; }
+  .link { justify-content: center; min-width: 44px; padding: 0 var(--space-1); font-size: 14px; white-space: nowrap; }
+  .link[aria-current]::after, .link[data-current]::after { right: var(--space-1); left: var(--space-1); }
+  /* What is left of the row beside the others, so a long name shortens and never wraps the bar. */
   .account { flex: 1 1 0; justify-content: flex-end; }
-  .account .link { align-self: center; padding: 0; }
-  .account .link[aria-current]::after { right: 0; bottom: 0; left: 0; }
-  .nav { order: 1; flex: 1 0 100%; gap: 0; border-top: 1px solid var(--line); }
-  .nav .link { flex: 1; justify-content: center; }
-  .nav .link[aria-current]::after { right: 0; left: 0; }
+  .account :global(.btn) { padding: 0 var(--space-3); white-space: nowrap; }
+}
+/* The wordmark makes room: the mark alone is seen, and the link is still named TelcoinPoker. */
+@media (max-width: 600px) {
+  .brand > span > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* The mark is 28 px wide, so the link is widened to 44 px to tap. It reaches into the left padding and takes its right
+     margin, and the right padding gives 4 px, so the other three items keep the room they had. */
+  .inner { padding-right: var(--space-1); }
+  .brand { justify-content: center; min-width: 44px; margin: 0 0 0 calc(-1 * var(--space-2)); }
+}
+@media (max-width: 420px) {
+  .account [data-country] { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .link { transition: none; } }

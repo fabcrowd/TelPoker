@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import styles from "../../components/leaderboard/Leaderboard.module.css";
 import { LeaderboardTable } from "../../components/leaderboard/LeaderboardTable";
-import { SidePanels } from "../../components/leaderboard/SidePanels";
+import { MINIMUM_LINE, SidePanels } from "../../components/leaderboard/SidePanels";
 import { SampleDataBanner } from "../../components/SampleDataBanner";
 import { PERIOD_LABELS, PeriodTabs, Tabs } from "../../components/Tabs";
 import { loadDisplayUnit } from "../../lib/network";
@@ -35,7 +35,8 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
       <SampleDataBanner show={result.meta?.sampleData} />
       <div>
         <h1>Leaderboard</h1>
-        <p className={styles.sub}>Rankings come from settled hands.</p>
+        {/* With no entries, the empty panel states the minimum itself. */}
+        {metric === "bb100" && entries.length > 0 ? <p className={styles.sub}>{MINIMUM_LINE}</p> : null}
       </div>
       <div className={styles.controls}>
         <div className={styles.control}>
@@ -69,7 +70,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
             you={result.meta?.you ?? null}
           />
         )}
-        <SidePanels profile={me?.profile ?? null} />
+        <SidePanels profile={me?.profile ?? null} explainMinimum={metric !== "bb100"} />
       </div>
     </div>
   );

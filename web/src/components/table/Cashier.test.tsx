@@ -3,6 +3,7 @@ import { playerVaultAbi } from "@telcoinpoker/shared";
 import { encodeFunctionResult } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CallData } from "../../lib/table/chain";
+import { shortAddress } from "../../lib/table/amounts";
 import { CONFIG, tableState } from "../../lib/table/fixtures";
 import type { TxOutcome, TxRecord } from "../../lib/table/tx";
 import type { TxList } from "../../lib/table/useTxList";
@@ -361,5 +362,76 @@ describe("the lock on a withdrawal the chain has not included yet", () => {
     // The late answer: the transaction exists after all, so the lock is back.
     t.mine(0);
     expect(withdrawButton().textContent).toBe("Waiting for the chain");
+  });
+});
+
+describe("the cashier's fold", () => {
+  const show = (over: Partial<WalletSession> = {}, records: TxRecord[] = []) => {
+    const txs = { txs: records, run: vi.fn(), runOutcome: vi.fn(() => new Promise<TxOutcome>(() => undefined)) } as unknown as TxList;
+    render(<Cashier session={{ ...sessionWith(50n * TEL), ...over }} txs={txs} config={CONFIG} atTable={3n * TEL} rules={{ ...tableState().rules, handFee: TEL.toString() }} />);
+  };
+  const fold = (): HTMLDetailsElement => screen.getByTestId("cashier").querySelector("details")!;
+  const folded = (id: string): boolean => screen.getByTestId(id).closest("details") !== null;
+
+  it("is the one fold, closed, after the controls, with a link to the about page at its end", () => {
+    show();
+    expect(screen.getByTestId("cashier").querySelectorAll("details")).toHaveLength(1);
+    expect(fold().open).toBe(false);
+    expect(fold().querySelector("summary")?.textContent).toBe("How the cashier works");
+    for (const id of ["add-tel-button", "withdraw-button"]) expect(screen.getByTestId(id).compareDocumentPosition(fold()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const link = screen.getByRole("link", { name: "How it works", hidden: true });
+    expect(link.getAttribute("href")).toBe("/about");
+    expect(fold().lastElementChild?.lastElementChild?.contains(link)).toBe(true);
+  });
+
+  // A seated player who is away from the table page for 60 seconds loses the seat.
+  it("opens that link in a new tab, so the table page stays", () => {
+    show();
+    const link = screen.getByRole("link", { name: "How it works", hidden: true });
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
+  it("holds the explanations, and not the sentence that only repeats the about page", () => {
+    show();
+    const inside = fold().textContent ?? "";
+    for (const text of [
+      "In your own wallet, 0x0000…00d4. Only you move it.",
+      "You can withdraw it any time.",
+      "Your stack in the table contract. It returns to your lobby balance when you leave.",
+      "Withdrawals go only to the wallet that owns this balance. Nothing here can block one.",
+      "Your session key lets you play without a wallet pop-up on every action.",
+      "It is active.",
+    ]) expect(inside.replace(/\s+/g, " ")).toContain(text.replace("0x0000…00d4", shortAddress("0x00000000000000000000000000000000000000d4")));
+    expect(screen.getByTestId("cashier").textContent).not.toContain("Held by the vault contract");
+    expect(folded("session-key-note")).toBe(true);
+  });
+
+  it("leaves balances, the fee, the range, the network, inputs and buttons outside it", () => {
+    show({ decision: "first-time" });
+    for (const id of ["wallet-balance", "lobby-balance", "at-table-balance", "hand-fee-drawer", "buy-in-range", "add-tel-amount", "add-tel-button", "withdraw-amount", "withdraw-button", "renew-session-key"]) {
+      if (screen.queryByTestId(id) !== null) expect(folded(id), id).toBe(false);
+    }
+    expect(screen.getByTestId("hand-fee-drawer")).toBeTruthy();
+    expect(screen.getByTestId("buy-in-range")).toBeTruthy();
+    expect(screen.getByText(/This room uses TEL on/).closest("details")).toBeNull();
+    expect(screen.getByText(/The first deposit also registers your session key/).closest("details")).toBeNull();
+  });
+
+  it("leaves every warning and error of an action outside it", () => {
+    show({ error: "You declined switching your wallet." }, [{ id: 1, label: "Add TEL", hash: HASH, status: "failed", message: "The chain rejected this transaction." }]);
+    fireEvent.change(screen.getByTestId("add-tel-amount"), { target: { value: "0" } });
+    fireEvent.click(screen.getByTestId("add-tel-button"));
+    fireEvent.change(screen.getByTestId("withdraw-amount"), { target: { value: "1" } });
+    fireEvent.click(screen.getByTestId("withdraw-button"));
+    for (const id of ["cashier-wallet-error", "withdraw-pending"]) expect(folded(id), id).toBe(false);
+    fireEvent.change(screen.getByTestId("withdraw-amount"), { target: { value: "0" } });
+    fireEvent.click(screen.getByTestId("withdraw-button"));
+    expect(folded("cashier-error")).toBe(false);
+  });
+
+  it("leaves what is missing for this table outside it", () => {
+    render(<Cashier session={{ ...sessionWith(0n), wallet: 0n }} txs={{ txs: [], run: vi.fn(), runOutcome: vi.fn() } as unknown as TxList} config={CONFIG} atTable={null} rules={tableState().rules} />);
+    expect(folded("cashier-missing")).toBe(false);
   });
 });

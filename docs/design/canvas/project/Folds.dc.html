@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Folds on other pages</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}
+.col{display:flex;flex-direction:column;gap:10px;min-width:0}
+</style>
+</helmet>
+<div class="tp wf-board" data-screen="page-folds" style="width: 1760px; min-height: 1820px">
+<div class="wf-page" style="width: 1440px; padding: 24px; gap: 28px">
+
+<h1 class="t-h1">Folds on other pages</h1>
+<div class="pair"><span class="t-micro">Closed, as the page opens</span><span class="t-micro">Open</span></div>
+
+<section aria-label="Sign-in page">
+<h2 class="t-h2">/login</h2>
+<div class="pair">
+<div class="col"><a href="HeaderStates.dc.html" class="tp-btn primary">Sign in with your wallet</a><div class="wf-pic" style="height: 70px">Get-started steps</div>
+<details class="tp-fold"><summary>What signing in does</summary><div>Folded text.</div></details></div>
+<div class="col"><details class="tp-fold" open><summary>What signing in does</summary><div>
+<p><b>It proves the wallet is yours.</b> Your wallet shows a short message and you sign it. There is no password.</p>
+<p><b>It cannot move your TEL.</b> The signature only opens your account on this site.</p>
+<p><b>The first time, you pick a name.</b> A username and a country, which other players see.</p>
+</div></details></div>
+</div>
+</section>
+
+<section aria-label="Leaderboard page">
+<h2 class="t-h2">/leaderboard</h2>
+<div class="pair">
+<div class="col"><div class="wf-pic" style="height: 90px">Controls and ranked players</div>
+<details class="tp-fold"><summary>How it is computed</summary><div>Folded text.</div></details>
+<details class="tp-fold"><summary>Privacy</summary><div>Folded text.</div></details></div>
+<div class="col"><details class="tp-fold" open><summary>How it is computed</summary><div>
+<p>Winnings are what a player collected minus what they put in, after rake, over the period.</p>
+<p>BB/100 is the big blinds won per 100 hands. A hand counts only once it has settled.</p>
+</div></details>
+<details class="tp-fold" open><summary>Privacy</summary><div>Players can hide themselves from leaderboards in their account settings. Their profile page stays visible.</div></details></div>
+</div>
+</section>
+
+<section aria-label="Profile and account statistics">
+<h2 class="t-h2">/players/[username] and /account</h2>
+<div class="pair">
+<div class="col"><div class="tp-panel" style="padding: 12px 14px; display: flex; gap: 32px"><span><span class="t-micro">Net won</span><br>+3,180</span><span><span class="t-micro">BB/100</span><br>5.2</span><span><span class="t-micro">Hands</span><br>612</span></div>
+<details class="tp-fold"><summary>What these numbers mean</summary><div>Folded text.</div></details></div>
+<div class="col"><details class="tp-fold" open><summary>What these numbers mean</summary><div>
+<p><b>Net won:</b> total won or lost in this period, after rake.</p>
+<p><b>BB/100:</b> big blinds won per 100 hands. Higher is better.</p>
+<p><b>VPIP:</b> share of hands where the player put money in preflop by choice.</p>
+</div></details></div>
+</div>
+</section>
+
+<section aria-label="Table drawer, Help tab">
+<h2 class="t-h2">Table drawer, Help tab</h2>
+<div class="pair">
+<div class="col">
+<section class="tp-panel" style="padding: 14px; display: flex; flex-direction: column; gap: 8px" aria-label="Exits">
+<h3 class="t-h3">If the table stops</h3>
+<p class="t-small c-2">You can always get out. These work without the table service.</p>
+<button type="button" class="tp-btn" data-exit="enabled">Leave from my wallet</button>
+<button type="button" class="tp-btn" data-exit="enabled">Void stalled hand</button>
+<button type="button" class="tp-btn">Force exit</button>
+<p class="t-small c-3">Each button keeps its reason and its warning beside it, outside any fold.</p>
+</section>
+<details class="tp-fold"><summary>Play with a friend</summary><div>Folded text.</div></details>
+<details class="tp-fold"><summary>Which hand wins</summary><div>Folded text.</div></details>
+<div class="wf-pic" style="height: 60px">How this table works: the four trust facts, always open</div>
+</div>
+<div class="col">
+<div class="wf-pic" style="height: 60px">If the table stops: always open, as at the left</div>
+<details class="tp-fold" open><summary>Play with a friend</summary><div><p>Send the link to this table. A friend can watch at once and sit down after the get-started steps.</p><button type="button" class="tp-btn small" style="min-height: 44px">Invite a friend</button></div></details>
+<details class="tp-fold" open><summary>Which hand wins</summary><div>Your best five cards count: any mix of your two and the five on the table. Then the ranked list of hands.</div></details>
+<section class="tp-panel" style="padding: 16px"><h3 class="t-h3">How this table works</h3><div class="t-small c-2">
+<p>The operator can see live cards in v1.</p>
+<p>Every card becomes public after the hand settles.</p>
+<p>We never sell TEL.</p>
+<p>The session key moves TEL only between your lobby balance and tables.</p>
+</div></section>
+</div>
+</div>
+</section>
+
+<section aria-label="Table drawer, Cashier tab">
+<h2 class="t-h2">Table drawer, Cashier tab</h2>
+<div class="pair">
+<div class="col">
+<section class="tp-panel" style="padding: 14px; display: flex; flex-direction: column; gap: 8px" aria-label="Cashier">
+<h3 class="t-h3">Cashier</h3>
+<div class="tp-kv"><span>Wallet</span><span>1,000 chips</span></div>
+<div class="tp-kv"><span>Lobby balance</span><span>4,200 chips</span></div>
+<div class="tp-kv"><span>At this table</span><span>2,000 chips</span></div>
+<p class="t-small c-2">Fee per hand: [HAND FEE].</p>
+<span class="t-small c-3">Add chips (wallet to lobby balance)</span>
+<button type="button" class="tp-btn chain">Add chips</button>
+<p class="t-small c-2">This table's buy-in is 2,000 to 10,000 chips.</p>
+<span class="t-small c-3">Withdraw (lobby balance to your wallet)</span>
+<button type="button" class="tp-btn" data-exit="enabled">Withdraw</button>
+<button type="button" class="tp-btn quiet" data-exit="enabled">Leave table (top bar)</button>
+</section>
+<details class="tp-fold"><summary>How the cashier works</summary><div>Folded text.</div></details>
+</div>
+<div class="col">
+<details class="tp-fold" open><summary>How the cashier works</summary><div>
+<p><b>Wallet:</b> in your own wallet. Only you move it.</p>
+<p><b>Lobby balance:</b> held by the vault contract for you. You can withdraw it any time.</p>
+<p><b>At this table:</b> your stack. It returns to your lobby balance when you leave.</p>
+<p>Withdrawals go only to the wallet that owns this balance. Nothing here can block one.</p>
+<p>Your session key can sign your table actions. It cannot withdraw. It expires after a set time.</p>
+</div></details>
+</div>
+</div>
+</section>
+
+</div>
+<aside class="wf-notes" aria-label="What changed">
+<p class="wf-note"><b>/login:</b> the side explanation folds; the job of the page is one button.</p>
+<p class="wf-note"><b>/leaderboard:</b> both side panels fold, so the ranking has the room.</p>
+<p class="wf-note"><b>Statistics:</b> the definitions fold; the numbers stay.</p>
+<p class="wf-note"><b>Drawer Help:</b> the way out stays open; three other sections fold.</p>
+<p class="wf-note"><b>Drawer Cashier:</b> only explaining text folds; balances, fee, buy-in range and money out stay.</p>
+<p class="t-small c-3">Wireframe. Sample data.</p>
+</aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":1820}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

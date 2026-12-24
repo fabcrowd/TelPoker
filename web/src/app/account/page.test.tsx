@@ -1,5 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { visibleText } from "../../components/account/visibleText.testing";
 import { ApiError } from "../../lib/api";
 import WelcomePage from "../welcome/page";
 import AccountPage from "./page";
@@ -70,6 +71,21 @@ describe("the account page of a signed-in player", () => {
     expect(screen.getByRole("heading", { name: "Settings" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Your stats" })).toBeTruthy();
     expect(screen.queryByText(NO_STATS_LINE)).toBeNull();
+  });
+
+  it("keeps the wallet address, the username and the settings outside the one fold, which explains the numbers", async () => {
+    api(ok(signedIn));
+    const { container } = render(await accountPage());
+    const folds = container.querySelectorAll("details");
+    expect(folds).toHaveLength(1);
+    expect(folds[0]?.querySelector("summary")?.textContent).toBe("What these numbers mean");
+    expect(folds[0]?.open).toBe(false);
+    for (const id of ["account-address", "account-heading", "sign-out", "show-on-leaderboards", "stat-netWei"]) {
+      expect(screen.getByTestId(id).closest("details"), id).toBeNull();
+    }
+    expect(visibleText(container)).toContain(signedIn.address);
+    expect(visibleText(container)).not.toContain("Share of hands");
+    expect(folds[0]?.textContent).toContain("Share of showdowns the player won.");
   });
 
   it("still opens, with a line for the statistics, when the public profile answers not found", async () => {

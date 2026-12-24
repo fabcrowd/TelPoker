@@ -1,0 +1,13 @@
+/* The header's drop-down lists. Colours, radii and shadow are the tokens of globals.css. */
+.menu { position: relative; display: flex; min-width: 0; }
+/* Without specificity, so the bar's own link style wins on the button. */
+:where(.button) { gap: 8px; border: 0; background: none; font-family: inherit; cursor: pointer; }
+.chevron { flex: none; width: 6px; height: 6px; margin-top: -3px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.button[aria-expanded="true"] .chevron { margin-top: 3px; transform: rotate(225deg); }
+/* Under the button's right edge: the menus stand in the middle and at the right of the bar, so the list stays inside the window. */
+.list { position: absolute; top: 100%; right: 0; z-index: 20; min-width: 200px; margin: 0; padding: 4px; list-style: none; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--ink-800); box-shadow: var(--shadow-2); }
+.list[hidden] { display: none; }
+.item, .list button { display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-s); background: none; color: var(--text-2); font: inherit; font-size: 15px; font-weight: 600; text-align: left; text-decoration: none; white-space: nowrap; cursor: pointer; }
+.item:hover, .list button:hover { background: var(--ink-700); color: var(--text); }
+.item[aria-current] { color: var(--brass-300); }
+.list p { max-width: 24ch; margin: 0; padding: 0 12px 8px; font-size: 13px; }

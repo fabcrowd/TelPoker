@@ -255,6 +255,40 @@ describe("Get started", () => {
   });
 });
 
+describe("How a seat works", () => {
+  it("is folded, with its three parts inside, under the table list", async () => {
+    await show([lobbyTable(1, 0)]);
+    const region = screen.getByRole("region", { name: "How a seat works" });
+    const fold = region.querySelector("details")!;
+    expect(fold.open).toBe(false);
+    expect(fold.querySelector(":scope > summary")?.textContent).toBe("How a seat works");
+    expect([...fold.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Pick a seat and an amount", "Buy in with one signature", "Leave when you like"]);
+    expect(screen.getByTestId("lobby-row-1").compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("Help from the lobby", () => {
+  it("has no common questions and no setup check any more, only one row that links to them", async () => {
+    await show([lobbyTable(1, 2)]);
+    expect(screen.queryByRole("region", { name: "Common questions" })).toBeNull();
+    expect(screen.queryByTestId("setup-check")).toBeNull();
+    // The one fold left is "How a seat works".
+    expect([...document.querySelectorAll("summary")].map((s) => s.textContent)).toEqual(["How a seat works"]);
+    const links = within(screen.getByRole("navigation", { name: "Questions and setup" })).getAllByRole("link");
+    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Common questions", "/help#questions"],
+      ["Check my setup", "/help#setup"],
+    ]);
+  });
+
+  it("has no such row for another chain, where the help page has nothing to show", async () => {
+    vi.mocked(loadTables).mockResolvedValue([]);
+    render(<Lobby initialTables={[]} me={null} networkName={null} chainId={2018} />);
+    await settle();
+    expect(screen.queryByRole("navigation", { name: "Questions and setup" })).toBeNull();
+  });
+});
+
 describe("House bots", () => {
   const botTable = lobbyTable(2, 2, { houseBots: 2 });
   const tables = [lobbyTable(1, 2), { ...botTable, seats: botTable.seats.map((s) => ({ ...s, bot: s.seat === 1 })) }];

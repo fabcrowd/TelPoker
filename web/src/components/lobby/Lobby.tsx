@@ -9,9 +9,9 @@ import { filterTables, heldSeatNeedsChips, mySeat, quickSeat, summary, type Lobb
 import { usePolled } from "../../lib/lobby/usePolled";
 import { reach } from "../../lib/table/funds";
 import { unitName } from "../../lib/unit";
-import { Faq } from "../faq/Faq";
+import { HelpLinks } from "../faq/HelpLinks";
 import { GetStarted } from "../onboarding/GetStarted";
-import { OnboardingScope } from "../onboarding/OnboardingScope";
+import { onboardingNetwork, OnboardingScope } from "../onboarding/OnboardingScope";
 import { HowASeatWorks } from "./HowASeatWorks";
 import { ZapIcon } from "./icons";
 import styles from "./Lobby.module.css";
@@ -157,7 +157,7 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
 
           <HowASeatWorks />
         </div>
-        <Faq chainId={chainId} me={me} tables={all} />
+        {onboardingNetwork(chainId) === null ? null : <HelpLinks />}
       </div>
     </OnboardingScope>
   );

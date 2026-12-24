@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Home, signed out</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+.tp .tp-table-data th,.tp .tp-table-data td{padding-left:7px;padding-right:7px;font-size:12px}
+</style>
+</helmet>
+<div class="tp wf-board" data-screen="home-out" style="width: 1760px; min-height: 1660px">
+<div class="wf-page" style="width: 1440px">
+
+<header class="wf-head">
+<a href="HomeOut.dc.html" class="tp-brand wf-nav" aria-label="TelcoinPoker"><svg viewBox="0 0 56 56" aria-hidden="true"><g transform="translate(-4 -4)"><path fill="#e9b44c" d="M32 4C28.5 14 8 22.500 8 34.500 8 40 12 43 17.500 43h29C52 43 56 40 56 34.500 56 22.500 35.500 14 32 4Z"/><path fill="#f6d48a" d="M26 47.500h12L47 60H17Z"/></g></svg>TelcoinPoker</a>
+<a href="HomeOut.dc.html" class="wf-nav on" aria-current="page">Cash games</a>
+<a href="Leaderboard.dc.html" class="wf-nav">Leaderboard</a>
+<button type="button" class="wf-nav" aria-expanded="false">Help<svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m2 3.5 3 3 3-3"/></svg></button>
+<a href="HeaderStates.dc.html" class="tp-btn small wf-right">Sign in</a>
+</header>
+
+<main style="max-width: 1180px; margin: 0 auto; width: 100%; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+
+<section aria-label="Hero" style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: center">
+<div style="display: flex; flex-direction: column; gap: 14px">
+<h1 class="t-display">Poker where every bet is on a public chain</h1>
+<p class="t-body c-2">The contract, not the operator, decides who wins each hand.</p>
+<div style="display: flex; gap: 10px"><a href="HomeOut.dc.html" class="tp-btn primary">Take a seat</a><a href="SiteMap.dc.html" class="tp-btn">How it works</a></div>
+</div>
+<div class="wf-pic" style="height: 280px">Picture of the table (the drawing used today)</div>
+</section>
+
+<section class="tp-panel" aria-label="Three facts" style="display: grid; grid-template-columns: repeat(3, 1fr)">
+<a href="SiteMap.dc.html" style="padding: 14px 16px; min-height: 52px; font-size: 14px">Test chips are free and have no value.</a>
+<a href="SiteMap.dc.html" style="padding: 14px 16px; min-height: 52px; font-size: 14px; border-left: 1px solid var(--line)">The operator can see live cards in v1.</a>
+<a href="SiteMap.dc.html" style="padding: 14px 16px; min-height: 52px; font-size: 14px; border-left: 1px solid var(--line)">The contracts are not audited.</a>
+</section>
+
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 16px">
+<div><h2 class="t-h1">Cash games</h2><p class="t-small c-2">No-limit hold'em on Adiri.</p></div>
+<span class="t-small c-2">3 tables open &middot; 4 players seated &middot; 2 house bots</span>
+</div>
+
+<section aria-label="Filters" style="display: flex; gap: 20px; align-items: center">
+<span style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px"><span class="tp-toggle" aria-hidden="true"></span>Hide full</span>
+<span class="t-small c-3">Search</span><input class="tp-input" type="search" aria-label="Search" placeholder="Table name">
+</section>
+
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 18px; align-items: start">
+<div style="display: flex; flex-direction: column; gap: 16px">
+
+<section class="tp-panel" aria-label="Get-started steps" style="padding: 16px; display: flex; flex-direction: column; gap: 4px">
+<h3 class="t-h2">New here? Get to a seat</h3>
+<div class="wf-row"><span style="display: inline-flex; gap: 10px; align-items: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5bd6a0" stroke-width="2.5" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Wallet</span><span class="c-3">Done</span></div>
+<div class="wf-row"><span style="display: inline-flex; gap: 10px; align-items: center"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5bd6a0" stroke-width="2.5" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Network</span><span class="c-3">Done</span></div>
+<div class="tp-well" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; border-color: var(--brass-600)">
+<span style="font-weight: 700">Sign in <span class="t-micro">To do</span></span>
+<p class="t-small c-2">One signature. No gas and no transaction.</p>
+<a href="HeaderStates.dc.html" class="tp-btn primary" style="align-self: flex-start">Sign in with your wallet</a>
+</div>
+<div class="wf-row"><span class="c-2">Get free chips</span><span class="c-3">To do</span></div>
+<div class="wf-row" style="border-bottom: 0"><span class="c-2">Play</span><span class="c-3">To do</span></div>
+</section>
+
+<section class="tp-panel" aria-label="Cash game tables" style="overflow: hidden">
+<table class="tp-table-data">
+<thead><tr><th>Table</th><th>Blinds (chips)</th><th>Buy-in (chips)</th><th>Seats</th><th>Avg pot</th><th>Hands, last hour</th><th></th></tr></thead>
+<tbody>
+<tr class="is-sel"><td class="strong">Table 1</td><td>50 / 100</td><td>2,000 to 10,000</td><td>2/9</td><td>12.5 BB</td><td>90</td><td><a href="Lobby.dc.html" class="tp-btn small primary">Sit</a></td></tr>
+<tr><td class="strong">Table 2</td><td>50 / 100</td><td>2,000 to 10,000</td><td>4/6</td><td>12.5 BB</td><td>90</td><td><a href="Lobby.dc.html" class="tp-btn small primary">Sit</a></td></tr>
+<tr><td class="strong">Table 3 <span class="tp-tag">2 bots join when you sit</span></td><td>50 / 100</td><td>2,000 to 10,000</td><td>0/6</td><td>12.5 BB</td><td>90</td><td><a href="Lobby.dc.html" class="tp-btn small primary">Sit</a></td></tr>
+</tbody>
+</table>
+</section>
+
+</div>
+
+<aside class="tp-panel" aria-label="Preview of Table 1" style="padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<div class="wf-row" style="padding: 0; border: 0"><h3 class="t-h3">Table 1</h3><span class="t-small c-2">9 seats &middot; 50 / 100 chips</span></div>
+<div class="wf-pic" style="height: 230px; border-radius: 999px">Small felt: who sits where, and the pot</div>
+<a href="Main.dc.html" class="tp-btn primary">Open table</a>
+</aside>
+</div>
+
+<details class="tp-fold"><summary>How a seat works</summary><div>Pick a seat and an amount. Buy in with one signature. Leave when you like.</div></details>
+
+<nav aria-label="Help links" style="display: flex; gap: 24px">
+<a href="Help.dc.html" style="min-height: 44px; display: inline-flex; align-items: center">Common questions</a>
+<a href="Help.dc.html" style="min-height: 44px; display: inline-flex; align-items: center">Check my setup</a>
+</nav>
+<div class="wf-pic" style="min-height: 44px; padding: 8px">Player chat bar, at the bottom edge as today</div>
+</main>
+
+<footer class="wf-foot">
+<nav aria-label="About this site">
+<div><span class="t-micro">Play</span><a href="HomeOut.dc.html">Cash games</a><a href="Leaderboard.dc.html">Leaderboard</a></div>
+<div><span class="t-micro">Help</span><a href="Help.dc.html">Common questions</a><a href="Help.dc.html">Check my setup</a><a href="SiteMap.dc.html">How it works</a></div>
+<div><span class="t-micro">Project</span><a href="SiteMap.dc.html">Terms</a><a href="SiteMap.dc.html">GitHub</a></div>
+</nav>
+<p>The operator can see live cards in v1. Every card becomes public after the hand settles. We never sell TEL.</p>
+<p>Adiri testnet. Test TEL has no value.</p>
+</footer>
+
+</div>
+<aside class="wf-notes" aria-label="What changed">
+<p class="wf-note"><b>Header</b> gains a Help menu: help was only at the bottom of this page.</p>
+<p class="wf-note"><b>Hero</b> is shorter, one line of copy, so the tables come up sooner.</p>
+<p class="wf-note"><b>Facts row</b> is new and never folded: each fact is said once and links to its home.</p>
+<p class="wf-note"><b>Gone:</b> the landing's three explaining sections. /about already holds them.</p>
+<p class="wf-note"><b>Steps:</b> only the open step is in full; a finished step is one ticked line.</p>
+<p class="wf-note"><b>How a seat works</b> folds: only some people need it.</p>
+<p class="wf-note"><b>Questions and setup check</b> moved to /help; one row of two links stays.</p>
+<p class="wf-note"><b>Footer</b> is three link columns, then the trust facts as today.</p>
+<p class="t-small c-3">Wireframe at 1440 px. Sample data.</p>
+</aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":1660}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

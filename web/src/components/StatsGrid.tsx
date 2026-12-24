@@ -1,18 +1,20 @@
 import type { PlayerStats } from "@telcoinpoker/shared";
 import { formatCount, formatDecimal, formatNet, formatPercent, formatSignedDecimal, netSign } from "../lib/format";
+import { Fold } from "./Fold";
 import styles from "./StatsGrid.module.css";
 
 interface StatDef {
   key: keyof PlayerStats;
   label: string;
-  definition: string;
+  /** Left out where the name and the period tabs already say it all. */
+  definition?: string;
 }
 
 /** The result first: what a reader looks for before how the player plays. */
 const HEADLINE: readonly StatDef[] = [
   { key: "netWei", label: "Net won", definition: "Total won or lost in this period, after rake." },
   { key: "bb100", label: "BB/100", definition: "Big blinds won per 100 hands. Higher is better." },
-  { key: "hands", label: "Hands", definition: "Hands played in this period." },
+  { key: "hands", label: "Hands" },
 ];
 
 const GROUPS: readonly { title: string; stats: readonly StatDef[] }[] = [
@@ -41,6 +43,8 @@ const GROUPS: readonly { title: string; stats: readonly StatDef[] }[] = [
   },
 ];
 
+const DEFINED: readonly StatDef[] = [...HEADLINE, ...GROUPS.flatMap((group) => group.stats)].filter((def) => def.definition);
+
 export function formatStat(key: keyof PlayerStats, stats: PlayerStats): string {
   switch (key) {
     case "hands":
@@ -63,7 +67,6 @@ function Stat({ def, stats, className, valueClass = "" }: { def: StatDef; stats:
       <dd className={`${styles.value} ${valueClass}`} data-testid={`stat-${def.key}`}>
         {formatStat(def.key, stats)}
       </dd>
-      <dd className={styles.definition}>{def.definition}</dd>
     </div>
   );
 }
@@ -95,6 +98,16 @@ export function StatsGrid({ stats }: { stats: PlayerStats }) {
           </section>
         ))}
       </div>
+      <Fold summary="What these numbers mean">
+        <dl className={styles.meanings}>
+          {DEFINED.map((def) => (
+            <div key={def.key}>
+              <dt>{def.label}</dt>
+              <dd>{def.definition}</dd>
+            </div>
+          ))}
+        </dl>
+      </Fold>
     </div>
   );
 }

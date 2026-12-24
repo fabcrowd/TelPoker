@@ -27,8 +27,12 @@ describe("/about", () => {
     render(<AboutPage />);
     const steps = screen.getAllByRole("listitem").filter((item) => item.parentElement?.tagName === "OL");
     expect(steps.map((step) => within(step).getByRole("heading", { level: 3 }).textContent)).toEqual(["Buy in", "Open the hand", "Build the deck", "Bet", "Settle"]);
-    expect(text()).toContain("A player can void the hand after any open turns are timed out and a waiting time has passed. Every chip bet in it then goes back.");
+    // What to do about it is told in the Help answer and at the table; this page links there.
+    expect(screen.getByRole("heading", { level: 3, name: "If the server stops during a hand" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "how to get your chips back" }).getAttribute("href")).toBe("/help#q-table-stops");
+    expect(text()).not.toMatch(/void the hand/);
     expect(text()).toContain("10,000,000 chips = 1 test TEL");
+    expect(text()).toContain("Chips are free, have no value and are not a currency.");
   });
 
   it("says it is a testnet room, that test TEL is worth nothing, and the trust facts word for word", () => {
@@ -40,12 +44,12 @@ describe("/about", () => {
     expect(text()).toContain("The contracts are not audited.");
   });
 
-  it("explains the house bots and the test-TEL claim", () => {
+  it("explains the house bots and links to how to get chips", () => {
     render(<AboutPage />);
     expect(text()).toMatch(/house bots/i);
     expect(text()).toMatch(/operator runs them/i);
     expect(text()).toMatch(/labeled/);
-    expect(text()).toMatch(/claim test TEL once/i);
+    expect(screen.getByRole("link", { name: "how to get chips" }).getAttribute("href")).toBe("/help#q-get-chips");
   });
 
   it("claims no fairness proof and names no contract address", () => {

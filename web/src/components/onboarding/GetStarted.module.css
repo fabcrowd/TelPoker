@@ -4,6 +4,10 @@
 .steps { margin: 0; padding: 0; list-style: none; }
 .step { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; }
 .step + .step { border-top: 1px solid var(--line); }
+/* A finished or a later step is one line; the open one is framed. */
+.step[data-open="false"] { padding: 10px 0; }
+.step[data-open="false"] .stepTitle { justify-content: space-between; font-weight: 600; }
+.step[data-open="true"] { margin: 4px -8px; padding: 12px 8px; border: 1px solid var(--brass-700); border-radius: var(--r-m); }
 .icon { flex: none; color: var(--text-3); }
 .step[data-state="done"] .icon { color: var(--mint-400); }
 .step[data-state="attention"] .icon { color: var(--amber-400); }

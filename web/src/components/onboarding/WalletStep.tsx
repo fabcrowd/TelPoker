@@ -5,9 +5,9 @@ import { Step } from "./Step";
 
 const METAMASK_DOWNLOAD = "https://metamask.io/download/";
 
-export function WalletStep({ state, wallet }: { state: StepState; wallet: WalletFact }) {
+export function WalletStep({ state, wallet, open }: { state: StepState; wallet: WalletFact; open: boolean }) {
   return (
-    <Step id="wallet" state={state} title="Wallet">
+    <Step id="wallet" state={state} title="Wallet" open={open}>
       {wallet.kind === "checking" ? <p>Looking for a wallet…</p> : null}
       {wallet.kind === "found" ? <p>{wallet.name === null ? "A wallet was found." : `${wallet.name} found.`}</p> : null}
       {wallet.kind === "none" ? (
