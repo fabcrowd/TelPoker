@@ -1,7 +1,7 @@
 import { loadTestKey } from "../src/key.js";
 import type { Mode } from "../src/mode.js";
 import { makeActor } from "../src/table/chain.js";
-import { loadCurrentDeploymentRecord } from "../src/table/deployFile.js";
+import { loadRescueRecord } from "../src/table/deployFile.js";
 import type { Deployment } from "../src/table/deploy.js";
 import { addressOf, loadRunKeys } from "../src/table/keys.js";
 import { runRescue } from "../src/table/rescueRun.js";
@@ -21,7 +21,7 @@ async function main(): Promise<number> {
   if (runId === undefined) throw new Error("usage: table-rescue.ts <runId> [real]");
   const mode: Mode = args.includes("real") ? "real" : "fork";
   const keys = loadRunKeys(runId);
-  const record = loadCurrentDeploymentRecord(runId, mode);
+  const record = loadRescueRecord(runId, mode);
   const operator = await makeActor("operator", loadTestKey(), mode);
   const client = operator.signer.publicClient;
   const config = (await client.readContract({ address: record.ledger, abi: loadAllArtifacts().HandLedger.abi, functionName: "tableConfig", args: [record.table] })) as Deployment["config"];

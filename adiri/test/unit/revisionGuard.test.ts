@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getAddress } from "viem";
 import { afterAll, describe, expect, it } from "vitest";
-import { DEPLOYMENT_REVISION, loadCurrentDeploymentRecord, loadDeploymentRecord, loadEarlierVault, revisionRefusal, writeDeploymentFile } from "../../src/table/deployFile.js";
+import { DEPLOYMENT_REVISION, loadCurrentDeploymentRecord, loadDeploymentRecord, loadRescueRecord, loadEarlierVault, revisionRefusal, writeDeploymentFile } from "../../src/table/deployFile.js";
 import { parsePlayArgs } from "../../src/table/browser/playOptions.js";
 
 const REGISTRY = "0x247bc9e37c50362a98918234961262ad990fe215";
@@ -43,6 +43,17 @@ describe("contract revision of a run's deployment record", () => {
     writeRaw("rev2", { revision: 2 });
     expect(revisionRefusal(loadDeploymentRecord("rev2", "fork", dir, resultsRoot), "rev2")).toContain("earlier revision");
     expect(() => loadCurrentDeploymentRecord("rev2", "fork", dir, resultsRoot)).toThrow(/earlier revision/);
+  });
+
+  it("lets the rescue work on a run of revision 2 or 3, which have one ABI, and on no other", () => {
+    writeRaw("rescue2", { revision: 2 });
+    writeRaw("rescue3", { revision: 3 });
+    writeRaw("rescue1", { revision: 1 });
+    writeRaw("rescue0", {});
+    expect(loadRescueRecord("rescue2", "fork", dir, resultsRoot).ledger.toLowerCase()).toBe(LEDGER);
+    expect(loadRescueRecord("rescue3", "fork", dir, resultsRoot).ledger.toLowerCase()).toBe(LEDGER);
+    expect(() => loadRescueRecord("rescue1", "fork", dir, resultsRoot)).toThrow(/earlier revision/);
+    expect(() => loadRescueRecord("rescue0", "fork", dir, resultsRoot)).toThrow(/earlier revision/);
   });
 
   it("refuses a record of another revision number too", () => {
