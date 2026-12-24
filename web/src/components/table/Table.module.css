@@ -257,7 +257,7 @@
 .resultRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 18px; }
 .moreLines { margin-left: auto; font-weight: 600; color: var(--text-3); white-space: nowrap; }
 /* Two classes, to win over .tp-btn: the drawn height must be RESULT_LINE_H of lib/table/layout.ts. The ::after keeps a larger click area without taking room. */
-.resultRow .receiptInRow { position: relative; height: 18px; min-height: 0; padding: 0 8px; font-size: max(11px, min(14px, calc(12px / var(--fit, 1)))); line-height: 16px; flex: none; }
+.resultRow .receiptInRow { position: relative; height: 18px; min-height: 0; padding: 0 8px; font-size: max(11px, min(15px, calc(12px / var(--fit, 1)))); line-height: 16px; flex: none; }
 .receiptInRow::after { content: ""; position: absolute; left: -8px; right: -8px; top: 50%; height: calc(44px / var(--fit, 1)); translate: 0 -50%; }
 /* The box ends before the cards revealed at the side seats (RESULT_MAX_W), so a longer line ends in an ellipsis; the action area has it whole. */
 .resultLines p { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
