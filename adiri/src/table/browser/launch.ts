@@ -6,7 +6,7 @@ import type { Mode } from "../../mode.js";
 import type { Actor, RunLog } from "../chain.js";
 import type { RunKeys } from "../keys.js";
 import { PLAYER_NAMES } from "./env.js";
-import { markPhone, PHONE_CONTEXT } from "./phone.js";
+import { markPhone, PHONE_CONTEXT, PHONE_LANDSCAPE_CONTEXT, PHONE_LANDSCAPE_SPECTATOR, PHONE_SPECTATOR } from "./phone.js";
 import type { Player } from "./player.js";
 import { together } from "../together.js";
 import { PlayerWallet } from "./walletBridge.js";
@@ -14,8 +14,8 @@ import { PlayerWallet } from "./walletBridge.js";
 export interface Browsers {
   players: Player[];
   spectator: { browser: Browser; page: Page };
-  /** A second, phone-size spectator page, when the run measures the phone layout. */
-  phoneSpectator?: Page;
+  /** Phone-size spectator pages, upright and on its side, when the run measures the phone layout. */
+  phoneSpectators: { name: string; page: Page }[];
   closeAll(): Promise<void>;
 }
 
@@ -87,13 +87,17 @@ export async function launchBrowsers(keys: RunKeys, wallets: readonly Actor[], l
   const closeAll = async (): Promise<void> => {
     await Promise.all(opened.map((b) => b.close().catch(() => undefined)));
   };
-  const openSpectators = async (): Promise<Pick<Browsers, "spectator" | "phoneSpectator">> => {
+  const openSpectators = async (): Promise<Pick<Browsers, "spectator" | "phoneSpectators">> => {
     const browser = await launch();
     const spectator = { browser, page: await (await browser.newContext({ viewport: { width: 1280, height: 1100 } })).newPage() };
-    if (phone === undefined) return { spectator };
-    const phoneSpectator = await (await browser.newContext(PHONE_CONTEXT)).newPage();
-    markPhone(phoneSpectator);
-    return { spectator, phoneSpectator };
+    if (phone === undefined) return { spectator, phoneSpectators: [] };
+    const phoneSpectators = [];
+    for (const [name, context] of [[PHONE_SPECTATOR, PHONE_CONTEXT], [PHONE_LANDSCAPE_SPECTATOR, PHONE_LANDSCAPE_CONTEXT]] as const) {
+      const page = await (await browser.newContext(context)).newPage();
+      markPhone(page);
+      phoneSpectators.push({ name, page });
+    }
+    return { spectator, phoneSpectators };
   };
   const openAll = wallets.map(async (actor, index) => {
     const key = (keys.players[index] as RunKeys["players"][number]).wallet;

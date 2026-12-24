@@ -420,7 +420,7 @@
 .tp-stage.portrait .tp-plate .t-small { font-size: max(11px, calc(11.2px / var(--fit, 1))); line-height: 1.2; }
 
 /* ---------- The phone's action area: one line, slider row, one scrolling row of presets, three buttons (PORTRAIT_BAND in lib/table/layout.ts) ---------- */
-@media (max-width: 899px) {
+@media (max-width: 899px), (max-width: 999px) and (max-height: 500px) and (orientation: landscape) {
   /* At the bottom, so the three buttons keep their place when there is nothing to size. */
   .tp-actionbar { position: relative; gap: 6px; margin-top: auto; }
   /* A message takes the place of the hand's line above the bar, so it adds no height. */
@@ -437,5 +437,34 @@
   .tp .tp-action { min-height: 52px; height: 52px; padding: 0 4px; border-radius: var(--r-m); font-size: 14px; line-height: 1.2; }
   .tp-action small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
   .tp-action.confirm small, .tp-action .tp-key { display: none; }
+}
+
+/* A phone on its side (FLAT_QUERY in lib/table/layout.ts): the narrow stage's pieces with smaller cards on a low table, and the
+   action bar in a column beside it. The sizes are CARD_W.short and SEAT_BOX.short. */
+.tp-stage.portrait.short { --c-board: 36px; --c-hero: 46px; --c-opp: 24px; }
+.tp-stage.portrait.short[data-cs="s"] { --c-board: 32px; --c-hero: 40px; --c-opp: 22px; }
+.tp-stage.portrait.short[data-cs="l"] { --c-board: 40px; --c-hero: 52px; --c-opp: 26px; }
+/* Wider than on the upright phone: the low table is drawn smaller, so its text is larger against the plate. */
+.tp-stage.portrait.short .tp-seat { width: 96px; }
+.tp-stage.portrait.short .tp-seat.is-hero { width: 154px; }
+.tp-stage.portrait.short .tp-seat.is-hero .tp-plate { padding-inline: 6px; }
+@media (max-width: 999px) and (max-height: 500px) and (orientation: landscape) {
+  .tp-actionbar, .tp-sizing, .tp-actions { gap: 4px; }
+  .tp-slider { flex: 1 0 100%; }
+  .tp-sizing > .tp-input.tp-raise { flex: 1; width: 0; min-width: 0; }
+  /* Six presets in two rows, so none waits behind a sideways scroll. */
+  .tp-presets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; overflow: visible; }
+  .tp-preset { min-width: 0; }
+  .tp-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tp .tp-action { min-height: 44px; height: 44px; }
+  .tp .tp-action.raise { grid-column: 1 / -1; min-height: 48px; height: 48px; }
+  /* Fold, Call and Raise never leave the screen: where the column is too low, the sizing above them scrolls. */
+  .tp-actionbar { min-height: 0; }
+  .tp-sizing { min-height: 0; align-content: flex-start; overflow-y: auto; }
+  .tp-actions { flex: none; }
+}
+/* The lower phones have no height for the slider as well, least of all over a home indicator: the presets, the amount field and its two buttons size the raise. */
+@media (max-width: 999px) and (max-height: 399px) and (orientation: landscape) {
+  .tp-slider { display: none; }
 }
 

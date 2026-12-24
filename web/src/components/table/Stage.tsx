@@ -189,7 +189,7 @@ export function Stage(props: StageProps) {
     <div ref={roomRef} className={`tp-room ${styles.room}`}>
       <div
         ref={stageRef}
-        className={`tp-stage ${styles.stage} ${layoutName === "port" ? "portrait" : ""}`}
+        className={`tp-stage ${styles.stage} ${layoutName === "land" ? "" : "portrait"} ${layoutName === "short" ? "short" : ""}`}
         data-cs={settings.cards}
         data-tight={layoutName === "land" && textScale < TIGHT_FIT ? "true" : undefined}
         data-testid="stage"
@@ -333,7 +333,7 @@ export function Stage(props: StageProps) {
               action={tags?.[seatNo] ?? null}
               tagPlace={tagPlace(L, at, side, mySeat === seatNo)}
               tagAnchor={mySeat === seatNo ? undefined : tagAnchor(L, at, side, settings.cards, textScale, reveal !== null)}
-              shortTags={layoutName === "port"}
+              shortTags={layoutName !== "land"}
               shownStack={seat && paid !== undefined ? (parseWeiString(seat.stack) + paid).toString() : undefined}
               reveal={reveal}
               mucked={seatNo !== mySeat && muckedAt(settled, seatNo)}

@@ -14,6 +14,20 @@ export const KEY_CHIP_WIDE_PX = 1600;
 /** Below this width the bar keeps only back, name, menu and Leave table, and the drawer is a sheet (the 1100 px rules of Table.module.css). */
 export const FULL_BAR_PX = 1101;
 
+/** Whether the window matches a media query; false where the browser has no matchMedia (jsdom). */
+export function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia(query);
+    const on = (): void => setMatches(media.matches);
+    on();
+    media.addEventListener("change", on);
+    return () => media.removeEventListener("change", on);
+  }, [query]);
+  return matches;
+}
+
 export function useWindowAtLeast(px: number): boolean {
   const [wide, setWide] = useState(() => typeof window === "undefined" || window.innerWidth >= px);
   useEffect(() => {
