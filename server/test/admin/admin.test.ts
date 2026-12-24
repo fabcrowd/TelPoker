@@ -1,9 +1,15 @@
+import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { buildAdminApp } from "../../src/admin/app";
+import { z } from "zod";
+import { AdminActions } from "../../src/admin/actions";
+import { buildAdminApp, postAction } from "../../src/admin/app";
+import type { AdminContext, PageModule } from "../../src/admin/context";
 import { loadAdminEnv } from "../../src/admin/env";
+import { html, render } from "../../src/admin/html";
+import { link, NAV, shell } from "../../src/admin/layout";
 import { alertsOf } from "../../src/admin/page";
 import { adminQueries, DAYS_SHOWN } from "../../src/admin/queries";
 import { readServerStatus, type LiveTable, type Ready, type ServerStatus } from "../../src/admin/serverStatus";
@@ -238,6 +244,103 @@ describe("page", () => {
   });
 });
 
+describe("layout", () => {
+  const nav = [{ id: "a", href: "/admin", label: "Overview" }, { id: "b", href: "/admin/b", label: "B & co" }];
+
+  it("marks the page one is on in the navigation", () => {
+    const page = shell({ title: "T", active: "b", nav, body: html`<h1>x</h1>` });
+    expect(page).toContain('<a href="/admin">Overview</a>');
+    expect(page).toContain('<a href="/admin/b" aria-current="page">B &amp; co</a>');
+    expect(page).toContain("<title>T</title>");
+  });
+
+  it("starts with the overview alone, and shows it on the overview", async () => {
+    expect(NAV.map((entry) => entry.href)).toEqual(["/admin", "/admin/players", "/admin/ecosystem", "/admin/chat", "/admin/actions"]);
+    const app = buildAdminApp({ db, password: PASSWORD, serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => healthy });
+    expect((await app.inject({ url: "/admin", headers: { authorization } })).body).toContain('<a href="/admin" aria-current="page">Overview</a>');
+  });
+
+  it("escapes a link", () => {
+    expect(render(link("/a?x=1&y=2", "<x>"))).toBe('<a href="/a?x=1&amp;y=2">&lt;x&gt;</a>');
+  });
+});
+
+describe("page modules and actions", () => {
+  const ORIGIN = "https://site.example";
+  const base = { password: PASSWORD, serverUrl: "http://unused", houseBots: new Set([BOT]), serverStatus: async () => healthy, now: () => 1234 };
+
+  const noting = (runs: string[]): PageModule => (app, ctx) =>
+    postAction(app, ctx, {
+      path: "/admin/note",
+      body: z.object({ id: z.uuid(), note: z.string().max(20) }),
+      handle: async (req, { id, note }) => {
+        await ctx.actions?.run({ id, operator: ctx.operator(req), kind: "note", target: addr(1), detail: note }, async () => void runs.push(note));
+        return "/admin?noted=1";
+      },
+    });
+
+  const send = (app: ReturnType<typeof buildAdminApp>, origin: string | undefined, payload: string, login = authorization) =>
+    app.inject({ method: "POST", url: "/admin/note", headers: { authorization: login, "content-type": "application/x-www-form-urlencoded", ...(origin === undefined ? {} : { origin }) }, payload });
+
+  it("hands every module the context after the built-in routes", async () => {
+    const seen: AdminContext[] = [];
+    const app = buildAdminApp({
+      ...base,
+      db,
+      modules: [
+        (instance, ctx) => {
+          seen.push(ctx);
+          instance.get("/admin/who", async (req) => ({ who: ctx.operator(req), built: instance.hasRoute({ method: "GET", url: "/admin" }) }));
+        },
+        (_instance, ctx) => void seen.push(ctx),
+      ],
+    });
+    const who = async (name: string) => (await app.inject({ url: "/admin/who", headers: { authorization: basic(name, PASSWORD) } })).json();
+    expect(await who("Owner1")).toEqual({ who: "Owner1", built: true });
+    expect(await who("")).toEqual({ who: "operator", built: true });
+    const [ctx, other] = seen;
+    expect(other).toBe(ctx);
+    expect([ctx?.actions, ctx?.webOrigin, ctx?.now(), ctx?.db === db]).toEqual([null, null, 1234, true]);
+    expect([...(ctx?.houseBots ?? [])]).toEqual([BOT]);
+    expect(await ctx?.status()).toEqual(healthy);
+    expect((await ctx?.queries.players("alice"))?.map((p) => p.username)).toEqual(["Alice"]);
+  });
+
+  it("passes the reader of a player's chain state on to the modules", async () => {
+    const playerChain = async () => ({ sessionKey: null, sessionKeyExpiry: null, flags: 0, paused: false });
+    let got: AdminContext["playerChain"];
+    const app = buildAdminApp({ ...base, db, playerChain, modules: [(_instance, ctx) => void (got = ctx.playerChain)] });
+    await app.ready();
+    expect(got).toBe(playerChain);
+  });
+
+  it("has no action route without actions", async () => {
+    const app = buildAdminApp({ ...base, db, modules: [noting([])] });
+    expect((await send(app, ORIGIN, `id=${randomUUID()}&note=x`)).statusCode).toBe(404);
+  });
+
+  it("refuses another origin and a bad form, and runs a form sent twice once", async () => {
+    const own = await freshDb();
+    const log = new AdminActions(own);
+    const runs: string[] = [];
+    const app = buildAdminApp({ ...base, db: own, actions: { log, webOrigin: ORIGIN }, modules: [noting(runs)] });
+    const payload = `id=${randomUUID()}&note=hello`;
+
+    for (const origin of [undefined, "null", "https://evil.example", `${ORIGIN}.evil.example`]) expect((await send(app, origin, payload)).statusCode).toBe(403);
+    for (const bad of ["", "note=hello", "id=1&note=hello", `id=${randomUUID()}&note=${"a".repeat(21)}`]) expect((await send(app, ORIGIN, bad)).statusCode).toBe(400);
+    expect((await send(app, ORIGIN, payload, basic("admin", "wrong"))).statusCode).toBe(401);
+    expect(runs).toEqual([]);
+
+    for (let i = 0; i < 2; i++) {
+      const res = await send(app, ORIGIN, payload);
+      expect([res.statusCode, res.headers.location]).toEqual([303, "/admin?noted=1"]);
+    }
+    expect(runs).toEqual(["hello"]);
+    expect(await log.list(null, 10)).toMatchObject([{ operator: "admin", kind: "note", detail: "hello" }]);
+    await own.close();
+  });
+});
+
 describe("alerts", () => {
   const totals = { claimsStuck: 0, claimsFailed: 0 } as never;
   const data = { totals, found: 0, players: [], claims: [], days: [] };
@@ -295,17 +398,50 @@ describe("settings", () => {
   it("asks Postgres for read-only transactions", () => {
     expect(new URL(loadAdminEnv({ DATABASE_URL: "postgres://u:p@h:5432/d", ADMIN_PASSWORD: PASSWORD }).databaseUrl).searchParams.get("options")).toBe("-c default_transaction_read_only=on");
   });
+  it("turns actions on for a usable site origin, with a connection that may write and no gift key", () => {
+    const load = (WEB_ORIGIN?: string) => loadAdminEnv({ DATABASE_URL: "postgres://u:p@h:5432/d", ADMIN_PASSWORD: PASSWORD, WEB_ORIGIN });
+    expect(load(" https://site.example/path ")).toMatchObject({ gifts: null, actions: { databaseUrl: "postgres://u:p@h:5432/d", webOrigin: "https://site.example" } });
+    for (const origin of [undefined, "", "site.example", "ftp://site.example"]) expect(load(origin).actions).toBeNull();
+  });
 });
 
 describe("separation", () => {
   const read = (path: string): string => readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
 
-  it("imports nothing of the dealer, the relayer, the claim, the bots or the server's config", () => {
+  /** Every .ts file under src/admin, by its path from src, with its text. */
+  const adminFiles = (): { file: string; text: string }[] => {
     const dir = fileURLToPath(new URL("../../src/admin", import.meta.url));
-    const imports = readdirSync(dir).flatMap((f) => [...readFileSync(join(dir, f), "utf8").matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1] as string));
-    const allowed = /^(\.\/\w+|\.\.\/db(\/types)?|fastify|zod|viem(\/accounts)?|node:crypto|\.\.\/faucet\/wallet|\.\.\/table\/viemTransport|@telcoinpoker\/shared)$/;
+    return readdirSync(dir, { recursive: true, encoding: "utf8" })
+      .filter((f) => f.endsWith(".ts"))
+      .map((f) => ({ file: posix.join("admin", f.replaceAll("\\", "/")), text: readFileSync(join(dir, f), "utf8") }));
+  };
+
+  /** Whether the file (a path from src) may import this. A relative import is judged by where it leads. */
+  const mayImport = (file: string, specifier: string): boolean => {
+    if (!specifier.startsWith(".")) return /^(fastify|zod|viem(\/accounts)?|node:crypto|@telcoinpoker\/shared)$/.test(specifier);
+    const target = posix.join(posix.dirname(file), specifier);
+    return target.startsWith("admin/") || ["db", "db/types", "faucet/wallet", "table/viemTransport", "stats/ratios"].includes(target);
+  };
+
+  it("judges an import by where it leads", () => {
+    const from = "admin/players/x.ts";
+    for (const ok of ["../layout", "./profile", "../../db", "../../db/types", "../../stats/ratios", "zod"]) expect([ok, mayImport(from, ok)]).toEqual([ok, true]);
+    for (const no of ["../../table/relayer", "../../table/dealer", "../../config", "../../db/pg", "../../bot/main", "pg", "node:fs"]) expect([no, mayImport(from, no)]).toEqual([no, false]);
+    expect(mayImport("admin/x.ts", "../table/relayer")).toBe(false);
+  });
+
+  it("imports nothing of the dealer, the relayer, the claim, the bots or the server's config", () => {
+    const imports = adminFiles().flatMap(({ file, text }) => [...text.matchAll(/(?:\bfrom\s+|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => ({ file, specifier: m[1] as string })));
     expect(imports.length).toBeGreaterThan(10);
-    expect(imports.filter((i) => !allowed.test(i))).toEqual([]);
+    expect(imports.filter(({ file, specifier }) => !mayImport(file, specifier))).toEqual([]);
+  });
+
+  it("writes to no table but its own and the few that its actions are about", () => {
+    const writes = /\b(?:insert\s+into|delete\s+from|update(?=\s+(?:only\s+)?[\w."${}]+(?:\s+(?:as\s+)?\w+)?\s+set\b)(?:\s+only)?|(?:create|alter|drop)\s+table(?:\s+if(?:\s+not)?\s+exists)?|drop\s+(?:index|view|schema|type|function)(?:\s+if\s+exists)?|truncate(?:\s+table)?(?=\s+[a-z_$]))\s+([\w."${}]+)/gi;
+    const allowed = /^(admin_gifts|admin_actions|chat_mutes|chat_messages|sessions|players|faucet_claims|admin_chain_\w*)$/;
+    const tables = adminFiles().flatMap(({ file, text }) => [...text.matchAll(writes)].map((m) => ({ file, table: m[1] as string })));
+    expect([...new Set(tables.map((t) => t.table))].sort()).toEqual(expect.arrayContaining(["admin_actions", "admin_gifts"]));
+    expect(tables.filter((t) => !allowed.test(t.table))).toEqual([]);
   });
 
   it("publishes no port, holds no key of the game server, and gets only its own path from Caddy", () => {

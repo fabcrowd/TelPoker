@@ -1,13 +1,15 @@
 // The private dashboard at telcoinpoker.com/admin (web/next.config.ts and infra/Caddyfile forward it here). Every request except
-// the health check needs the operator's password. It reads the database, the server's public routes and balances on the chain. The one thing it can do is give
-// test TEL to a registered player (gifts.ts).
+// the health check needs the operator's password. It reads the database, the server's public routes and balances on the chain. Of its own it can do one thing: give
+// test TEL to a registered player (gifts.ts). Page modules add their pages here, and their actions through postAction.
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
-import Fastify, { LogController, type FastifyInstance, type FastifyServerOptions } from "fastify";
+import Fastify, { LogController, type FastifyInstance, type FastifyRequest, type FastifyServerOptions } from "fastify";
 import { ADIRI_DISPLAY_UNIT, parseUnitAmount } from "@telcoinpoker/shared";
 import { z } from "zod";
 import type { Db } from "../db/types";
+import type { AdminActions } from "./actions";
 import { SCRIPT, STYLE } from "./assets";
 import type { BalanceReader } from "./balances";
+import type { AdminContext, PageModule } from "./context";
 import { GiftError, type Gifts } from "./gifts";
 import { dashboard, giftPage, type GiftSummary, type Snapshot } from "./page";
 import { adminQueries } from "./queries";
@@ -24,6 +26,13 @@ export interface AdminAppDeps {
   balances?: BalanceReader;
   /** Omitted when giving chips is off. `webOrigin` is the only page that may send the form. */
   gifting?: { gifts: Gifts; webOrigin: string };
+  /** Omitted when actions are off. `webOrigin` is the only page that may send their forms. */
+  actions?: { log: AdminActions; webOrigin: string };
+  /** Omitted when a player's chain state is not shown. */
+  playerChain?: AdminContext["playerChain"];
+  /** Omitted when the contracts' holdings are not shown. */
+  systemChips?: AdminContext["systemChips"];
+  modules?: readonly PageModule[];
   logger?: FastifyServerOptions["logger"];
   now?: () => number;
   /** Replaces the call to the game server (tests). */
@@ -40,7 +49,7 @@ const WRONG_TRIES = 20;
 const WRONG_WINDOW_MS = 10 * 60_000;
 const MAX_SEARCH = 64;
 const MAX_PAGE = 100_000;
-const BODY_LIMIT_BYTES = 1024;
+const BODY_LIMIT_BYTES = 4096;
 const addressSchema = z.string().regex(/^0x[0-9a-fA-F]{40}$/).transform((a) => a.toLowerCase());
 const giftBody = z.object({ id: z.uuid(), chips: z.string().max(30) });
 const HEADERS = {
@@ -64,7 +73,30 @@ function sentLogin(header: string | undefined): { username: string; password: st
   return colon < 0 ? null : { username: pair.slice(0, colon), password: pair.slice(colon + 1) };
 }
 
-export function buildAdminApp({ db, username = "", password, serverUrl, houseBots, balances, gifting, logger, now = Date.now, serverStatus }: AdminAppDeps): FastifyInstance {
+const sentFrom = (req: FastifyRequest, origin: string | null): boolean => origin !== null && req.headers.origin === origin;
+
+export interface ActionRoute<S extends z.ZodType> {
+  /** The full path, such as /admin/players/note. */
+  path: string;
+  /** The form's fields. Every action form carries a hidden `id` (a uuid) for AdminActions.run. */
+  body: S;
+  /** Does the work through ctx.actions.run and gives the path to send the browser to. */
+  handle(req: FastifyRequest, data: z.output<S>): Promise<string>;
+}
+
+/** Every operator action of a page module goes through here. Without actions the route does not exist. */
+export function postAction<S extends z.ZodType>(app: FastifyInstance, ctx: AdminContext, { path, body, handle }: ActionRoute<S>): void {
+  if (ctx.actions === null) return;
+  app.post(path, async (req, reply) => {
+    // As with the gift form: the browser adds the password to a form of any site.
+    if (!sentFrom(req, ctx.webOrigin)) return reply.code(403).type("text/plain").send("Forbidden.");
+    const data = body.safeParse(req.body);
+    if (!data.success) return reply.code(400).type("text/plain").send("Invalid form.");
+    return reply.redirect(await handle(req, data.data), 303);
+  });
+}
+
+export function buildAdminApp({ db, username = "", password, serverUrl, houseBots, balances, gifting, actions, playerChain, systemChips, modules = [], logger, now = Date.now, serverStatus }: AdminAppDeps): FastifyInstance {
   const app = Fastify({
     logger: logger ?? false,
     bodyLimit: BODY_LIMIT_BYTES,
@@ -149,7 +181,7 @@ export function buildAdminApp({ db, username = "", password, serverUrl, houseBot
 
     app.post(`${BASE}/gift`, async (req, reply) => {
       // The browser adds the password to a form of any site, so the password alone does not show that the operator meant it.
-      if (req.headers.origin !== webOrigin) return reply.code(403).type("text/plain").send("Forbidden.");
+      if (!sentFrom(req, webOrigin)) return reply.code(403).type("text/plain").send("Forbidden.");
       const to = target(req.query);
       const body = giftBody.safeParse(req.body);
       if (to === null || !body.success) return reply.code(400).type("text/plain").send("Invalid form.");
@@ -170,5 +202,20 @@ export function buildAdminApp({ db, username = "", password, serverUrl, houseBot
   app.get(`${BASE}/style.css`, async (_req, reply) => reply.type("text/css; charset=utf-8").send(STYLE));
   app.get(`${BASE}/app.js`, async (_req, reply) => reply.type("text/javascript; charset=utf-8").send(SCRIPT));
   app.get("/healthz", async () => ({ ok: true }));
+
+  const ctx: AdminContext = {
+    db,
+    queries,
+    houseBots,
+    balances,
+    playerChain,
+    systemChips,
+    status,
+    now,
+    actions: actions?.log ?? null,
+    webOrigin: actions?.webOrigin ?? null,
+    operator: (req) => sentLogin(req.headers.authorization)?.username || "operator",
+  };
+  for (const module of modules) module(app, ctx);
   return app;
 }

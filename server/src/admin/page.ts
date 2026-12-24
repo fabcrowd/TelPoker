@@ -1,8 +1,8 @@
 // The dashboard page, drawn on the server from one snapshot.
-import { ADIRI_DISPLAY_UNIT, formatTel, formatUnitAmount } from "@telcoinpoker/shared";
 import type { Held } from "./balances";
 import { GIFTS_SHOWN, MAX_GIFT_WEI, type GiftRow, type GiftState } from "./gifts";
-import { html, render, type Html } from "./html";
+import { html, type Html } from "./html";
+import { amount, chips, count, grid, NAV, shell, tel, tile, when } from "./layout";
 import { CLAIM_LIMIT, DAYS_SHOWN, PLAYERS_PER_PAGE, type ClaimRow, type ClaimState, type DayRow, type PlayerRow, type Totals } from "./queries";
 import type { LiveTable, ServerStatus } from "./serverStatus";
 
@@ -29,13 +29,7 @@ export interface GiftSummary {
 }
 
 type Level = "warn" | "bad";
-const TEL_DIGITS = 4;
 const SLOW_GIFT_MS = 10 * 60_000;
-
-const tel = (wei: string): string => `${formatTel(BigInt(wei), TEL_DIGITS)} TEL`;
-const chips = (wei: string): string => formatUnitAmount(BigInt(wei), ADIRI_DISPLAY_UNIT);
-const count = (n: number): string => n.toLocaleString("en-US");
-const when = (at: Date | null): string => (at === null ? "never" : at.toISOString().slice(0, 16).replace("T", " "));
 
 const FEW_CLAIMS = 20;
 
@@ -83,9 +77,6 @@ const alertList = (s: Snapshot): Html => {
   return html`<ul class="alerts">${alerts.map((a) => html`<li><strong class="${a.level}">▲ ${LEVEL_NAME[a.level]}:</strong> ${a.text}</li>`)}</ul>`;
 };
 
-const tile = (label: string, value: string, note: string): Html =>
-  html`<div><dt>${label}</dt><dd class="value">${value}</dd><dd class="muted">${note}</dd></div>`;
-
 function tiles({ server, data, gifts }: Snapshot): Html {
   const { ready, tables } = server;
   const left = claimsLeft(server);
@@ -102,9 +93,6 @@ function tiles({ server, data, gifts }: Snapshot): Html {
     ${tile("Faucet", ready?.faucetBalanceWei ? tel(ready.faucetBalanceWei) : "–", [left === null ? "" : `enough for ${count(left)} claims, `, t ? `${count(t.claims)} so far` : "no answer"].join(""))}
   </dl>`;
 }
-
-const grid = (head: Html, rows: readonly Html[], columns: number, empty: string): Html =>
-  html`<div class="scroll"><table><thead><tr>${head}</tr></thead><tbody>${rows.length > 0 ? rows : html`<tr><td colspan="${columns}">${empty}</td></tr>`}</tbody></table></div>`;
 
 const seatText = (t: LiveTable): string =>
   t.seats.length === 0 ? "empty" : t.seats.map((s) => `${s.username}${s.bot ? " (bot)" : ""} ${chips(s.stack)}`).join(" · ");
@@ -139,7 +127,6 @@ function atTables(tables: LiveTable[] | null): ReadonlyMap<string, bigint> | nul
   return sums;
 }
 
-const amount = (wei: bigint | undefined): string => (wei === undefined ? "–" : chips(wei.toString()));
 const giftUrl = (address: string): string => `/admin/gift?to=${address}`;
 
 function playersView({ data, houseBots, held, server, gifts }: Snapshot): Html {
@@ -194,13 +181,8 @@ const claimsView = (claims: readonly ClaimRow[]): Html =>
     "Nobody has claimed yet.",
   );
 
-const shell = (title: string, body: Html): string => render(html`<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title><link rel="stylesheet" href="/admin/style.css"><script src="/admin/app.js" defer></script></head>
-<body><main>${body}</main></body></html>`);
-
 export function dashboard(s: Snapshot): string {
-  return shell("TelcoinPoker admin", html`
+  return shell({ title: "TelcoinPoker admin", active: "overview", nav: NAV, body: html`
 <header><h1>TelcoinPoker admin</h1><p class="muted" id="updated" data-live>Updated ${s.at.toISOString().slice(0, 19).replace("T", " ")} UTC, refreshes every 15 seconds.</p>
 <p class="bad" id="refresh" role="status"></p></header>
 <section id="alerts" data-live>${alertList(s)}</section>
@@ -211,7 +193,7 @@ export function dashboard(s: Snapshot): string {
 <div id="players" data-live>${playersView(s)}${pager(s)}</div></section>
 ${s.gifts !== null && html`<section><h2>Chips given</h2><div id="gifts" data-live>${giftsView(s.gifts.rows)}</div><p class="muted">The newest ${GIFTS_SHOWN}.</p></section>`}
 <section><h2>Last ${DAYS_SHOWN} days</h2><div id="days" data-live>${daysView(s.data?.days ?? [])}</div><p class="muted">House bots are not counted as people.</p></section>
-<section><h2>Test-TEL claims</h2><div id="claims" data-live>${claimsView(s.data?.claims ?? [])}</div><p class="muted">The newest ${CLAIM_LIMIT}.</p></section>`);
+<section><h2>Test-TEL claims</h2><div id="claims" data-live>${claimsView(s.data?.claims ?? [])}</div><p class="muted">The newest ${CLAIM_LIMIT}.</p></section>` });
 }
 
 export interface GiftPage {
@@ -225,7 +207,7 @@ export interface GiftPage {
 }
 
 export function giftPage({ player, held, gifts, formId, error }: GiftPage): string {
-  return shell(`Give chips to ${player.username}`, html`
+  return shell({ title: `Give chips to ${player.username}`, active: "overview", nav: NAV, body: html`
 <header><h1>Give chips to ${player.username}</h1><p><a href="/admin">Back to the dashboard</a></p><p class="bad" id="refresh" role="status"></p></header>
 <section><p class="mono">${player.address}</p>
 <p id="held" data-live>In wallet: ${amount(held?.wallet)} chips. In lobby: ${amount(held?.lobby)} chips. The gift wallet holds ${amount(gifts.balanceWei ?? undefined)} chips.</p></section>
@@ -234,5 +216,5 @@ export function giftPage({ player, held, gifts, formId, error }: GiftPage): stri
 <label for="chips">Chips, at most ${amount(MAX_GIFT_WEI)}</label><input id="chips" name="chips" inputmode="decimal" autocomplete="off" maxlength="30" required>
 <button>Give chips</button></form>
 <p class="muted">The chips go to the player's own wallet, and the player adds them to the lobby. A gift cannot be taken back.</p></section>
-<section><h2>Given to ${player.username}</h2><div id="gifts" data-live>${giftsView(gifts.rows)}</div></section>`);
+<section><h2>Given to ${player.username}</h2><div id="gifts" data-live>${giftsView(gifts.rows)}</div></section>` });
 }
