@@ -14,6 +14,7 @@ export const NAV: readonly NavEntry[] = [
   { id: "overview", href: "/admin", label: "Overview" },
   { id: "players", href: "/admin/players", label: "Players" },
   { id: "ecosystem", href: "/admin/ecosystem", label: "Ecosystem" },
+  { id: "chain", href: "/admin/chain", label: "Chain" },
   { id: "chat", href: "/admin/chat", label: "Chat" },
   { id: "log", href: "/admin/actions", label: "Log" },
 ];

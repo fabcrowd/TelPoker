@@ -255,7 +255,7 @@ describe("layout", () => {
   });
 
   it("starts with the overview alone, and shows it on the overview", async () => {
-    expect(NAV.map((entry) => entry.href)).toEqual(["/admin", "/admin/players", "/admin/ecosystem", "/admin/chat", "/admin/actions"]);
+    expect(NAV.map((entry) => entry.href)).toEqual(["/admin", "/admin/players", "/admin/ecosystem", "/admin/chain", "/admin/chat", "/admin/actions"]);
     const app = buildAdminApp({ db, password: PASSWORD, serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => healthy });
     expect((await app.inject({ url: "/admin", headers: { authorization } })).body).toContain('<a href="/admin" aria-current="page">Overview</a>');
   });
