@@ -2,6 +2,10 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Fix (2026-12-23): three phone defects of the table page
+
+- [x] The sign-in card left the felt, a spectator's action area is as tall as its content, and a phone on its side has its own low table with the controls in a column (`web/e2e/table-phone.spec.ts`; the fork run also measures a watching page at 844x390)
+
 ## Fix (owner, 2026-12-23): a long chat message cuts off the phone's table
 
 - [x] A long newest message widened the table's main column past a phone's screen; the column is now bound (`.main` in `Table.module.css`), with an E2E test (`web/e2e/chat-long.spec.ts`) and a layout check of the sides (`layoutCheck.ts`)

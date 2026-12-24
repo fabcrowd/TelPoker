@@ -3,6 +3,9 @@ import type { Locator, Page } from "@playwright/test";
 /** The phone the runs open: a Playwright browser context with touch. */
 export const PHONE_CONTEXT = { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true } as const;
 export const PHONE_SPECTATOR = "phone-spectator";
+/** The same phone on its side, for a second watching page. */
+export const PHONE_LANDSCAPE_CONTEXT = { ...PHONE_CONTEXT, viewport: { width: 844, height: 390 } } as const;
+export const PHONE_LANDSCAPE_SPECTATOR = "phone-spectator-landscape";
 /** The open table's bot that plays on the phone. Not player0: the film follows that one at a desktop size. */
 export const PHONE_BOT_INDEX = 1;
 

@@ -26,12 +26,17 @@ export interface PageReading {
   viewport: Rect;
   stage: Rect | null;
   items: RawItem[];
-  /** What the phone rules look at; null on a wider window or without the stage. */
+  /** What the phone rules look at; null on a window wider than any phone, or without the stage. */
   phone?: PhoneReading | null;
 }
 
-/** The phone rules run on a window up to this wide. */
+/** The phone rules run on a window up to this wide, and on a phone on its side: up to this low and narrower than the page's desktop layout. */
 export const PHONE_MAX_WIDTH_PX = 480;
+export const FLAT_MAX_HEIGHT_PX = 500;
+export const FLAT_MAX_WIDTH_PX = 899;
+
+/** Pure: whether the phone rules judge a window of this size. */
+export const isPhoneWindow = (width: number, height: number): boolean => width <= PHONE_MAX_WIDTH_PX || (width <= FLAT_MAX_WIDTH_PX && height <= FLAT_MAX_HEIGHT_PX);
 /** The smallest hit area of a button on a phone, and the rounding it may miss it by. */
 export const MIN_HIT_PX = 44;
 const HIT_TOLERANCE_PX = 0.5;
@@ -240,7 +245,7 @@ const COLLECT_JS = `(() => {
     return { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth, containers, controls, texts, band, sheetOpen: q('table-drawer')?.getAttribute('data-open') === 'true' };
   };
 
-  return { viewport: { x: 0, y: 0, w: vw, h: vh }, stage: stageEl ? rectOf(stageEl) : null, items, phone: stageEl && vw <= ${PHONE_MAX_WIDTH_PX} ? phoneReading() : null };
+  return { viewport: { x: 0, y: 0, w: vw, h: vh }, stage: stageEl ? rectOf(stageEl) : null, items, phone: stageEl && vw <= ${FLAT_MAX_WIDTH_PX} ? phoneReading() : null };
 })()`;
 
 /** Pure: the items the rules look at: those with a size, not hidden, not near transparent, and touching the viewport. */
@@ -264,7 +269,7 @@ export const sidewaysOut = (rect: Rect, viewport: Rect): number => Math.max(view
 /** Pure: the rules of a phone page: no sideways scroll, hit areas, text size, the action controls on screen, the action area clear of the stage. */
 function phoneProblemsOf(reading: PageReading, moment: string): LayoutProblem[] {
   const { phone, viewport, stage } = reading;
-  if (phone == null) return [];
+  if (phone == null || !isPhoneWindow(viewport.w, viewport.h)) return [];
   const problems: LayoutProblem[] = [];
   const report = (rule: string, a: string, rectA: Rect, b: string, rectB: Rect, detail: string): void => void problems.push({ rule: `phone: ${rule}`, a, b, rectA, rectB, moment, detail });
   if (phone.scrollWidth > phone.clientWidth + OVERFLOW_TOLERANCE_PX) {

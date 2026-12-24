@@ -20,6 +20,7 @@ import { exactLabel } from "../../lib/table/amounts";
 import { needsRenewal } from "../../lib/table/sessionKey";
 import { unitName } from "../../lib/unit";
 import { useTableSettings } from "../../lib/table/settings";
+import { FLAT_QUERY } from "../../lib/table/layout";
 import { heldForOthers } from "../../lib/table/topUp";
 import { newClaimId, takeableSeats } from "../../lib/table/seatClaim";
 import type { Signer } from "../../lib/table/signing";
@@ -136,6 +137,8 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("cashier");
   const fullBar = useWindowAtLeast(FULL_BAR_PX);
   const [portrait, setPortrait] = useState(false);
+  // A phone on its side.
+  const [flat, setFlat] = useState(false);
   const { settings, update } = useTableSettings();
   const { muted, toggleMuted } = useMuted(settings, update);
   const notifyRef = useRef<(text: string) => void>(() => undefined);
@@ -146,7 +149,14 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     const onChange = (): void => setPortrait(query.matches);
     onChange();
     query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
+    const flatQuery = window.matchMedia(FLAT_QUERY);
+    const onFlat = (): void => setFlat(flatQuery.matches);
+    onFlat();
+    flatQuery.addEventListener("change", onFlat);
+    return () => {
+      query.removeEventListener("change", onChange);
+      flatQuery.removeEventListener("change", onFlat);
+    };
   }, []);
 
   const session = useWalletSession(config, initialMe, remembered);
@@ -494,6 +504,26 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
       {switchButton()}
     </span>
   ) : null;
+  // On a phone the sign-in card would lie over the felt, so its content stands in the action area instead.
+  const needsAccountStep = !noTable && !walletOnly && (!session.me || !session.me.profile || !session.chainOk);
+  const accountStep =
+    !portrait || !needsAccountStep ? null : !session.me && remembered ? (
+      <span className={styles.pickBar}>
+        <span>Connect your wallet to leave the table or withdraw.</span>
+        {signInButton("Connect your wallet")}
+      </span>
+    ) : !session.me ? (
+      <span className={styles.signInBar}>
+        <span>{botsWait ? "Sign in to sit; bots join." : "Sign in to take a seat."}</span>
+        <Link href="/login">Sign-in page</Link>
+        {signInButton("Sign in with your wallet")}
+      </span>
+    ) : session.me.profile ? (
+      <span className={styles.pickBar}>
+        Your wallet is not on {session.networkName}.
+        {switchButton()}
+      </span>
+    ) : null;
   // Until the first deposit no seat can be taken. This stays in view after the prompt is dismissed, on every screen size.
   const depositStep = claimFirst
     ? { text: `Get your free ${unitName()} to take a seat.`, button: `Get ${unitName()}` }
@@ -565,10 +595,10 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         )}
       </Ticker>
       <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`} data-testid="table-main">
-        <div>
+        <div className={styles.mainHead}>
           {votes !== null && !noTable ? <VoteBar votes={votes} me={username} onCast={onCastVote} /> : null}
-          {/* The chat line gives way to the vote bar (Votes.module.css). */}
-          {portrait && chatGlance ? (
+          {/* The chat line gives way to the vote bar (Votes.module.css). On a phone on its side the bar's chat button has to do. */}
+          {portrait && !flat && chatGlance ? (
             <div className={chatStyles.ticker}>
               <ChatGlance {...chatGlance} testId="chat-ticker" />
             </div>
@@ -589,7 +619,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
                   canSit={canSit}
                   takeSeats={takeSeats}
                   settings={settings}
-                  layoutName={portrait ? "port" : "land"}
+                  layoutName={flat ? "short" : portrait ? "port" : "land"}
                   nowMs={nowMs}
                   heldSeats={heldForOthers(rawState, username)}
                   onSit={setSitSeat}
@@ -658,7 +688,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
               hidden={cashierOpen}
             />
           ) : null}
-          {!noTable && !walletOnly && !promptInBand && (!session.me || !session.me.profile || !session.chainOk) ? (
+          {!portrait && !promptInBand && needsAccountStep ? (
             <div className={`tp-panel-raised ${styles.prompt}`}>
               {!session.me && remembered ? (
                 <>
@@ -686,10 +716,12 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={mySeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={mySeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
           </Ticker>
         ) : (
-          <footer className={styles.actionArea} />
+          <footer className={styles.actionArea} data-testid={accountStep === null ? undefined : "action-band"}>
+            {accountStep === null ? null : <div className={styles.actionMain}>{accountStep}</div>}
+          </footer>
         )}
         <div className="sr-only" aria-live="polite" data-testid="live-region">
           {state ? announcement(state, mySeat) : ""}

@@ -4,9 +4,9 @@ import {
   portraitBand, potBox, potChipsBox, potSplitBox, remainingPotsBox, resultRowPlan, revealedCards, seatPlateBox, tagBox, tagPlace, textFit, WIN_LIFT, type Box, type Layout, type LayoutName,
 } from "./layout";
 
-const NAMES: LayoutName[] = ["land", "port"];
+const NAMES: LayoutName[] = ["land", "port", "short"];
 const SIZES = ["s", "m", "l"] as const;
-const FITS: Record<LayoutName, number[]> = { land: [MIN_TEXT_FIT.land, 0.72, 0.8, 0.889, 0.923, 1, MAX_STAGE_SCALE], port: [MIN_TEXT_FIT.port, 0.782, 0.88, 0.968, 1.1, MAX_STAGE_SCALE] };
+const FITS: Record<LayoutName, number[]> = { land: [MIN_TEXT_FIT.land, 0.72, 0.8, 0.889, 0.923, 1, MAX_STAGE_SCALE], port: [MIN_TEXT_FIT.port, 0.782, 0.88, 0.968, 1.1, MAX_STAGE_SCALE], short: [MIN_TEXT_FIT.short, 0.819, 0.878, 0.961, 1.1, MAX_STAGE_SCALE] };
 const lifted = (b: Box): Box => ({ ...b, y: b.y - WIN_LIFT, h: b.h + WIN_LIFT });
 const side = (L: Layout, k: number) => L.side[k] ?? "c";
 

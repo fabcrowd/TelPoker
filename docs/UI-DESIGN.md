@@ -518,7 +518,7 @@ Notes on the list. Third-party trackers cannot be barred, because every hand is 
 ## 14. Responsive behaviour
 
 - Pages (lobby, cashier, account) are fluid from 360 px to 1,440 px and beyond. Side columns stack under the main column on a phone. Data tables scroll sideways inside their own box.
-- The table has its own layouts and does not reflow: Seat or Classic view from 900 px wide, Portrait view below. In landscape on a phone the table uses Classic view with the action bar on the right edge.
+- The table has its own layouts and does not reflow: Seat or Classic view from 900 px wide, Portrait view below. In landscape on a phone (below 900 px wide and at most 500 px high) a low, wide version of the Portrait view takes the screen, with the action bar in a column on the right (presets in two rows; no slider under 370 px high). Without a seat the phone's action area is only as tall as its one line and the sign-in button, which stand there instead of on a card over the felt.
 - The phone action area keeps Fold, Call and Raise as three full-width-thirds buttons, 56 px tall, with the presets in one scrolling row above and the slider above that.
 
 ## 15. Notes for the build

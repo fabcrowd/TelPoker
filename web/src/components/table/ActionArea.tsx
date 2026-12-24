@@ -190,7 +190,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
   ) : null;
 
   return (
-    <footer ref={bandRef} className={styles.actionArea} data-testid="action-band" data-my-turn={mine ? "true" : "false"} data-log={portrait ? "none" : band.mode} data-portrait={portrait ? "true" : undefined}>
+    <footer ref={bandRef} className={styles.actionArea} data-testid="action-band" data-seated={me !== undefined ? "true" : undefined} data-my-turn={mine ? "true" : "false"} data-log={portrait ? "none" : band.mode} data-portrait={portrait ? "true" : undefined}>
       <ClockBar deadlineMs={mine && turn ? turnDeadlineMs(turn) : null} totalMs={state.rules.actionSeconds * 1000} />
       {column ? (
         <aside className={styles.bandLeft} data-testid="queue-column">
