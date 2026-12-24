@@ -94,8 +94,8 @@ export async function startAnvil(): Promise<Anvil> {
   };
 }
 
-function artifact(name: string): { abi: Abi; bytecode: Hex } {
-  const json = JSON.parse(readFileSync(join(OUT, `${name}.sol`, `${name}.json`), "utf8")) as { abi: Abi; bytecode: { object: Hex } };
+function artifact(name: string, out: string = OUT): { abi: Abi; bytecode: Hex } {
+  const json = JSON.parse(readFileSync(join(out, `${name}.sol`, `${name}.json`), "utf8")) as { abi: Abi; bytecode: { object: Hex } };
   return { abi: json.abi, bytecode: json.bytecode.object };
 }
 
@@ -114,7 +114,8 @@ export async function newRoles(anvil: Anvil): Promise<Roles> {
 
 /** The admin pass stands apart from the tables' contracts. `issuer` pays for it and holds pass number 1. */
 export async function deployAdminPass(anvil: Anvil, issuer: PrivateKeyAccount): Promise<Address> {
-  const { abi, bytecode } = artifact("AdminPass");
+  // Built apart from the table contracts: `FOUNDRY_PROFILE=pass forge build` in contracts/.
+  const { abi, bytecode } = artifact("AdminPass", join(OUT, "..", "pass", "out"));
   const hash = await anvil.wallet(issuer).deployContract({ abi, bytecode, args: [issuer.address], account: issuer, chain: anvil.chain });
   const receipt = await anvil.publicClient.waitForTransactionReceipt({ hash, pollingInterval: 200 });
   if (receipt.contractAddress == null) throw new Error("AdminPass was not deployed");

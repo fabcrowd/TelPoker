@@ -11,6 +11,15 @@ memory_limit = 1073741824
 gas_limit = 9223372036854775807
 fs_permissions = [{ access = "read", path = "./test/vectors" }, { access = "read-write", path = "./cache" }]
 
+# The admin pass is built apart from the table contracts: `FOUNDRY_PROFILE=pass forge build` and `forge test`.
+# With via_ir, one more source file in the same build changed HandLedger's code by 123 bytes and put it over the
+# EIP-170 limit (Blinds.t.sol, CodeSizeTest), though the file is not imported by it.
+[profile.pass]
+src = "pass/src"
+test = "pass/test"
+out = "pass/out"
+cache_path = "pass/cache"
+
 [fuzz]
 runs = 256
 

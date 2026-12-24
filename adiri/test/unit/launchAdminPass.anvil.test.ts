@@ -89,8 +89,8 @@ describe.skipIf(process.env.ANVIL !== "1")("the admin pass deployment on a local
     expect(record!.address.toLowerCase()).toBe(receipt.contractAddress);
     expect(record!.deploymentBlock).toBe(receipt.blockNumber);
     expect(tool.loadAdminPass(target)).toEqual(record);
-    const { loadContractArtifact } = await import("../../src/table/artifacts.js");
-    const abi: Abi = loadContractArtifact("AdminPass" as Parameters<typeof loadContractArtifact>[0]).abi;
+    const { loadContractArtifact, PASS_OUT_DIR } = await import("../../src/table/artifacts.js");
+    const abi: Abi = loadContractArtifact("AdminPass" as Parameters<typeof loadContractArtifact>[0], PASS_OUT_DIR).abi;
     expect(await client().readContract({ address: record!.address, abi, functionName: "issuer" })).toBe(issuer);
     expect(await client().readContract({ address: record!.address, abi, functionName: "passOf", args: [issuer] })).toBe(1n);
     expect(await tool.adminPassChain(target).readHolders(record!.address)).toEqual({ issuer, holders: [issuer] });

@@ -4,14 +4,14 @@ import { encodeDeployData, getAddress, isAddress, zeroAddress, type Address, typ
 import { z } from "zod";
 import { createReadClient } from "../client.js";
 import { ADIRI } from "../network.js";
-import { loadContractArtifact, type ContractArtifact, type ContractName } from "../table/artifacts.js";
+import { loadContractArtifact, PASS_OUT_DIR, type ContractArtifact, type ContractName } from "../table/artifacts.js";
 import { makeActor, transportFor } from "../table/chain.js";
 import { addressOf } from "../table/keys.js";
 import type { Print } from "./deploy.js";
 import { loadLaunchKey, type KeyName } from "./keys.js";
 import type { LaunchTarget } from "./paths.js";
 
-// The admin pass (contracts/src/AdminPass.sol). Its record stands apart from the tables' deployment record, so that a
+// The admin pass (contracts/pass/src/AdminPass.sol). Its record stands apart from the tables' deployment record, so that a
 // move to new table contracts keeps the passes.
 
 /** An explicit limit, as for the table contracts (GAS in table/config.ts): it bounds the spend. */
@@ -68,7 +68,10 @@ export interface AdminPassChain {
 }
 
 // loadContractArtifact names the table contracts only; it reads any forge artifact by its name.
-const artifact = (): ContractArtifact => loadContractArtifact("AdminPass" as ContractName);
+const artifact = (): ContractArtifact => {
+  if (!existsSync(`${PASS_OUT_DIR}AdminPass.sol/AdminPass.json`)) throw new Error("the admin pass is not built: run `FOUNDRY_PROFILE=pass forge build` in contracts/ first");
+  return loadContractArtifact("AdminPass" as ContractName, PASS_OUT_DIR);
+};
 
 export function adminPassChain(target: Pick<LaunchTarget, "mode">, gasLimit: bigint = DEPLOY_GAS): AdminPassChain {
   const reader = () => createReadClient(target.mode, transportFor(target.mode));
