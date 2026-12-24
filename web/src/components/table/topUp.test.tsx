@@ -326,6 +326,19 @@ describe("after I pressed a way of leaving", () => {
   });
 });
 
+describe("auto top up switched on while the popup is open", () => {
+  it("in another tab: this hold still asks, and nothing is sent without a press", async () => {
+    await show();
+    expect(query("top-up-panel")).not.toBeNull();
+    autoOn();
+    await act(async () => void window.dispatchEvent(new StorageEvent("storage", { key: "tp-table-settings", newValue: localStorage.getItem("tp-table-settings") })));
+    await wait(10_000);
+    expect(settings()).toMatchObject({ autoTopUp: true });
+    expect(send).not.toHaveBeenCalled();
+    expect(query("top-up-panel")).not.toBeNull();
+  });
+});
+
 describe("while the hand that emptied my seat is still on the felt", () => {
   const playing = (): PublicTableState =>
     tableState({ seats: [...seats, carol], hand: { handId: "9", stage: "betting", buttonSeat: 0, street: 0, board: [], pot: "0", betToMatch: "0", turn: null } });

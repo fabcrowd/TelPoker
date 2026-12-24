@@ -116,9 +116,10 @@ export function useTopUp(input: TopUpInput) {
   }, [key, released, left, actions]);
 
   useEffect(() => {
-    if (!auto || !open || hold === null || closed === key || autoTried.current === key || lobby === null) return;
+    if (!open || hold === null || closed === key || autoTried.current === key || lobby === null) return;
+    // Decided once, when the hold opens: Auto top up switched on later, here or in another tab, counts from the next bust.
     autoTried.current = key;
-    if (lobby < amount) return;
+    if (!auto || lobby < amount) return;
     setClosed(key);
     send(hold.seat, amount);
   }, [auto, open, hold, closed, key, lobby, amount, send]);
