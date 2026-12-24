@@ -171,6 +171,10 @@
 .rankHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; color: var(--text); }
 .rankCards { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .rankNow { font-size: 12px; font-weight: 750; color: var(--brass-300); }
+.invite { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; padding: 16px; }
+.invite h2, .invite p { margin: 0; }
+.inviteByHand { display: flex; flex-direction: column; gap: 4px; align-self: stretch; }
+.inviteByHand > input { width: 100%; min-width: 0; }
 
 /* ---------- Drawer and its sections ---------- */
 .drawer { width: 380px; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--ink-800); border-left: 1px solid var(--line); outline: none; }

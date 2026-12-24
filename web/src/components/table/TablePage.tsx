@@ -47,6 +47,7 @@ import { ConnectionCard, connectionPhase } from "./ConnectionCard";
 import { Drawer, type DrawerTab } from "./Drawer";
 import { LiveExits } from "./Exits";
 import { HandRanks } from "./HandRanks";
+import { InviteFriend } from "./InviteFriend";
 import { ActionLog } from "./ActionLog";
 import { MuteButton, useMuted } from "./MuteButton";
 import { NoSuchTable } from "./NoSuchTable";
@@ -817,6 +818,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
           settings: <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} autoTopUpOffered={rawState?.holds !== undefined} />,
           help: (
             <>
+              <InviteFriend table={tableId} />
               {mySeat !== null || (chain !== null && account !== null) ? (
                 <LiveExits chain={chain} tableId={tableId} serverSeated={state === null ? null : mySeat !== null} seedTimeout={state?.rules.seedTimeout ?? null} settleTimeout={state?.rules.settleTimeout ?? null} activity={rawState} onLeaveDirect={onLeaveDirect} onVoid={onVoid} onForceExit={onForceExit} />
               ) : null}

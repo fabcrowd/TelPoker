@@ -206,6 +206,24 @@ describe("the hand kinds in the Help tab", () => {
   });
 });
 
+describe("the invite in the Help tab", () => {
+  afterEach(() => void Reflect.deleteProperty(navigator, "share"));
+
+  it("comes first, and shares the link to this page's table", async () => {
+    const share = vi.fn(async (_data: ShareData) => undefined);
+    Object.defineProperty(navigator, "share", { configurable: true, value: share });
+    await act(async () => {
+      render(<TablePage tableId={3} />);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    press("how-it-works");
+    expect(byId("invite-friend").closest<HTMLElement>("[role=tabpanel]")?.dataset.testid).toBe("drawer-panel-help");
+    expect(byId("invite-friend").compareDocumentPosition(byId("exits")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await act(async () => void fireEvent.click(byId("invite-friend")));
+    expect(share.mock.calls[0]?.[0].url).toBe(`${window.location.origin}/table/3`);
+  });
+});
+
 describe("closing", () => {
   it("returns the focus to the button that opened it, by the close button and by Escape", async () => {
     await show();

@@ -97,6 +97,10 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
         a: <p>The <a href="#tables">table list</a> shows the blinds, the buy-in range and the free seats. Press Sit to open a table. You can watch without taking a seat. Some tables have bots that join when you sit.</p>,
       },
       {
+        q: "How do I play with a friend?",
+        a: <p>Open the table you want, then open the drawer with the Cashier button at the top, or the menu button on a small screen. In the Help tab, press Invite a friend. It shares or copies the link to that table. Your friend can watch at once and sits down after the get-started steps. Both of you pick a free seat at the same table.</p>,
+      },
+      {
         q: "Which hand beats which?",
         a: <HandRanks plain />,
       },

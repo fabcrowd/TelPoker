@@ -189,6 +189,15 @@ describe("the common questions", () => {
     expect(within(ranks).getByTestId("hand-ranks").classList.contains("tp-panel")).toBe(false);
   });
 
+  it("say how to play with a friend, after how to pick a table", async () => {
+    await show(null);
+    const friend = answer("How do I play with a friend?");
+    expect(answer("How do I pick a table?").nextElementSibling).toBe(friend);
+    expect(friend.querySelector("div")?.textContent).toBe(
+      "Open the table you want, then open the drawer with the Cashier button at the top, or the menu button on a small screen. In the Help tab, press Invite a friend. It shares or copies the link to that table. Your friend can watch at once and sits down after the get-started steps. Both of you pick a free seat at the same table.",
+    );
+  });
+
   it("say that a sent move shows dimmed at once", async () => {
     await show(null);
     expect(answer("Why does the table wait after I act?").textContent).toContain("dimmed");
