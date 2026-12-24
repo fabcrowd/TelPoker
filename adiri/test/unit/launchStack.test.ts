@@ -5,7 +5,7 @@ import { FIXED_HEADERS } from "../../../web/src/lib/securityHeaders.js";
 import { cleanStops, isServing, stackSettings, type Readiness } from "../../src/launch/dockerStack.js";
 import { handSteps, timedOutLine, timedOutTurns } from "../../src/launch/handStory.js";
 import { REPO_ROOT } from "../../src/launch/paths.js";
-import { headerCount, headerProblems } from "../../src/launch/webProof.js";
+import { headerCount, headerProblems, secretNames, secretNamesIn } from "../../src/launch/webProof.js";
 import type { ChainLog } from "../../src/table/auditTypes.js";
 
 let index = 0;
@@ -23,6 +23,7 @@ describe("the web app in the stack", () => {
   it("publishes no port, sits on the edge network alone and is not a proxy the server believes", () => {
     expect(service).toContain("image: ${WEB_IMAGE:-${SERVER_IMAGE:?");
     expect(service).not.toMatch(/ports:|env_file|- data/);
+    expect(service).toMatch(/mem_limit: 512m\n(?: {4}#.*\n)* {4}cpu_shares: 256\n/);
     expect(service).toMatch(/networks:\n {6}- edge\n {4}logging/);
     const names = [...(/environment:\n([\s\S]*?)\n {4}# Replaces/.exec(service)?.[1] ?? "").matchAll(/^ {6}(\w+):/gm)].map((m) => m[1]);
     expect(names).toEqual(["NODE_ENV", "NODE_OPTIONS", "API_ORIGIN", "SSR_SHARED_SECRET", "TRUST_EDGE_FORWARDED_FOR"]);
@@ -39,9 +40,16 @@ describe("the web app in the stack", () => {
     expect(workflow).not.toContain("telcoinpoker.com");
   });
 
-  it("gets no second copy of a header from Caddy", () => {
+  it("tells a secret by its name", () => {
+    expect(secretNamesIn('"Env":["NODE_ENV=production"] ARG NEXT_PUBLIC_API_ORIGIN')).toEqual([]);
+    expect(secretNamesIn("ENV SSR_SHARED_SECRET=x\nARG RELAYER_PRIVATE_KEY")).toEqual(["SSR_SHARED_SECRET", "RELAYER_PRIVATE_KEY"]);
+    expect(secretNames(["PATH", "SSR_SHARED_SECRET", "DATABASE_URL", "ADMIN_GIFT_KEY", "POSTGRES_PASSWORD"])).toEqual(["SSR_SHARED_SECRET", "DATABASE_URL", "ADMIN_GIFT_KEY", "POSTGRES_PASSWORD"]);
+  });
+
+  it("gets no second copy of a header from Caddy, and no large request body", () => {
     const site = /\n\{\$WEB_SITE_ADDRESS[^\n]*\{\n([\s\S]*?)\n\}/.exec(file("infra/Caddyfile"))?.[1] ?? "";
     expect(site).toContain("reverse_proxy web:3000");
+    expect(site).toContain("request_body {\n\t\tmax_size 64KB\n\t}");
     for (const name of Object.keys(FIXED_HEADERS)) expect(site).not.toContain(name);
     expect(headerProblems("p", ["X-Frame-Options", "DENY", "x-frame-options", "DENY", "Server", "s"], false)).toContain("p: X-Frame-Options is sent 2 times");
     expect(headerCount(["Server", "s"], "server")).toBe(1);

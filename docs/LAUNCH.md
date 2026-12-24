@@ -213,11 +213,13 @@ The host can serve the web app too, in place of Netlify. The app is in the serve
 
 **What runs.** Caddy serves `WEB_SITE_ADDRESS`: `/admin` goes to the dashboard and everything else to `web:3000`. It sends `WEB_WWW_ADDRESS` on to `WEB_ORIGIN` with the same path. The `web` service publishes no port and has 512 MB of memory at most. Caddy writes each visitor's address into `X-Forwarded-For`, and `TRUST_EDGE_FORWARDED_FOR=1` tells the web app to pass it on to the API, so that the rate limits count visitors one by one. Do not add the web container to the server's `TRUSTED_PROXIES`.
 
+**Memory and processor.** The host has 2 GB of memory and one core. It has a 2 GB swap file at `/swapfile` with `vm.swappiness=10` (set up 2026-12-24), because 2 GB of memory leaves no room for a spike. When both are busy, the table server gets the processor before the web app (`cpu_shares`).
+
 **Build values.** The public origins are written into the app when the image is built. They are in `infra/launch/web.env`, which the "Server image" workflow reads. A change there needs a new image. `SSR_SHARED_SECRET` is not in the image: the `web` service reads it from `infra/.env`.
 
 **First start** on a host that runs without it. The running tables are not touched.
 
-1. Find the newest commit that has an image, with CI green (section 6). On the host: `git pull`.
+1. Find the newest commit that has an image, with CI green (section 6). On the host: `git pull`. Run `docker version` and `docker compose version`: the health check's `start_interval` in the compose file needs Docker Engine 25 and Docker Compose 2.20.2 or newer.
 2. In `infra/.env`, set `WEB_IMAGE=ghcr.io/fabcrowd/telcoinpoker-server:<SHA>`. Leave `WEB_SITE_ADDRESS` and `WEB_WWW_ADDRESS` out for now. An image from before the web app was added cannot run this service.
 3. `dc pull web`
 4. `dc up -d --no-deps web`, then `dc up -d --no-deps --force-recreate caddy`. Open game channels drop and the pages connect again.
@@ -244,18 +246,24 @@ The first answers 200 with a `Content-Security-Policy` header, the second 301 to
 | A | `@` | the VPS's IPv4 address |
 | A | `www` | the VPS's IPv4 address |
 
-Remove the ALIAS (or CNAME) on `@` and the CNAME on `www` that point to Netlify. Add no AAAA record, for the same reason as for `api` (section 4). When `nslookup telcoinpoker.com` and `nslookup www.telcoinpoker.com` show the VPS, set these in `infra/.env` and run `dc up -d --no-deps caddy`:
+Remove the ALIAS (or CNAME) on `@` and the CNAME on `www` that point to Netlify. Add no AAAA record, for the same reason as for `api` (section 4).
+
+**The switch.** From the DNS change until Caddy holds the certificates, https fails for visitors whose resolver already gives them the new address, and HSTS leaves their browsers no http to fall back to. Keep that time short:
+
+1. Change the DNS records first.
+2. Confirm them at the domain's own name servers: `nslookup -type=NS telcoinpoker.com` names them, then `nslookup telcoinpoker.com <name server>` and `nslookup www.telcoinpoker.com <name server>` must show the VPS.
+3. At once, set these in `infra/.env` and run `dc up -d --no-deps caddy`. Other resolvers still give the old address for the record's lifetime (30 minutes today), so most visitors stay on Netlify while Caddy gets the certificates. Recreating Caddy drops the game's WebSockets for a few seconds, so do it between hands.
 
 ```
 WEB_SITE_ADDRESS=telcoinpoker.com
 WEB_WWW_ADDRESS=www.telcoinpoker.com
 ```
 
-Caddy then gets the certificates, and the web app is unreachable over https until it has them. Do not set the two names before DNS points here: every failed try counts against Let's Encrypt's limits. Check `https://telcoinpoker.com`, the `www` redirect, a sign-in and `/admin`, and read `dc logs caddy` if a certificate does not arrive.
+Do not set the two names before DNS points here: every failed try counts against Let's Encrypt's limits. Check `https://telcoinpoker.com`, the `www` redirect, a sign-in and `/admin`, and read `dc logs caddy` if a certificate does not arrive.
 
 **Update the web app alone**, without a restart of the table server: set `WEB_IMAGE` to the new SHA, then `dc pull web` and `dc up -d --no-deps web`. When the web app needs something new from the server, update the server first (section 9). While `WEB_IMAGE` is left out, the web app follows `SERVER_IMAGE`, and an update of the server replaces both.
 
-**Roll back.** Set `WEB_IMAGE` to the earlier SHA and run `dc up -d --no-deps web`.
+**Roll back.** Set `WEB_IMAGE` to the earlier SHA and run `dc up -d --no-deps web`. The first release of the web app on the host has no earlier web image: from it the only way back is Netlify, by DNS (below).
 
 **Go back to Netlify.** At Spaceship, remove the two A records and put back the Netlify records of section 4. In `infra/.env`, remove `WEB_SITE_ADDRESS` and `WEB_WWW_ADDRESS` and run `dc up -d --no-deps caddy`. The API host needs no other change. Netlify keeps its own environment values (section 5), so a change in `infra/launch/web.env` or of `SSR_SHARED_SECRET` must be made there too.
 
@@ -339,9 +347,9 @@ The script refuses while the server runs. The old database stays under another n
 4. If `infra/Caddyfile` changed: `dc restart caddy`. Open game channels drop and the pages connect again.
 5. Check `/readyz`. It can take a while to answer (section 7, step 9).
 
-Netlify deploys the web app from the same push by itself. When the web app needs something new from the server, update the server first.
+With the web app on the host (section 7a), this update moves the server and the web app together, because both run the image that `SERVER_IMAGE` names. To hold the web app on its version, set `WEB_IMAGE` to the SHA it runs before step 2, and remove that line when the web app is to follow the server again. While the site's DNS points to Netlify, visitors get Netlify's copy instead, which it deploys from the same push by itself. When the web app needs something new from the server, update the server first.
 
-**Go back to the version before.** Set `SERVER_IMAGE` to the earlier SHA and run `dc up -d`. Database changes are not undone: the server only adds migrations. If the newer version changed the database in a way the older one cannot use, restore the backup from step 1 as well. On Netlify, open Deploys, pick the earlier one and publish it.
+**Go back to the version before.** Set `SERVER_IMAGE` to the earlier SHA and run `dc up -d`. This takes the web app back too. An image from before the web app joined the image has no web app in it, and `web` would restart in a loop: before you go back further than the first image built after the web app joined the image (the image of the merge commit of that change; the handoff names it), set `WEB_IMAGE` to that image's SHA or a later one. Database changes are not undone: the server only adds migrations. If the newer version changed the database in a way the older one cannot use, restore the backup from step 1 as well. On Netlify, open Deploys, pick the earlier one and publish it.
 
 ## 9a. Moving to a new deployment
 

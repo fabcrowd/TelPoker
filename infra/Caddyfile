@@ -41,6 +41,12 @@
 {$WEB_SITE_ADDRESS:http://web.localhost} {
 	encode
 
+	# The web app takes no uploads. Next holds in memory a request body that passes its proxy (web/src/proxy.ts), and
+	# the container has 512 MB.
+	request_body {
+		max_size 64KB
+	}
+
 	header -Server
 
 	@admin path /admin /admin/*

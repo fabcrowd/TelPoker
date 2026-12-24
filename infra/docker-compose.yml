@@ -118,6 +118,8 @@ services:
       start_period: 60s
       start_interval: 2s
     mem_limit: 512m
+    # The host has one core, and the table server shares it: when both are busy the server (1024) must win.
+    cpu_shares: 256
     cap_drop:
       - ALL
     security_opt:
