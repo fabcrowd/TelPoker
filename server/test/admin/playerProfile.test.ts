@@ -6,6 +6,7 @@ import { buildAdminApp, type AdminAppDeps } from "../../src/admin/app";
 import type { ProfilePlayer, ProfileSection } from "../../src/admin/context";
 import { Gifts } from "../../src/admin/gifts";
 import { html } from "../../src/admin/html";
+import { when } from "../../src/admin/layout";
 import { createPlayerChain, createSystemChips, type PlayerChainReads } from "../../src/admin/players/chainState";
 import { profilePage } from "../../src/admin/players/profile";
 import type { LiveTable, ServerStatus } from "../../src/admin/serverStatus";
@@ -173,6 +174,19 @@ describe("profile page", () => {
     expect(fact(gaps, "Session key")).toBe("could not be read");
     expect(fact(gaps, "Compliance flags")).toBe("could not be read");
     expect(await chain(null)).toContain("could not be read");
+  });
+
+  it("opens when the session key's expiry is beyond any date", async () => {
+    const key = addr(0x5e55);
+    const playerChain = async () => ({ sessionKey: key, sessionKeyExpiry: Number(2n ** 64n - 1n), flags: 0, paused: false });
+    const chain = part(await profile(ALICE, { playerChain }), "On the chain");
+    expect(fact(chain, "Session key")).toContain(key);
+    expect(fact(chain, "Session key")).toContain("never expires");
+    expect(fact(chain, "Money in")).toBe("open");
+  });
+
+  it("shows an invalid time as unknown", () => {
+    expect(when(new Date(NaN))).toBe("unknown");
   });
 
   it("calls the sections in order with the player and the query, and survives one that throws", async () => {

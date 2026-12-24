@@ -15,10 +15,13 @@ const DAY_MS = 86_400_000;
 /** The overview's rule (queries.ts): the current rows and the confirmed ones set aside for a top-up. */
 const ALL_CLAIMS = `(select address, amount_wei, confirmed_at from faucet_claims
   union all select address, amount_wei, confirmed_at from faucet_claims_settled)`;
-/** A person's hands, one row per hand and person. $1 is the house bots. */
-const PLAYED = `(select f.address, (f.ended_at at time zone 'UTC')::date as day from player_hand_facts f
+/**
+ * A person's hands, one row per hand and person. $1 is the house bots. A bound on the time goes in here, on the column
+ * itself, so that its index can serve.
+ */
+const playedSql = (bound = ""): string => `(select f.address, (f.ended_at at time zone 'UTC')::date as day from player_hand_facts f
   join hands h using (hand_id) join players p on p.address = f.address
-  where h.source = 'chain' and f.address <> all($1::text[]))`;
+  where h.source = 'chain' and f.address <> all($1::text[]) ${bound})`;
 const HAND_DAY = "(ended_at at time zone 'UTC')::date";
 
 const isoDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
@@ -49,6 +52,9 @@ async function read(db: Db, houseBots: ReadonlySet<string>, now: number) {
   const todayMs = Date.parse(today);
   const chartDays = Array.from({ length: CHART_DAYS }, (_, i) => isoDay(todayMs - (CHART_DAYS - 1 - i) * DAY_MS));
   const from = chartDays[0] ?? today;
+  /** The first moment of the UTC day `ago` days before today; a negative number is after today. */
+  const dayStart = (ago: number): string => new Date(todayMs - ago * DAY_MS).toISOString();
+  const tomorrow = dayStart(-1);
   // Weeks start on Monday.
   const thisWeek = todayMs - ((new Date(todayMs).getUTCDay() + 6) % 7) * DAY_MS;
   const weeks = Array.from({ length: COHORTS }, (_, i) => thisWeek - (COHORTS - 1 - i) * 7 * DAY_MS);
@@ -61,12 +67,12 @@ async function read(db: Db, houseBots: ReadonlySet<string>, now: number) {
 
   const [totals, played, hands, signups, tables, countries, sizes, returned, gifted] = await Promise.all([
     db.query<Totals>(
-      `with played as ${PLAYED}, per_person as (select address, count(distinct day) as days from played group by address),
+      `with played as ${playedSql()}, per_person as (select address, count(distinct day) as days from played group by address),
          claims as ${ALL_CLAIMS}
        select
-         (select count(distinct address) from played where day = $2::date)::int as "today",
-         (select count(distinct address) from played where day > $2::date - 7 and day <= $2::date)::int as "week",
-         (select count(distinct address) from played where day > $2::date - 30 and day <= $2::date)::int as "month",
+         (select count(distinct address) from ${playedSql("and f.ended_at >= $2::timestamptz and f.ended_at < $5::timestamptz")} d)::int as "today",
+         (select count(distinct address) from ${playedSql("and f.ended_at >= $3::timestamptz and f.ended_at < $5::timestamptz")} w)::int as "week",
+         (select count(distinct address) from ${playedSql("and f.ended_at >= $4::timestamptz and f.ended_at < $5::timestamptz")} m)::int as "month",
          (select count(*) from players where address <> all($1::text[]))::int as "registered",
          (select count(*) from hands where source = 'chain')::int as "hands",
          (select count(*) from players p where p.address <> all($1::text[])
@@ -75,19 +81,19 @@ async function read(db: Db, houseBots: ReadonlySet<string>, now: number) {
          (select count(*) from per_person where days >= 2)::int as "twice",
          (select count(*) from claims)::int as "claims",
          (select coalesce(sum(amount_wei), 0) from claims where confirmed_at is not null)::text as "claimedWei"`,
-      [bots, today],
+      [bots, dayStart(0), dayStart(6), dayStart(29), tomorrow],
     ),
-    byDay(`select to_char(day, 'YYYY-MM-DD') as day, count(distinct address)::int as n from ${PLAYED} f where day >= $2::date group by 1`, [bots, from]),
-    byDay(`select to_char(${HAND_DAY}, 'YYYY-MM-DD') as day, count(*)::int as n from hands where source = 'chain' and ${HAND_DAY} >= $1::date group by 1`, [from]),
+    byDay(`select to_char(day, 'YYYY-MM-DD') as day, count(distinct address)::int as n from ${playedSql("and f.ended_at >= $2::timestamptz")} f group by 1`, [bots, dayStart(CHART_DAYS - 1)]),
+    byDay(`select to_char(${HAND_DAY}, 'YYYY-MM-DD') as day, count(*)::int as n from hands where source = 'chain' and ended_at >= $1::timestamptz group by 1`, [dayStart(CHART_DAYS - 1)]),
     byDay(
       `select to_char((created_at at time zone 'UTC')::date, 'YYYY-MM-DD') as day, count(*)::int as n from players
-       where address <> all($1::text[]) and (created_at at time zone 'UTC')::date >= $2::date group by 1`,
-      [bots, from],
+       where address <> all($1::text[]) and created_at >= $2::timestamptz group by 1`,
+      [bots, dayStart(CHART_DAYS - 1)],
     ),
     db.query<{ table_id: string; n: number }>(
-      `select table_id, count(*)::int as n from hands where source = 'chain' and ${HAND_DAY} > $1::date - ${TABLE_DAYS} and ${HAND_DAY} <= $1::date
+      `select table_id, count(*)::int as n from hands where source = 'chain' and ended_at >= $1::timestamptz and ended_at < $2::timestamptz
        group by table_id order by n desc, table_id`,
-      [today],
+      [dayStart(TABLE_DAYS - 1), tomorrow],
     ),
     db.query<{ country: string; n: number }>(
       "select country, count(*)::int as n from players where address <> all($1::text[]) group by country order by n desc, country",
@@ -103,8 +109,9 @@ async function read(db: Db, houseBots: ReadonlySet<string>, now: number) {
          select address, date_trunc('week', created_at at time zone 'UTC')::date as week from players where address <> all($1::text[])
        )
        select to_char(j.week, 'YYYY-MM-DD') as week, (f.day - j.week) / 7 as k, count(distinct f.address)::int as n
-       from joined j join ${PLAYED} f on f.address = j.address and f.day >= j.week group by 1, 2`,
-      [bots],
+       from joined j join ${playedSql("and f.ended_at >= $2::timestamptz")} f on f.address = j.address and f.day >= j.week group by 1, 2`,
+      // No week that is shown can hold a hand from before the oldest of them.
+      [bots, new Date(thisWeek - (COHORTS - 1) * 7 * DAY_MS).toISOString()],
     ),
     giftedWei(db),
   ]);

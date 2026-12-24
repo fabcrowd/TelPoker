@@ -24,7 +24,11 @@ const TEL_DIGITS = 4;
 export const tel = (wei: string): string => `${formatTel(BigInt(wei), TEL_DIGITS)} TEL`;
 export const chips = (wei: string): string => formatUnitAmount(BigInt(wei), ADIRI_DISPLAY_UNIT);
 export const count = (n: number): string => n.toLocaleString("en-US");
-export const when = (at: Date | null): string => (at === null ? "never" : at.toISOString().slice(0, 16).replace("T", " "));
+export const when = (at: Date | null): string => {
+  if (at === null) return "never";
+  // toISOString throws on an invalid date, and one value must not take a page down.
+  return Number.isNaN(at.getTime()) ? "unknown" : at.toISOString().slice(0, 16).replace("T", " ");
+};
 export const amount = (wei: bigint | undefined): string => (wei === undefined ? "–" : chips(wei.toString()));
 
 export const link = (href: string, text: string): Html => html`<a href="${href}">${text}</a>`;

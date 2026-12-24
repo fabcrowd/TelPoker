@@ -211,6 +211,36 @@ describe("the ecosystem page of other rooms", () => {
     expect(numbers(res.body, "Steps")[1]).toEqual(["Claimed test TEL", "0%", "0"]);
   });
 
+  it("counts 7 and 30 days with today included, to the first and last moment of a UTC day", async () => {
+    const db = await freshDb();
+    const edges = [
+      "2026-12-16T23:59:59.999Z", // the last moment outside the 7 days
+      "2026-12-17T00:00:00Z", // the first inside them
+      "2026-11-23T23:59:59.999Z", // the last moment outside the 30 days
+      "2026-11-24T00:00:00Z", // the first inside them
+    ];
+    for (const [i, at] of edges.entries()) {
+      await player(db, addr(200 + i), `E${i}`, "US", "2026-11-01T00:00:00Z");
+      await hand(db, `e${i}`, "x:1", at, [addr(200 + i)]);
+    }
+    const res = await open(db);
+    await db.close();
+    expect(tileValue(res.body, "Played today")).toBe("0");
+    expect(tileValue(res.body, "Played, last 7 days")).toBe("1");
+    expect(tileValue(res.body, "Played, last 30 days")).toBe("3");
+    expect(numbers(res.body, "Hands per table, last 30 days")).toEqual([["Table 1", "3"]]);
+  });
+
+  it("filters by days on the raw time, so that its index can serve", async () => {
+    const db = await freshDb();
+    const asked: string[] = [];
+    const spy: Db = { ...db, query: (sql: string, params?: unknown[]) => (asked.push(sql), db.query(sql, params)) } as Db;
+    await open(spy);
+    await db.close();
+    expect(asked.length).toBeGreaterThan(5);
+    for (const sql of asked) expect(sql).not.toMatch(/at time zone 'UTC'\)::date\s*[<>=]|\bday\s*(>=|<=|>|<|=)\s*\$/);
+  });
+
   it("puts the countries after the tenth into Other", async () => {
     const db = await freshDb();
     const codes = ["AA", "BB", "CC", "DD", "EE", "FF", "GG", "HH", "II", "JJ", "KK", "LL"];
