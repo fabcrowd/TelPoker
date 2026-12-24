@@ -20,10 +20,12 @@ export interface DeploymentRecord {
 }
 
 /**
- * Revision 2: timeouts in seconds, the per-hand fee, `claimHandFees`. The server of this repo drives revision 2 only,
- * so a run's record without it cannot be resumed or rescued.
+ * Revision 2: timeouts in seconds, the per-hand fee, `claimHandFees`. A run's record of another revision than the
+ * current one cannot be resumed or rescued.
+ * Revision 3: the `removeSeat` guard and the covered short big blind. Its ABI is the one of revision 2, but the
+ * server of this repo now drives revision 3 only.
  */
-export const DEPLOYMENT_REVISION = 2;
+export const DEPLOYMENT_REVISION = 3;
 
 const addressSchema = z.string().refine((v) => isAddress(v), "not an address").transform((v) => getAddress(v));
 const recordSchema = z.object({

@@ -8,7 +8,7 @@ import type { Print } from "./deploy.js";
 import { identityProblems, readIdentity, type OnChainIdentity } from "./identity.js";
 import { loadRecordedKey } from "./keys.js";
 import type { LaunchTarget } from "./paths.js";
-import { loadRecord, updateRecord, type LaunchRecord } from "./record.js";
+import { assertCurrentRevision, loadRecord, updateRecord, type LaunchRecord } from "./record.js";
 
 // Tables added to a deployment that is already live: the config's tables beyond the record's, in order.
 
@@ -59,6 +59,8 @@ const stepLine = (s: TableStep, relayer: string): string =>
 /** From the operator: creates the missing tables with the record's relayer. A dry run reads public chain data only and loads no key. */
 export async function addTables(target: LaunchTarget, config: LaunchConfig, dryRun: boolean, print: Print): Promise<void> {
   const record = loadRecord(target);
+  // An added table is one more for the server to play on.
+  assertCurrentRevision(record);
   const client = createReadClient(target.mode, transportFor(target.mode));
   const block = await client.getBlockNumber({ cacheTime: 0 });
   const chain = await readIdentity(client, { ...record, tables: numbered(config) }, block);

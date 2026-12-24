@@ -6,12 +6,12 @@ import { afterAll, describe, expect, it } from "vitest";
 import { parseFlags, targetOf, telAmount } from "../../src/launch/args.js";
 import { configHash, loadLaunchConfig, operatorNeedWei, parseLaunchConfig, tableInput } from "../../src/launch/config.js";
 import { shortfallMessage } from "../../src/launch/deploy.js";
-import { envFileText, parseEnvFile, serverSettings, writeServerEnv } from "../../src/launch/envFile.js";
+import { envFileText, parseEnvFile, serverSettings, writeEnvFiles, writeServerEnv } from "../../src/launch/envFile.js";
 import { identityProblems, type OnChainIdentity } from "../../src/launch/identity.js";
 import { addMissingKeys, createLaunchKeys, keyFile, keygenLines, LAUNCH_ROLES, loadLaunchKey, loadRecordedKey } from "../../src/launch/keys.js";
 import { flagNames, flagRefusal, parseFlagNames, sweepRefusal } from "../../src/launch/operate.js";
 import { assertKeyDir, defaultLaunchKeyDir, forkTarget, isInside, LAUNCH_CONFIG_FILE, newForkDir, realTarget, REPO_ROOT, type LaunchTarget } from "../../src/launch/paths.js";
-import { assertNotDeployed, deploymentOf, loadRecord, parseRecord, recordText, writeRecord, type LaunchRecord } from "../../src/launch/record.js";
+import { assertNotDeployed, deploymentOf, LAUNCH_TOOL_REVISIONS, loadRecord, parseRecord, recordText, writeRecord, type LaunchRecord } from "../../src/launch/record.js";
 import { ledgerOwes, statusLines, statusProblems, type LaunchStatus } from "../../src/launch/status.js";
 import { rpcUrlFor } from "../../src/mode.js";
 import { ADIRI } from "../../src/network.js";
@@ -35,7 +35,7 @@ const changed = (change: (raw: Raw) => void): string => {
 const table = (raw: Raw): Record<string, unknown> => raw.tables[0] as Record<string, unknown>;
 
 const recordOf = (roles: LaunchRecord["roles"], over: Partial<LaunchRecord> = {}): LaunchRecord => ({
-  network: "adiri", mode: "real", chainId: ADIRI.chainId, revision: 2, configHash: configHash(config), deployedAt: "2026-12-22T12:00:00.000Z", deploymentBlock: 1_234n,
+  network: "adiri", mode: "real", chainId: ADIRI.chainId, revision: 3, configHash: configHash(config), deployedAt: "2026-12-22T12:00:00.000Z", deploymentBlock: 1_234n,
   contracts: { registry: addr(1), vault: addr(2), ledger: addr(3) }, roles, tables: config.tables.slice(0, 1).map((t, i) => ({ id: i + 1, config: t })),
   transactions: [{ kind: "createTable", hash: hash(7) }], ...over,
 });
@@ -189,6 +189,24 @@ describe("the deployment record", () => {
     expect(() => parseRecord(JSON.stringify({ ...raw, revision: 1 }))).toThrow(/revision 1/);
   });
 
+  it("is read for revisions 2 and 3, which have one ABI, and for no other", () => {
+    const raw = JSON.parse(recordText(recordOf(roles))) as Record<string, unknown>;
+    for (const revision of [2, 3]) expect(parseRecord(JSON.stringify({ ...raw, revision })).revision).toBe(revision);
+    for (const revision of [1, 4]) expect(() => parseRecord(JSON.stringify({ ...raw, revision }))).toThrow(new RegExp(`contract revision ${revision}, this code drives revision 3`));
+  });
+
+  it("of the live deployment still parses, before the move at revision 2 and after it at revision 3", () => {
+    expect(LAUNCH_TOOL_REVISIONS).toContain(parseRecord(readFileSync(join(REPO_ROOT, "infra", "launch", "deployment.adiri.json"), "utf8")).revision);
+  });
+
+  it("of revision 2 is kept under its block number when revision 3 is deployed over it", () => {
+    const target = targetIn("move");
+    writeRecord(target, recordOf(roles, { revision: 2 }));
+    writeRecord(target, recordOf(roles, { revision: 3, deploymentBlock: 9_999n }));
+    expect(loadRecord(target)).toMatchObject({ revision: 3, deploymentBlock: 9_999n });
+    expect(parseRecord(readFileSync(target.recordFile.replace(".json", ".1234.json"), "utf8"))).toMatchObject({ revision: 2, deploymentBlock: 1_234n });
+  });
+
   it("is written twice, blocks a second deployment, and keeps the earlier one on --again", () => {
     const target = targetIn("record");
     expect(() => loadRecord(target)).toThrow(/nothing is deployed/);
@@ -264,6 +282,22 @@ describe("the server's env file", () => {
     });
     expect(lines.join("\n")).not.toContain(key.slice(2));
     expect(() => writeServerEnv(target, out, 1n)).toThrow(/refusing to overwrite/);
+  });
+
+  it("is refused for a deployment of revision 2, and written for one of revision 3", () => {
+    const earlier: LaunchTarget = { ...target, recordFile: join(dir, "env-earlier", "deployment.adiri.json"), resultsDir: join(dir, "env-earlier", "results") };
+    writeRecord(earlier, recordOf(addresses, { revision: 2 }));
+    const refused = join(dir, "refused.env");
+    const message = /contract revision 2.*revision 3's rules.*must not be pointed at these contracts.*docs\/LAUNCH\.md section 9a/;
+    expect(() => writeServerEnv(earlier, refused, 1n)).toThrow(message);
+    expect(() => writeEnvFiles(earlier, { botsOut: refused, apiOrigin: "https://api.example.test", webOrigin: "https://example.test" }, 1n)).toThrow(message);
+    expect(existsSync(refused)).toBe(false);
+
+    const current: LaunchTarget = { ...target, recordFile: join(dir, "env-current", "deployment.adiri.json"), resultsDir: join(dir, "env-current", "results") };
+    writeRecord(current, recordOf(addresses, { revision: 3 }));
+    const written = join(dir, "current.env");
+    writeServerEnv(current, written, 1n);
+    expect(existsSync(written)).toBe(true);
   });
 
   it("holds no other launch key", () => {

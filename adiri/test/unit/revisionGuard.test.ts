@@ -20,11 +20,11 @@ const writeRaw = (runId: string, body: Record<string, unknown>): void => {
 };
 
 describe("contract revision of a run's deployment record", () => {
-  it("a record written now carries revision 2", () => {
+  it("a record written now carries revision 3", () => {
     writeDeploymentFile("new-run", { registry: REGISTRY, vault: VAULT, ledger: LEDGER, table: 1, deploymentBlock: 5n }, dir);
-    expect(DEPLOYMENT_REVISION).toBe(2);
+    expect(DEPLOYMENT_REVISION).toBe(3);
     const record = loadDeploymentRecord("new-run", "fork", dir, resultsRoot);
-    expect(record.revision).toBe(2);
+    expect(record.revision).toBe(3);
     expect(revisionRefusal(record, "new-run")).toBeNull();
     expect(loadCurrentDeploymentRecord("new-run", "fork", dir, resultsRoot).ledger.toLowerCase()).toBe(LEDGER);
   });
@@ -37,6 +37,12 @@ describe("contract revision of a run's deployment record", () => {
     expect(message).toContain("cannot drive");
     expect(message).toContain("withdrawable by their owners");
     expect(() => loadCurrentDeploymentRecord("old-run", "fork", dir, resultsRoot)).toThrow(/earlier revision/);
+  });
+
+  it("refuses a run record of revision 2, because a resume plays hands", () => {
+    writeRaw("rev2", { revision: 2 });
+    expect(revisionRefusal(loadDeploymentRecord("rev2", "fork", dir, resultsRoot), "rev2")).toContain("earlier revision");
+    expect(() => loadCurrentDeploymentRecord("rev2", "fork", dir, resultsRoot)).toThrow(/earlier revision/);
   });
 
   it("refuses a record of another revision number too", () => {

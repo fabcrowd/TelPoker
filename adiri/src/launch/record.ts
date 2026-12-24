@@ -36,11 +36,23 @@ export function recordText(record: LaunchRecord): string {
   return text;
 }
 
+/**
+ * The contract revisions whose records the launch tools read. Both have one ABI and these tools play no hand, so the
+ * old deployment is wound down (paused, drained, swept) with this code before the new one is deployed.
+ */
+export const LAUNCH_TOOL_REVISIONS = [2, 3] as const;
+
+/** Refuses what would put the server of this code on contracts whose rules it does not play by. */
+export function assertCurrentRevision(record: Pick<LaunchRecord, "revision">): void {
+  if (record.revision === DEPLOYMENT_REVISION) return;
+  throw new Error(`the deployment record has contract revision ${record.revision}: the server of this code plays hands by revision ${DEPLOYMENT_REVISION}'s rules and must not be pointed at these contracts, deploy again (docs/LAUNCH.md section 9a)`);
+}
+
 /** Pure: a record this code can work with. Refuses another chain and another contract revision. */
 export function parseRecord(text: string): LaunchRecord {
   const record = recordSchema.parse(JSON.parse(text));
   if (record.chainId !== ADIRI.chainId) throw new Error(`the deployment record is for chain ${record.chainId}, the Adiri preset is ${ADIRI.chainId}`);
-  if (record.revision !== DEPLOYMENT_REVISION) throw new Error(`the deployment record has contract revision ${record.revision}, this code drives revision ${DEPLOYMENT_REVISION}`);
+  if (!(LAUNCH_TOOL_REVISIONS as readonly number[]).includes(record.revision)) throw new Error(`the deployment record has contract revision ${record.revision}, this code drives revision ${DEPLOYMENT_REVISION}`);
   return record;
 }
 
