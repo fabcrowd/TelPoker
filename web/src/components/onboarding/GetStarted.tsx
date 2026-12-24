@@ -35,7 +35,7 @@ function OwnReading(props: GetStartedProps & { network: TelcoinNetwork }) {
 }
 
 function Steps({ chainId, me, pickHref, signInHere, network, onboarding }: GetStartedProps & { network: TelcoinNetwork; onboarding: Onboarding }) {
-  const { states, wallet, seatedAt, settled } = onboarding;
+  const { states, wallet, seatedAt, seatHeld, settled } = onboarding;
   // A seated player has most likely finished, and must not see the steps flash by while the facts come in. Anyone else sees them at once.
   if (allDone(states) || (seatedAt !== null && !settled)) return null;
   // Signing in took a wallet, so for a signed-in player its two steps show only when one of them needs something.
@@ -51,7 +51,7 @@ function Steps({ chainId, me, pickHref, signInHere, network, onboarding }: GetSt
         {showNetwork ? <NetworkStep onboarding={onboarding} chainName={network.chainName} /> : null}
         <SignInStep state={states.signIn} wallet={wallet} me={me} chainId={chainId} signInHere={signInHere} />
         <TelStep onboarding={onboarding} signedIn={me !== null} network={network} />
-        <PlayStep state={states.play} seatedAt={seatedAt} pickHref={pickHref} ready={states.signIn === "done" && states.tel === "done"} />
+        <PlayStep state={states.play} seatedAt={seatedAt} seatHeld={seatHeld} pickHref={pickHref} ready={states.signIn === "done" && states.tel === "done"} />
       </ol>
     </section>
   );

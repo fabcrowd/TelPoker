@@ -5,8 +5,8 @@ import { unitName } from "../../lib/unit";
 import { ClaimTel } from "./ClaimTel";
 import { Step } from "./Step";
 
-function balanceLine({ seatedAt, balances, balancesPending, faucet }: Onboarding, signedIn: boolean): string {
-  if (seatedAt !== null) return "You are seated.";
+function balanceLine({ seatedAt, seatHeld, balances, balancesPending, faucet }: Onboarding, signedIn: boolean): string {
+  if (seatedAt !== null && !seatHeld) return "You are seated.";
   // A server that offers no claim has nothing to promise here.
   if (!signedIn) return faucet?.enabled === false ? "Sign in first to see your balance." : `Sign in first, then claim your free ${unitName()} here.`;
   if (balancesPending) return "Checking your balance…";

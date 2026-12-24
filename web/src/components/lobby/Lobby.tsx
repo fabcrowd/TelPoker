@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { loadBalances, loadTables, type Balances } from "../../lib/lobby/load";
-import { filterTables, mySeat, quickSeat, summary, type LobbyFilter } from "../../lib/lobby/tables";
+import { filterTables, heldSeatNeedsChips, mySeat, quickSeat, summary, type LobbyFilter } from "../../lib/lobby/tables";
 import { usePolled } from "../../lib/lobby/usePolled";
 import { reach } from "../../lib/table/funds";
 import { unitName } from "../../lib/unit";
@@ -71,7 +71,9 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
   const affordable = quickSeat(all, username, reachWei);
   // There is a seat, but none this player can pay for: the steps say where chips come from. They exist on Adiri only, and not for a seated player.
   const seated = all.some((t) => mySeat(t, username) !== null);
-  const needsChips = affordable === null && !seated && quickSeat(all, username) !== null && chainId === ADIRI_CHAIN_ID;
+  // A held seat is passed over by quickSeat, so it is asked about on its own.
+  const noSeatInReach = affordable === null && quickSeat(all, username) !== null;
+  const needsChips = !seated && chainId === ADIRI_CHAIN_ID && (noSeatInReach || heldSeatNeedsChips(all, username, reachWei));
 
   return (
     <OnboardingScope chainId={chainId} me={me} tables={all} onClaimed={rereadMoney}>

@@ -133,6 +133,12 @@ describe("Lobby for a player's balance", () => {
     expect(document.getElementById("get-started")).not.toBeNull();
   });
 
+  it("offers chips to the player whose held seat costs more than they have", async () => {
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: 0n });
+    await show([{ ...dear, held: [{ seat: 0, username: ME.profile!.username }] }], ME);
+    expect(screen.getByTestId("lobby-get-chips").getAttribute("href")).toBe("#get-started");
+  });
+
   it("does not send a seated player with nothing left to steps that are not on the page", async () => {
     vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: 0n });
     const mine = lobbyTable(3, 1);

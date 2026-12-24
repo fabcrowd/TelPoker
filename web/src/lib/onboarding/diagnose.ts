@@ -6,7 +6,8 @@ import type { Onboarding } from "./useOnboarding";
 
 export type Diagnosis =
   | { kind: "checking" | "wallet" | "network" | "signIn" | "otherAccount" | "username" | "noTables" | "noSeat" | "unreadable" | "getTel" }
-  | { kind: "seated"; tableId: number }
+  /** `held`: the player does not sit there, a seat is held for them. */
+  | { kind: "seated"; tableId: number; held: boolean }
   /** Enough in the wallet, too little in the lobby balance. */
   | { kind: "deposit"; tableId: number }
   /** `botSeat`: the table is full and the seat to be had is a house bot's. */
@@ -21,12 +22,12 @@ export function cheapestTable(tables: readonly LobbyTableView[]): LobbyTableView
   return (free.length > 0 ? free : takeable.length > 0 ? takeable : tables.filter(isOpen)).reduce<LobbyTableView | null>((best, t) => (best === null || minBuyIn(t) < minBuyIn(best) ? t : best), null);
 }
 
-type Facts = Pick<Onboarding, "states" | "wallet" | "network" | "balances" | "seatedAt" | "settled" | "walletAccount">;
+type Facts = Pick<Onboarding, "states" | "wallet" | "network" | "balances" | "seatedAt" | "seatHeld" | "settled" | "walletAccount">;
 
-export function diagnose({ states, wallet, network, balances, seatedAt, settled, walletAccount }: Facts, me: MyAccount | null, tables: readonly LobbyTableView[]): Diagnosis {
+export function diagnose({ states, wallet, network, balances, seatedAt, seatHeld, settled, walletAccount }: Facts, me: MyAccount | null, tables: readonly LobbyTableView[]): Diagnosis {
   if (wallet.kind === "none") return { kind: "wallet" };
   if (!settled) return { kind: "checking" };
-  if (seatedAt !== null) return { kind: "seated", tableId: seatedAt };
+  if (seatedAt !== null) return { kind: "seated", tableId: seatedAt, held: seatHeld };
   if (network !== "on") return { kind: "network" };
   if (states.signIn !== "done" || me === null) return { kind: "signIn" };
   // Its balances are not the ones shown here, and a deposit has to come from the signed-in account.

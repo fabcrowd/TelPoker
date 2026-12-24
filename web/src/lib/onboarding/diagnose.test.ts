@@ -14,7 +14,7 @@ interface Case extends Partial<Omit<Facts, "states">> {
   tables?: LobbyTableView[];
 }
 function kindOf({ me = ME, tables = TABLES, ...over }: Case) {
-  const facts: Omit<Facts, "states"> = { wallet: { kind: "found", name: "MetaMask" }, network: "on", balances: { lobby: 0n, wallet: 0n }, seatedAt: null, settled: true, walletAccount: ME.address.toUpperCase().replace("0X", "0x"), ...over };
+  const facts: Omit<Facts, "states"> = { wallet: { kind: "found", name: "MetaMask" }, network: "on", balances: { lobby: 0n, wallet: 0n }, seatedAt: null, seatHeld: false, settled: true, walletAccount: ME.address.toUpperCase().replace("0X", "0x"), ...over };
   const states = stepStates({ wallet: facts.wallet, network: facts.network, signedIn: me !== null, walletWei: null, lobbyWei: null, neededWei: 0n, claimed: false, claimable: null, seated: false });
   return diagnose({ ...facts, states }, me, tables);
 }
@@ -39,7 +39,8 @@ describe("diagnose", () => {
     ["a lobby balance the wallet can top up", { balances: { lobby: MIN - 1n, wallet: 1n + GAS_MARGIN_WEI } }, { kind: "deposit", tableId: 1 }],
     ["a lobby balance one wei short and an empty wallet", { balances: { lobby: MIN - 1n, wallet: 0n } }, { kind: "getTel" }],
     ["a full lobby balance", { balances: { lobby: MIN, wallet: 0n } }, { kind: "ready", tableId: 1 }],
-    ["a seat, whatever the wallet's network", { network: "off", seatedAt: 3 }, { kind: "seated", tableId: 3 }],
+    ["a seat, whatever the wallet's network", { network: "off", seatedAt: 3 }, { kind: "seated", tableId: 3, held: false }],
+    ["a held seat", { seatedAt: 3, seatHeld: true }, { kind: "seated", tableId: 3, held: true }],
   ])("%s", (_name, facts, expected) => {
     expect(kindOf(facts)).toEqual(expected);
   });

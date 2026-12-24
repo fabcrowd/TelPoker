@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lobbyTable, TEL } from "./fixtures";
-import { avgPotText, botSeatsToTake, feltTel, filterTables, hasFreeSeat, hasSeatFor, isOpen, mySeat, quickSeat, seatSpot, seatsTaken, shortTel, stackAtTables, summary } from "./tables";
+import { avgPotText, botSeatsToTake, feltTel, filterTables, hasFreeSeat, hasSeatFor, heldSeatNeedsChips, isOpen, mySeat, quickSeat, seatSpot, seatsTaken, shortTel, stackAtTables, summary } from "./tables";
 
 const full = lobbyTable(1, 6);
 const free = lobbyTable(2, 2);
@@ -98,6 +98,16 @@ describe("lobby tables", () => {
     expect(quickSeat(empty, null)?.id).toBe(2);
     expect(quickSeat([...empty.slice(0, 3), lobbyTable(4, 1)], null)?.id).toBe(4);
     expect(quickSeat([empty[0]!, empty[3]!], null)?.id).toBe(1);
+  });
+
+  it("says when a seat held for the player costs more than they have", () => {
+    const held = lobbyTable(1, 0, { minBuyIn: (4n * TEL).toString(), held: [{ seat: 0, username: "zoe" }] });
+    expect(heldSeatNeedsChips([free, held], "zoe", 4n * TEL - 1n)).toBe(true);
+    expect(heldSeatNeedsChips([held], "zoe", 4n * TEL)).toBe(false);
+    expect(heldSeatNeedsChips([held], "zoe", null)).toBe(false);
+    expect(heldSeatNeedsChips([lobbyTable(1, 0, { minBuyIn: (4n * TEL).toString() })], "zoe", 0n)).toBe(false);
+    expect(heldSeatNeedsChips([held], "bob", 0n)).toBe(false);
+    expect(heldSeatNeedsChips([lobbyTable(1, 0, { held: [{ seat: 0, username: null }] })], null, 0n)).toBe(false);
   });
 
   it("finds the player's seat and adds up the stacks", () => {

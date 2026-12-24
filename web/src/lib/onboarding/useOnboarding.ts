@@ -4,7 +4,7 @@ import { ensureTelcoinNetwork, type FaucetView, type LobbyTableView, type MyAcco
 import type { EIP1193Provider } from "viem";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadBalances, type Balances } from "../lobby/load";
-import { hasSeatFor } from "../lobby/tables";
+import { hasSeatFor, mySeat } from "../lobby/tables";
 import { walletChainId } from "../table/chain";
 import { watchWalletEvents } from "../table/pickProvider";
 import { isUserRejection, resolveWallet, type Eip1193Provider } from "../wallet";
@@ -37,6 +37,8 @@ export interface Onboarding {
   walletAccount: string | null;
   /** The seated table's id, or null. */
   seatedAt: number | null;
+  /** The player does not sit at the table of `seatedAt`: a seat there is only held for them. */
+  seatHeld: boolean;
   /** False while a fact about a signed-in player is still on its way. */
   settled: boolean;
 }
@@ -163,7 +165,9 @@ export function useOnboarding(network: TelcoinNetwork, me: MyAccount | null, tab
   const { faucet } = claiming;
 
   const username = me?.profile?.username ?? null;
-  const seatedAt = tables.find((t) => hasSeatFor(t, username))?.id ?? null;
+  const seatTable = tables.find((t) => hasSeatFor(t, username)) ?? null;
+  const seatedAt = seatTable?.id ?? null;
+  const seatHeld = seatTable !== null && mySeat(seatTable, username) === null;
   const states = stepStates({
     wallet,
     network: chain,
@@ -173,9 +177,9 @@ export function useOnboarding(network: TelcoinNetwork, me: MyAccount | null, tab
     neededWei: neededWei(tables),
     claimed: faucet !== null && faucet.claim !== null,
     claimable: faucet === null ? null : faucet.enabled && faucet.available && !faucet.failed,
-    seated: seatedAt !== null,
+    seated: seatedAt !== null && !seatHeld,
   });
   const settled = wallet.kind !== "checking" && balances.value !== undefined && (wallet.kind === "none" || chainRead) && faucet !== null;
 
-  return { states, wallet, network: chain, networkError: error, addNetwork, networkWaiting: waiting, networkSilent: silent, balances: balances.value ?? null, balancesPending: balances.value === undefined, faucet, claiming, walletAccount: account, seatedAt, settled };
+  return { states, wallet, network: chain, networkError: error, addNetwork, networkWaiting: waiting, networkSilent: silent, balances: balances.value ?? null, balancesPending: balances.value === undefined, faucet, claiming, walletAccount: account, seatedAt, seatHeld, settled };
 }

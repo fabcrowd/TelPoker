@@ -130,6 +130,17 @@ describe("the setup check", () => {
     expect(check().getByText("Lobby balance").parentElement?.textContent).toContain("1");
     expect(check().getByText("In your wallet").parentElement?.textContent).toContain("2");
   });
+
+  it.each([
+    ["sits", lobbyTable(1, 2), "You are seated."],
+    ["has a seat held", lobbyTable(1, 1, { held: [{ seat: 1, username: "bob" }] }), "A seat is held for you."],
+  ])("tells the player who %s just that", async (_name, table, words) => {
+    vi.mocked(loadTables).mockResolvedValue([table]);
+    render(<Lobby initialTables={[table]} me={ME} networkName={null} chainId={2017} />);
+    await settle();
+    expect(check().getByText(words)).toBeTruthy();
+    expect(check().getByRole("link", { name: "Go to your seat" }).getAttribute("href")).toBe("/table/1");
+  });
 });
 
 describe("the common questions", () => {

@@ -54,6 +54,12 @@ export function quickSeat(tables: readonly LobbyTableView[], username: string | 
   return open.sort((a, b) => Number(isFull(a)) - Number(isFull(b)) || companyRank(a) - companyRank(b))[0] ?? null;
 }
 
+/** A seat is held for the player at a table whose minimum buy-in is more than they can reach. False while the reach is unknown. */
+export function heldSeatNeedsChips(tables: readonly LobbyTableView[], username: string | null, reachWei: bigint | null): boolean {
+  if (username === null || reachWei === null) return false;
+  return tables.some((t) => mySeat(t, username) === null && hasSeatFor(t, username) && reachWei < parseWeiString(t.minBuyIn));
+}
+
 export function stackAtTables(tables: readonly LobbyTableView[], username: string | null): bigint {
   return tables.reduce((sum, t) => sum + parseWeiString(mySeat(t, username)?.stack ?? "0"), 0n);
 }
