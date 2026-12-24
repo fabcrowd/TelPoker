@@ -88,8 +88,13 @@
   .line li:not(:last-child)::after { content: ""; position: absolute; left: 6px; top: 19px; bottom: -5px; width: 2px; background: var(--brass-700); }
 }
 @media (max-width: 700px) {
-  .landing { --hero-h: 738px; --scene-h: 430px; margin-bottom: 40px; }
-  .hero { padding-top: 32px; }
+  .landing { margin-bottom: 40px; }
+  /* The picture follows the words in the flow, as wide as the window, so no part of the table is cut and the hero is only as
+     high as the two. The negative margin cancels .page's side padding. */
+  .hero { flex-direction: column; align-items: stretch; min-height: 0; padding-top: 32px; }
+  .art { position: static; order: 1; height: auto; margin: 12px -16px 0; background: radial-gradient(ellipse 70% 50% at 50% 55%, #1b262c 0%, var(--ink-900) 100%); }
+  .art::before { content: none; }
+  .scene { position: static; display: block; width: 100%; height: auto; }
   /* The header's brand stands right above the headline here. */
   .landing .brand { display: none; }
   .headline { margin-bottom: 14px; font-size: 36px; }
@@ -99,4 +104,18 @@
   .section { padding: 48px 0; }
   .title { font-size: 26px; }
   .facts { font-size: 17px; }
+}
+/* A phone held sideways is short, not narrow: the words and the picture share the first screen side by side. */
+@media (max-width: 1100px) and (max-height: 500px) and (orientation: landscape) {
+  /* Tight above and below, so both buttons clear the chat bar at the bottom of the window. */
+  .hero { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); align-items: center; gap: 20px; min-height: 0; padding: 12px 0; }
+  .art { position: static; order: 1; height: auto; margin: 0; background: none; }
+  .art::before { content: none; }
+  .scene { position: static; display: block; width: 100%; height: auto; }
+  /* The header's brand is on the same screen. */
+  .landing .brand { display: none; }
+  .headline { margin-bottom: 8px; font-size: 26px; }
+  .support { font-size: 15px; }
+  .actions { margin-top: 12px; }
+  .actions > a { min-height: 46px; }
 }

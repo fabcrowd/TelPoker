@@ -58,7 +58,7 @@ function PlayerRow({ entry, metric, isYou, pinned = false }: RowProps) {
             <CountryFlag code={entry.country} />
           </span>
           <span className={styles.name}>
-            <Link href={`/players/${encodeURIComponent(entry.username)}`}>{pinned ? `You, rank ${formatCount(entry.rank)}` : entry.username}</Link>
+            <Link href={`/players/${encodeURIComponent(entry.username)}`} title={entry.username}>{pinned ? `You, rank ${formatCount(entry.rank)}` : entry.username}</Link>
             {entry.bot ? <BotTag /> : null}
             {isYou && !pinned ? <span className={styles.youTag}>You</span> : null}
           </span>
