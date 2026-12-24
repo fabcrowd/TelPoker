@@ -91,12 +91,22 @@ describe("when the popup shows", () => {
     ["for a hold of another player", held({ holds: [{ ...hold, username: "dan" }] })],
     ["while I am seated", held({ seats: [...seats, carol] })],
     ["while my buy-in is on its way", held({ pending: [{ kind: "buyIn", username: "carol", seat: 2 }] as never })],
-    ["once the time is over", held({ holds: [{ ...hold, untilMs: NOW }] })],
   ])("not %s", async (_, state) => {
     autoOn();
     await show(state);
     for (const id of ["top-up-panel", "top-up-open", "top-up-status"]) expect(query(id)).toBeNull();
     expect(send).not.toHaveBeenCalled();
+  });
+
+  // `untilMs` is the server's clock: a device clock that runs fast reads a listed hold as over.
+  it("counts the hold's length from when it first saw it, once, when the device clock says the time is over", async () => {
+    await show(held({ holds: [{ ...hold, untilMs: NOW - 30_000 }] }));
+    expect(text("top-up-countdown")).toBe("1:00");
+    await wait(15_000);
+    await next(held({ holds: [{ ...hold, untilMs: NOW - 30_000 }] }));
+    expect(text("top-up-countdown")).toBe("0:45");
+    await wait(45_000);
+    for (const id of ["top-up-panel", "top-up-open"]) expect(query(id)).toBeNull();
   });
 
   it("goes away by itself when the time is over, even if the state is late", async () => {
@@ -242,6 +252,14 @@ describe("auto top up", () => {
     expect(query("top-up-open")).not.toBeNull();
   });
 
+  it("buys in once on a device whose clock is 90 s past the hold's time", async () => {
+    autoOn();
+    const late = held({ holds: [{ ...hold, untilMs: NOW - 90_000 }] });
+    await show(late);
+    await next(late);
+    expect(sent("buyIn")).toEqual([expect.objectContaining({ seat: 2 })]);
+  });
+
   it("waits for the lobby balance to be known", async () => {
     autoOn();
     mocks.session = { ...session, lobby: null };
@@ -279,8 +297,13 @@ describe("after I pressed a way of leaving", () => {
 
   const dealt = (handId: string): PublicTableState =>
     tableState({ seats: [...seats, { ...carol, inHand: true }], hand: { handId, stage: "betting", buttonSeat: 0, street: 0, board: [], pot: "0", betToMatch: "0", turn: null } });
+  /** A wallet on the right chain; `send` answers its transaction prompt. */
+  const walletThat = (send: () => unknown) => ({
+    request: async ({ method }: { method: string }) => (method === "eth_chainId" ? "0x7e1" : method === "eth_sendTransaction" ? send() : method === "eth_getCode" ? "0x60" : null),
+  });
+  const sends = (): string => `0x${"22".repeat(32)}`;
   const withChain = (): void => {
-    mocks.session = { ...session, chain: chainOf(fakeProvider({ openHand: 0n, phase: 0 })) };
+    mocks.session = { ...session, chain: chainOf(fakeProvider({ openHand: 0n, phase: 0 })), provider: walletThat(sends) };
   };
   const notSent = async (): Promise<void> => {
     send.mockReturnValueOnce(false);
@@ -304,6 +327,87 @@ describe("after I pressed a way of leaving", () => {
     expect(sent("releaseSeat")).toHaveLength(0);
     if (auto) expect(sent("buyIn")).toHaveLength(1);
     else expect(query("top-up-panel")).not.toBeNull();
+  });
+
+  it.each([
+    ["Leave from my wallet", "leave-direct"],
+    ["Force exit", "force-exit"],
+  ])("is not held against a bust in the same hand when the wallet refused %s", async (_, button) => {
+    // The chain cannot be read, so Force exit stays usable; the wallet is on the right chain and refuses the prompt.
+    const chain = chainOf({ request: async () => Promise.reject(new Error("unreadable")) });
+    const asked = vi.fn(() => {
+      throw Object.assign(new Error("User rejected the request."), { code: 4001 });
+    });
+    mocks.session = { ...session, chain, provider: walletThat(asked) };
+    await show(dealt("9"));
+    await press(button);
+    await wait(20_000);
+    expect(asked).toHaveBeenCalledTimes(1);
+    send.mockClear();
+    await next(held());
+    expect(sent("releaseSeat")).toHaveLength(0);
+    expect(query("top-up-panel")).not.toBeNull();
+  });
+
+  it("gives the seat up after a wallet leave that was sent, though a Force exit in the same hand was refused", async () => {
+    let prompts = 0;
+    const chain = chainOf({ request: async () => Promise.reject(new Error("unreadable")) });
+    const secondRefused = () => {
+      if (++prompts > 1) throw Object.assign(new Error("User rejected the request."), { code: 4001 });
+      return sends();
+    };
+    mocks.session = { ...session, chain, provider: walletThat(secondRefused) };
+    await show(dealt("9"));
+    await press("leave-direct");
+    await press("force-exit");
+    await wait(20_000);
+    expect(prompts).toBe(2);
+    send.mockClear();
+    await next(held());
+    expect(send.mock.calls).toEqual([[{ type: "releaseSeat", table: 1 }]]);
+  });
+
+  it("keeps a Leave sent while the wallet prompt was open, when that prompt is then refused", async () => {
+    autoOn();
+    const chain = chainOf({ request: async () => Promise.reject(new Error("unreadable")) });
+    let refuse: (cause: Error) => void = () => undefined;
+    const open = vi.fn(() => new Promise((_, reject) => void (refuse = reject)));
+    mocks.session = { ...session, chain, provider: walletThat(open) };
+    await show(dealt("9"));
+    await press("leave-direct");
+    await wait(1_000);
+    expect(open).toHaveBeenCalledTimes(1);
+    await press("leave-table");
+    expect(sent("leave")).toHaveLength(1);
+    refuse(Object.assign(new Error("User rejected the request."), { code: 4001 }));
+    await wait(20_000);
+    send.mockClear();
+    await next(held());
+    expect(send.mock.calls).toEqual([[{ type: "releaseSeat", table: 1 }]]);
+    for (const id of ["top-up-panel", "top-up-open", "top-up-status"]) expect(query(id)).toBeNull();
+  });
+
+  it("forgets both presses when a second one is turned away and the open prompt is then refused", async () => {
+    const chain = chainOf({ request: async () => Promise.reject(new Error("unreadable")) });
+    let refuse: (cause: Error) => void = () => undefined;
+    let prompts = 0;
+    const prompt = () => {
+      if (++prompts > 1) throw Object.assign(new Error("Request already pending."), { code: -32002 });
+      return new Promise((_, reject) => void (refuse = reject));
+    };
+    mocks.session = { ...session, chain, provider: walletThat(prompt) };
+    await show(dealt("9"));
+    await press("leave-direct");
+    await wait(1_000);
+    await press("leave-direct");
+    await wait(20_000);
+    expect(prompts).toBe(2);
+    refuse(Object.assign(new Error("User rejected the request."), { code: 4001 }));
+    await wait(20_000);
+    send.mockClear();
+    await next(held());
+    expect(sent("releaseSeat")).toHaveLength(0);
+    expect(query("top-up-panel")).not.toBeNull();
   });
 
   it("holds for the hand it was pressed in", async () => {

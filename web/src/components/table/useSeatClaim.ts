@@ -3,6 +3,7 @@
 import type { PublicTableState } from "@telcoinpoker/shared";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { forgetClaim, myClaim, myClaimHold, readClaim, rememberClaim } from "../../lib/table/seatClaim";
+import { useOwnEnd } from "./useTopUp";
 
 /** How long a stored amount waits for a claim the table does not list: it may still be on its way, also over a reload. */
 const UNLISTED_MS = 30_000;
@@ -32,7 +33,7 @@ export function useSeatClaim({ tableId, state, username, account, ready, lobby, 
   const listed = myClaim(state, username);
   const claimed = listed?.seat ?? null;
   const listedId = listed?.claimId;
-  const hold = myClaimHold(state, username, Date.now());
+  const hold = useOwnEnd(myClaimHold(state, username));
   const seated = username !== null && state?.seats.some((s) => s.username === username) === true;
   const pending = username !== null && state?.pending.some((p) => p.kind === "buyIn" && p.username === username) === true;
   // Each hold is answered once: a buy-in is never sent again by itself.

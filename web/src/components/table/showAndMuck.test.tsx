@@ -14,6 +14,20 @@ import { useHeldTable } from "../../lib/table/useHeldTable";
 import { ResultPanel } from "./ResultPanel";
 import { ShowCards, useAutoShow } from "./ShowCards";
 import { Stage, type StageProps } from "./Stage";
+import { TablePage } from "./TablePage";
+import type { TableSocket } from "../../lib/table/useTableSocket";
+import type { WalletSession } from "../../lib/table/useWalletSession";
+
+const mocks = vi.hoisted(() => ({ session: null as unknown, socket: null as unknown }));
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => undefined }) }));
+vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: unknown }) => <a href={href} {...rest}>{children as never}</a> }));
+vi.mock("../../lib/api", async () => {
+  const { CONFIG } = await import("../../lib/table/fixtures");
+  return { apiRequest: async () => ({ data: CONFIG, meta: undefined }), ApiError: class extends Error {} };
+});
+vi.mock("../../lib/table/useWalletSession", () => ({ useWalletSession: () => mocks.session }));
+vi.mock("../../lib/table/useTableSocket", () => ({ useTableSocket: () => mocks.socket }));
 
 type Shown = [boolean, boolean];
 const w = (n: number): string => (BigInt(n) * 10n ** 18n).toString();
@@ -168,6 +182,76 @@ describe("my choice after a hand", () => {
     const { rerender } = renderHook(({ r }) => useAutoShow(r, 0, true, onShow), { initialProps: { r: mucked } });
     rerender({ r: { ...mucked } });
     expect(onShow).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the last hand's result and whoever sits at its seats now", () => {
+  const send = vi.fn((_message: object) => true);
+  const ADDRESS = "0x00000000000000000000000000000000000000d4";
+  const noop = async (): Promise<void> => undefined;
+  const session: WalletSession = {
+    provider: { request: async () => null }, me: { address: ADDRESS, profile: { username: "me", country: "NL", memberSince: "2026-01-01" } as never },
+    meLoaded: true, account: ADDRESS, chainOk: true, wallet: 5n, lobby: 0n, decision: "ready", sessionKey: `0x${"11".repeat(32)}`,
+    chain: null, error: null, networkName: "Telcoin Adiri Testnet", wallets: [], chooseWallet: () => undefined, signIn: noop,
+    ensureChain: async () => true, switchChain: noop, refresh: noop,
+  };
+  const [alice, bob] = tableState().seats;
+  const seat = (n: number, username: string): PublicTableState["seats"][number] => ({ ...bob!, seat: n, username, inHand: false, streetBet: "0", committed: "0" });
+  /** botty (seat 1) won the hand that alice (seat 0) lost; botty has left since. */
+  const last = (shown: Shown): HandResultView => ({
+    handId: "4", voided: false, board: BOARD, rake: "0", uncalled: "0",
+    seats: [
+      { seat: 0, bot: false, username: "alice", folded: false, hole: ALICE, committed: w(2), payout: "0", shown: [false, false] },
+      { seat: 1, bot: true, username: "botty", folded: false, hole: BOB, committed: w(2), payout: w(4), shown },
+    ],
+  });
+  async function show(seats: PublicTableState["seats"], result: HandResultView): Promise<void> {
+    mocks.session = session;
+    mocks.socket = { connected: true, attempts: 0, authed: true, proving: false, state: tableState({ seats, hand: null, lastResult: result }), hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send, reconnect: vi.fn() } satisfies TableSocket;
+    render(<TablePage tableId={1} />);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+  }
+  const plate = (n: number): string => screen.getByTestId(`seat-${n}`).textContent!;
+  const lines = (): string => [screen.getByTestId("result-line"), screen.getByTestId("action-band"), screen.getByTestId("event-region")].map((e) => e.textContent).join(" | ");
+
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    vi.stubGlobal("innerWidth", 1280);
+    localStorage.clear();
+    send.mockClear();
+  });
+
+  it("gives none of it to me when I took the winner's seat", async () => {
+    localStorage.setItem("tp-table-settings", JSON.stringify({ afterHand: "show" }));
+    await show([alice!, seat(1, "me")], last([false, false]));
+    expect(screen.queryByTestId("show-cards")).toBeNull();
+    expect(send).not.toHaveBeenCalled();
+    expect(lines()).toContain("botty");
+    expect(lines()).not.toMatch(/You (win|won)/);
+    expect(plate(1)).not.toContain("Won");
+  });
+
+  it("gives a newcomer at another seat no tag, mark or cards either", async () => {
+    await show([seat(0, "me"), seat(1, "carl")], last([true, true]));
+    expect(plate(1)).not.toContain("Won");
+    expect(screen.queryByTestId("seat-1-cards")).toBeNull();
+    cleanup();
+    await show([seat(0, "me"), seat(1, "carl")], last([false, false]));
+    expect(screen.queryByTestId("seat-1-mucked")).toBeNull();
+  });
+
+  it("keeps my own row mine after I moved to another seat", async () => {
+    await show([seat(1, "carl"), seat(2, "me")], { ...last([false, false]), seats: last([false, false]).seats.map((s) => ({ ...s, username: s.seat === 1 ? "me" : s.username, bot: false })) });
+    expect(screen.getByTestId("show-both")).toBeTruthy();
+    expect(lines()).toMatch(/You win/);
+    expect(plate(2)).not.toContain("Won");
+    expect(plate(1)).not.toContain("Won");
+  });
+
+  it("changes nothing for a player who stayed", async () => {
+    await show([alice!, seat(1, "botty")], last([true, true]));
+    expect(plate(1)).toContain("Won");
+    expect(screen.getByTestId("seat-1-cards")).toBeTruthy();
   });
 });
 
