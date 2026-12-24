@@ -29,6 +29,9 @@ class Client {
     this.handle = this.connect();
   }
 
+  /** How often the hub closed this connection. */
+  closes = 0;
+
   connect(): ConnectionHandle {
     return this.hub.connect(
       {
@@ -36,7 +39,7 @@ class Client {
           this.inbox.push(m);
           void this.react(m);
         },
-        close: () => undefined,
+        close: () => void (this.closes += 1),
       },
       this.clientKey,
     );
@@ -96,6 +99,7 @@ function build(offlineGraceMs = TEST_LOOP_OPTIONS.offlineGraceMs): { hub: TableH
     isOnline: (o) => ref.hub?.isOnline(o) ?? false,
     offlineSince: (o) => ref.hub?.offlineSince(o) ?? null,
     isWatching: (o, t) => ref.hub?.isWatching(o, t) ?? false,
+    keepKey: (o, k) => ref.hub?.keepKey(o, k),
   };
   const names = new Map<string, string>();
   const loop = new TableLoop({
@@ -311,7 +315,7 @@ describe("TableHub", () => {
       const other = new TableLoop({
         table: 2,
         chain: ledger,
-        sink: { publish: () => undefined, sendTo: () => undefined, isOnline: () => false, isWatching: () => false, offlineSince: () => null },
+        sink: { publish: () => undefined, sendTo: () => undefined, isOnline: () => false, isWatching: () => false, offlineSince: () => null, keepKey: () => undefined },
         identity: async () => null,
         handIds: createHandIdGenerator(),
         options: TEST_LOOP_OPTIONS,
@@ -370,6 +374,93 @@ describe("TableHub", () => {
     third.handle.closed();
     expect(hub.offlineSince(owner)).toBe(5_000);
     expect(hub.offlineSince(b.owner.address)).toBeNull(); // never connected to this hub
+  });
+});
+
+describe("TableHub: a replaced session key", () => {
+  const signedOut: ServerMessage = {
+    type: "error",
+    code: "AUTH_FAILED",
+    message: "Your session key was replaced, so this page was signed out of the table. It connects again and proves the key it holds.",
+  };
+  const hole: ServerMessage = { type: "hole", table: 1, handId: "7", seat: 0, cards: [1, 2], salt: `0x${"22".repeat(32)}` };
+
+  function replacing() {
+    const built = build();
+    const { hub, ledger, a, b } = built;
+    const next = privateKeyToAccount(generatePrivateKey());
+    const replace = (): void => void ledger.core.keys.set(a.owner.address.toLowerCase(), next.address);
+    /** Another connection of `a`'s owner. */
+    const another = (): Client => new Client(hub, a.owner, a.session);
+    const holes = (c: Client): number => c.inbox.filter((m) => m.type === "hole").length;
+    const notices = (c: Client): ServerMessage[] => c.inbox.filter((m) => m.type === "error");
+    return { ...built, a, b, next, replace, another, holes, notices };
+  }
+
+  it("signs out the connections of the old key when a page proves the new one", async () => {
+    const { hub, a, b, next, replace, another, holes, notices } = replacing();
+    const second = another();
+    await a.auth();
+    await second.auth();
+    await b.auth();
+    replace();
+    const third = another();
+    await third.auth(next);
+    expect(notices(a)).toEqual([signedOut]);
+    expect(notices(second)).toEqual([signedOut]);
+    expect(notices(third)).toEqual([]);
+    // Closed, so the page connects again and proves the key it holds: a page that was signed out by a stale read recovers by itself.
+    expect([a.closes, second.closes, third.closes, b.closes]).toEqual([1, 1, 0, 0]);
+    hub.sendTo(a.owner.address, hole);
+    expect([holes(a), holes(second), holes(third)]).toEqual([0, 0, 1]);
+    expect(hub.isOnline(a.owner.address)).toBe(true);
+    expect(notices(b)).toEqual([]);
+    hub.sendTo(b.owner.address, hole);
+    expect(holes(b)).toBe(1);
+  });
+
+  it("keeps the connections on the active key, and signs out every other one, which starts the offline clock", async () => {
+    const { hub, a, next, another, notices } = replacing();
+    const second = another();
+    await a.auth();
+    await second.auth();
+    hub.keepKey(a.owner.address, a.session.address.toLowerCase() as Address);
+    expect([notices(a), notices(second)]).toEqual([[], []]);
+    expect(hub.isOnline(a.owner.address)).toBe(true);
+    hub.keepKey(a.owner.address, next.address);
+    expect([notices(a), notices(second)]).toEqual([[signedOut], [signedOut]]);
+    expect(hub.isOnline(a.owner.address)).toBe(false);
+    expect(hub.offlineSince(a.owner.address)).not.toBeNull();
+  });
+
+  it("takes a new proof with the new key on the same socket, and sends to it again", async () => {
+    const { hub, a, next, replace, holes } = replacing();
+    await a.auth();
+    replace();
+    hub.keepKey(a.owner.address, next.address);
+    await a.auth(next);
+    expect(a.inbox.at(-1)).toMatchObject({ type: "authed", owner: a.owner.address });
+    hub.sendTo(a.owner.address, hole);
+    expect(holes(a)).toBe(1);
+  });
+
+  it("gives no cards to a proof that was signed out while its username was read", async () => {
+    const { ledger, loop, a, next } = replacing();
+    let answer: () => void = () => undefined;
+    const slow = new Promise<null>((resolve) => (answer = () => resolve(null)));
+    const identity = vi.fn(() => slow);
+    const hub = new TableHub({ chain: ledger, loops: new Map([[1, loop]]), identity });
+    const replay = vi.spyOn(loop, "replayFor").mockReturnValue([hole]);
+    const c = new Client(hub, a.owner, a.session);
+    await c.send({ type: "watch", table: 1 });
+    replay.mockClear();
+    const proof = c.auth();
+    await until(() => identity.mock.calls.length === 1, "the username read");
+    hub.keepKey(a.owner.address, next.address);
+    answer();
+    await proof;
+    expect(replay).not.toHaveBeenCalled();
+    expect(c.inbox.at(-1)).toEqual(signedOut);
   });
 });
 

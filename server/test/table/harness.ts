@@ -147,6 +147,13 @@ export class TestSink implements TableSink {
     return this.players.get(owner.toLowerCase())?.offlineSince ?? null;
   }
 
+  /** Every call of `keepKey`, in order. */
+  readonly keptKeys: { owner: Address; key: Address }[] = [];
+
+  keepKey(owner: Address, key: Address): void {
+    this.keptKeys.push({ owner, key });
+  }
+
   results(): HandResultView[] {
     const out: HandResultView[] = [];
     for (const m of this.publicLog) if (m.type === "state" && m.state.lastResult && !out.some((r) => r.handId === m.state.lastResult?.handId)) out.push(m.state.lastResult);

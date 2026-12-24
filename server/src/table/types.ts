@@ -235,6 +235,8 @@ export interface TableSink {
   isWatching(owner: Address, table: number): boolean;
   /** When the owner's last connection closed (ms, server clock). Null while online, and when no close is known since the server started. */
   offlineSince(owner: Address): number | null;
+  /** `key` is the owner's active session key: signs out the owner's connections that proved another one. */
+  keepKey(owner: Address, key: Address): void;
 }
 
 export interface Identity {

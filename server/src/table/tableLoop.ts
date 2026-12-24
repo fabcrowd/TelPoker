@@ -917,10 +917,16 @@ export class TableLoop {
     if (!this.#seatsCanOpen()) return false;
     const eligible = this.#eligible();
     const keys = await Promise.all(eligible.map((seat) => this.#chain.activeSessionKey(seat.owner)));
+    for (const [i, seat] of eligible.entries()) {
+      const key = keys[i];
+      if (key) this.#sink.keepKey(seat.owner, key);
+    }
     const keyless = eligible.filter((_, i) => keys[i] === null);
     for (const seat of keyless) {
       await this.#removeSeat(seat, "Your session key is missing or expired, so you were removed from the table. Your chips are in your lobby balance.");
     }
+    // A signed-out page leaves its owner with no connection, and no hand opens with a seat offline.
+    if (!this.#seatsCanOpen()) return false;
     if (keyless.length === 0) return true;
     await this.#reload();
     return this.#eligible().length >= 2;

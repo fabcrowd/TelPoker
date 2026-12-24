@@ -88,6 +88,7 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
     isOnline: (owner: Parameters<TableHub["isOnline"]>[0]) => hubRef.hub?.isOnline(owner) ?? false,
     isWatching: (owner: Parameters<TableHub["isWatching"]>[0], table: number) => hubRef.hub?.isWatching(owner, table) ?? false,
     offlineSince: (owner: Parameters<TableHub["offlineSince"]>[0]) => hubRef.hub?.offlineSince(owner) ?? null,
+    keepKey: (owner: Parameters<TableHub["keepKey"]>[0], key: Parameters<TableHub["keepKey"]>[1]) => hubRef.hub?.keepKey(owner, key),
   };
   for (const table of env.tableIds) {
     loops.set(table, new TableLoop({ table, chain: adapter, sink, identity, handIds, options: env.loop, timings, logger: log, recorder, houseBots: env.houseBots.get(table) }));

@@ -165,7 +165,7 @@ describe("after a restart with nobody connected", () => {
       table: 1,
       chain,
       // A new process: its hub has seen no connection at all.
-      sink: { publish: () => undefined, sendTo: () => undefined, isOnline: () => false, isWatching: () => false, offlineSince: () => null },
+      sink: { publish: () => undefined, sendTo: () => undefined, isOnline: () => false, isWatching: () => false, offlineSince: () => null, keepKey: () => undefined },
       identity: async () => null,
       handIds: createHandIdGenerator(),
       options: { ...TEST_LOOP_OPTIONS, offlineGraceMs: GRACE_MS },

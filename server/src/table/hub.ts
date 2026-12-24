@@ -36,6 +36,8 @@ interface ConnState {
   conn: Connection;
   nonce: string;
   owner: Address | null;
+  /** The session key the owner was proven with; null whenever `owner` is. */
+  key: Address | null;
   watching: Set<number>;
   windowStart: number;
   count: number;
@@ -91,6 +93,18 @@ export class TableHub implements TableSink {
     return this.isOnline(owner) ? null : (this.#closedAt.get(owner.toLowerCase()) ?? null);
   }
 
+  keepKey(owner: Address, key: Address): void {
+    for (const c of this.#conns) {
+      if (c.owner === null || c.key === null || !same(c.owner, owner) || same(c.key, key)) continue;
+      c.owner = null;
+      c.key = null;
+      this.#noteClosed(owner); // the connection no longer speaks for the owner
+      this.#error(c, "AUTH_FAILED", "Your session key was replaced, so this page was signed out of the table. It connects again and proves the key it holds.");
+      // Closed, not only signed out: the page connects again and proves the key it holds, so one stale key read cannot strand a player.
+      c.conn.close();
+    }
+  }
+
   /** Notes the moment when that was the owner's last connection, and drops the notes too old to matter. */
   #noteClosed(owner: Address | null): void {
     if (owner === null || this.isOnline(owner)) return;
@@ -119,6 +133,7 @@ export class TableHub implements TableSink {
       conn,
       nonce,
       owner: null,
+      key: null,
       watching: new Set(),
       windowStart: this.#now(),
       count: 0,
@@ -253,11 +268,15 @@ export class TableHub implements TableSink {
     }
     const before = state.owner;
     state.owner = owner;
+    state.key = key;
     this.#noteClosed(before); // the connection now speaks for another owner
+    this.keepKey(owner, key); // the key just read is the active one, so a page on another key is stale
     // A failed username read is not fatal: the game does not need the name, and a database outage must not stop a seated player
     // from acting. It is thrown on for the log once the proof is answered.
     const read = identity(owner);
     const username = (await read.catch(() => null))?.username ?? null;
+    // Signed out while the name was read: the owner's cards are not replayed to this connection.
+    if (state.key !== key) return void (await read);
     state.conn.send({ type: "authed", owner, username, bot: [...loops.values()].some((loop) => loop.isBot(owner)) });
     for (const table of state.watching) {
       const loop = loops.get(table);
