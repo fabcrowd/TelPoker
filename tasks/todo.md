@@ -2,6 +2,10 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Fix (owner, 2026-12-23): a long chat message cuts off the phone's table
+
+- [x] A long newest message widened the table's main column past a phone's screen; the column is now bound (`.main` in `Table.module.css`), with an E2E test (`web/e2e/chat-long.spec.ts`) and a layout check of the sides (`layoutCheck.ts`)
+
 ## Goal (owner, 2026-12-23): customizable PFPs in settings
 
 Owner's words: "enable customizable PFPs in settings".
@@ -77,7 +81,7 @@ Owner's words: "make a plan to build all of these leftovers ... build to full co
 - [x] A way out for a player still seated on the old contracts after a move: the page's "Leave this seat" in the earlier-vault panel, and the operator's `launch:clear-seats` (PLAN §3.12 "Operator tooling"; `docs/LAUNCH.md` section 9a)
 - [x] The day's two proof failures, explained as one: Node 24.15.0 on Windows carries libuv 1.51.0, whose loopback TCP connect can overrun the stack and end the process silently with exit code 3221226505 (nodejs/node issue 63620; fixed in Node 24.16.0). Caught under instruments in two test workers and in the house-bots process; the "bots did not sit" run was the bots process dying. The proof runs now fail at once when a child process dies and name it (`adiri/src/table/browser/childWatch.ts`)
 - [ ] A failed real-chain open-table run prints the rescue command only when a seat is left; rake can stay in the ledger with nothing printed. Print the command on any failed real run (found by review, older than the child watch)
-- [ ] The owner's: upgrade Node on the Windows machine to 24.16.0 or later (`winget upgrade --id OpenJS.NodeJS.24` from an elevated prompt). CI and the server image run on Linux and are not affected
+- [x] Node on the Windows machine upgraded from 24.15.0 to 24.22.3 (libuv 1.52.1) on 2026-12-24 with `winget upgrade --id OpenJS.NodeJS.24`, which ends the random aborts. CI and the server image run on Linux and were not affected
 - [x] Netlify skipped every production build from 2026-12-23 08:32 UTC: its free plan's 300 credits were used up by 48 production deploys at 15 each. The web app moved to the API host on 2026-12-24 (the `web` service of the Compose stack behind Caddy, DNS switched at Spaceship; `docs/LAUNCH.md` section 7a). A push publishes nothing now: the operator sets `WEB_IMAGE` on the host
 - [ ] Retire the fallback once the host has proved itself: delete the Netlify site, `netlify.toml` and the Netlify branch of `web/src/proxy.ts`, and the test that compares `netlify.toml` with the fixed headers
 

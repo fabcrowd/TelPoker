@@ -13,7 +13,8 @@
   background: var(--ink-900);
 }
 /* The first row holds the vote bar and, on the narrow stage, the newest chat message; it is empty without them. The stage scales to what is left. */
-.main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
+/* The column is named so that a no-wrap line, such as a long chat message, is cut instead of widening everything under it. */
+.main { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
 .connection { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 20px; color: var(--text-3); white-space: nowrap; }
 .howLink { position: relative; z-index: 1; flex: none; padding: 0; border: 0; background: none; font-size: 12px; line-height: 20px; text-decoration: underline; white-space: nowrap; cursor: pointer; }
 /* A 44 px click area around the one line of text; it takes no room in the bar. */
