@@ -436,6 +436,64 @@ A narrow, working cut through §3.1–§3.7 and §3.9, built so that several wal
 
 **Left out, with the reason.** Deposit and buy-in limits, self-exclusion and KYC tiers (they join the one money-in check; phase 5). The operator bond and the slash on a void (so a withheld settle costs the operator nothing here; phase 2). `postSeedDirect` and the missed-seed rule (a stalled seed round cancels the hand through `voidHand`; a server can therefore drop a deck it dislikes by stalling, which the review already lists for the freeze). Top-up, sit-out and sit-in, time bank, direct `buyIn{value}`, `closeTable`, `challenge`, tournaments and rakeback. Resync after a revert (the table halts). The chain mirror that feeds the §3.11 statistics from the chain itself (phase 3; since 2026-12-22 the table server records the hands it settles, see §3.11 "Data source"). A relayer key pool, Redis and our own observer node (one table, the public RPC).
 
+### 3.13 Chain analytics in the dashboard (planned 2026-12-24)
+
+The owner asked for analytics on the chain activity the room generates and on fees, seen across the whole room. The database of §3.11 holds no transaction, gas, rake or fee figure: the server records only the statistics of a settled hand. The chain holds all of it, so the dashboard reads the room's own events from the chain into tables of its own. This section is the plan; "Order of building" says what exists.
+
+**Measures.** Each is shown per day (UTC) and in total, for the deployment in use; an earlier deployment keeps its history and is chosen from a list.
+
+- Transactions that carry one of our events, in all and by kind: open, start, blind, deal, action, settle, void, buy-in, leave and seat payout, deposit, withdrawal, session key, rake sweep, hand-fee claim, operator (table created, blinds changed, flags set, pause). A transaction's kind is the kind of its first event of ours.
+- Hands opened, settled and voided; events and transactions per hand (the product goal of §1 is 12 to 22 transactions per hand).
+- Rake taken at settle and rake swept to the treasury. Hand fees charged, refunded and claimed by the relayer.
+- TEL in and out: deposits and withdrawals of the `PlayerVault`; buy-ins and seat payouts of the tables.
+- Wallets: players named in an event per day, and the wallets that sent a transaction. Nearly every transaction is sent by the relayer (39 of 40 sampled), so the sender count alone says little; both are shown.
+- Gas used and network fee paid (gas used times the effective gas price of the receipt), in all and by kind, and for the relayer against the hand fees it claimed: whether the hand fee repays the relayer's gas.
+
+**Sources.**
+
+| Measure | Source |
+|---|---|
+| Hands, kinds of transaction, blinds, actions | `HandLedger`: `HandOpened`, `HandStarted`, `BlindPosted`, `StreetDealt`, `Acted`, `HandSettled`, `HandVoided` |
+| Rake, hand fees | `HandSettled.rake`, `RakeSwept.amount`; `HandFeeCharged` and `HandFeeRefunded` (`feePerSeat` times `seats`), `HandFeesClaimed.amount` |
+| Buy-ins, leaves, payouts | `BoughtIn`, `LeaveRequested`, `SeatPaid` |
+| Deposits, withdrawals, session keys | `PlayerVault`: `Deposited`, `Withdrawn`, `SessionKeyAuthorized`, `SessionKeyRevoked`, `DebitedToTable`, `CreditedFromTable` |
+| Operator steps | `TableCreated`, `BlindsChanged`, `Paused`, `Unpaused`, `ComplianceRegistry.FlagsSet` |
+| Gas, fee, sender | `eth_getTransactionReceipt` of each transaction: `gasUsed`, `effectiveGasPrice`, `from` |
+| Time of day | The block's timestamp (`eth_getBlockByNumber`), once per block |
+
+The contracts keep no running totals, so every figure is a sum over events. The reader needs no new setting: the dashboard already has `PLAYER_VAULT_ADDRESS` and the RPC address, `PlayerVault.tableVault()` gives the `HandLedger` and `PlayerVault.registry()` the registry. The deployment block is not known to it; it finds the vault's one `TableVaultSet` event by reading the vault's logs from block 0 in ranges of 10,000 blocks (58 calls at the head of 2026-12-24), once per vault.
+
+**The event reader.** It runs inside the dashboard process (`server/src/admin/chain/`), never in the game server, and holds no key. It imports the ABIs from `@telcoinpoker/shared` and nothing of the dealer or the relayer (the separation test of the dashboard covers it).
+
+- Tables, created by the reader's code on first use through the dashboard's writer connection, all named `admin_chain_*`: the logs (vault address, block, log index, transaction hash, block time, event name, table, hand, player, seat, amount; one row per event, unique by block and log index), the transactions (hash, block, block time, sender, gas used, gas price, fee, kind), and the cursor (vault address, first block, next block to read, when it last read).
+- It never stores a seed, a seed hash, a card, a commitment or the `data` bytes of a deal, although the chain publishes them: the dashboard reads no hand content (§3.5, and the rule that admin code never reads seed or hole-card material).
+- Each round (every 30 seconds): read the head, read the logs of the three contracts for the next range of at most 2,000 blocks, and write the rows and the cursor in one database transaction. Then fill block times and receipts for the transactions that lack them, at most 8 calls a second. A range the node refuses is halved and tried again.
+- The reader trusts a block once the node returns it: on Adiri the `safe` and `finalized` tags equalled `latest` and 20 recent block hashes did not change (§9, measured on 2026-12-21, small samples). If a reorganization is ever seen, the reader's tables can be emptied and read again; nothing else depends on them.
+- A slow or failing node costs a round, not the page: every call has a timeout, a failed round is logged and tried again at the next one, and the pages read only the database. The page says up to which block and time the reader has read, and warns when that is more than 10 minutes behind the head.
+- A move to new contracts changes `PLAYER_VAULT_ADDRESS`: the reader starts a new history under the new vault and keeps the old rows.
+
+**Measured size.** Read from Adiri on 2026-12-24 through the public RPC, for the deployment of 2026-12-22 (block 558,442) up to block 569,877, 1.72 days later:
+
+- 11,435 blocks, so 6,644 blocks a day. 12,723 `HandLedger` events and 703 `PlayerVault` events in 11,975 transactions.
+- 632 hands settled and 5 voided: 21.1 events and 18.8 transactions per hand, counting the transactions that are not part of a hand.
+- Both full log reads took 6 calls and about 1 second each in ranges of 2,000 blocks; one range of 10,000 blocks was accepted.
+- 40 sampled transactions: gas used 67,575 at the median and 85,335 on average (316,788 at most), gas price 7 wei in all 40, so a fee of 597,346 wei on average. A receipt took 0.05 s.
+- So the first read of this history is 12 log calls and about 24,000 calls for receipts and block times, 50 minutes at 8 calls a second; after that about 14,000 calls a day, one every 6 seconds on average. At about 7,800 events a day the log table grows by under 3 million rows a year.
+
+**Limits.**
+
+- These are figures of our contracts only: a transfer of TEL between two wallets, or the faucet's and the gift wallet's transfers, emit no event of ours. Claims and gifts are counted from the database on the ecosystem page.
+- The rate limit of the public RPC is not known; 8 calls a second were answered without a refusal on 2026-12-24, in one run of 14 seconds. The reader's pace is a constant in its code.
+- A day is a UTC day. Amounts are sums of wei and are shown in chips on Adiri.
+- OpRail (history and webhooks) is not used: at this size the node's own logs are enough, and OpRail needs a key and so a new setting. It is the next step if the reader's calls ever trouble the node.
+- The figures are the operator's view, not a proof: the chain audit (`adiri/src/table/audit*.ts`) stays the tool that checks money against the chain.
+
+**Order of building.**
+
+1. The reader with the log table and the cursor, and the page `/admin/chain` with every measure that events give. Tests replay fixed logs.
+2. Block times and receipts: gas, fee and sender, and the relayer's fees against its claimed hand fees.
+3. Later, when wanted: a player's chain activity on their profile, a daily summary table if the sums get slow, and OpRail webhooks in place of polling.
+
 ## 4. User flows (wireframes: canvas https://claude.ai/artifact/V8cM9ampBHdiKpc4NrA13Q, source copy in `docs/wireframes/`)
 
 1. **Onboard:** connect wallet (Telcoin wallet, MetaMask, WalletConnect) → add or switch to the Telcoin Network chain → SIWE sign-in → geo check → age gate and terms → lobby. With no native TEL, the player goes to Get TEL.
