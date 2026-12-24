@@ -265,6 +265,8 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
     // A press right after the page loaded comes before the search for wallets has ended: wait for its result instead of saying there is none.
     const found = provider ?? (await resolveWallet()).provider;
     if (!found) return setError("Install a wallet such as MetaMask or the Telcoin wallet");
+    // A wallet that arrived after the page's first search: the reads and the table actions need it too.
+    if (!provider) setProvider(found);
     try {
       // MetaMask refuses a network switch from a site that is not connected yet, so connect first.
       await found.request({ method: "eth_requestAccounts" });

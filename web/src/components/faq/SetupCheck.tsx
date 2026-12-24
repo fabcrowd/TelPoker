@@ -97,7 +97,7 @@ function Fix({ found, onboarding, network, me, chainId }: SetupCheckProps & Shar
     case "otherAccount":
       return say(
         `Your wallet is on ${shortAddress(onboarding.walletAccount ?? "")}, but you signed in with ${shortAddress(me?.address ?? "")}. Switch the account in your wallet, or sign in with this one.`,
-        <LoginButton chainId={chainId} />,
+        <LoginButton chainId={chainId} signedIn />,
       );
     case "username":
       return say(
