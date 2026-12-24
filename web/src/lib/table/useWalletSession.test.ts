@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { MyAccount } from "@telcoinpoker/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { reconnectWallet, resolveWallet, type Eip1193Provider } from "../wallet";
+import { reconnectWallet, resolveWallet, signInWithWallet, type Eip1193Provider } from "../wallet";
 import { lobbyBalance, sessionKeyOf, walletBalance } from "./chain";
 import { CONFIG } from "./fixtures";
 import { decideSessionKey, refreshStoredKey } from "./sessionKey";
@@ -17,7 +17,10 @@ vi.mock("./sessionKey", async (original) => {
   return { ...real, refreshStoredKey: vi.fn(real.refreshStoredKey), decideSessionKey: vi.fn(real.decideSessionKey) };
 });
 
-vi.mock("../wallet", async (original) => ({ ...(await original<object>()), resolveWallet: vi.fn() }));
+vi.mock("../wallet", async (original) => {
+  const real = await original<typeof import("../wallet")>();
+  return { ...real, resolveWallet: vi.fn(), signInWithWallet: vi.fn(real.signInWithWallet) };
+});
 vi.mock("./readClient", async (original) => ({ ...(await original<object>()), watchPublicContracts: () => () => undefined }));
 
 const ME = { address: "0x1111111111111111111111111111111111111111", profile: null } as unknown as MyAccount;
@@ -144,11 +147,11 @@ describe("useWalletSession when the server could not say who is signed in", () =
   const down = (): Promise<Response> => Promise.reject(new Error("down"));
   const tick = (ms = 0) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 
-  async function opened(answer: () => Response | Promise<Response>, serviceDown = false, known = false) {
+  async function opened(answer: () => Response | Promise<Response>, serviceDown = false, known = false, accounts: string[] = [ME.address]) {
     vi.useFakeTimers();
     const fetcher = vi.fn(async (_input: unknown, _init?: unknown) => answer());
     vi.stubGlobal("fetch", fetcher);
-    vi.mocked(resolveWallet).mockResolvedValue({ provider: sharingWallet([ME.address]), wallets: [] });
+    vi.mocked(resolveWallet).mockResolvedValue({ provider: sharingWallet(accounts), wallets: [] });
     const { result } = renderHook(() => useWalletSession(CONFIG, null, serviceDown, known));
     await tick();
     const asked = (): number => fetcher.mock.calls.filter(([input]) => String(input).endsWith("/api/me")).length;
@@ -209,6 +212,50 @@ describe("useWalletSession when the server could not say who is signed in", () =
     await tick(20_000);
     expect(result.current.me).toBeNull();
     expect(asked()).toBe(1);
+  });
+
+  const OTHER = { address: "0x2222222222222222222222222222222222222222", profile: null } as unknown as MyAccount;
+
+  /** A page whose /api/me request is still pending, with a sign-in pressed and waiting for the wallet's signature. */
+  async function signingInWhileAsking(accounts: string[]) {
+    let answer: (r: Response) => void = () => undefined;
+    let sign: (account: MyAccount) => void = () => undefined;
+    let refuse: (cause: Error) => void = () => undefined;
+    vi.mocked(signInWithWallet).mockReturnValueOnce(new Promise<MyAccount>((done, fail) => void ((sign = done), (refuse = fail))));
+    const page = await opened(() => new Promise<Response>((done) => void (answer = done)), false, false, accounts);
+    let press: Promise<void> = Promise.resolve();
+    await act(async () => void (press = page.result.current.signIn()));
+    await tick();
+    const settle = async (end: () => void): Promise<void> => {
+      end();
+      await act(() => press);
+      await tick();
+    };
+    return {
+      ...page,
+      answerMe: async (): Promise<void> => (answer(signedInAnswer()), await tick()),
+      signed: (account: MyAccount) => settle(() => sign(account)),
+      refused: () => settle(() => refuse(new Error("no"))),
+    };
+  }
+
+  it("drops an /api/me answer for an earlier account that arrives during a sign-in", async () => {
+    const page = await signingInWhileAsking([OTHER.address]);
+    await page.answerMe();
+    await page.signed(OTHER);
+    expect(page.result.current.me).toEqual(OTHER);
+    expect(page.fetcher.mock.calls.filter(([input]) => String(input).includes("/api/auth/logout"))).toEqual([]);
+  });
+
+  it("asks again after a failed sign-in that made it drop the answer", async () => {
+    const page = await signingInWhileAsking([ME.address]);
+    await page.answerMe();
+    await page.refused();
+    expect(page.result.current.me).toBeNull();
+    await tick(8000);
+    await page.answerMe();
+    expect(page.asked()).toBe(2);
+    expect(page.result.current.me).toEqual(ME);
   });
 });
 

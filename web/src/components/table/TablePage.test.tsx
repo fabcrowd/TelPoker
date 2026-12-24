@@ -6,13 +6,13 @@ import { CONFIG, tableState } from "../../lib/table/fixtures";
 import type { TableSocket } from "../../lib/table/useTableSocket";
 import type { WalletSession } from "../../lib/table/useWalletSession";
 
-const mocks = vi.hoisted(() => ({ session: null as unknown, socket: null as unknown, replace: vi.fn() }));
+const mocks = vi.hoisted(() => ({ session: null as unknown, socket: null as unknown, replace: vi.fn(), sessionArgs: [] as unknown[] }));
 const apiConfig = vi.hoisted(() => vi.fn());
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: mocks.replace }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: unknown }) => <a href={href} {...rest}>{children as never}</a> }));
 vi.mock("../../lib/api", () => ({ apiRequest: async () => ({ data: apiConfig() ?? CONFIG, meta: undefined }), ApiError: class extends Error {} }));
-vi.mock("../../lib/table/useWalletSession", () => ({ useWalletSession: () => mocks.session }));
+vi.mock("../../lib/table/useWalletSession", () => ({ useWalletSession: (...args: unknown[]) => ((mocks.sessionArgs = args), mocks.session) }));
 vi.mock("../../lib/table/useTableSocket", () => ({ useTableSocket: () => mocks.socket }));
 
 import { TablePage } from "./TablePage";
@@ -63,6 +63,14 @@ describe("TablePage", () => {
     expect(first).toBe(later);
     expect(first).toContain("Loading the table...");
     expect(first).not.toContain("to act");
+  });
+
+  it("tells the wallet session whether the server knew who is signed in", () => {
+    const { unmount } = render(<TablePage tableId={1} meKnown={false} />);
+    expect(mocks.sessionArgs[3]).toBe(false);
+    unmount();
+    render(<TablePage tableId={1} />);
+    expect(mocks.sessionArgs[3]).toBe(true);
   });
 
   it("starts a spectator's drawer closed below 1700 px, and a signed-in player with a profile and no seat gets it open", () => {

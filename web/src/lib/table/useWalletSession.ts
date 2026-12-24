@@ -276,12 +276,19 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
       onWallet?.(false);
       return refresh();
     }
+    // An /api/me answer still on its way names the earlier account: it must not be adopted over, or during, this sign-in.
+    const stillWanted = meWanted.current;
+    meWanted.current = false;
     // Signing in needs no network of its own, so it does not wait for the table's settings.
-    if (config && !(await moveToTableChain(found))) return;
+    if (config && !(await moveToTableChain(found))) {
+      meWanted.current = stillWanted;
+      return;
+    }
     try {
       setMe(await signInWithWallet(found, null, onWallet));
       setError(null);
     } catch (cause) {
+      meWanted.current = stillWanted;
       setError(isRequestPending(cause) ? WALLET_PENDING_TEXT : walletErrorText(cause, "Sign-in failed. Please try again."));
     }
   }, [provider, config, moveToTableChain, walletOnly, refresh]);
