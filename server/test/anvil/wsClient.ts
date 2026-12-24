@@ -145,14 +145,22 @@ export class WsClient {
   }
 }
 
-/** Mostly passive, so nobody busts inside a handful of hands; raises stay within three minimum raises. */
+/**
+ * The highest total a scripted player raises to in one betting round: ten big blinds of the test table (0.02), a tenth of its buy-in (2).
+ * Without it three raises in a row reach all-in, because each may triple the one before; a player then goes broke within two hands
+ * about every second run, and a table left with one seat never plays the hands the test waits for.
+ */
+const RAISE_CEILING = 200_000_000_000_000_000n;
+
+/** Mostly passive, and no raise above `RAISE_CEILING`, so nobody busts inside a handful of hands; raises stay within three minimum raises. */
 function randomMove(legal: LegalView): { action: 0 | 1 | 2 | 3; amount: bigint } {
   const r = Math.random();
   const passive = legal.check ? { action: 1 as const, amount: 0n } : legal.call !== null ? { action: 2 as const, amount: 0n } : { action: 0 as const, amount: 0n };
   if (legal.call !== null && r < 0.12) return { action: 0, amount: 0n };
   if (r < 0.8 || legal.raiseMin === null || legal.raiseMax === null) return passive;
   const min = BigInt(legal.raiseMin);
-  const max = BigInt(legal.raiseMax);
+  if (min > RAISE_CEILING) return passive;
+  const max = BigInt(legal.raiseMax) < RAISE_CEILING ? BigInt(legal.raiseMax) : RAISE_CEILING;
   const cap = min * 3n < max ? min * 3n : max;
   const span = cap - min;
   const pick = span === 0n ? min : min + BigInt(Math.floor(Math.random() * Number(span / 1_000_000_000n + 1n))) * 1_000_000_000n;
