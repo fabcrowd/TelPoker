@@ -46,6 +46,37 @@ U1 runs first and alone in `web/`; then U2, U3 and U4 run together (their files 
 
 **Bound.** Three build rounds per slice at most; then report what is open.
 
+## Goal (owner, 2026-12-24 afternoon): a Telegram group with spam verification and a help bot
+
+The owner's words: "deploy a telegram group using my telegram on this desktop with the appropriate helper bots for the website including spam verification and a custom bot to help users with the website. add all the customization you feel is best, and make it helpful for users".
+
+**End state, each point checkable.**
+
+1. A help bot exists as one more process of the server image (`server/src/telegram/`, `npm run telegram -w @telcoinpoker/server`, Compose service `telegram` behind the profile `telegram`). Check: `npx vitest run test/telegram` in `server/` passes, and an import test shows that it imports nothing of the dealer, relayer, faucet, admin, database or config.
+2. The bot answers the site's common questions in a private chat and in the group (commands, buttons, and free text in a private chat), shows live facts read from the public API (tables, status, the claim, the leaderboard top), and gives the network values from `packages/shared`. Check: handler tests that feed updates and read the calls the bot would send.
+3. (Changed on 2026-12-24 after three reviews: join requests only; the path for a group without approval was removed, see PLAN §3.16.) The bot does the join check itself: a person who asks to join gets a question with six shuffled buttons inside Telegram and is approved on the right tap, declined on a wrong tap or after 4 minutes; a button works only for that person, that group and that time, and three failures in a day mean no question for a day. It never sends a link, a web app, a code, a QR picture, or a request for a phone number, a wallet or a seed phrase. Check: tests for each branch, and a test that no text of the join check contains a link.
+4. In the group the bot removes, from people who are not admins, messages (new or edited) with links to other sites, forwarded messages, shared contacts, and messages sent through another bot or in a channel's name; it slows a person who floods, and has `/rules`, `/report` and a scam warning. It stores no message and logs neither message text nor its token. Check: tests.
+4a. Every text the bot can send is tested: none of the forbidden phrases, the no-value statement with chips, the operator-sees-cards sentence in the fairness answer, and "admins never message you first" in the rules, the scam warning and the start text. Links go only to pages the live site has.
+5. The group exists on the owner's Telegram account: public, joining by request on every link, members cannot add people, description, slow mode, pinned rules (no topics at the start: a small group is easier to follow as one chat), and the bot as admin with three rights only (delete messages, ban users, invite users; read back with `getChatAdministrators`), with its commands and description set. The bot process runs against it, shown by: a second account is approved after the right tap and declined after a wrong one, and a link to another site posted by a member is removed. This point needs the owner signed in to Telegram Web and a second Telegram account for the test; the steps are in `docs/LAUNCH.md` so that they can also be done by hand.
+6. `npm run check` exits 0; `docs/PLAN.md`, `docs/LAUNCH.md`, `CLAUDE.md` and `tasks/handoff.md` describe it.
+
+**Decisions taken by the session (the owner can overrule each).**
+
+- One self-written bot, no third-party bot with admin rights. Reason (research of 2026-12-24, sources in the pull request): the established moderation bots ask for all admin rights and are each run by one person or company, and copies of "verification" bots are the usual way accounts are stolen in crypto groups. Rose (@MissRose_bot) is the fallback if the owner wants one.
+- grammY with long polling: no inbound port and no public address for the bot.
+- No Mini App. Telegram's Bot Developer Terms (section 7) allow only TON-based crypto in Mini Apps and their bots; a plain bot is not covered by that section. Section 5.2(h) forbids bots that link to "regulated or questionable goods and services", which Telegram could apply to a card game at its discretion: the owner is told.
+- The bot has its own short answers (`server/src/telegram/answers.ts`), because the site's answers are page markup. Each answer points to the site.
+- The bot serves one group (`TELEGRAM_GROUP_ID`) and leaves any other group it is added to.
+
+**Slices.**
+
+- [x] T1. Builder: the bot (`server/src/telegram/`, tests, `package.json` script and dependency, Compose service, `infra/telegram.env.example`). Check: point 1 to 4.
+- [x] T2. Main session: cold review (the join check and the token count as keys and access: twice), `npm run check`, docs, pull request.
+- [ ] T3. Needs the owner signed in to Telegram Web: BotFather, the group, its settings, the token into a key file outside the repo, a local run of the bot against the real group.
+- [ ] T4. Waits for the owner's order: the bot as a service on the API host. Stop the bot on the desktop first: two processes polling with one token take each other's updates.
+
+**Bound.** Three build rounds at most; then report what is open.
+
 ## Admin pass (owner, 2026-12-24 about 10:40): an NFT in the wallet opens the admin dashboard
 
 The owner's words: "i want to be able to mint an "admin nft" that gives access to the admin dashboard if found in the wallet. i need to have the ability to issue and revoke. similar to tel95.con", and "or you can look on the telcoin.org forums for how members can claim their issuanxe". The model is the Telcoin Association's council NFT (public audit copy of `CouncilMember.sol`): an ERC-721 that only a governance role mints, burns or moves, and holding it is what authorizes the holder. Design in PLAN 3.15.

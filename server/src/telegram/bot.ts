@@ -1,0 +1,55 @@
+// Puts the handlers together, in the order they must run: which chat, join check, hygiene, report, help.
+import { ADIRI_FAUCET_URL } from "@telcoinpoker/shared";
+import { Bot, type BotConfig, type BotError, type Context } from "grammy";
+import type { Logger } from "../bot/log";
+import { createDirectory } from "./admins";
+import { createSiteApi } from "./api";
+import { createChallenge } from "./challenge";
+import { systemClock, type Clock } from "./clock";
+import type { TelegramEnv } from "./env";
+import { describeError } from "./errors";
+import { registerHelp } from "./help";
+import { registerHygiene } from "./hygiene";
+import { registerJoin } from "./join";
+import { createAnswerLimit } from "./limits";
+import { createNotify } from "./notices";
+import { registerReport } from "./report";
+import { registerRooms } from "./rooms";
+
+export interface BotDeps {
+  env: TelegramEnv;
+  log: Logger;
+  fetch?: typeof fetch;
+  clock?: Clock;
+  /** Given by tests; otherwise read from Telegram at start. */
+  botInfo?: BotConfig<Context>["botInfo"];
+  /** Takes over work the update loop does not wait for. Each such task handles its own errors. */
+  detach?: (work: Promise<void>) => void;
+}
+
+/** The hosts whose links may stay: the site, the explorer, the faucet and the listed extras. */
+function linkHosts(env: TelegramEnv): Set<string> {
+  const urls = [env.webOrigin, ADIRI_FAUCET_URL, ...(env.network.blockExplorerUrls ?? [])];
+  return new Set([...urls.map((url) => new URL(url).hostname), ...env.allowedHosts]);
+}
+
+export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = systemClock, botInfo, detach = (work) => void work }: BotDeps): Bot {
+  const bot = new Bot(env.token, botInfo ? { botInfo } : {});
+  const onError = (error: BotError): void => log.error({ ...describeError(error.error), updateId: error.ctx.update.update_id }, "an update could not be handled");
+  bot.catch(onError);
+  // The boundary makes a failing handler end the same way however the update arrives.
+  const safe = bot.errorBoundary(onError);
+  const { groupId, adminChatId } = env;
+
+  const limit = createAnswerLimit(clock);
+  registerRooms(safe, { groupId, adminChatId, log });
+  if (groupId !== null) {
+    const directory = createDirectory(bot.api, clock, log);
+    const notify = createNotify(bot.api, clock, log);
+    registerJoin(safe, { groupId, adminChatId, api: bot.api, challenge: createChallenge(env.token), directory, clock, log });
+    registerHygiene(safe, { groupId, hosts: linkHosts(env), directory, notify, limit, clock, log });
+    if (adminChatId !== null) registerReport(safe, { groupId, adminChatId, notify, limit, log });
+  }
+  registerHelp(safe, { env, api: createSiteApi(env.apiOrigin, fetcher, clock), limit, detach, log });
+  return bot;
+}
