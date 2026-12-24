@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GROUND_COLOR, OG_IMAGE, siteMetadata } from "../lib/site";
-import { MARK_LIGHT, MARK_SHADE, MARK_SIDE } from "./BrandMark";
+import { MARK_LIGHT, MARK_SHADE } from "./BrandMark";
 import manifest from "./manifest";
 import robots from "./robots";
 import sitemap from "./sitemap";
@@ -63,13 +63,20 @@ describe("robots, sitemap and manifest", () => {
     expect(siteMetadata().icons).toMatchObject({ icon: "/favicon.svg", apple: { url: "/icons/apple-touch-icon.png", sizes: pngSize("/icons/apple-touch-icon.png") } });
   });
 
-  it("draw the favicon and the logo files with the paths of the header's mark", () => {
+  it("draw the favicon and the nine logo files with the two paths of the header's mark, each in its coloring", () => {
     const logo = (name: string): string => resolve(process.cwd(), "../docs/design/brand", name);
-    for (const file of [publicFile("/favicon.svg"), logo("mark-brass-on-ink.svg"), logo("lockup-horizontal-brass-on-ink.svg"), logo("lockup-stacked-brass-on-ink.svg")]) {
+    const mark = (body: string, light: string): string => `<path fill="${body}" d="${MARK_SHADE}"/><path fill="${light}" d="${MARK_LIGHT}"/>`;
+    const colorings = { "brass-on-ink": mark("#e9b44c", "#f6d48a"), "one-color-light": mark("#f2f5f7", "#f2f5f7"), "one-color-dark": mark("#0b0f12", "#0b0f12") };
+    const files: [string, string, number][] = [[publicFile("/favicon.svg"), colorings["one-color-light"], 2]];
+    for (const [coloring, drawing] of Object.entries(colorings)) {
+      files.push([logo(`mark-${coloring}.svg`), drawing, 2]);
+      // A lockup adds one path: the name, drawn as outlines.
+      for (const form of ["horizontal", "stacked"]) files.push([logo(`lockup-${form}-${coloring}.svg`), drawing, 3]);
+    }
+    for (const [file, drawing, paths] of files) {
       const svg = readFileSync(file, "utf8");
-      // One run of three paths: the whole spade, the side in shade drawn on it, then the lid and the stem. Another order hides a face.
-      expect(svg, file).toContain(`<path fill="#e9b44c" d="${MARK_SHADE}"/><path fill="#c9963a" d="${MARK_SIDE}"/><path fill="#f6d48a" d="${MARK_LIGHT}"/>`);
-      expect(svg.match(/<path /g), file).toHaveLength(file.includes("lockup") ? 4 : 3);
+      expect(svg, file).toContain(drawing);
+      expect(svg.match(/<path /g), file).toHaveLength(paths);
     }
   });
 

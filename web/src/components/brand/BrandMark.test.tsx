@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { BrandLockup, BrandMark, MARK_LIGHT, MARK_SHADE, MARK_SIDE } from "../../app/BrandMark";
+import { BrandLockup, BrandMark, MARK_LIGHT, MARK_SHADE } from "../../app/BrandMark";
 
 afterEach(cleanup);
 
@@ -14,13 +14,12 @@ describe("BrandMark", () => {
     expect(svg()?.getAttribute("width")).toBe("96");
   });
 
-  it("draws a block's three faces in three brass tones: the whole spade, the side in shade on it, then the lit lid and the stem", () => {
+  it("draws the body, then the lid and the stem, in the ink of the text around it, so the mark and the name are one color", () => {
     const { container } = render(<BrandMark />);
-    const faces = [...container.querySelectorAll("path")].map((path) => [path.getAttribute("fill"), path.getAttribute("d")]);
-    expect(faces).toEqual([
-      ["var(--brass-500)", MARK_SHADE],
-      ["var(--brass-600)", MARK_SIDE],
-      ["var(--brass-300)", MARK_LIGHT],
+    const parts = [...container.querySelectorAll("path")].map((path) => [path.getAttribute("fill"), path.getAttribute("d")]);
+    expect(parts).toEqual([
+      ["currentColor", MARK_SHADE],
+      ["currentColor", MARK_LIGHT],
     ]);
   });
 });
