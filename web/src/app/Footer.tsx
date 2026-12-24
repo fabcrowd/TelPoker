@@ -1,7 +1,7 @@
 import { ADIRI_PRESET_ENV } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { TRUST_FACTS } from "../components/table/Banners";
-import { PROJECT_URL } from "../lib/site";
+import { COMMUNITY_URL, PROJECT_URL } from "../lib/site";
 import { BrandLockup } from "./BrandMark";
 import styles from "./Footer.module.css";
 
@@ -22,6 +22,7 @@ const COLUMNS: readonly { title: string; links: readonly { href: string; label: 
       { href: "/help#questions", label: "Common questions" },
       { href: "/help#setup", label: "Check my setup" },
       { href: "/about", label: "How it works" },
+      { href: COMMUNITY_URL, label: "Telegram group" },
     ],
   },
   {
@@ -51,7 +52,7 @@ export function Footer({ chainId }: { chainId: number | null }) {
                 </p>
                 <ul aria-labelledby={`footer-${title.toLowerCase()}`}>
                   {links.map(({ href, label }) => (
-                    <li key={href}>{href === PROJECT_URL ? <a href={href}>{label}</a> : <Link href={href}>{label}</Link>}</li>
+                    <li key={href}>{href.startsWith("https://") ? <a href={href}>{label}</a> : <Link href={href}>{label}</Link>}</li>
                   ))}
                 </ul>
               </div>

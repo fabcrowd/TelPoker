@@ -72,8 +72,10 @@ The owner's words: "deploy a telegram group using my telegram on this desktop wi
 
 - [x] T1. Builder: the bot (`server/src/telegram/`, tests, `package.json` script and dependency, Compose service, `infra/telegram.env.example`). Check: point 1 to 4.
 - [x] T2. Main session: cold review (the join check and the token count as keys and access: twice), `npm run check`, docs, pull request.
-- [ ] T3. Needs the owner signed in to Telegram Web: BotFather, the group, its settings, the token into a key file outside the repo, a local run of the bot against the real group.
-- [ ] T4. Waits for the owner's order: the bot as a service on the API host. Stop the bot on the desktop first: two processes polling with one token take each other's updates.
+- [x] T3. Done 2026-12-24 with the owner signed in to Telegram Web: `@TelcoinPokerHelpBot`, the public group `t.me/telcoinpoker`, the admins' group, the settings of LAUNCH 9b steps 3 to 7, the token in the key file, a run of the bot on the desktop against the real group. Read back from Telegram: `tasks/handoff.md`.
+- [x] T4. Done 2026-12-24 (the owner: "ensure everything else is done as well and live", then "lets go" for the Telegram setup): the bot runs as the `telegram` service on the API host; the bot on the desktop was stopped first.
+- [ ] T5. Needs a second Telegram account (LAUNCH 9b step 8): a join request with the right and with a wrong tap, a foreign link posted by a member, `/report`.
+- [x] T6. The site links to the group in the footer's Help column and in the first line of `/help` (`COMMUNITY_URL`); not in the header's Help menu, where a fifth row covers the leaderboard's tabs on a phone. On the host after its next update.
 
 **Bound.** Three build rounds at most; then report what is open.
 

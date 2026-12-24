@@ -444,7 +444,15 @@ The site's community group on Telegram is served by one bot that we wrote (`serv
 7. Send `/rules` in the group and pin the bot's answer. Set the group's description to: "Help and talk for telcoinpoker.com, a poker room on Telcoin's Adiri test network. Test chips have no value. Admins never message you first. Nobody asks you in Telegram for a seed phrase, a code, a QR scan or a wallet connection."
 8. Test it with a second Telegram account: ask to join and tap the right symbol (you are let in); ask again with another account or after leaving and tap a wrong one (declined); post a link to another site as a member (removed, with a short notice); send `/tables` and `/status`.
 
-**Run it.** On your own machine: `npm run telegram -w @telcoinpoker/server` with the key file's values in the environment. On the host: copy the filled-in file to `infra/.env.telegram` (`chmod 600`), then `dc --profile telegram up -d telegram`; `dc logs -f telegram` shows it. It runs from the server image, so it needs an image that contains it. **Only one process may run with one token**: two take each other's updates. Stop the one on your machine before you start the one on the host.
+**What exists since 2026-12-24.** The bot is `@TelcoinPokerHelpBot`. The group is "TelcoinPoker" at `t.me/telcoinpoker`, and the admins' group is "TelcoinPoker admins"; both ids are in the key file. The bot runs as the `telegram` service on the host. Steps 2 to 7 are done; step 1 and step 8 are the owner's. Three things the steps above do not say, learned that day:
+
+- Telegram's web client at `web.telegram.org/a` has no Slow Mode control. Set it in the phone app or at `web.telegram.org/k` (Edit, Permissions), and confirm with the check mark at the top.
+- An account that deletes messages after a set time in all new chats (Settings, Privacy and Security, Auto-Delete Messages) gives a new group the same timer. Switch it to "Never" in the public group, or the pinned rules disappear with everything else. It is still on in the admins' group.
+- "Approve new members" can be switched on only after the group is saved as public.
+
+`/root/tp-telegram-check.mjs` on the host reads the group's settings and the bot's rights back from Telegram and prints no token and no name: `docker exec -i telcoinpoker-telegram-1 node --input-type=module < /root/tp-telegram-check.mjs`.
+
+**Run it.** `/root/tp-update.sh` does not move this service: after an update of the server image, run the `up -d telegram` line below again. On your own machine: `npm run telegram -w @telcoinpoker/server` with the key file's values in the environment. On the host: copy the filled-in file to `infra/.env.telegram` (`chmod 600`), then `dc --profile telegram up -d telegram`; `dc logs -f telegram` shows it. It runs from the server image, so it needs an image that contains it. **Only one process may run with one token**: two take each other's updates. Stop the one on your machine before you start the one on the host.
 
 **Day to day.**
 

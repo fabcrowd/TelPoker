@@ -6,6 +6,7 @@ import { ApiError } from "../../lib/api";
 import { tablesFrom } from "../../lib/lobby/load";
 import { getTableChainId } from "../../lib/network";
 import { getMe, serverApi } from "../../lib/server-api";
+import { COMMUNITY_URL } from "../../lib/site";
 
 export const metadata: Metadata = {
   title: "Help",
@@ -26,7 +27,9 @@ export default async function HelpPage() {
     <div className={styles.help}>
       <header>
         <h1>Help</h1>
-        <p>Check your setup, or find your question below.</p>
+        <p data-testid="help-intro">
+          Check your setup, find your question below, or ask in the <a href={COMMUNITY_URL}>Telegram group</a>.
+        </p>
       </header>
       <HelpView initialTables={tables} me={me} chainId={chainId} />
     </div>

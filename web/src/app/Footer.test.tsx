@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { PROJECT_URL } from "../lib/site";
+import { COMMUNITY_URL, PROJECT_URL } from "../lib/site";
 import { Footer } from "./Footer";
 
 afterEach(cleanup);
@@ -33,12 +33,17 @@ describe("Footer", () => {
       ["Common questions", "/help#questions"],
       ["Check my setup", "/help#setup"],
       ["How it works", "/about"],
+      ["Telegram group", COMMUNITY_URL],
     ]);
     expect(column("Project")).toEqual([
       ["Terms", "/terms"],
       ["GitHub", PROJECT_URL],
     ]);
-    expect(screen.getAllByRole("link")).toHaveLength(7);
+    expect(screen.getAllByRole("link")).toHaveLength(8);
+  });
+
+  it("names the site's own Telegram group and no other", () => {
+    expect(COMMUNITY_URL).toBe("https://t.me/telcoinpoker");
   });
 
   // jsdom does no layout, so the rules themselves are read; e2e/site-layout.spec.ts measures the page.
