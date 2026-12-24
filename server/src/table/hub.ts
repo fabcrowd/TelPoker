@@ -39,10 +39,16 @@ interface ConnState {
   watching: Set<number>;
   windowStart: number;
   count: number;
+  /** What failed proofs count against: the client key, or this connection alone when none was given. */
+  client: string;
+  proving: boolean;
 }
 
 const RATE_WINDOW_MS = 5_000;
 const RATE_MAX_MESSAGES = 40;
+/** Each proof costs two chain reads, so the failed ones of a client are bounded too. */
+const AUTH_MAX_FAILURES = 10;
+const AUTH_FAILURE_WINDOW_MS = 60_000;
 const NONCE_BYTES = 16;
 /** Far longer than the offline grace of a table: a seat whose note was dropped counts from when it was first seen, so it is long due. */
 const CLOSED_MEMORY_MS = 60 * 60_000;
@@ -53,6 +59,8 @@ export class TableHub implements TableSink {
   readonly #conns = new Set<ConnState>();
   /** Owner (lower case) to the time its last connection closed. */
   readonly #closedAt = new Map<string, number>();
+  /** Client to the times of its failed proofs within the window, oldest first. */
+  readonly #authFailures = new Map<string, number[]>();
   readonly #now: () => number;
 
   constructor(private readonly deps: HubDeps) {
@@ -86,16 +94,31 @@ export class TableHub implements TableSink {
     this.#closedAt.set(owner.toLowerCase(), now);
   }
 
+  #recentFailures(client: string): number[] {
+    const now = this.#now();
+    return (this.#authFailures.get(client) ?? []).filter((at) => now - at <= AUTH_FAILURE_WINDOW_MS);
+  }
+
+  /** Counts a failed proof, and drops the clients whose failures are all too old to matter. */
+  #noteAuthFailure(client: string): void {
+    const now = this.#now();
+    for (const [who, times] of this.#authFailures) if (now - (times.at(-1) ?? 0) > AUTH_FAILURE_WINDOW_MS) this.#authFailures.delete(who);
+    this.#authFailures.set(client, [...this.#recentFailures(client), now]);
+  }
+
   // ------------------------------------------------------------------ connections
 
-  connect(conn: Connection): ConnectionHandle {
+  connect(conn: Connection, clientKey?: string): ConnectionHandle {
+    const nonce = randomBytes(NONCE_BYTES).toString("hex");
     const state: ConnState = {
       conn,
-      nonce: randomBytes(NONCE_BYTES).toString("hex"),
+      nonce,
       owner: null,
       watching: new Set(),
       windowStart: this.#now(),
       count: 0,
+      client: clientKey ?? nonce,
+      proving: false,
     };
     this.#conns.add(state);
     const { chain } = this.deps;
@@ -185,7 +208,21 @@ export class TableHub implements TableSink {
     }
   }
 
+  /** One proof at a time per connection, and none for a client that has failed too many lately. */
   async #auth(state: ConnState, owner: Address, signature: `0x${string}`): Promise<void> {
+    if (state.proving) return this.#error(state, "AUTH_FAILED", "A proof is already being checked.");
+    if (this.#recentFailures(state.client).length >= AUTH_MAX_FAILURES) {
+      return this.#error(state, "AUTH_FAILED", "Too many failed proofs from this address. Try again in a minute.");
+    }
+    state.proving = true;
+    try {
+      await this.#prove(state, owner, signature);
+    } finally {
+      state.proving = false;
+    }
+  }
+
+  async #prove(state: ConnState, owner: Address, signature: `0x${string}`): Promise<void> {
     const { chain, loops, identity } = this.deps;
     const text = tableAuthMessage({ chainId: chain.chainId, handLedger: chain.handLedger, nonce: state.nonce });
     const signer = await recoverMessageAddress({ message: text, signature }).catch(() => null);
@@ -198,6 +235,7 @@ export class TableHub implements TableSink {
             throw error;
           });
     if (signer === null || key === null || !same(signer, key)) {
+      this.#noteAuthFailure(state.client);
       return this.#error(state, "AUTH_FAILED", "That is not the active session key of that owner.");
     }
     const before = state.owner;
