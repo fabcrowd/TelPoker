@@ -24,8 +24,9 @@ export function InviteFriend({ table }: { table: number }) {
         await navigator.share({ title: "TelcoinPoker", text: `Join me at table ${table} on TelcoinPoker.`, url });
         return;
       } catch (error) {
-        // The person closed the share sheet. Any other failure falls through to copying.
-        if ((error as { name?: unknown } | null)?.name === "AbortError") return;
+        // The person closed the share sheet, or pressed again while it is open. Any other failure falls through to copying.
+        const name = (error as { name?: unknown } | null)?.name;
+        if (name === "AbortError" || name === "InvalidStateError") return;
       }
     }
     try {

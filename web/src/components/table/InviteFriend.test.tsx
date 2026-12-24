@@ -59,6 +59,15 @@ describe("invite a friend", () => {
     expect(field()).toBeNull();
   });
 
+  it("changes nothing on a second press while the share sheet is still open", async () => {
+    const writeText = clipboard();
+    define("share", vi.fn(async () => Promise.reject(new DOMException("busy", "InvalidStateError"))));
+    await press();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(status()).toBeNull();
+    expect(field()).toBeNull();
+  });
+
   it("copies the link when sharing fails", async () => {
     const writeText = clipboard();
     define("share", vi.fn(async () => Promise.reject(new DOMException("no", "NotAllowedError"))));
