@@ -8,7 +8,6 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refres
 
 import HomePage from "../../app/page";
 import { ApiError } from "../../lib/api";
-import { PROJECT_URL } from "../../lib/site";
 import { Landing } from "./Landing";
 
 const ADIRI_CHAIN_ID = Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID);
@@ -78,7 +77,7 @@ describe("the landing on /", () => {
   it("leads its primary action to the part of the page that holds the steps", async () => {
     await showHome(null, ADIRI_CHAIN_ID);
     const actions = within(screen.getByTestId("landing")).getAllByRole("link", { name: "Take a seat" });
-    expect(actions).toHaveLength(2);
+    expect(actions).toHaveLength(1);
     for (const action of actions) {
       const target = document.querySelector(action.getAttribute("href") ?? "");
       expect(target?.contains(screen.getByTestId("get-started"))).toBe(true);
@@ -87,32 +86,39 @@ describe("the landing on /", () => {
 });
 
 describe("what the landing says", () => {
-  it("names the product, the testnet and the way to learn more", () => {
+  it("has a headline, one line, two buttons and the row of facts, in this order", () => {
     render(<Landing />);
     expect(screen.getByRole("heading", { name: HEADLINE })).toBeTruthy();
-    expect(text()).toContain("The contract, not the operator, decides who wins each hand. This is a testnet: the chips are free and have no value.");
-    expect(screen.getByRole("link", { name: "How it works" }).getAttribute("href")).toBe("/about");
-    expect(screen.getByRole("link", { name: "Read the contracts on GitHub" }).getAttribute("href")).toBe(PROJECT_URL);
+    const line = screen.getByText("The contract, not the operator, decides who wins each hand.");
+    const how = screen.getByRole("link", { name: "How it works" });
+    expect(how.getAttribute("href")).toBe("/about");
+    const facts = screen.getByRole("list", { name: "Before you play" });
+    for (const [before, after] of [
+      [screen.getByRole("heading", { name: HEADLINE }), line],
+      [line, screen.getByRole("link", { name: "Take a seat" })],
+      [how, facts],
+    ] as const) {
+      expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
   });
 
-  it("says what trying costs, and that this site sends the chips itself", () => {
+  it("states three facts, never folded, each a link to its home", () => {
     render(<Landing />);
-    const cost = screen.getByRole("region", { name: "What it costs to try" }).textContent;
-    expect(cost).toContain("Nothing. You need a wallet, and test chips are free.");
-    expect(cost).toContain("This site sends them to your wallet: sign in and press Claim. You need no TEL of your own and no faucet.");
-    expect(cost).toContain("Test chips cannot be bought here or cashed out for money.");
-  });
-
-  it("states the trust facts word for word", () => {
-    render(<Landing />);
-    const facts = within(screen.getByRole("region", { name: "What you should know before you trust it" })).getAllByRole("listitem");
-    expect(facts.map((li) => li.textContent)).toEqual([
-      "The operator can see live cards in v1.",
-      "Every card becomes public after the hand settles.",
-      "We never sell TEL.",
-      "The session key moves TEL only between your lobby balance and tables.",
-      "The contracts are not audited.",
+    const facts = within(screen.getByRole("list", { name: "Before you play" })).getAllByRole("link");
+    expect(facts.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+      ["Test chips are free and have no value.", "/about#chips"],
+      ["The operator can see live cards in v1.", "/about#trust"],
+      ["The contracts are not audited.", "/about#trust"],
     ]);
+    expect(screen.getByTestId("landing").querySelector("details")).toBeNull();
+  });
+
+  it("has no explaining section any more", () => {
+    render(<Landing />);
+    for (const name of ["How a hand lives on the chain", "What you should know before you trust it", "What it costs to try"]) {
+      expect(screen.queryByRole("heading", { name })).toBeNull();
+    }
+    expect(screen.getAllByRole("heading")).toHaveLength(1);
   });
 
   it("uses none of the phrases that claim more than v1 does", () => {

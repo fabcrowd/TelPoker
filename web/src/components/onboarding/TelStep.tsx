@@ -15,16 +15,24 @@ function balanceLine({ seatedAt, seatHeld, balances, balancesPending, faucet }: 
   return `Your wallet holds ${amountLabel(balances.wallet)}.`;
 }
 
-export function TelStep({ onboarding, signedIn, network }: { onboarding: Onboarding; signedIn: boolean; network: TelcoinNetwork }) {
+export function TelStep({ onboarding, signedIn, network, open }: { onboarding: Onboarding; signedIn: boolean; network: TelcoinNetwork; open: boolean }) {
   const rate = rateText();
-  return (
-    <Step id="tel" state={onboarding.states.tel} title={`Get free ${unitName()}`}>
+  const claim = <ClaimTel {...onboarding.claiming} stuck={onboarding.states.tel === "attention"} signedIn={signedIn} network={network} />;
+  const balance = (
+    <>
       <p>{balanceLine(onboarding, signedIn)}</p>
       {onboarding.states.tel === "attention" ? <p>That is less than the smallest buy-in here needs.</p> : null}
+    </>
+  );
+  return (
+    // A signed-in player has a balance and can claim, so the balance, its warning, the claim and its outcome show whichever
+    // step is open.
+    <Step id="tel" state={onboarding.states.tel} title={`Get free ${unitName()}`} open={open} before={signedIn ? balance : null} always={signedIn ? claim : null}>
+      {signedIn ? null : balance}
       <p>Test TEL has no value and is only for play.</p>
       {rate ? <p>{rate}</p> : null}
       {onboarding.faucet?.enabled === true && onboarding.faucet.available && !onboarding.faucet.failed && onboarding.faucet.claim === null && onboarding.claiming.refusal === null ? <p>This site sends them to your wallet. You do not need a faucet.</p> : null}
-      <ClaimTel {...onboarding.claiming} stuck={onboarding.states.tel === "attention"} signedIn={signedIn} network={network} />
+      {signedIn ? null : claim}
     </Step>
   );
 }

@@ -1,13 +1,17 @@
+"use client";
+
 import { ADIRI_FAUCET_URL } from "@telcoinpoker/shared";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PROJECT_URL } from "../../lib/site";
 import { onboardingNetwork } from "../onboarding/OnboardingScope";
+import { Fold } from "../Fold";
 import { HandRanks } from "../table/HandRanks";
 import styles from "./Faq.module.css";
-import { SetupCheck, type SetupCheckProps } from "./SetupCheck";
 
 interface Question {
+  /** The answer's address on /help. The prefix keeps it apart from every other id of the site. */
+  id: string;
   q: string;
   a: ReactNode;
 }
@@ -16,42 +20,51 @@ const Key = ({ children }: { children: string }) => <kbd className={styles.key}>
 
 // Each answer states what PLAN 3.12, the lobby and the table page do, with their own button names; change them together.
 // It names no amounts, because the claim, the buy-ins and the fees are settings of the server and its tables.
+// What /about or /terms already says is not repeated here: the answer links there.
 const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
   {
     title: "Getting chips",
     questions: [
       {
+        id: "q-get-chips",
         q: "How do I get chips to play?",
         a: (
           <>
             <ol>
               <li>
-                Look at <a href="#setup-check-title">Your setup</a> above. It checks your wallet, network, sign-in and balances, and has the button for the next step, up to choosing a username.
+                Start with <a href="#setup">Your setup</a> above.
               </li>
               <li>Press the claim button when it appears. This site sends the chips to your wallet, so you need no TEL of your own and no faucet. Each account can claim once, and each network a few times a day.</li>
-              <li>Open a table, then the Cashier, and press Add chips. That moves them from your wallet to your lobby balance.</li>
+              <li>Open a table, then the Cashier, and press Add chips.</li>
               <li>Press Sit here at a free seat and choose your buy-in.</li>
             </ol>
           </>
         ),
       },
       {
+        id: "q-faucet",
         q: "Do I need a faucet?",
         a: (
           <p>
-            No. This site holds test TEL and sends some to your wallet when you press the claim button. Telcoin&apos;s{" "}
+            No. The claim button sends test TEL. Telcoin&apos;s{" "}
             <a href={ADIRI_FAUCET_URL} target="_blank" rel="noopener noreferrer">
               public Adiri faucet
-            </a>{" "}
-            is a separate site. It is a second source of test TEL if you have used your claim here and run out of chips, or if the claims here are used up for the day.
+            </a>
+            , a separate site, is a second source when your claim is used or the day&apos;s claims are gone.
           </p>
         ),
       },
       {
+        id: "q-chips-value",
         q: "Are chips worth anything?",
-        a: <p>No. Chips are how this site shows test TEL: 10,000,000 chips = 1 test TEL. Your wallet shows the same amount in TEL. You cannot buy chips here or cash them out for money.</p>,
+        a: (
+          <p>
+            No. They have no value, and you cannot buy chips here or cash them out for money. 10,000,000 chips = 1 test TEL, and your wallet shows the amount in TEL. <Link href="/about#chips">About chips</Link>.
+          </p>
+        ),
       },
       {
+        id: "q-wallet",
         q: "Which wallet do I need, and can I play on a phone?",
         a: (
           <p>
@@ -59,11 +72,12 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
             <a href="https://metamask.io/download/" target="_blank" rel="noopener noreferrer">
               MetaMask
             </a>
-            . On a phone, open this site in the browser inside your wallet app. Without a wallet, the sign-in buttons open this site in the MetaMask app, where you approve the sign-in.
+            . On a phone, use your wallet app&apos;s browser; without a wallet, sign-in opens the MetaMask app.
           </p>
         ),
       },
       {
+        id: "q-balances",
         q: "What are my wallet, lobby balance and stack?",
         a: (
           <ul>
@@ -71,21 +85,23 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
               <strong>Wallet:</strong> chips only you can move.
             </li>
             <li>
-              <strong>Lobby balance:</strong> chips a contract holds for you, ready for a buy-in at any table.
+              <strong>Lobby balance:</strong> held by a contract for you.
             </li>
             <li>
-              <strong>At this table:</strong> your stack. It goes back to your lobby balance when you leave.
+              <strong>At this table:</strong> your stack, which returns to your lobby balance when you leave.
             </li>
           </ul>
         ),
       },
       {
+        id: "q-add-chips",
         q: "Can I add chips while I am seated?",
-        a: <p>Not while you still have chips: this test version takes a buy-in only into an empty seat. When you run out, your seat is held for 60 seconds and the table asks whether to top up from your lobby balance. With <strong>Auto top up</strong> switched on in <strong>Table settings</strong>, it tops up without asking when your lobby balance covers it. To play a bigger stack before that, leave the table and sit down again with a larger buy-in, up to the table&apos;s maximum.</p>,
+        a: <p>Not while you have chips. When you run out, your seat is held for 60 seconds and you can top up from your lobby balance; <strong>Auto top up</strong> in <strong>Table settings</strong> does it without asking. For a bigger stack, leave and sit down again.</p>,
       },
       {
+        id: "q-cost",
         q: "What does a hand cost?",
-        a: <p>Each hand you are dealt into costs a small fee in chips, which repays the gas. The table also takes a rake, a capped share of the pot, from hands that reach the flop. The table page and the Cashier show the fee.</p>,
+        a: <p>A small fee in chips per hand, which repays the gas, and a capped rake from pots that reach the flop. The Cashier shows the fee.</p>,
       },
     ],
   },
@@ -93,18 +109,22 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
     title: "Finding your way around",
     questions: [
       {
+        id: "q-pick-table",
         q: "How do I pick a table?",
-        a: <p>The <a href="#tables">table list</a> shows the blinds, the buy-in range and the free seats. Press Sit to open a table. You can watch without taking a seat. Some tables have bots that join when you sit.</p>,
+        a: <p>The <Link href="/#tables">table list</Link> shows blinds, buy-ins and free seats. Press Sit to open a table; you can watch first. Some tables have bots that join when you sit.</p>,
       },
       {
+        id: "q-friend",
         q: "How do I play with a friend?",
-        a: <p>Open the table you want, then open the drawer with the Cashier button at the top, or the menu button on a small screen. In the Help tab, press Invite a friend. It shares or copies the link to that table. Your friend can watch at once and sits down after the get-started steps. Both of you pick a free seat at the same table.</p>,
+        a: <p>Open a table and its drawer (the Cashier or menu button). In the Help tab, Invite a friend shares the link. Your friend watches at once and picks a seat after the get-started steps.</p>,
       },
       {
+        id: "q-hand-ranks",
         q: "Which hand beats which?",
         a: <HandRanks plain />,
       },
       {
+        id: "q-turn-buttons",
         q: "What do the buttons do on my turn?",
         a: (
           <ul>
@@ -112,51 +132,55 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
               <strong>Fold</strong> <Key>F</Key> gives up the hand.
             </li>
             <li>
-              <strong>Check or Call</strong> <Key>C</Key> stays in: for free, or for the amount on the button.
+              <strong>Check or Call</strong> <Key>C</Key> stays in.
             </li>
             <li>
-              <strong>Bet or Raise to</strong> puts in more. <Key>R</Key> goes to the amount box and <Key>Enter</Key> there sends it. Set the amount with the presets <Key>1</Key> to <Key>6</Key>, the slider, or <Key>+</Key> and <Key>-</Key>. The number is your total for this betting round.
+              <strong>Bet or Raise to</strong>: <Key>R</Key> goes to the amount box, <Key>Enter</Key> sends. Presets <Key>1</Key> to <Key>6</Key>, the slider, <Key>+</Key> and <Key>-</Key> set your total for the round.
             </li>
-            <li>An all-in bet or raise asks you to press a second time. A call for all your chips does not.</li>
+            <li>An all-in bet or raise needs a second press. A call for all your chips does not.</li>
           </ul>
         ),
       },
       {
+        id: "q-pre-action",
         q: "Can I choose my move before my turn?",
-        a: <p>Yes. While you wait, tick a choice such as Check / Fold. It is sent when your turn starts, and cleared when the next cards are dealt. A queued Call for a set amount is not sent if the amount has changed.</p>,
+        a: <p>Yes. Tick a choice such as Check / Fold; it is sent when your turn starts and cleared at the next deal. A queued Call is dropped if the amount changes.</p>,
       },
       {
+        id: "q-time-out",
         q: "What happens if my time runs out?",
-        a: <p>The ring around a seat is its clock. When it runs out you check if that is free, and fold if it is not. If you let every turn run out in two hands in a row, you lose your seat and your stack goes to your lobby balance.</p>,
+        a: <p>The ring around your seat is your clock. When it runs out you check if free, else fold. Miss every turn two hands in a row and you lose your seat; your stack goes to your lobby balance.</p>,
       },
       {
+        id: "q-drawer",
         q: "Where are the cashier, chat and settings?",
         a: (
           <>
-            <p>In the drawer of the table page. The Cashier button at the top opens it, or the menu button on a small screen.</p>
+            <p>In the table&apos;s drawer, opened by the Cashier or menu button.</p>
             <ul>
               <li>
-                <strong>Cashier:</strong> add chips and withdraw.
+                <strong>Cashier:</strong> add and withdraw chips.
               </li>
               <li>
-                <strong>Chat:</strong> one room for all players.
+                <strong>Chat:</strong> one room for all.
               </li>
               <li>
-                <strong>Receipt:</strong> the result of the last hand, and your wallet transactions.
+                <strong>Receipt:</strong> last hand and your transactions.
               </li>
               <li>
-                <strong>Settings:</strong> felt color, deck colors, card size, motion, sound, and amounts in big blinds.
+                <strong>Settings:</strong> felt and deck colors, card size, motion, sound, amounts in big blinds.
               </li>
               <li>
-                <strong>Help:</strong> how to get out if the table stops.
+                <strong>Help:</strong> if the table stops.
               </li>
             </ul>
           </>
         ),
       },
       {
+        id: "q-leave",
         q: "How do I leave and get my chips back?",
-        a: <p>Press Leave table. Between hands, your stack returns to your lobby balance at once. During a hand you stop playing it: on your turn you check if that is free and fold if it is not, and your stack returns when the hand ends. To move it to your wallet, use Withdraw in the Cashier. Only your own wallet can receive it.</p>,
+        a: <p>Press Leave table. Your stack returns to your lobby balance, after the hand if you are in one (you check or fold). Withdraw in the Cashier moves it to your wallet, and only yours.</p>,
       },
     ],
   },
@@ -164,64 +188,115 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
     title: "Fairness and trouble",
     questions: [
       {
+        id: "q-operator-cards",
         q: "Can the operator see my cards?",
         a: (
           <p>
-            Yes, in this version the operator&apos;s server can see live cards. It cannot choose who wins: the contract ranks the hands and pays the pot. <Link href="/about">Read what you have to trust</Link>.
+            Yes, in this version the operator&apos;s server can see live cards. It cannot choose who wins: the contract ranks the hands. <Link href="/about#trust">Read what you have to trust</Link>.
           </p>
         ),
       },
       {
+        id: "q-check-hand",
         q: "How do I check a hand?",
         a: (
           <p>
-            Open Receipt after the hand and press Verify deck. Your browser rebuilds the deck from the revealed seeds and compares it with the cards that were shown. The contracts are{" "}
-            <a href={PROJECT_URL}>on GitHub</a>.
+            Open Receipt and press Verify deck. Your browser rebuilds the deck from the revealed seeds and compares it with the cards shown. The contracts are <a href={PROJECT_URL}>on GitHub</a>.
           </p>
         ),
       },
       {
+        id: "q-bots",
         q: "Am I playing against bots?",
         a: <p>At some tables, yes. The operator runs them, and each one is labeled as a bot in the lobby and at its seat. Tables without that label in the list have no house bots. Where a full table shows Take this seat on a bot, you can take that seat: the bot leaves when the current hand ends and you join the next one.</p>,
       },
       {
+        id: "q-session-key",
         q: "What is a session key?",
-        a: <p>A key in your browser that signs your moves, so your wallet does not ask you each time. It can move chips only between your lobby balance and tables. It cannot withdraw them.</p>,
+        a: <p>A key in your browser that signs your moves, so your wallet does not ask each time. It moves chips only between your lobby balance and tables, and cannot withdraw them.</p>,
       },
       {
+        id: "q-waiting",
         q: "Why does the table wait after I act?",
-        a: <p>Your move is a transaction, and the table goes on once the chain has included it. Adiri is a test network and its blocks come at uneven times, so some waits are longer than others. Your move shows beside your seat at once, dimmed, while the chain confirms it.</p>,
+        a: (
+          <p>
+            The table goes on once the chain has included your move, and Adiri&apos;s blocks come at uneven times. Your move shows at once, dimmed, until then. <Link href="/about#how-a-hand-works">How it works</Link>.
+          </p>
+        ),
       },
       {
+        id: "q-table-stops",
         q: "What if the table stops while I am seated?",
-        a: <p>Open Help in the drawer. Under “If the table stops” you can leave from your own wallet, without the table server. A hand that is stuck can be voided after a waiting time, and every chip in it goes back.</p>,
+        a: <p>Open Help in the drawer. Under “If the table stops” you can leave from your own wallet, without the table server. A stuck hand can be voided after a waiting time, and every chip in it goes back.</p>,
       },
     ],
   },
 ];
 
-/** Under the lobby for every visitor, signed in or not: only a signed-in one has balances to check. Not shown for another chain than the testnet it describes. */
-export function Faq(props: SetupCheckProps) {
-  if (onboardingNetwork(props.chainId) === null) return null;
+export const QUESTION_IDS: readonly string[] = GROUPS.flatMap((group) => group.questions.map((question) => question.id));
+
+/** The common questions of /help. Not shown for another chain than the testnet they describe: one line stands there instead. */
+export function Faq({ chainId }: { chainId: number | null }) {
+  if (onboardingNetwork(chainId) === null) {
+    return (
+      <p>
+        The setup check and the common questions are written for the Adiri testnet, and this site runs on another network. <Link href="/about">How it works</Link> explains the game.
+      </p>
+    );
+  }
+  return <Questions />;
+}
+
+function Questions() {
+  const list = useRef<HTMLElement>(null);
+  const [allOpen, setAllOpen] = useState(false);
+  const folds = (): HTMLDetailsElement[] => [...(list.current?.querySelectorAll("details") ?? [])];
+
+  // A toggle does not bubble, so it is heard on the way down. It also tells when the reader closes one by hand.
+  useEffect(() => {
+    const section = list.current;
+    const onToggle = (): void => setAllOpen(folds().every((one) => one.open));
+    section?.addEventListener("toggle", onToggle, true);
+    return () => section?.removeEventListener("toggle", onToggle, true);
+  }, []);
+
+  useEffect(() => {
+    const openFromAddress = (): void => {
+      const target = folds().find((one) => `#${one.id}` === window.location.hash);
+      if (!target) return;
+      target.open = true;
+      target.scrollIntoView({ block: "start" });
+    };
+    openFromAddress();
+    window.addEventListener("hashchange", openFromAddress);
+    return () => window.removeEventListener("hashchange", openFromAddress);
+  }, []);
+
+  function toggleAll(): void {
+    for (const one of folds()) one.open = !allOpen;
+    setAllOpen(!allOpen);
+  }
+
   return (
-    <section id="faq" className={styles.faq} aria-labelledby="faq-title">
-      <h2 id="faq-title" className={styles.title}>
-        Common questions
-      </h2>
-      <div className={styles.body}>
-        <SetupCheck {...props} />
-        {GROUPS.map(({ title, questions }) => (
-          <div key={title}>
-            <h3 className={styles.groupTitle}>{title}</h3>
-            {questions.map(({ q, a }) => (
-              <details key={q} className={styles.question}>
-                <summary>{q}</summary>
-                <div className={styles.reply}>{a}</div>
-              </details>
-            ))}
-          </div>
-        ))}
+    <section id="questions" ref={list} className={styles.faq} aria-labelledby="questions-title">
+      <div className={styles.head}>
+        <h2 id="questions-title" className={styles.title}>
+          Common questions
+        </h2>
+        <button type="button" className="btn btn-secondary" onClick={toggleAll}>
+          {allOpen ? "Close all" : "Open all"}
+        </button>
       </div>
+      {GROUPS.map(({ title, questions }) => (
+        <div key={title}>
+          <h3 className={styles.groupTitle}>{title}</h3>
+          {questions.map(({ id, q, a }) => (
+            <Fold key={id} id={id} summary={q}>
+              {a}
+            </Fold>
+          ))}
+        </div>
+      ))}
     </section>
   );
 }

@@ -423,7 +423,12 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
     setDrawerTab(tab);
     setTimeout(() => {
       drawerPart(focusOn)?.focus();
-      if (scrollTo !== null) drawerPart(scrollTo)?.scrollIntoView?.({ block: "start" });
+      if (scrollTo === null) return;
+      const part = drawerPart(scrollTo);
+      // A part that keeps its content in a fold shows it when a control leads to it.
+      const fold = part?.querySelector("details");
+      if (fold) fold.open = true;
+      part?.scrollIntoView?.({ block: "start" });
     }, 50);
   }, []);
   const closeDrawer = useCallback((): void => {
@@ -870,10 +875,10 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
           settings: <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} autoTopUpOffered={rawState?.holds !== undefined} />,
           help: (
             <>
-              <InviteFriend table={tableId} />
               {mySeat !== null || (chain !== null && account !== null) ? (
                 <LiveExits chain={chain} tableId={tableId} serverSeated={state === null ? null : mySeat !== null} seedTimeout={state?.rules.seedTimeout ?? null} settleTimeout={state?.rules.settleTimeout ?? null} activity={rawState} onLeaveDirect={onLeaveDirect} onVoid={onVoid} onForceExit={onForceExit} />
               ) : null}
+              <InviteFriend table={tableId} />
               <HandRanks current={state?.seats.some((s) => s.seat === mySeat && s.inHand) ? ownHandName : null} />
               <TrustFacts />
             </>

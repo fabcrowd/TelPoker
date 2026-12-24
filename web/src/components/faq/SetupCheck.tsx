@@ -25,10 +25,10 @@ export function SetupCheck(props: SetupCheckProps) {
   if (shared === null) return null;
   const found = diagnose(shared.onboarding, props.me, props.tables);
   return (
-    <section className={styles.check} aria-labelledby="setup-check-title" data-testid="setup-check" data-found={found.kind}>
-      <h3 id="setup-check-title" className={styles.groupTitle}>
+    <section id="setup" className={styles.check} aria-labelledby="setup-check-title" data-testid="setup-check" data-found={found.kind}>
+      <h2 id="setup-check-title" className={styles.groupTitle}>
         Your setup
-      </h3>
+      </h2>
       <Facts {...shared} me={props.me} checking={found.kind === "checking"} />
       <Fix {...props} {...shared} found={found} />
     </section>

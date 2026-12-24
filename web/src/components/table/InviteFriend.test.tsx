@@ -36,6 +36,13 @@ describe("invite a friend", () => {
     expect(screen.getByRole("button", { name: "Invite a friend" })).toBe(screen.getByTestId("invite-friend"));
   });
 
+  it("folds the explanation, closed, and leaves the button outside it", () => {
+    const details = screen.getByText(/^Send the link to this table/).closest("details")!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector("summary")?.textContent).toBe("Play with a friend");
+    expect(screen.getByTestId("invite-friend").closest("details")).toBeNull();
+  });
+
   it("hands the table's link to the share sheet, with nothing else in it", async () => {
     const share = vi.fn(async (_data: ShareData) => undefined);
     const writeText = clipboard();

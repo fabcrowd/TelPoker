@@ -68,7 +68,7 @@ export function SignInPanel() {
   return (
     <section className={`${styles.panel} ${styles.money}`} aria-label="Sign in" data-testid="lobby-sign-in">
       <h2 className={styles.h3}>Sign in to play</h2>
-      <p className={styles.sub}>You need a wallet and a username to take a seat. Signing in is one signature: no gas and no transaction.</p>
+      <p className={styles.sub}>Taking a seat needs a sign-in and a username.</p>
       <Link href="/login" className={styles.btn}>
         Sign in
       </Link>

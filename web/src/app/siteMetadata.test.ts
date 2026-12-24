@@ -45,7 +45,7 @@ describe("robots, sitemap and manifest", () => {
   it("keep the private pages out and point at the sitemap", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_ORIGIN", ORIGIN);
     expect(robots()).toEqual({ rules: { userAgent: "*", allow: "/", disallow: ["/account", "/welcome"] }, sitemap: `${ORIGIN}/sitemap.xml` });
-    expect(sitemap().map((entry) => entry.url)).toEqual(["/", "/leaderboard", "/about", "/terms"].map((path) => ORIGIN + path));
+    expect(sitemap().map((entry) => entry.url)).toEqual(["/", "/leaderboard", "/help", "/about", "/terms"].map((path) => ORIGIN + path));
   });
 
   it("invent no address when the site origin is not set", () => {

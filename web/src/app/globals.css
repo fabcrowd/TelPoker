@@ -123,6 +123,15 @@ body:has(> .site-footer) > .page { flex: 1 0 auto; width: 100%; }
 .warn { background: #2b1512; border: 1px solid var(--coral-600); border-radius: var(--r-m); padding: 10px 14px; color: var(--text); font-weight: 500; }
 @media (max-width: 700px) { .page { padding: 28px 16px; } }
 
+/* A fold (components/Fold.tsx): a full-width summary row to tap, with a chevron that turns. The ring is :focus-visible above. */
+.fold { border-bottom: 1px solid var(--line); scroll-margin-top: 16px; }
+.fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 8px 0; font-size: 17px; line-height: 1.35; font-weight: 600; color: var(--text); cursor: pointer; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: -4px 6px 0 0; border: solid var(--brass-500); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.fold[open] > summary::after { margin-top: 6px; transform: rotate(225deg); }
+.fold > summary:hover { color: var(--brass-300); }
+.fold-body { max-width: 62ch; padding: 2px 0 20px; }
+
 /* Lamplight tokens (docs/UI-DESIGN.md section 3, source docs/design/canvas/project/tp.css). */
 :root {
   /* Room (ground) */

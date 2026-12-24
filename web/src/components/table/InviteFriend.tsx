@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Fold } from "../Fold";
 import styles from "./Table.module.css";
 
 const COPIED_MS = 3_000;
@@ -42,8 +43,9 @@ export function InviteFriend({ table }: { table: number }) {
 
   return (
     <section className={`tp-panel ${styles.invite}`} aria-label="Play with a friend">
-      <h2 className="t-h3">Play with a friend</h2>
-      <p className="t-small c-2">Send the link to this table. A friend can watch at once and sit down after the get-started steps.</p>
+      <Fold summary={<h2 className="t-h3">Play with a friend</h2>}>
+        <p className="t-small c-2">Send the link to this table. A friend can watch at once and sit down after the get-started steps.</p>
+      </Fold>
       <button type="button" className="tp-btn small" onClick={() => void invite()} data-testid="invite-friend">
         Invite a friend
       </button>

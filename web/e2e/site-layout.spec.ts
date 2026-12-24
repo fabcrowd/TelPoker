@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { lobbyTable, TEL } from "../src/lib/lobby/fixtures";
 import { createProfile, freshName, signIn } from "./account";
 import { installWallet } from "./wallet";
@@ -6,7 +6,7 @@ import { installWallet } from "./wallet";
 const SEEDED_NAME = "river_rat";
 // The pages that show the steps from no wallet to a seat.
 const STEPS_PAGES = ["/", "/login"];
-const PAGES = ["/", "/leaderboard", "/leaderboard?metric=hands", "/login", "/about", "/terms", `/players/${SEEDED_NAME}`];
+const PAGES = ["/", "/help", "/leaderboard", "/leaderboard?metric=hands", "/login", "/about", "/terms", `/players/${SEEDED_NAME}`];
 const MIN_TEXT_PX = 11;
 const MIN_HIT_PX = 44;
 const SCREENS = [
@@ -133,13 +133,14 @@ for (const { name, viewport, hasTouch, minHit } of SCREENS) {
         await expectLayoutRules(page, minHit);
       });
     }
-    test("/ with every common question open", async ({ page }, testInfo) => {
-      await page.goto("/");
+    test("/help with every common question open", async ({ page }, testInfo) => {
+      await page.goto("/help");
       const faq = page.getByRole("region", { name: "Common questions" });
       await faq.getByText("Do I need a faucet?").click();
       await expect(faq.getByRole("link", { name: "public Adiri faucet" })).toBeVisible();
       await faq.screenshot({ path: testInfo.outputPath("faq.png") });
-      await faq.locator("details").evaluateAll((all) => all.forEach((one) => one.setAttribute("open", "")));
+      await faq.getByRole("button", { name: "Open all" }).click();
+      await expect(faq.getByRole("button", { name: "Close all" })).toBeVisible();
       await expectLayoutRules(page, minHit);
       await faq.screenshot({ path: testInfo.outputPath("faq-open.png") });
     });
@@ -164,6 +165,82 @@ for (const { name, viewport, hasTouch, minHit } of SCREENS) {
       await page.getByTestId("portrait-save").click();
       await expect(page.getByTestId("portrait-reset")).toBeVisible();
       await expectLayoutRules(page, minHit);
+    });
+  });
+}
+
+/** The header's four items stand in one row inside the window. */
+async function expectFourInOneRow(page: Page, account: Locator, minHit: number): Promise<void> {
+  const header = page.getByRole("banner");
+  const items = [
+    header.getByRole("link", { name: "Cash games" }),
+    header.getByRole("link", { name: "Leaderboard" }),
+    header.getByRole("button", { name: "Help" }),
+    account,
+  ];
+  const width = await page.evaluate(() => document.documentElement.clientWidth);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth), "no sideways scroll").toBeLessThanOrEqual(width);
+  const middles: number[] = [];
+  let edge = 0;
+  for (const item of items) {
+    await expect(item).toBeVisible();
+    const box = await item.boundingBox();
+    if (!box) throw new Error("an item of the header has no box");
+    expect(box.x, "no item covers the one before it").toBeGreaterThanOrEqual(edge - 1);
+    edge = box.x + box.width;
+    expect(edge).toBeLessThanOrEqual(width);
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(minHit);
+    middles.push(box.y + box.height / 2);
+  }
+  expect(Math.max(...middles) - Math.min(...middles), "one row").toBeLessThanOrEqual(4);
+}
+
+/** Opens the menu by keyboard, checks that its list stays inside the window, and closes it with Escape. */
+async function expectMenuInWindow(page: Page, button: Locator, entry: string, minHit: number): Promise<void> {
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await expect(button).toHaveAttribute("aria-expanded", "true");
+  const link = page.getByRole("banner").getByRole("link", { name: entry });
+  await expect(link).toBeVisible();
+  await expectLayoutRules(page, minHit);
+  await page.keyboard.press("Escape");
+  await expect(link).toBeHidden();
+  await expect(button).toBeFocused();
+  await button.click();
+  await expect(link).toBeVisible();
+  // A press outside the menu: the page's left gutter, low enough that an open menu does not cover it on a phone.
+  await page.mouse.click(2, 700);
+  await expect(link).toBeHidden();
+}
+
+/**
+ * One player for all the widths. The server takes 10 sign-in requests a minute from one address and every spec comes from the
+ * same one: a sign-in per width met "Too many requests" at 390 px and waited for a page that never came.
+ */
+let playerCookies: Awaited<ReturnType<BrowserContext["cookies"]>> | null = null;
+
+async function asPlayer(page: Page): Promise<void> {
+  if (playerCookies) return page.context().addCookies(playerCookies);
+  await signIn(page);
+  await createProfile(page, freshName());
+  playerCookies = await page.context().cookies();
+}
+
+for (const width of [360, 390, 1440]) {
+  const isPhone = width < 700;
+  const minHit = isPhone ? MIN_HIT_PX : 0;
+  test.describe(`the header at ${width} px`, () => {
+    test.use({ viewport: { width, height: 844 }, hasTouch: isPhone });
+    test("shows four items to a visitor, and the Help menu opens inside the window", async ({ page }) => {
+      await page.goto("/leaderboard");
+      await expectFourInOneRow(page, page.getByTestId("header-sign-in"), minHit);
+      await expectMenuInWindow(page, page.getByRole("banner").getByRole("button", { name: "Help" }), "Check my setup", minHit);
+    });
+    test("shows four items to a player, and the account menu opens inside the window", async ({ page }) => {
+      await asPlayer(page);
+      await page.goto("/leaderboard");
+      await expectFourInOneRow(page, page.getByTestId("header-account"), minHit);
+      await expectMenuInWindow(page, page.getByTestId("header-account"), "My public profile", minHit);
     });
   });
 }

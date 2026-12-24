@@ -368,3 +368,35 @@
   .a-deal, .a-rise, .a-turn .tp-avatar { animation: none; }
   .tp-btn, .tp-action, .tp-toggle::after { transition: none; }
 }
+
+/* ---------- Folds and menus (UI-DESIGN "Page structure and copy budgets") ---------- */
+.tp-fold { border: 1px solid var(--line); border-radius: var(--r-m); background: var(--ink-800); }
+.tp-fold > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; padding: 0 14px; cursor: pointer; font-weight: 650; font-size: 14px; color: var(--text); }
+.tp-fold > summary::-webkit-details-marker { display: none; }
+.tp-fold > summary::after { content: ""; width: 7px; height: 7px; flex: none; border-right: 2px solid var(--text-3); border-bottom: 2px solid var(--text-3); transform: rotate(45deg); }
+.tp-fold[open] > summary::after { transform: rotate(225deg); }
+.tp-fold > summary:focus-visible { outline: 2px solid var(--tel-300); outline-offset: 2px; }
+.tp-fold > div { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--text-2); }
+.tp-menu { display: flex; flex-direction: column; min-width: 200px; padding: 6px; background: var(--ink-750); border: 1px solid var(--line-strong); border-radius: var(--r-m); box-shadow: var(--shadow-2); }
+.tp-menu > a, .tp-menu > button { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-s); background: none; color: var(--text-2); font-weight: 650; font-size: 14px; text-decoration: none; }
+
+/* ---------- Wireframe boards: a page at its real width with notes beside it ---------- */
+.wf-board { display: flex; align-items: stretch; background: var(--ink-950); }
+.wf-page { flex: none; display: flex; flex-direction: column; background: var(--ink-900); }
+.wf-notes { flex: none; width: 320px; padding: 20px 18px; display: flex; flex-direction: column; gap: 12px; border-left: 1px dashed var(--line-strong); }
+.wf-note { font-size: 13px; line-height: 1.45; color: var(--text-2); padding: 8px 10px; border-left: 3px solid var(--tel-500); background: var(--ink-850); }
+.wf-note b { color: var(--text); }
+.wf-head { display: flex; align-items: center; gap: 4px; padding: 8px 24px; background: var(--ink-850); border-bottom: 1px solid var(--line); }
+.wf-head .wf-right { margin-left: auto; }
+.wf-head.phone { padding: 6px 4px; gap: 0; justify-content: space-between; }
+.wf-head.phone a, .wf-head.phone button { padding: 0 6px; font-size: 13px; }
+.wf-head.phone .wf-right { margin-left: 0; }
+.wf-nav { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; min-width: 44px; padding: 0 12px; border: 0; border-radius: var(--r-m); background: none; color: var(--text-2); font-weight: 650; font-size: 14px; text-decoration: none; white-space: nowrap; }
+.tp .wf-nav { color: var(--text-2); }
+.wf-nav.on, .wf-nav[aria-expanded="true"] { background: var(--ink-700); }
+.wf-pic { display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; border: 1.5px dashed var(--line-strong); border-radius: var(--r-l); background: var(--ink-800); color: var(--text-3); font-size: 13px; }
+.wf-foot { display: flex; flex-direction: column; gap: 12px; padding: 24px; background: var(--ink-950); border-top: 1px solid var(--line); font-size: 13px; color: var(--text-3); }
+.wf-foot nav { display: flex; flex-wrap: wrap; gap: 16px 64px; }
+.wf-foot nav > div { display: flex; flex-direction: column; min-width: 90px; }
+.wf-foot nav a { display: flex; align-items: center; min-height: 44px; color: var(--text-2); text-decoration: none; }
+.wf-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-size: 14px; }

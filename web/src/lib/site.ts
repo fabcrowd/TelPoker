@@ -13,7 +13,7 @@ export const GROUND_COLOR = "#0b0f12";
 export const OG_IMAGE = { url: "/og.png", width: 1200, height: 630, alt: "TelcoinPoker: no-limit hold'em on the Adiri testnet. A brass lamp in the shape of a spade lights two cards on a poker table." };
 
 /** The pages a search engine should list. */
-export const INDEXED_PATHS = ["/", "/leaderboard", "/about", "/terms"];
+export const INDEXED_PATHS = ["/", "/leaderboard", "/help", "/about", "/terms"];
 
 /** Title and description of the Open Graph and Twitter cards are left out: Next.js fills them from each page's own. */
 export function siteMetadata(): Metadata {

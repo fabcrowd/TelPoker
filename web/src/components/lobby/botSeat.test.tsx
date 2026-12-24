@@ -7,6 +7,7 @@ import { loadBalances, loadTables } from "../../lib/lobby/load";
 import { filterTables, quickSeat } from "../../lib/lobby/tables";
 import { cheapestTable } from "../../lib/onboarding/diagnose";
 import { resolveWallet, type Eip1193Provider } from "../../lib/wallet";
+import { HelpView } from "../faq/HelpView";
 import { Lobby } from "./Lobby";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
@@ -31,6 +32,12 @@ async function show(tables: LobbyTableView[]): Promise<void> {
 }
 const row = (id: number) => within(screen.getByTestId(`lobby-row-${id}`));
 const check = () => screen.getByTestId("setup-check");
+/** The setup check stands on /help, with the same table list as the lobby. */
+async function showCheck(tables: LobbyTableView[]): Promise<void> {
+  vi.mocked(loadTables).mockResolvedValue(tables);
+  render(<HelpView initialTables={tables} me={ME} chainId={2017} />);
+  await settle();
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -81,7 +88,7 @@ describe("a full table with a bot seat to take", () => {
   });
 
   it("keeps the setup check from saying that every table is full", async () => {
-    await show([full(1, 0), full(2, 1)]);
+    await showCheck([full(1, 0), full(2, 1)]);
     expect(check().textContent).not.toContain("every table is full");
     expect(check().getAttribute("data-found")).toBe("ready");
     expect(check().textContent).toContain("Everything is ready. Every seat is taken, but you can take a bot's seat.");
@@ -89,7 +96,7 @@ describe("a full table with a bot seat to take", () => {
   });
 
   it("still says every table is full without claims", async () => {
-    await show([full(1, 1, { claims: undefined })]);
+    await showCheck([full(1, 1, { claims: undefined })]);
     expect(check().textContent).toContain("every table is full");
   });
 });

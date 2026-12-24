@@ -12,6 +12,7 @@ import { parseEarlierVaults } from "../../lib/table/earlierVaults";
 import { feeText } from "../../lib/table/fee";
 import { missingFor, suggestedDeposit } from "../../lib/table/funds";
 import { claimOnItsWay, claimOpen } from "../../lib/onboarding/useFaucet";
+import { Fold } from "../Fold";
 import { EarlierVaults } from "./EarlierVaults";
 import { TableClaim, type TableClaimState } from "./TableClaim";
 import { renewSessionKey, requestBusy, withCandidateKey } from "../../lib/table/renewKey";
@@ -229,21 +230,18 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
           <dd>
             <strong className="t-num" data-testid="wallet-balance" title={exact(session.wallet)}>{show(session.wallet)}</strong> {unitName()}
           </dd>
-          <dd className="t-small c-3">In your own wallet{account ? `, ${shortAddress(account)}` : ""}. Only you move it.</dd>
         </div>
         <div>
           <dt className="t-micro">Lobby balance</dt>
           <dd>
             <strong className="t-num" data-testid="lobby-balance" title={exact(session.lobby)}>{show(session.lobby)}</strong> {unitName()}
           </dd>
-          <dd className="t-small c-3">Held by the vault contract for you. You can withdraw it any time.</dd>
         </div>
         <div>
           <dt className="t-micro">At this table</dt>
           <dd>
             <strong className="t-num" data-testid="at-table-balance">{atTable !== null ? unitText(atTable) : atTableUnknown ? "..." : "0"}</strong> {unitName()}
           </dd>
-          <dd className="t-small c-3">Your stack in the table contract. It returns to your lobby balance when you leave.</dd>
           {feeText(rules) ? (
             <dd className="t-small c-3" data-testid="hand-fee-drawer">
               {feeText(rules)}.
@@ -335,19 +333,36 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
             Pending: {pendingWithdrawals.map((w) => withWalletNote(w.wei)).join(", ")} to your wallet. The same amount is not sent twice while it is pending.
           </span>
         ) : null}
-        <span className="t-small c-3">Withdrawals go only to the wallet that owns this balance. Nothing here can block one.</span>
       </div>
-      <p className="t-small c-2" data-testid="session-key-note">
-        Your session key lets you play without a wallet pop-up on every action. It can sign your table actions and move TEL from your lobby balance to a table
-        and back. It cannot withdraw and cannot send TEL anywhere else.
-        {decision === "ready" ? " It is active." : ""}
-      </p>
       {renewNext ? null : renewButton}
       {error ? (
         <p className="c-coral t-small" role="alert" data-testid="cashier-error">
           {error}
         </p>
       ) : null}
+      <Fold summary="How the cashier works">
+        <p className="t-small c-2">
+          <strong>Wallet:</strong> In your own wallet{account ? `, ${shortAddress(account)}` : ""}. Only you move it.
+        </p>
+        <p className="t-small c-2">
+          <strong>Lobby balance:</strong> You can withdraw it any time.
+        </p>
+        <p className="t-small c-2">
+          <strong>At this table:</strong> Your stack in the table contract. It returns to your lobby balance when you leave.
+        </p>
+        <p className="t-small c-2">Withdrawals go only to the wallet that owns this balance. Nothing here can block one.</p>
+        <p className="t-small c-2" data-testid="session-key-note">
+          Your session key lets you play without a wallet pop-up on every action. It can sign your table actions and move TEL from your lobby balance to a table
+          and back. It cannot withdraw and cannot send TEL anywhere else.
+          {decision === "ready" ? " It is active." : ""}
+        </p>
+        <p className="t-small">
+          {/* A new tab: a seated player who is away from the table page for 60 seconds loses the seat. */}
+          <Link href="/about" className={styles.foldLink} target="_blank" rel="noopener noreferrer">
+            How it works
+          </Link>
+        </p>
+      </Fold>
     </section>
   );
 }

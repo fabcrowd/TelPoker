@@ -8,6 +8,31 @@ import styles from "./Footer.module.css";
 /** The fourth fact is about the session key, which a visitor meets only at a table. */
 const FOOTER_FACTS = TRUST_FACTS.slice(0, 3);
 
+const COLUMNS: readonly { title: string; links: readonly { href: string; label: string }[] }[] = [
+  {
+    title: "Play",
+    links: [
+      { href: "/", label: "Cash games" },
+      { href: "/leaderboard", label: "Leaderboard" },
+    ],
+  },
+  {
+    title: "Help",
+    links: [
+      { href: "/help#questions", label: "Common questions" },
+      { href: "/help#setup", label: "Check my setup" },
+      { href: "/about", label: "How it works" },
+    ],
+  },
+  {
+    title: "Project",
+    links: [
+      { href: "/terms", label: "Terms" },
+      { href: PROJECT_URL, label: "GitHub" },
+    ],
+  },
+];
+
 /** Says only what this build can back: the network when the table service reports it, and the trust facts of UI-DESIGN 11.1. */
 export function Footer({ chainId }: { chainId: number | null }) {
   return (
@@ -19,10 +44,18 @@ export function Footer({ chainId }: { chainId: number | null }) {
             <p>No-limit hold&apos;em. Every blind, bet, deal and result is a transaction on a public chain.</p>
           </div>
           <nav className={styles.links} aria-label="About this site">
-            <Link href="/leaderboard">Leaderboard</Link>
-            <Link href="/about">About</Link>
-            <Link href="/terms">Terms</Link>
-            <a href={PROJECT_URL}>GitHub</a>
+            {COLUMNS.map(({ title, links }) => (
+              <div key={title}>
+                <p className={styles.column} id={`footer-${title.toLowerCase()}`}>
+                  {title}
+                </p>
+                <ul aria-labelledby={`footer-${title.toLowerCase()}`}>
+                  {links.map(({ href, label }) => (
+                    <li key={href}>{href === PROJECT_URL ? <a href={href}>{label}</a> : <Link href={href}>{label}</Link>}</li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </nav>
         </div>
         <div className={styles.facts}>
