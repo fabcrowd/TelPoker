@@ -59,7 +59,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
             <a href="https://metamask.io/download/" target="_blank" rel="noopener noreferrer">
               MetaMask
             </a>
-            . On a phone, open this site in the browser inside your wallet app. Without a wallet, Your setup shows a button that does it for MetaMask.
+            . On a phone, open this site in the browser inside your wallet app. Without a wallet, the sign-in buttons open this site in the MetaMask app, where you approve the sign-in.
           </p>
         ),
       },

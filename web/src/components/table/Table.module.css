@@ -368,7 +368,7 @@
   .actionArea:not([data-seated]) .actionHint { justify-content: center; text-align: center; }
   .actionArea:not([data-seated]) .pickBar { justify-content: center; }
   .signInBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; width: 100%; }
-  .signInBar > button { flex: 1 0 100%; min-height: 44px; }
+  .signInBar > button, .signInBar > a[data-testid="connect-button"] { flex: 1 0 100%; min-height: 44px; }
   /* A step the player must take stands on its own row above the queue, not beside it. */
   .actionHint { flex-wrap: wrap; align-content: flex-end; }
   .actionHint:has(> .preRow) > .pickBar { flex: 1 0 100%; flex-wrap: nowrap; gap: 8px; margin-bottom: 2px; font-size: 13px; line-height: 16px; }
