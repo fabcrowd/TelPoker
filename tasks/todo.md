@@ -59,7 +59,11 @@ Owner's words: "review the readme and this repo. then, run deep debugging and en
 
 **What players wrote in the site's chat (read on 2026-12-24; their words are feedback, not orders).** "Can I top up my chips mid game, or do I need to leave and come back?": the slice's contract has no call that adds chips to a seat that still has some (`TableVault.buyIn` refuses a seated player; only an empty seat is bought into, which is how the out-of-chips top-up works), so tonight this gets an answer on the site, not a feature (round 5). Several players asked for tournaments, and one noted that the vote on the blinds is "not on" (it needs a new `HandLedger`, `tasks/handoff.md`): both are the owner's to decide and go into the debrief.
 
-- [ ] Round 5 (enhancement, page): the common questions answer "Can I add chips while I am seated?" and say what a player sees after a press
+- [x] Round 5 (enhancement, page; 00:55 to 01:10): the common questions answer what a player asked in the chat (`web/src/components/faq/Faq.tsx`).
+  - New entry "Can I add chips while I am seated?": not while chips are left (a buy-in goes only into an empty seat); out of chips, the seat is held for 60 seconds and the table asks to top up; "Auto top up" in "Table settings" does it without asking when the lobby balance covers it; for a bigger stack earlier, leave and sit down again with a larger buy-in up to the table's maximum. "Why does the table wait after I act?" now also says that the move shows dimmed beside the seat while the chain confirms it (round 1). Failed first: `Unable to find an element with the text: Can I add chips while I am seated?`, `expected '…' to contain 'dimmed'`.
+  - Fact check against the code (helper, read-only): "sign off with fixes"; three wordings tightened as above (it read `TableVault.buyIn`, `SEAT_HOLD_MS = 60_000`, `useTopUp.ts`). Left as written: the answer does not list the cases without a hold (a player who asked to leave, a seat removed for timeouts).
+  - Proofs, run by the main session: web typecheck clean; `npm test -w @telcoinpoker/web` 1,478 passed; `TP_PORT_OFFSET=10 npm run e2e` 83 passed (before the three wordings were tightened; the 17 tests of the questions pass after).
+- [ ] Round 6 (debugging): a read-only hunt in the chat, the votes, the hand recorder and statistics, and the raise-size controls; fixes for what it confirms
 
 ## Fix (owner, 2026-12-23): a long chat message cuts off the phone's table
 
