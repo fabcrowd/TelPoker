@@ -564,7 +564,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
           />
         )}
       </Ticker>
-      <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`}>
+      <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`} data-testid="table-main">
         <div>
           {votes !== null && !noTable ? <VoteBar votes={votes} me={username} onCast={onCastVote} /> : null}
           {/* The chat line gives way to the vote bar (Votes.module.css). */}

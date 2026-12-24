@@ -62,6 +62,8 @@ export interface PhoneReading {
   texts: { id: string; px: number; animating: boolean }[];
   /** The action area and whatever of it sticks out above it. */
   band: { id: string; rect: Rect }[];
+  /** The table page's own boxes. The shell clips what sticks out of it, so a stretched column never makes the page scroll. */
+  containers: { id: string; rect: Rect }[];
   /** The drawer covers the table as a sheet: nobody sees the layout under it, so the page is not judged. */
   sheetOpen?: boolean;
 }
@@ -233,7 +235,9 @@ const COLLECT_JS = `(() => {
         band.push({ id: idOf(e), rect: r });
       }
     }
-    return { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth, controls, texts, band, sheetOpen: q('table-drawer')?.getAttribute('data-open') === 'true' };
+    // "table-view" is the main column's box: "table-main" itself stays as wide as the screen while its column grows.
+    const containers = ['table-main', 'chat-ticker', 'table-view', 'stage', 'action-band'].map((id) => ({ id, e: q(id) })).filter((c) => c.e).map((c) => ({ id: c.id, rect: rectOf(c.e) }));
+    return { scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth, containers, controls, texts, band, sheetOpen: q('table-drawer')?.getAttribute('data-open') === 'true' };
   };
 
   return { viewport: { x: 0, y: 0, w: vw, h: vh }, stage: stageEl ? rectOf(stageEl) : null, items, phone: stageEl && vw <= ${PHONE_MAX_WIDTH_PX} ? phoneReading() : null };
@@ -254,6 +258,9 @@ export const phoneCount = (reading: PageReading): number => (reading.phone == nu
 
 const shown = (px: number): string => px.toFixed(1);
 
+/** Pure: how far a box sticks out of the screen's left or right edge; 0 or less when it does not. */
+export const sidewaysOut = (rect: Rect, viewport: Rect): number => Math.max(viewport.x - rect.x, rect.x + rect.w - viewport.x - viewport.w);
+
 /** Pure: the rules of a phone page: no sideways scroll, hit areas, text size, the action controls on screen, the action area clear of the stage. */
 function phoneProblemsOf(reading: PageReading, moment: string): LayoutProblem[] {
   const { phone, viewport, stage } = reading;
@@ -263,6 +270,14 @@ function phoneProblemsOf(reading: PageReading, moment: string): LayoutProblem[] 
   if (phone.scrollWidth > phone.clientWidth + OVERFLOW_TOLERANCE_PX) {
     report("the page scrolls sideways", "document", { x: 0, y: 0, w: phone.scrollWidth, h: viewport.h }, "viewport", viewport, `${phone.scrollWidth} px wide in ${phone.clientWidth} px`);
   }
+  const offSide = (id: string, rect: Rect): void => {
+    const out = sidewaysOut(rect, viewport);
+    if (out > ON_SCREEN_TOLERANCE_PX) report("off the side of the screen", id, rect, "viewport", viewport, `${shown(out)} px outside`);
+  };
+  for (const c of phone.containers) if (c.rect.w > 0 && c.rect.h > 0) offSide(c.id, c.rect);
+  // Seats and controls wholly off screen are the worst case, so isCounted is not asked. The band's controls have their own rule below.
+  for (const s of reading.items) if (s.groups.includes("seat-plate") && !s.animating && !s.hidden && s.opacity > 0.05 && s.rect.w > 0) offSide(s.id, s.rect);
+  for (const c of phone.controls) if (!c.inBand && !c.animating && !c.hidden && c.opacity > 0.05 && c.rect.w > 1 && c.rect.h > 1) offSide(c.id, c.rect);
   for (const c of phone.controls) {
     if (c.animating || c.hidden || c.rect.w <= 0 || c.rect.h <= 0) continue;
     if (isCounted(c.rect, c.hidden, c.opacity, viewport) && Math.min(c.hit.w, c.hit.h) < MIN_HIT_PX - HIT_TOLERANCE_PX) {

@@ -6,7 +6,7 @@ import type { Locator, Page } from "@playwright/test";
 import { describe, expect, it } from "vitest";
 import { ensureDrawerOpen } from "../../src/table/browser/drawer.js";
 import { Film, frameName, pagesFor, type FilmPage } from "../../src/table/browser/film.js";
-import { checkLayout, phoneCount, problemsOfReading, type PageReading, type PhoneControl, type PhoneReading } from "../../src/table/browser/layoutCheck.js";
+import { checkLayout, phoneCount, problemsOfReading, sidewaysOut, type PageReading, type PhoneControl, type PhoneReading } from "../../src/table/browser/layoutCheck.js";
 import { describeProblem, type Rect } from "../../src/table/browser/layoutGeometry.js";
 import { markPhone, press, TapProof } from "../../src/table/browser/phone.js";
 import type { Player } from "../../src/table/browser/player.js";
@@ -17,7 +17,7 @@ const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h })
 const control = (id: string, rect: Rect, extra: Partial<PhoneControl> = {}): PhoneControl => ({ id, rect, hit: rect, inBand: false, hidden: false, opacity: 1, animating: false, ...extra });
 
 function reading(phone: Partial<PhoneReading>): PageReading {
-  return { viewport: VIEW, stage: STAGE, items: [], phone: { scrollWidth: 390, clientWidth: 390, controls: [], texts: [], band: [], ...phone } };
+  return { viewport: VIEW, stage: STAGE, items: [], phone: { scrollWidth: 390, clientWidth: 390, controls: [], texts: [], band: [], containers: [], ...phone } };
 }
 const found = (phone: Partial<PhoneReading>): string[] => problemsOfReading(reading(phone), "flop", "phone-spectator").map((p) => `${p.rule}|${p.a}`);
 
@@ -32,6 +32,16 @@ describe("phone rules", () => {
     expect(found({ scrollWidth: 392 })).toEqual(["phone: the page scrolls sideways|phone-spectator:document"]);
   });
 
+  it("wants the table's containers, seats and controls within the screen's sides, though the page does not scroll", () => {
+    const rule = (id: string): string => `phone: off the side of the screen|phone-spectator:${id}`;
+    expect(found({ containers: [{ id: "table-view", rect: r(0, 80, 390, 500) }, { id: "stage", rect: r(-1, 80, 391, 500) }] })).toEqual([]);
+    expect(found({ containers: [{ id: "action-band", rect: r(0, 610, 1304, 200) }] })).toEqual([rule("action-band")]);
+    expect(found({ controls: [control("sit-button", r(900, 300, 80, 44))] })).toEqual([rule("sit-button")]);
+    const seat = { id: "seat-4-plate", groups: ["seat-plate"], rect: r(1317, 300, 80, 60), hidden: false, opacity: 1, animating: false };
+    expect(problemsOfReading({ ...reading({}), items: [seat] }, "flop", "phone-spectator").map((p) => `${p.rule}|${p.a}`)).toEqual([rule("seat-4-plate")]);
+    expect(sidewaysOut(r(-20, 0, 100, 10), VIEW)).toBe(20);
+  });
+
   it("wants a 44 by 44 hit area; a small drawn button passes with a larger ::after area", () => {
     const drawn = r(100, 10, 60, 36);
     expect(found({ controls: [control("leave-table", drawn)] })).toEqual(["phone: hit area under 44x44|phone-spectator:leave-table"]);
@@ -42,7 +52,7 @@ describe("phone rules", () => {
 
   it("does not judge a control nobody can see, or one that is moving", () => {
     const small = r(100, 10, 20, 20);
-    expect(found({ controls: [control("a", small, { hidden: true }), control("b", small, { opacity: 0 }), control("c", r(500, 10, 20, 20)), control("d", small, { animating: true }), control("e", r(0, 0, 0, 0))] })).toEqual([]);
+    expect(found({ controls: [control("a", small, { hidden: true }), control("b", small, { opacity: 0 }), control("c", r(10, 900, 20, 20)), control("d", small, { animating: true }), control("e", r(0, 0, 0, 0))] })).toEqual([]);
   });
 
   it("wants text of at least 11 px after the stage's scale", () => {
