@@ -1,0 +1,10 @@
+{
+  "network": "adiri",
+  "mode": "real",
+  "chainId": 2017,
+  "address": "0x1d2135ad71734eFAb4d4bDD4285F3CA30beBbD08",
+  "issuer": "0x62d6602AA3bc066d82BA832DCa3643888C56EB87",
+  "deployedAt": "2026-12-24T19:19:32.361Z",
+  "deploymentBlock": "570846",
+  "transactionHash": "0x8c287ce2d660acee2532ae7ca92d21ab449a2236e29fdecdbbd043ccdd28b8c6"
+}

@@ -529,6 +529,7 @@ The owner asked for an "admin NFT" that gives access to the dashboard when a wal
 - The issuer role moves in two steps (`transferIssuer`, `acceptIssuer`) and cannot be given up to nobody. Passes already issued stay valid across a handover.
 - It reads back who holds one (`holders()`, `passOf`), for the dashboard's list.
 - It is deployed once per network and is independent of the table contracts: a move to new table contracts (runbook 9a) keeps the passes.
+- Deployed on Adiri on 2026-12-24 at `0x1d2135ad71734eFAb4d4bDD4285F3CA30beBbD08` (record: `infra/launch/admin-pass.adiri.json`), and switched on for the hosted dashboard the same day.
 
 **Who the issuer is.** A wallet of the owner's own, named at deployment. It is not the launch operator key, the relayer or any key the server holds: the dashboard never signs an issue or a revocation. The owner signs them in the browser, from the Admins page, or from any tool that can call the contract.
 
