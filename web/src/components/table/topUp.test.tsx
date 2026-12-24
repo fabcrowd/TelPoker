@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import type { PublicTableState } from "@telcoinpoker/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chainOf, CONFIG, fakeProvider, tableState } from "../../lib/table/fixtures";
+import { PHONE_QUERY } from "../../lib/table/layout";
 import type { TableSocket } from "../../lib/table/useTableSocket";
 import type { WalletSession } from "../../lib/table/useWalletSession";
 
@@ -179,6 +180,19 @@ describe("Top up", () => {
     await wait(60_000);
     expect(text("top-up-status")).toBe(UNFINISHED_TEXT);
     expect(sent("buyIn")).toHaveLength(1);
+  });
+});
+
+describe("on a phone with the wallet on another network", () => {
+  it("keeps the switch button while the top-up bar stands in the action area", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_QUERY, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    vi.stubGlobal("innerWidth", 390);
+    mocks.session = { ...session, chainOk: false };
+    await show();
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    await wait();
+    expect(query("top-up-open")).not.toBeNull();
+    expect(query("switch-network")).not.toBeNull();
   });
 });
 
