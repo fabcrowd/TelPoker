@@ -1,10 +1,12 @@
 // What a page module gets. A module is a function that adds its routes to the app; app.ts calls each one once, after its
-// own routes, and every request to them has passed the password check.
+// own routes, and every request to them has passed the login: the password or a wallet with an admin pass.
+import type { TelcoinNetwork } from "@telcoinpoker/shared";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { Db } from "../db/types";
 import type { AdminActions } from "./actions";
 import type { Html } from "./html";
 import type { BalanceReader } from "./balances";
+import type { PassReader } from "./pass/chain";
 import type { AdminQueries } from "./queries";
 import type { ServerStatus } from "./serverStatus";
 
@@ -34,8 +36,10 @@ export interface AdminContext {
   actions: AdminActions | null;
   /** The only origin that may send an action's form; null when actions are off. */
   webOrigin: string | null;
-  /** The user name of the request's login, or "operator" when it has none. */
+  /** The wallet's address (lower case) for a wallet session. For the password, its user name, or "operator" when it has none. */
   operator(req: FastifyRequest): string;
+  /** Missing without a pass contract. `network` is the public one, for the person's wallet. */
+  adminPass?: { reader: PassReader; address: string; network: TelcoinNetwork };
 }
 
 export type PageModule = (app: FastifyInstance, ctx: AdminContext) => void;

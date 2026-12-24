@@ -19,6 +19,16 @@ export const NAV: readonly NavEntry[] = [
   { id: "log", href: "/admin/actions", label: "Log" },
 ];
 
+/** Where app.ts puts what depends on the request. Escaped text cannot form it. */
+export const NAV_MORE = "<!--more-->";
+
+/** What the navigation gets when there is a pass contract: the Admins page, after the others, and who is signed in. */
+export function navMore({ onAdmins, who, wallet }: { onAdmins: boolean; who: string; wallet: boolean }): string {
+  const admins = onAdmins ? html`<a href="/admin/admins" aria-current="page">Admins</a>` : link("/admin/admins", "Admins");
+  const signOut = wallet && html`<form method="post" action="/admin/logout"><button>Sign out</button></form>`;
+  return render(html`${admins}<div class="who"><span>Signed in as <span class="mono">${who}</span></span>${signOut}</div>`);
+}
+
 const TEL_DIGITS = 4;
 
 export const tel = (wei: string): string => `${formatTel(BigInt(wei), TEL_DIGITS)} TEL`;
@@ -49,8 +59,10 @@ export interface Shell {
 
 export function shell({ title, active, nav, body }: Shell): string {
   const entry = ({ id, href, label }: NavEntry): Html => (id === active ? html`<a href="${href}" aria-current="page">${label}</a>` : link(href, label));
-  return render(html`<!doctype html>
+  const page = render(html`<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title><link rel="stylesheet" href="/admin/style.css"><script src="/admin/app.js" defer></script></head>
 <body><nav class="top" aria-label="Pages">${nav.map(entry)}</nav><main>${body}</main></body></html>`);
+  // The first "</nav>" is the navigation's own end.
+  return page.replace("</nav>", () => `${NAV_MORE}</nav>`);
 }

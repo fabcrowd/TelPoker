@@ -112,6 +112,15 @@ export async function newRoles(anvil: Anvil): Promise<Roles> {
   return roles;
 }
 
+/** The admin pass stands apart from the tables' contracts. `issuer` pays for it and holds pass number 1. */
+export async function deployAdminPass(anvil: Anvil, issuer: PrivateKeyAccount): Promise<Address> {
+  const { abi, bytecode } = artifact("AdminPass");
+  const hash = await anvil.wallet(issuer).deployContract({ abi, bytecode, args: [issuer.address], account: issuer, chain: anvil.chain });
+  const receipt = await anvil.publicClient.waitForTransactionReceipt({ hash, pollingInterval: 200 });
+  if (receipt.contractAddress == null) throw new Error("AdminPass was not deployed");
+  return receipt.contractAddress;
+}
+
 export async function deploy(anvil: Anvil, roles: Roles): Promise<Deployment> {
   const { publicClient } = anvil;
   const operator = anvil.wallet(roles.operator);

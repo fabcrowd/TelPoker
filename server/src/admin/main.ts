@@ -11,6 +11,7 @@ import { createBalanceReader } from "./balances";
 import { loadAdminEnv } from "./env";
 import { Gifts } from "./gifts";
 import { MODULES } from "./modules";
+import { connectPass } from "./pass/chain";
 import { connectChainState } from "./players/chainState";
 import { readServerStatus } from "./serverStatus";
 
@@ -43,10 +44,18 @@ const reader =
     : startChainReader({ db: writer, source: connectChainSource(chain, env.chain.rpcUrl), vault: env.chain.vault, log });
 if (env.chain !== null && writer === null) log("it needs WEB_ORIGIN", "the chain reader is off");
 
+// The sessions need the connection that may write; a pass contract needs WEB_ORIGIN, so there is one.
+function openPass() {
+  if (env.pass === null || writer === null) return undefined;
+  const { address, network, rpcUrl, webOrigin } = env.pass;
+  return { reader: connectPass(chainFor(network, rpcUrl), rpcUrl, address), address, network, webOrigin, db: writer };
+}
+
 const app = buildAdminApp({
   db,
   username: env.username,
   password: env.password,
+  adminPass: openPass(),
   serverUrl: env.serverUrl,
   houseBots: env.houseBots,
   balances: env.chain === null || chain === null ? undefined : createBalanceReader(chain, env.chain.rpcUrl, env.chain.vault),
