@@ -64,6 +64,15 @@ describe("proving the session key", () => {
     return opened;
   };
 
+  it("keeps this table's hole cards when the same player's other table deals", () => {
+    const { result } = open();
+    const hole = { type: "hole", handId: "4", seat: 0, cards: [1, 2], salt: "0x01" };
+    receive({ ...hole, table: 1 });
+    expect(result.current.hole).toEqual({ handId: "4", seat: 0, cards: [1, 2], salt: "0x01" });
+    receive({ ...hole, table: 2, handId: "9", seat: 3, cards: [3, 4], salt: "0x02" });
+    expect(result.current.hole).toEqual({ handId: "4", seat: 0, cards: [1, 2], salt: "0x01" });
+  });
+
   it("is under way from the open connection, before the server has said hello", () => {
     expect(open().result.current.proving).toBe(true);
   });
@@ -147,6 +156,34 @@ describe("a connection that has gone silent", () => {
     vi.unstubAllGlobals();
   });
 
+  const hello = (): void =>
+    act(() => last().onmessage({ data: JSON.stringify({ type: "hello", chainId: 2017, handLedger: "0x00000000000000000000000000000000000000a1", authMessage: "prove" }) }));
+
+  it("keeps counting when the server takes each connection and closes it at once", () => {
+    const { result } = start();
+    for (let i = 0; i < 6; i += 1) {
+      act(() => last().open());
+      act(() => last().drop());
+      pass(15_000);
+    }
+    expect(result.current.attempts).toBe(6);
+  });
+
+  it("starts the count again at the server's hello, not at the open", () => {
+    const { result } = start();
+    act(() => last().drop());
+    pass(1_000);
+    act(() => last().open());
+    expect(result.current).toMatchObject({ connected: true, attempts: 1 });
+    hello();
+    expect(result.current.attempts).toBe(0);
+    // The next drop is a first failure again, with the shortest wait.
+    act(() => last().drop());
+    expect(result.current.attempts).toBe(1);
+    pass(1_000);
+    expect(FakeSocket.all).toHaveLength(3);
+  });
+
   it("is pinged and replaced by a new connection within 25 seconds", () => {
     const { result } = start();
     const old = last();
@@ -178,6 +215,7 @@ describe("a connection that has gone silent", () => {
     pass(21_000);
     expect(FakeSocket.all).toHaveLength(2);
     act(() => last().open());
+    hello();
     act(() => old.drop());
     expect(result.current).toMatchObject({ connected: true, attempts: 0 });
     pass(5_000);

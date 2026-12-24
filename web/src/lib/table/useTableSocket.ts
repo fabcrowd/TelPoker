@@ -18,6 +18,7 @@ export interface OwnHole {
 export interface TableSocket {
   connected: boolean;
   /** Failed connection attempts in a row, the drop included; 0 while connected and before the first failure. */
+  // While connected it falls to 0 at the server's hello, not at the open.
   attempts: number;
   authed: boolean;
   /** True while a proof of the session key is under way on this connection: at most PROVE_WAIT_MS after the `auth` message. */
@@ -123,8 +124,6 @@ export function useTableSocket(input: {
       socketRef.current = socket;
       socket.onopen = () => {
         if (stopped || socket !== socketRef.current) return;
-        failures = 0;
-        setAttempts(0);
         setConnected(true);
         // The proof starts with the connection: a queued action must not slip out before the server's hello is answered.
         if (sessionKey !== null && owner !== null) startProving();
@@ -200,6 +199,9 @@ export function useTableSocket(input: {
     const handle = async (socket: WebSocket, message: ServerMessage): Promise<void> => {
       switch (message.type) {
         case "hello": {
+          // Only now is the connection established: a server that is full, or has too many from this address, accepts it and closes at once.
+          failures = 0;
+          setAttempts(0);
           const expected = expectedRef.current;
           if (expected !== null && !helloMatches(message, expected)) {
             stopProving();
@@ -223,6 +225,8 @@ export function useTableSocket(input: {
           setState(message.state);
           return;
         case "hole":
+          // The server sends it to every socket of the owner, so the one for another table of theirs arrives here too.
+          if (message.table !== table) return;
           setHole({ handId: message.handId, seat: message.seat, cards: message.cards, salt: message.salt });
           return;
         case "result":
