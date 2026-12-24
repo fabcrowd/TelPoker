@@ -177,6 +177,9 @@ export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet
     return () => window.removeEventListener("keydown", listener);
   }, []);
 
+  /** A control names its key only while the key works: not at all while blocked, and not on a disabled button. */
+  const keyed = (works: boolean, keys: string, title = `Key ${keys}`) => (works ? { "aria-keyshortcuts": keys, title } : {});
+
   const sliderAt = amountToSlider(amount ?? min, min, scale);
   const pendingText = pending === null ? lockedText : timedOut ? `${pending.text.replace(SENT, "")} sent; the chain has not confirmed it yet.` : pending.text;
   return (
@@ -231,7 +234,7 @@ export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet
             />
             <span className="thumb" aria-hidden="true" />
           </div>
-          <button type="button" className="tp-iconbtn" aria-label="One big blind less" onClick={() => nudge(-bigBlind)}>
+          <button type="button" className="tp-iconbtn" aria-label="One big blind less" {...keyed(blocked === null, "-")} onClick={() => nudge(-bigBlind)}>
             -
           </button>
           <label className="sr-only" htmlFor={RAISE_FIELD_ID}>
@@ -250,15 +253,16 @@ export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet
               setConfirm(null);
             }}
             data-testid="act-raise-amount"
+            {...keyed(blocked === null, "R", busy ? "Key R" : "Key R, then Enter to send")}
           />
-          <button type="button" className="tp-iconbtn" aria-label="One big blind more" onClick={() => nudge(bigBlind)}>
+          <button type="button" className="tp-iconbtn" aria-label="One big blind more" {...keyed(blocked === null, "+")} onClick={() => nudge(bigBlind)}>
             +
           </button>
         </div>
       ) : null}
       <div className="tp-actions">
         {shown.includes("fold") ? (
-          <button type="button" className={`tp-action fold ${confirm === "fold" ? "confirm" : ""}`} onClick={fold} disabled={unavailable} data-confirm={confirm === "fold" ? "true" : undefined} data-testid="act-fold">
+          <button type="button" className={`tp-action fold ${confirm === "fold" ? "confirm" : ""}`} onClick={fold} disabled={unavailable} data-confirm={confirm === "fold" ? "true" : undefined} data-testid="act-fold" {...keyed(!unavailable, "F")}>
             {confirm === "fold" ? "Fold anyway" : "Fold"}
             <span className="tp-key" aria-hidden="true">F</span>
           </button>
@@ -266,12 +270,12 @@ export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet
           <span />
         )}
         {shown.includes("check") ? (
-          <button type="button" className={`tp-action call ${confirm === "fold" ? "confirm" : ""}`} onClick={checkOrCall} disabled={unavailable} data-testid="act-check">
+          <button type="button" className={`tp-action call ${confirm === "fold" ? "confirm" : ""}`} onClick={checkOrCall} disabled={unavailable} data-testid="act-check" {...keyed(!unavailable, "C")}>
             {confirm === "fold" ? "Check instead?" : "Check"}
             <span className="tp-key" aria-hidden="true">C</span>
           </button>
         ) : legal.call !== null ? (
-          <button type="button" className="tp-action call" onClick={checkOrCall} disabled={unavailable} data-testid="act-call">
+          <button type="button" className="tp-action call" onClick={checkOrCall} disabled={unavailable} data-testid="act-call" {...keyed(!unavailable, "C")}>
             Call <small>{unitText(parseWeiString(legal.call))}</small>
             <span className="tp-key" aria-hidden="true">C</span>
           </button>

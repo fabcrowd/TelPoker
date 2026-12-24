@@ -9,6 +9,7 @@ import { setDisplayChain } from "../lib/unit";
 import { Footer } from "./Footer";
 import { Header } from "./Header";
 import { HideAtTable } from "./HideAtTable";
+import { SkipLink } from "./SkipLink";
 import "./globals.css";
 
 // Archivo (SIL OFL) is self-hosted from the npm package, so builds and runs need no network. wdth.css carries the weight and width axes.
@@ -25,10 +26,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="en">
       <body>
         <DisplayChain chainId={chainId}>
+        <SkipLink />
         <HideAtTable>
           <Header me={me} />
         </HideAtTable>
-        <main className="page">{children}</main>
+        <main id="main" className="page">{children}</main>
         <HideAtTable>
           <Footer chainId={chainId} />
         </HideAtTable>
