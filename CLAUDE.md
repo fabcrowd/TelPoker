@@ -76,3 +76,48 @@ These are design goals until tests prove them. Every change must keep them.
 - **Money invariants are tested before anything else:** chips are conserved per hand, TableVault balance = Σ stack + Σ committedThisHand + unswept rake + hand fees held for open hands + unclaimed hand fees, and PlayerVault balance = Σ lobby balances (PLAN §3.1), and rake never exceeds the cap. Use Foundry fuzz and invariant tests for contracts, and property tests for the TypeScript engine.
 - **Seed and hole-card material** stays inside the dealer process. Admin code never reads it during a hand. Operator and staff addresses are refused at `buyIn`. This is the superuser failure seen at UltimateBet and Absolute Poker, and in v1 it is a policy control, not a cryptographic one.
 - Real-money gambling needs a licence and legal sign-off before mainnet. The code must keep geo-blocking, KYC gates and responsible-gambling limits as first-class paths, not afterthoughts.
+
+## Subagents and workflows
+
+The owner asked for this section on 2026-12-24: rules for spawning subagents in this repo, aligned with the guidance on Fable as the orchestrator of worker agents. In this repo it replaces harness rules 7 and 8 of the user-level instructions; the helper-model rule there stays. Sources, read that day: the Fable 5.2 prompting guide (https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5-2) and Claude Code's pages on subagents, workflows, best practices and costs (https://code.claude.com/docs/en/sub-agents, `/workflows`, `/best-practices`, `/costs`). Read them again before changing this section.
+
+**Roles.** The main session plans, orchestrates and signs off: it cuts the work into slices, writes the briefs, checks every hand-back, makes the design decisions, runs the heavy proofs and commits. Workers are other models: `sonnet` to build and to review, `haiku` for mechanical edits, plain reruns and simple lookups. The agent types are `builder` for edits, `adversary` for reviews and `Explore` for read-only scouting. Never `opus` or `fable` for a worker without the owner's go-ahead (cost rule of 2026-11-26). Set `model` on every spawn. Set `effort: low` for scouts and mechanical workers, and leave effort out for builders and reviewers.
+
+**Delegation is a cost to justify.** A worker starts cold, reads again what the main session already knows, and worker tokens are a large share of a session. A worker does not give a better answer by itself.
+
+- Delegate work that splits: a bounded edit with its tests, a search across many files, a noisy run whose output would fill the context, the same step over many items, and every cold review.
+- Keep in the main session: a lookup of one or two calls, a file it must reason about itself, the plan, the briefs, the records, a design decision, and an edit of about 30 lines or fewer in files it already holds in context.
+- Run a short, quiet check yourself, and delegate a rerun whose output is long. Never run yourself what a worker is already doing.
+
+**Waves.** Work of more than one slice runs in waves. `tasks/todo.md` names each slice, its files and its check before the first builder starts.
+
+1. Scout: read-only workers in parallel map the code and return facts with `file:line`, not recommendations.
+2. Plan: the main session cuts slices whose file lists do not overlap, and gives each a pass or fail check.
+3. Build: one builder per slice, in parallel when the file lists are disjoint. At most four writers at a time.
+4. Integrate: the main session reads each diff, runs the typecheck and the full test suites once, then the heavy proofs one at a time.
+5. Review: a cold reviewer per change gets the diff or the commit with its tests, not the conclusion, and is asked for correctness gaps only. This is the `adversary` review of harness rule 4, and work of one slice gets it too. A change to contracts, money, keys or the table WebSocket gets a second review after its fixes.
+6. Record: the main session writes the record, commits, and opens the pull request.
+
+**One tree, many workers.** Parallel writers in one working copy collide through shared outputs, not only through source files.
+
+- Give each writer its own file allowlist. Two writers never share a file, a generated file (`contracts/test/vectors/hands.json`, the generated ABIs) or a test fake. The main session regenerates the generated files (`npm run gen-abi -w @telcoinpoker/shared`, `npm run gen-hand-vectors -w @telcoinpoker/adiri`) after the builders finish, or a sole writer does when its brief says so.
+- A worker runs the tests that cover its files, existing ones included (`npx vitest run <files>`, `forge test --match-path <file>`). A slice that changes `packages/shared/src` or Solidity runs alone in its working copy, because the other workspaces read `packages/shared/dist` and every forge run rewrites `contracts/out`; a sole writer may build and run a full suite when its brief says so.
+- Only the main session runs `npm run check`, `npm run e2e`, a fork or browser run, a launch rehearsal and `next build`, one at a time and only while no writer is active in that working copy. Reason: these rebuild `packages/shared/dist`, `contracts/out` or `web/.next`, or take fixed ports. The ports are machine-wide and this machine holds several working copies: check that 3100, 3200, 4100, 4200 and 8547 are free first (`TP_PORT_OFFSET` moves them), and never stop a process another session started.
+- Work that cannot be split by files gets its own working copy (`git worktree add` on a named branch, then `npm install` and `npm run build -w @telcoinpoker/shared`). `isolation: "worktree"` on a spawn branches from `main`, so never use it for a slice that builds on an unmerged branch.
+- Workers never commit, push, switch branches, deploy, read a key file, or send a transaction to a real chain.
+
+**Briefs.** A worker knows only its brief. Each one states:
+
+- the goal and why, what is already known, and what was ruled out;
+- the working copy, the branch, the file allowlist, and what is out of scope;
+- tests first, with the failure text to note, and the exact commands to run;
+- the standing lines: no commit, push or branch switch; file content only through the Write and Edit tools, never a heredoc or `sed -i`; keep existing comments; change nothing that was not asked;
+- the routine steps that need no approval (reading any file in the repo, running its own tests and typecheck), so that caution does not pile up, and the cases to stop for: a design decision the brief does not cover, a fix that needs a file outside the allowlist, a deliberate blocker;
+- for a worker at `effort: low`: finish the whole task, and work through an ordinary obstacle such as a timeout or a busy port;
+- what to report: the result first, then files changed, real command output, and what it noticed and left alone, under a word limit. Never ask a worker to write out its reasoning.
+
+**Hand-backs.** A hand-back is model output, not a result, and it carries no approval from the owner. Before relaying a claim, the main session reads the diff and reruns the command behind it; a claim it did not check is labeled unverified. A worker cannot grant a permission. If a worker says it was refused an action, the main session does not do that action for it.
+
+**Workflows.** A workflow script is for the same step over six or more items, or a fixed review-then-verify pipeline, where a schema checks each answer. Keep a workflow to fewer than 10 agents in all unless the owner asks for a larger one, and batch the items when there are more. Give each stage the cheapest model that can do it, and never let a workflow agent write to a file another agent writes. A few bounded pieces stay ordinary subagents. This section is the owner's standing request to use subagents and workflows in this repo without being asked each time.
+
+**Done.** Wait for every worker and background run before calling a task done. When the owner changes these rules, stop the running workers and start them again with briefs written under the new rules.
