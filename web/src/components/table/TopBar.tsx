@@ -58,7 +58,7 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
       </Link>
       <div className={styles.topTitle}>
         <div className={styles.titleLine}>
-          <div className={styles.tableName}>Table {tableId}</div>
+          <h1 className={styles.tableName}>Table {tableId}</h1>
           <div className={styles.notes}>{notes}</div>
         </div>
         <div className={`t-small c-3 ${styles.metaRow}`}>

@@ -30,7 +30,7 @@
 /* The fee is never cut: the head keeps its width, and wraps only when a line of its own is too short for it. */
 .metaHead { flex: none; max-width: 100%; }
 .metaTail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
-.tableName { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 16px; font-weight: 750; font-stretch: 108%; line-height: 20px; white-space: nowrap; }
+.tableName { flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; font-size: 16px; font-weight: 750; font-stretch: 108%; line-height: 20px; white-space: nowrap; }
 .barAccount { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; color: var(--text-2); font-size: 14px; font-weight: 650; text-decoration: none; white-space: nowrap; }
 .barAccount:hover { color: var(--text); }
 .barUser { max-width: 120px; overflow: hidden; text-overflow: ellipsis; }

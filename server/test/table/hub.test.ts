@@ -8,7 +8,7 @@ import {
 } from "@telcoinpoker/shared";
 import { bytesToHex, type Address } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { TableHub, type ConnectionHandle } from "../../src/table/hub";
 import { createHandIdGenerator, TableLoop } from "../../src/table/tableLoop";
 import type { TableSink } from "../../src/table/types";
@@ -197,6 +197,30 @@ describe("TableHub", () => {
     await a.send({ type: "claimSeat", table: 1, seat: 1 });
     // The table's own answer: the message reached the loop.
     expect(a.inbox.at(-1)).toEqual({ type: "error", code: "REJECTED", message: "You already have a seat or a request at this table." });
+  });
+
+  const unchecked: ServerMessage = { type: "error", code: "AUTH_FAILED", message: "The table could not check your session key just now. Prove it again." };
+
+  it("answers a proof whose session key read fails, and takes a later one", async () => {
+    const { ledger, a } = build();
+    vi.spyOn(ledger, "activeSessionKey").mockRejectedValueOnce(new Error("rpc down"));
+    await expect(a.auth()).rejects.toThrow("rpc down");
+    expect(a.inbox.slice(1)).toEqual([unchecked]);
+    await a.auth();
+    expect(a.inbox.at(-1)).toMatchObject({ type: "authed", owner: a.owner.address });
+  });
+
+  it("takes a proof whose username read fails, without a name", async () => {
+    const { ledger, loop, a } = build();
+    const hub = new TableHub({ chain: ledger, loops: new Map([[1, loop]]), identity: () => Promise.reject(new Error("db down")) });
+    const c = new Client(hub, a.owner, a.session);
+    await loop.start();
+    await expect(c.auth()).rejects.toThrow("db down");
+    expect(c.inbox.find((m) => m.type === "authed")).toEqual({ type: "authed", owner: a.owner.address, username: null, bot: false });
+    expect(c.errors()).toEqual([]);
+    await c.send({ type: "claimSeat", table: 1, seat: 1 });
+    // The table's own answer: the message reached the loop.
+    expect(c.errors()).toEqual(["REJECTED"]);
   });
 
   it("replays state to a reconnecting owner and counts it online again", async () => {

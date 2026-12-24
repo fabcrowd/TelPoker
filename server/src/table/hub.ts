@@ -189,14 +189,24 @@ export class TableHub implements TableSink {
     const { chain, loops, identity } = this.deps;
     const text = tableAuthMessage({ chainId: chain.chainId, handLedger: chain.handLedger, nonce: state.nonce });
     const signer = await recoverMessageAddress({ message: text, signature }).catch(() => null);
-    const key = signer === null ? null : await chain.activeSessionKey(owner);
+    // A failed key read is answered, so the client is not left waiting, and thrown on for the log, with nothing changed.
+    const key =
+      signer === null
+        ? null
+        : await chain.activeSessionKey(owner).catch((error: unknown) => {
+            this.#error(state, "AUTH_FAILED", "The table could not check your session key just now. Prove it again.");
+            throw error;
+          });
     if (signer === null || key === null || !same(signer, key)) {
       return this.#error(state, "AUTH_FAILED", "That is not the active session key of that owner.");
     }
     const before = state.owner;
     state.owner = owner;
     this.#noteClosed(before); // the connection now speaks for another owner
-    const username = (await identity(owner))?.username ?? null;
+    // A failed username read is not fatal: the game does not need the name, and a database outage must not stop a seated player
+    // from acting. It is thrown on for the log once the proof is answered.
+    const read = identity(owner);
+    const username = (await read.catch(() => null))?.username ?? null;
     state.conn.send({ type: "authed", owner, username, bot: [...loops.values()].some((loop) => loop.isBot(owner)) });
     for (const table of state.watching) {
       const loop = loops.get(table);
@@ -205,5 +215,6 @@ export class TableHub implements TableSink {
       loop.clientOnline();
     }
     for (const loop of loops.values()) loop.clientOnline();
+    await read;
   }
 }

@@ -268,6 +268,9 @@ describe("house bots and unknown tables", () => {
     render(<TablePage tableId={7} />);
     const missing = screen.getByTestId("no-such-table");
     expect(missing.textContent).toContain("There is no table 7");
+    // The bar's table name is the page's one heading of level 1.
+    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Table 7"]);
+    expect(screen.getByRole("heading", { level: 2, name: "There is no table 7" })).toBeTruthy();
     expect(missing.querySelector("a")?.getAttribute("href")).toBe("/");
     expect(screen.queryByTestId("table-notice")).toBeNull();
     expect(screen.queryByTestId("table-loading")).toBeNull();

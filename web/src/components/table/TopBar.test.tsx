@@ -45,6 +45,11 @@ describe("the one bar", () => {
     expect(screen.getByRole("link", { name: "Finish setup" }).getAttribute("href")).toBe("/welcome");
   });
 
+  it("has the table's name as the page's heading", () => {
+    render(bar());
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Table 1");
+  });
+
   it("on a narrow screen keeps only back, the name, one menu button and Leave table", () => {
     vi.stubGlobal("innerWidth", 390);
     render(bar());
