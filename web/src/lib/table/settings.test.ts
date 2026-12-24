@@ -103,6 +103,12 @@ describe("parseSettings", () => {
     expect(parseSettings("not json").autoTopUp).toBe(false);
   });
 
+  it("vibrates on my turn unless it was switched off", () => {
+    expect(DEFAULT_SETTINGS.vibrate).toBe(true);
+    expect(parseSettings(JSON.stringify({ felt: "blue" })).vibrate).toBe(true);
+    expect(parseSettings(JSON.stringify({ vibrate: false })).vibrate).toBe(false);
+  });
+
   it("asks about my cards after a hand unless a choice was stored", () => {
     expect(DEFAULT_SETTINGS.afterHand).toBe("ask");
     for (const afterHand of ["ask", "muck", "show"]) expect(parseSettings(JSON.stringify({ afterHand })).afterHand).toBe(afterHand);

@@ -16,6 +16,8 @@ export interface TableSettings {
   sound: boolean;
   /** Silences the table at once (the M key or the speaker button) and leaves the sound setting as it is. */
   muted: boolean;
+  /** The phone buzzes on my turn. On by default because sound is off by default and vibration bothers nobody else. */
+  vibrate: boolean;
   /** Table amounts in TEL or in big blinds (UI-DESIGN 3.5). The cashier and the receipt always show TEL. */
   units: "tel" | "bb";
   /** My cards after a hand that the rules let me muck: ask every time, muck them, or show them when I did not fold. */
@@ -24,7 +26,7 @@ export interface TableSettings {
   autoTopUp: boolean;
 }
 
-export const DEFAULT_SETTINGS: TableSettings = { felt: "teal", deck: "4c", cards: "m", view: "seat", motion: "normal", sound: false, muted: false, units: "tel", afterHand: "ask", autoTopUp: false };
+export const DEFAULT_SETTINGS: TableSettings = { felt: "teal", deck: "4c", cards: "m", view: "seat", motion: "normal", sound: false, muted: false, vibrate: true, units: "tel", afterHand: "ask", autoTopUp: false };
 const STORAGE_KEY = "tp-table-settings";
 
 const FELTS: readonly string[] = ["teal", "green", "blue", "wine", "slate"];
@@ -42,6 +44,7 @@ export function parseSettings(raw: string | null): TableSettings {
       motion: v.motion === "off" || v.motion === "fast" || v.motion === "cinematic" ? v.motion : "normal",
       sound: v.sound === true,
       muted: v.muted === true,
+      vibrate: v.vibrate !== false,
       units: v.units === "bb" ? "bb" : "tel",
       afterHand: v.afterHand === "muck" || v.afterHand === "show" ? v.afterHand : "ask",
       autoTopUp: v.autoTopUp === true,

@@ -3,6 +3,7 @@
 import type { HandResultView } from "@telcoinpoker/shared";
 import { useEffect, useRef, type RefObject } from "react";
 import type { ActionTracker } from "../../lib/table/actionLog";
+import { buzz } from "../../lib/table/buzz";
 import type { Point as LayoutPoint } from "../../lib/table/layout";
 import { EASE, fly, flipIn, motionMult, setMotionMode, TIMES, type Point } from "../../lib/table/motion";
 import type { TableSettings } from "../../lib/table/settings";
@@ -91,6 +92,7 @@ export function useChoreo(stageRef: RefObject<HTMLElement | null>, tracker: Acti
   useEffect(() => {
     setMotionMode(settings.motion);
     sound.setEnabled(audible);
+    buzz.setEnabled(settings.vibrate);
     if (!audible) return;
     // Every press may start the sound: a browser can refuse the first one.
     const start = (): void => sound.init();
@@ -102,7 +104,7 @@ export function useChoreo(stageRef: RefObject<HTMLElement | null>, tracker: Acti
       window.removeEventListener("pointerdown", start);
       window.removeEventListener("keydown", start);
     };
-  }, [settings.motion, audible]);
+  }, [settings.motion, audible, settings.vibrate]);
 
   useEffect(() => {
     if (tracker.batch <= 1 || tracker.batch === seenBatch.current) {
@@ -177,7 +179,10 @@ export function useChoreo(stageRef: RefObject<HTMLElement | null>, tracker: Acti
 
   const wasTurn = useRef(false);
   useEffect(() => {
-    if (heroTurn && !wasTurn.current) sound.turn();
+    if (heroTurn && !wasTurn.current) {
+      sound.turn();
+      buzz.turn();
+    }
     wasTurn.current = heroTurn;
   }, [heroTurn]);
 
@@ -187,6 +192,8 @@ export function useChoreo(stageRef: RefObject<HTMLElement | null>, tracker: Acti
     if (heroDeadline === null) return;
     const left = heroDeadline - Date.now();
     const timers = TICK_SECONDS.filter((s) => left >= s * 1000).map((s) => setTimeout(() => sound.tick(), left - s * 1000));
+    // With the first tick.
+    if (left >= TICK_SECONDS[0] * 1000) timers.push(setTimeout(() => buzz.hurry(), left - TICK_SECONDS[0] * 1000));
     return () => timers.forEach(clearTimeout);
   }, [heroDeadline]);
 }
