@@ -1,7 +1,7 @@
 // The player list of the admin dashboard: what each filter and order shows, its pages and its CSV download.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildAdminApp, type AdminAppDeps } from "../../src/admin/app";
-import { playersPage } from "../../src/admin/players/list";
+import { playersPage, playersPageWith } from "../../src/admin/players/list";
 import type { LiveTable, ServerStatus } from "../../src/admin/serverStatus";
 import type { Db } from "../../src/db/types";
 import { addr, freshDb } from "../helpers";
@@ -104,7 +104,10 @@ describe("filters", () => {
   it("counts the house bots apart from the players", async () => {
     expect((await get("/admin/players")).body).toContain("5 players and 1 house bot");
     expect((await get("/admin/players?filter=excluded")).body).toContain("1 player matches");
-    expect((await get("/admin/players?filter=played7d")).body).toContain("3 players match");
+    expect((await get("/admin/players?filter=played7d")).body).toContain("2 players and 1 house bot");
+    expect((await get("/admin/players?filter=seated")).body).toContain("<p>1 player and 1 house bot</p>");
+    expect((await get("/admin/players?filter=bots")).body).toContain("<p>1 house bot</p>");
+    expect((await get("/admin/players", { houseBots: new Set() })).body).toContain("<p>6 players</p>");
   });
 
   it("searches part of a name or the start of a wallet, and takes a wildcard literally", async () => {
@@ -223,6 +226,16 @@ describe("CSV", () => {
     expect(rows[5]).toContain(`,${-2n * CHIP},`);
     expect(rows[4]?.endsWith(",yes")).toBe(true);
     expect((await get("/admin/players.csv?filter=claim-failed&q=car")).body.trimEnd().split("\r\n")).toHaveLength(2);
+  });
+
+  it("refuses a download that would be cut short", async () => {
+    const whole = await get("/admin/players.csv", { modules: [playersPageWith(6)] });
+    expect(whole.statusCode).toBe(200);
+    expect(whole.body.trimEnd().split("\r\n")).toHaveLength(7);
+    const cut = await get("/admin/players.csv", { modules: [playersPageWith(5)] });
+    expect(cut.statusCode).toBe(422);
+    expect(cut.headers["content-type"]).toContain("text/plain");
+    expect(cut.body).toBe("More than 5 players match. Narrow the search or the filter, then download again.");
   });
 
   it("quotes cells and keeps a spreadsheet from running them", async () => {

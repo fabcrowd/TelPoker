@@ -124,8 +124,9 @@ async function totals(ctx: AdminContext, query: Query, tables: LiveTable[] | nul
 const plural = (n: number, one: string, many = `${one}s`): string => `${count(n)} ${n === 1 ? one : many}`;
 
 const foundText = (filter: Filter, { total, bots }: { total: number; bots: number }): string => {
-  if (filter === "all") return `${plural(total - bots, "player")} and ${plural(bots, "house bot")}`;
   if (filter === "bots") return plural(total, "house bot");
+  if (bots > 0) return `${plural(total - bots, "player")} and ${plural(bots, "house bot")}`;
+  if (filter === "all") return plural(total, "player");
   return `${plural(total, "player")} ${total === 1 ? "matches" : "match"}`;
 };
 
@@ -184,7 +185,8 @@ const csvLine = (ctx: AdminContext, p: Row): string[] => [
 ];
 
 // The search stays out of the log because app.ts logs no request line at all.
-export const playersPage: PageModule = (app, ctx) => {
+/** `csvLimit` is the most rows a download holds. */
+export const playersPageWith = (csvLimit: number): PageModule => (app, ctx) => {
   app.get(PATH, async (req, reply) => {
     const parsed = querySchema.safeParse(req.query);
     if (!parsed.success) return reply.code(400).type("text/plain").send("Invalid search.");
@@ -214,7 +216,9 @@ ${table(ctx, found, tables, held)}
     const tables = query.filter === "seated" ? (await ctx.status()).tables : null;
     // A file with a header and no rows would read as "nobody sits".
     if (query.filter === "seated" && tables === null) return reply.code(503).type("text/plain").send("Who sits at a table could not be read. Try again.");
-    const found = await rows(ctx, query, tables, CSV_LIMIT, 0);
+    // One row more than the limit, to tell a full file from a cut one.
+    const found = await rows(ctx, query, tables, csvLimit + 1, 0);
+    if (found.length > csvLimit) return reply.code(422).type("text/plain").send(`More than ${count(csvLimit)} players match. Narrow the search or the filter, then download again.`);
     const file = `players-${new Date(ctx.now()).toISOString().slice(0, 10)}.csv`;
     return reply
       .type("text/csv; charset=utf-8")
@@ -222,3 +226,5 @@ ${table(ctx, found, tables, held)}
       .send([CSV_HEAD, ...found.map((p) => csvLine(ctx, p))].map((line) => `${line.map(quoted).join(",")}\r\n`).join(""));
   });
 };
+
+export const playersPage: PageModule = playersPageWith(CSV_LIMIT);

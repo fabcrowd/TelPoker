@@ -24,6 +24,8 @@ const PERIOD_SQL: Record<StatsPeriod, string> = {
 /** The bits of ComplianceRegistry. */
 const FLAGS = [[1, "sanctioned"], [2, "blocked region"], [4, "staff"]] as const;
 const NO_KEY = /^0x0{40}$/;
+/** The last millisecond a Date can hold. */
+const MAX_DATE_MS = 8.64e15;
 const EXPLORER = (ADIRI_PRESET_ENV.TELCOIN_EXPLORER_URLS ?? "").split(",")[0] ?? "";
 const UNREAD = "could not be read";
 
@@ -203,6 +205,8 @@ function sessionKeyText({ sessionKey, sessionKeyExpiry }: PlayerChainState, now:
   if (NO_KEY.test(sessionKey)) return "none";
   if (sessionKeyExpiry === null) return html`<span class="mono">${sessionKey}</span>, expiry ${UNREAD}`;
   const expiry = sessionKeyExpiry * 1000;
+  // The contract takes any time in the future, also one that no Date can hold.
+  if (expiry > MAX_DATE_MS) return html`<span class="mono">${sessionKey}</span>, never expires`;
   return html`<span class="mono">${sessionKey}</span>, ${expiry < now ? "expired" : "expires"} ${when(new Date(expiry))} UTC`;
 }
 
