@@ -345,6 +345,49 @@ describe("after I pressed a way of leaving", () => {
     expect(send.mock.calls).toEqual([[{ type: "releaseSeat", table: 1 }]]);
   });
 
+  it("keeps a Leave sent while the wallet prompt was open, when that prompt is then refused", async () => {
+    autoOn();
+    const chain = chainOf({ request: async () => Promise.reject(new Error("unreadable")) });
+    let refuse: (cause: Error) => void = () => undefined;
+    const open = vi.fn(() => new Promise((_, reject) => void (refuse = reject)));
+    mocks.session = { ...session, chain, provider: walletThat(open) };
+    await show(dealt("9"));
+    await press("leave-direct");
+    await wait(1_000);
+    expect(open).toHaveBeenCalledTimes(1);
+    await press("leave-table");
+    expect(sent("leave")).toHaveLength(1);
+    refuse(Object.assign(new Error("User rejected the request."), { code: 4001 }));
+    await wait(20_000);
+    send.mockClear();
+    await next(held());
+    expect(send.mock.calls).toEqual([[{ type: "releaseSeat", table: 1 }]]);
+    for (const id of ["top-up-panel", "top-up-open", "top-up-status"]) expect(query(id)).toBeNull();
+  });
+
+  it("forgets both presses when a second one is turned away and the open prompt is then refused", async () => {
+    const chain = chainOf({ request: async () => Promise.reject(new Error("unreadable")) });
+    let refuse: (cause: Error) => void = () => undefined;
+    let prompts = 0;
+    const prompt = () => {
+      if (++prompts > 1) throw Object.assign(new Error("Request already pending."), { code: -32002 });
+      return new Promise((_, reject) => void (refuse = reject));
+    };
+    mocks.session = { ...session, chain, provider: walletThat(prompt) };
+    await show(dealt("9"));
+    await press("leave-direct");
+    await wait(1_000);
+    await press("leave-direct");
+    await wait(20_000);
+    expect(prompts).toBe(2);
+    refuse(Object.assign(new Error("User rejected the request."), { code: 4001 }));
+    await wait(20_000);
+    send.mockClear();
+    await next(held());
+    expect(sent("releaseSeat")).toHaveLength(0);
+    expect(query("top-up-panel")).not.toBeNull();
+  });
+
   it("holds for the hand it was pressed in", async () => {
     await show(dealt("9"));
     await press("leave-table");

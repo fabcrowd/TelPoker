@@ -242,7 +242,10 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   useEffect(() => {
     if (topUp.popup) closeSit();
   }, [topUp.popup, closeSit]);
+  // The presses that may stand, so that a refused wallet exit takes back only its own mark.
+  const leavePresses = useRef(0);
   const onLeave = useCallback((): void => {
+    leavePresses.current += 1;
     choseToLeave.current = handRef.current;
     void actRef.current.leave().then((sent) => {
       if (sent) setLeaving(true);
@@ -270,9 +273,14 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   // A wallet exit that sent nothing chose nothing: what stood before the press stands again.
   const leaveByWallet = useCallback((exit: () => Promise<boolean>): void => {
     const before = choseToLeave.current;
+    const press = ++leavePresses.current;
     choseToLeave.current = handRef.current;
     void exit().then((sent) => {
-      if (!sent) choseToLeave.current = before;
+      // A later press stands: its mark is not this one's to take back.
+      if (sent || leavePresses.current !== press) return;
+      choseToLeave.current = before;
+      // Taken back, so an earlier prompt that is still open counts as the last press again.
+      leavePresses.current -= 1;
     });
   }, []);
   const onLeaveDirect = useCallback((): void => {
