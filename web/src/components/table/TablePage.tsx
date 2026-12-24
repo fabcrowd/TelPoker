@@ -538,8 +538,9 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     ) : null;
   const needsAccountStep = !noTable && !walletOnly && (!session.me || !session.me.profile || !session.chainOk);
   // On a phone the sign-in card would lie over the felt, so its content stands in the action area instead. Only without a seat and
-  // without a claim line: the area shows one prompt, and none on a seated player's turn or between hands, so the step would be lost.
-  const stepInBand = portrait && mySeat === null && claimText === null;
+  // without a claim line or the top-up bar: the area shows one prompt, and none on a seated player's turn or between hands, so the
+  // step would be lost.
+  const stepInBand = portrait && mySeat === null && claimText === null && !topUp.bar;
   const accountStep =
     !stepInBand || !needsAccountStep ? null : !session.me && remembered ? (
       <span className={styles.pickBar}>
