@@ -97,6 +97,9 @@ const LEAVE_FROM_WALLET = "Leave from your own wallet: open Table menu, If the t
 const HALTED_LEAVE_MESSAGE = `This table is halted. ${LEAVE_FROM_WALLET}`;
 const MAX_PENDING_PER_TABLE = 64;
 const PENDING_POLL_MS = 20;
+/** Buy-ins and claims that may wait for their turn: one per seat of the contract's largest table (9), more than a full table can seat. */
+const MAX_QUEUED_JOINS = 9;
+const STILL_HANDLING_MESSAGE = "Your earlier request is still being handled.";
 /** An owner whose relayed buy-ins or leaves revert this often within the window is refused more: each revert costs the relayer gas and holds the table. */
 const MAX_REVERTS_PER_OWNER = 2;
 const REVERT_WINDOW_MS = 10 * 60_000;
@@ -196,6 +199,10 @@ export class TableLoop {
   #stopping = false;
   #run: Promise<void> = Promise.resolve();
   #queue: Promise<unknown> = Promise.resolve();
+  /** Owners (lower case) with a request of that kind not yet answered. */
+  readonly #unanswered = { buyIn: new Set<string>(), leave: new Set<string>(), claim: new Set<string>() };
+  /** Buy-ins and claims now waiting or running in the queue. */
+  #queuedJoins = 0;
   /** Identity re-reads, one at a time, so an older read cannot overwrite a newer one. */
   #refreshes: Promise<unknown> = Promise.resolve();
   /** Ends when every buy-in and leave relayed so far has its receipt (or failed) and the seats were read again. */
@@ -386,9 +393,13 @@ export class TableLoop {
     const closed = this.#closedReply();
     if (closed !== null) return closed;
     if (this.#botsOut.has(lower(owner))) return refuse("REJECTED", "The players voted this bot out.");
+    return this.#oneAtATime("buyIn", owner, () => this.#buyIn(owner, msg));
+  }
+
+  async #buyIn(owner: Address, msg: ClientBuyInMessage): Promise<Reply> {
     const identity = await this.#identityOf(owner);
     if (identity === null) return refuse("NO_PROFILE", "Claim a username before you sit down.");
-    return this.#serial(async () => {
+    return this.#serialJoin(async () => {
       const closedInQueue = this.#closedReply();
       if (closedInQueue !== null) return closedInQueue;
       if (this.#revertLimited(owner)) return refuse("RATE_LIMITED", REVERT_LIMITED_MESSAGE);
@@ -429,6 +440,11 @@ export class TableLoop {
   async requestLeave(owner: Address, msg: ClientLeaveMessage): Promise<Reply> {
     const closed = this.#closedReply(true);
     if (closed !== null) return closed;
+    return this.#oneAtATime("leave", owner, () => this.#leave(owner, msg));
+  }
+
+  /** No ceiling on how many owners' leaves wait: players can always get out. */
+  #leave(owner: Address, msg: ClientLeaveMessage): Promise<Reply> {
     return this.#serial(async () => {
       // Only a halt refuses here. A leave asked for before a stop is still sent, and stop() waits for it: players can always get out.
       if (this.#halted()) return refuse("HALTED", HALTED_LEAVE_MESSAGE);
@@ -463,11 +479,15 @@ export class TableLoop {
     const closed = this.#closedReply();
     if (closed !== null) return closed;
     if (this.isBot(owner)) return refuse("REJECTED", "A house bot cannot take a seat from a bot.");
+    return this.#oneAtATime("claim", owner, () => this.#claim(owner, msg));
+  }
+
+  async #claim(owner: Address, msg: ClientClaimSeatMessage): Promise<Reply> {
     // Read before any wait: a releaseSeat that arrives while the claim is checked takes it back.
     const epoch = this.#claims.epoch(owner);
     const identity = await this.#identityOf(owner);
     if (identity === null) return refuse("NO_PROFILE", "Claim a username before you sit down.");
-    return this.#serial(async () => {
+    return this.#serialJoin(async () => {
       const early = this.#closedReply();
       if (early !== null) return early;
       // Its buy-in would be refused after the bot had gone.
@@ -742,6 +762,33 @@ export class TableLoop {
     const run = this.#queue.then(fn, fn);
     this.#queue = run.catch(() => undefined);
     return run;
+  }
+
+  /**
+   * A repeat is refused before any await, so one owner cannot fill the queue faster than the chain answers. Each kind counts by
+   * itself: a waiting buy-in never blocks the same owner's leave.
+   */
+  async #oneAtATime(kind: "buyIn" | "leave" | "claim", owner: Address, request: () => Promise<Reply>): Promise<Reply> {
+    const unanswered = this.#unanswered[kind];
+    const who = lower(owner);
+    if (unanswered.has(who)) return refuse("RATE_LIMITED", STILL_HANDLING_MESSAGE);
+    unanswered.add(who);
+    try {
+      return await request();
+    } finally {
+      unanswered.delete(who);
+    }
+  }
+
+  /** #serial for what brings money or a seat in, with a ceiling: many owners must not hold the next hand back without end. */
+  async #serialJoin(fn: () => Promise<Reply>): Promise<Reply> {
+    if (this.#queuedJoins >= MAX_QUEUED_JOINS) return refuse("RATE_LIMITED", "Too many requests are queued.");
+    this.#queuedJoins += 1;
+    try {
+      return await this.#serial(fn);
+    } finally {
+      this.#queuedJoins -= 1;
+    }
   }
 
   #addPending(input: Omit<PendingItem, "id" | "bot">): PendingItem {
