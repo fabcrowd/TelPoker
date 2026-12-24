@@ -275,8 +275,13 @@ describe("after I pressed a way of leaving", () => {
 
   const dealt = (handId: string): PublicTableState =>
     tableState({ seats: [...seats, { ...carol, inHand: true }], hand: { handId, stage: "betting", buttonSeat: 0, street: 0, board: [], pot: "0", betToMatch: "0", turn: null } });
+  /** A wallet on the right chain; `send` answers its transaction prompt. */
+  const walletThat = (send: () => unknown) => ({
+    request: async ({ method }: { method: string }) => (method === "eth_chainId" ? "0x7e1" : method === "eth_sendTransaction" ? send() : method === "eth_getCode" ? "0x60" : null),
+  });
+  const sends = (): string => `0x${"22".repeat(32)}`;
   const withChain = (): void => {
-    mocks.session = { ...session, chain: chainOf(fakeProvider({ openHand: 0n, phase: 0 })) };
+    mocks.session = { ...session, chain: chainOf(fakeProvider({ openHand: 0n, phase: 0 })), provider: walletThat(sends) };
   };
   const notSent = async (): Promise<void> => {
     send.mockReturnValueOnce(false);
@@ -300,6 +305,44 @@ describe("after I pressed a way of leaving", () => {
     expect(sent("releaseSeat")).toHaveLength(0);
     if (auto) expect(sent("buyIn")).toHaveLength(1);
     else expect(query("top-up-panel")).not.toBeNull();
+  });
+
+  it.each([
+    ["Leave from my wallet", "leave-direct"],
+    ["Force exit", "force-exit"],
+  ])("is not held against a bust in the same hand when the wallet refused %s", async (_, button) => {
+    // The chain cannot be read, so Force exit stays usable; the wallet is on the right chain and refuses the prompt.
+    const chain = chainOf({ request: async () => Promise.reject(new Error("unreadable")) });
+    const asked = vi.fn(() => {
+      throw Object.assign(new Error("User rejected the request."), { code: 4001 });
+    });
+    mocks.session = { ...session, chain, provider: walletThat(asked) };
+    await show(dealt("9"));
+    await press(button);
+    await wait(20_000);
+    expect(asked).toHaveBeenCalledTimes(1);
+    send.mockClear();
+    await next(held());
+    expect(sent("releaseSeat")).toHaveLength(0);
+    expect(query("top-up-panel")).not.toBeNull();
+  });
+
+  it("gives the seat up after a wallet leave that was sent, though a Force exit in the same hand was refused", async () => {
+    let prompts = 0;
+    const chain = chainOf({ request: async () => Promise.reject(new Error("unreadable")) });
+    const secondRefused = () => {
+      if (++prompts > 1) throw Object.assign(new Error("User rejected the request."), { code: 4001 });
+      return sends();
+    };
+    mocks.session = { ...session, chain, provider: walletThat(secondRefused) };
+    await show(dealt("9"));
+    await press("leave-direct");
+    await press("force-exit");
+    await wait(20_000);
+    expect(prompts).toBe(2);
+    send.mockClear();
+    await next(held());
+    expect(send.mock.calls).toEqual([[{ type: "releaseSeat", table: 1 }]]);
   });
 
   it("holds for the hand it was pressed in", async () => {

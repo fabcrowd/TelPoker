@@ -267,11 +267,18 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     const claimId = newClaimId();
     if (actRef.current.claimSeat(seat, claimId)) rememberClaim(wei, claimId);
   }, [onConfirmSit, rememberClaim]);
-  const onLeaveDirect = useCallback((): void => {
+  // A wallet exit that sent nothing chose nothing: what stood before the press stands again.
+  const leaveByWallet = useCallback((exit: () => Promise<boolean>): void => {
+    const before = choseToLeave.current;
     choseToLeave.current = handRef.current;
+    void exit().then((sent) => {
+      if (!sent) choseToLeave.current = before;
+    });
+  }, []);
+  const onLeaveDirect = useCallback((): void => {
     clearLocal();
-    void actRef.current.leaveDirect();
-  }, [clearLocal]);
+    leaveByWallet(actRef.current.leaveDirect);
+  }, [clearLocal, leaveByWallet]);
   const onVoid = useCallback((openHand: bigint | null) => void actRef.current.voidStalled(openHand), []);
   const onStartVote = useCallback((motion: Motion): void => actRef.current.startVote(motion), []);
   const onCastVote = useCallback((voteId: string, yes: boolean): void => actRef.current.castVote(voteId, yes), []);
@@ -287,10 +294,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const menuFor = botMenu !== null && rawState?.seats.some((s) => s.seat === botMenu.seat && s.bot && s.username === botMenu.username) ? botMenu : null;
   // Votes are never held back with the finished hand: they run on the newest state.
   const votes = rawState?.votes ?? null;
-  const onForceExit = useCallback((): void => {
-    choseToLeave.current = handRef.current;
-    void actRef.current.forceExit();
-  }, []);
+  const onForceExit = useCallback((): void => leaveByWallet(actRef.current.forceExit), [leaveByWallet]);
 
   const onShowCards = useCallback((handId: string, cards: [boolean, boolean]): boolean => actRef.current.showCards(handId, cards), []);
 

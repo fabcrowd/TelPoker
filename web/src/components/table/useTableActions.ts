@@ -1,7 +1,7 @@
 "use client";
 
 import type { ClientCastVoteMessage, ClientClaimSeatMessage,ClientReleaseSeatMessage,ClientShowCardsMessage, ClientStartVoteMessage, Motion, PublicTableState } from "@telcoinpoker/shared";
-import type { ChainContext } from "../../lib/table/chain";
+import type { CallData, ChainContext } from "../../lib/table/chain";
 import { forceExitCall, openHandOf, requestLeaveDirectCall, voidHandCall } from "../../lib/table/chain";
 import { signAction, signBuyIn, signLeave, type Signer } from "../../lib/table/signing";
 import type { TxList } from "../../lib/table/useTxList";
@@ -89,8 +89,17 @@ export function tableActions(i: TableActionsInput) {
     if (!chain) return notify("Connect your wallet first.");
     await run(chain);
   };
-  const leaveDirect = (): Promise<void> => viaWallet((c) => txs.run("Leave from my wallet", requestLeaveDirectCall(c, tableId)));
-  const forceExit = (): Promise<void> => viaWallet((c) => txs.run("Force exit", forceExitCall(c, tableId)));
+  /** True when a transaction was sent. An "unknown" outcome may still land, so it counts; a refused, failed or reverted one does not. */
+  const exitByWallet = async (label: string, call: (c: ChainContext) => CallData): Promise<boolean> => {
+    let sent = false;
+    await viaWallet(async (c) => {
+      const outcome = await txs.runOutcome(label, call(c));
+      sent = outcome === "included" || outcome === "unknown";
+    });
+    return sent;
+  };
+  const leaveDirect = (): Promise<boolean> => exitByWallet("Leave from my wallet", (c) => requestLeaveDirectCall(c, tableId));
+  const forceExit = (): Promise<boolean> => exitByWallet("Force exit", (c) => forceExitCall(c, tableId));
   /** `openHand`: the hand the exits read from the chain. Without it the hand the table service last showed, and then a new read. */
   const voidStalled = (openHand: bigint | null): Promise<void> =>
     viaWallet(async (c) => {
