@@ -16,6 +16,7 @@ import { handTitle } from "../../lib/table/handName";
 import { isStickyNotice, NOTICE_MS, useAuthResolved, useExpiringNotice, useLocalNotice, useRemovalResolved } from "../../lib/table/notices";
 import { useCommitmentCheck } from "../../lib/table/useCommitmentCheck";
 import { useHeldTable } from "../../lib/table/useHeldTable";
+import { useTurnTitle } from "../../lib/table/useTurnTitle";
 import { renewSessionKey } from "../../lib/table/renewKey";
 import { exactLabel } from "../../lib/table/amounts";
 import { needsRenewal } from "../../lib/table/sessionKey";
@@ -213,6 +214,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const speech = useSpeech(chatShown, chat.phase === "on");
   const mySeatView = state && username ? state.seats.find((s) => s.username === username) : undefined;
   const mySeat = mySeatView?.seat ?? null;
+  useTurnTitle(mySeat !== null && state?.hand?.turn?.seat === mySeat);
   const myPendingBuyIn = state && username ? state.pending.some((p) => p.kind === "buyIn" && p.username === username) : false;
   // Table actions are signed with the session key, so they do not need the wallet to be on the table chain.
   const ready = session.decision === "ready" && sessionKey !== null && account !== null;

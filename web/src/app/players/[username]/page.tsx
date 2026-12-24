@@ -1,10 +1,12 @@
 import type { PlayerProfileView } from "@telcoinpoker/shared";
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PlayerIdentity } from "../../../components/account/PlayerIdentity";
 import { StatsSection } from "../../../components/account/StatsSection";
 import { SampleDataBanner } from "../../../components/SampleDataBanner";
 import { ApiError } from "../../../lib/api";
 import { loadDisplayUnit } from "../../../lib/network";
+import { playerTitle } from "../../../lib/pageTitles";
 import { parsePeriod } from "../../../lib/params";
 import { serverApi } from "../../../lib/server-api";
 
@@ -13,6 +15,10 @@ export const dynamic = "force-dynamic";
 interface Props {
   params: Promise<{ username: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export async function generateMetadata({ params }: Pick<Props, "params">): Promise<Metadata> {
+  return { title: playerTitle((await params).username) };
 }
 
 export default async function PlayerPage({ params, searchParams }: Props) {

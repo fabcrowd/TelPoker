@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { FeltPanel } from "../../components/account/FeltPanel";
 import { LoginButton } from "../../components/LoginButton";
@@ -5,6 +6,8 @@ import { GetStarted } from "../../components/onboarding/GetStarted";
 import { getTableChainId } from "../../lib/network";
 import { getMe } from "../../lib/server-api";
 import styles from "./Login.module.css";
+
+export const metadata: Metadata = { title: "Sign in" };
 
 export default async function LoginPage() {
   const [me, chainId] = await Promise.all([getMe(), getTableChainId()]);

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { WEB_ORIGIN } from "./ports";
 
-const WEB_ORIGIN = "http://localhost:3100";
 const FOREIGN_ORIGIN = "http://evil.example";
 
 // Logout is a state-changing POST that needs no session and is outside the auth rate limit,

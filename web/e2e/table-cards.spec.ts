@@ -1,5 +1,6 @@
 import type { HandResultView, PublicHandView, PublicSeatView, PublicTableState, TableServiceConfig } from "@telcoinpoker/shared";
 import { expect, test, type Page } from "@playwright/test";
+import { WEB_PORT } from "./ports";
 
 // The table page in a real browser against a scripted game channel: it samples every frame while cards are dealt and turned.
 const HAND = "77";
@@ -13,7 +14,7 @@ const CONFIG: TableServiceConfig = {
   chainId: 2017,
   contracts: { complianceRegistry: "0x00000000000000000000000000000000000000c3", playerVault: "0x00000000000000000000000000000000000000b2", handLedger: LEDGER },
   tables: [{ table: 1, rules }],
-  wsUrl: "ws://localhost:3100/scripted-table",
+  wsUrl: `ws://localhost:${WEB_PORT}/scripted-table`,
   explorerUrl: null,
 };
 

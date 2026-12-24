@@ -1,4 +1,5 @@
 import type { PlayerProfileView } from "@telcoinpoker/shared";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { PlayerIdentity } from "../../components/account/PlayerIdentity";
@@ -11,6 +12,7 @@ import { getMe, serverApi } from "../../lib/server-api";
 import styles from "./Account.module.css";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Your account" };
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const me = await getMe();

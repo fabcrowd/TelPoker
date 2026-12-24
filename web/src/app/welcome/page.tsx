@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { WelcomeForm } from "../../components/WelcomeForm";
 import { getMe } from "../../lib/server-api";
 import styles from "./Welcome.module.css";
+
+export const metadata: Metadata = { title: "Pick a username" };
 
 export default async function WelcomePage() {
   const me = await getMe();

@@ -1,9 +1,6 @@
 import { defineConfig } from "@playwright/test";
+import { API_ORIGIN, SERVER_PORT, WEB_ORIGIN, WEB_PORT } from "./e2e/ports";
 
-const SERVER_PORT = 4100;
-const WEB_PORT = 3100;
-const WEB_ORIGIN = `http://localhost:${WEB_PORT}`;
-const API_ORIGIN = `http://127.0.0.1:${SERVER_PORT}`;
 const FIVE_MINUTES_MS = 5 * 60 * 1000;
 
 export default defineConfig({
