@@ -27,7 +27,7 @@ const unseated: WalletSession = { ...seated, me: { ...seated.me!, profile: { ...
 const result: HandResultView = { handId: "4", voided: false, board: [], rake: "0", uncalled: "0", seats: [{ seat: 0, bot: false, username: "alice", folded: false, hole: null, committed: "0", payout: "0" }] };
 
 function socketOf(state: PublicTableState | null, extra: Partial<TableSocket> = {}): TableSocket {
-  return { connected: true, attempts: 0, authed: true, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: vi.fn(() => true), reconnect: vi.fn(), ...extra };
+  return { connected: true, attempts: 0, authed: true, proving: false, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: vi.fn(() => true), reconnect: vi.fn(), ...extra };
 }
 
 const byId = (id: string): HTMLElement => screen.getByTestId(id);

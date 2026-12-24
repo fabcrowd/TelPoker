@@ -35,7 +35,7 @@ const noKey: WalletSession = { ...seated, decision: "expired", sessionKey: null 
 const unseated: WalletSession = { ...seated, me: { ...seated.me!, profile: { ...seated.me!.profile!, username: "carol" } } };
 
 function socketOf(state: PublicTableState | null, extra: Partial<TableSocket> = {}): TableSocket {
-  return { connected: true, attempts: 0, authed: true, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: vi.fn(() => true), reconnect: vi.fn(), ...extra };
+  return { connected: true, attempts: 0, authed: true, proving: false, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: vi.fn(() => true), reconnect: vi.fn(), ...extra };
 }
 const resultOf = (handId: string): HandResultView => ({ handId, voided: false, board: [], rake: "0", uncalled: "0", seats: [{ seat: 0, bot: false, username: "alice", folded: false, hole: null, committed: "0", payout: "0" }] });
 const legal = { fold: true, check: true, call: null, raiseMin: null, raiseMax: null };
@@ -214,9 +214,17 @@ describe("connection states", () => {
     for (const id of ["leave-table", "leave-direct"]) expect((screen.getByTestId(id) as HTMLButtonElement).disabled).toBe(false);
   });
 
-  it("refuses a table action with a visible reason while disconnected", async () => {
-    vi.useRealTimers();
+  it("takes no table action while disconnected", async () => {
     mocks.socket = socketOf(myTurn(), { connected: false, attempts: 1, send: () => false });
+    render(<TablePage tableId={1} />);
+    await settle();
+    expect((screen.getByTestId("act-check") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId("act-blocked").textContent).toBe("Reconnecting to the table...");
+  });
+
+  it("refuses a table action with a visible reason when the send finds the connection closed", async () => {
+    vi.useRealTimers();
+    mocks.socket = socketOf(myTurn(), { send: () => false });
     render(<TablePage tableId={1} />);
     await vi.waitFor(() => expect(mocks.api).toHaveBeenCalled());
     await act(async () => undefined);

@@ -59,6 +59,8 @@ export interface SeatViewProps {
   revealShift?: readonly [number, number];
   /** The seat's last action on this street (derived from consecutive states); stays until the next street. */
   action?: ActionTag | null;
+  /** My own action that was sent and is not confirmed yet; it takes the place of the tag above. */
+  pendingAction?: ActionTag | null;
   /** Where the seat's tags hang; see `tagPlace`. */
   tagPlace?: TagPlace;
   /** Keeps the tags clear of the cards at the seat; see `tagAnchor`. */
@@ -135,6 +137,7 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
   const lit = p.reveal?.lit ?? null;
   // One tag for what the seat did: "All in" replaces a blind that took the last chips.
   const action = p.action && p.action.kind !== "fold" && (!seat?.allIn || p.action.kind === "allin") ? p.action : null;
+  const pending = p.pendingAction ?? null;
   const amounts = p.amounts ?? IN_TEL;
   const inBb = amounts.units === "bb";
   const shownAmount = (wei: string): string => amountText(wei, amounts).text;
@@ -227,7 +230,7 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
           </div>
           <div className={styles.tagSlot} data-place={p.tagPlace ?? "below"} style={tagStyle(p.tagAnchor)}>
             <div className={styles.tagRow}>
-              {seat.folded ? <span className="tp-act fold a-rise">Fold<span className="sr-only">ed</span></span> : action ? <span className={`tp-act ${actionClass(action.kind)} a-rise`} data-testid={`seat-${p.seatNo}-action`} data-kind={action.kind} key={action.text}>{tagText(action, p.shortTags === true, amounts)}</span> : null}
+              {seat.folded ? <span className="tp-act fold a-rise">Fold<span className="sr-only">ed</span></span> : pending ? <span className={`tp-act ${pending.kind === "fold" ? "fold" : actionClass(pending.kind)} is-pending`} data-testid={`seat-${p.seatNo}-action-pending`} data-kind={pending.kind} key="pending"><span className="tp-spinner" aria-hidden="true" />{tagText(pending, p.shortTags === true, amounts)}<span className="sr-only">, sent</span></span> : action ? <span className={`tp-act ${actionClass(action.kind)} a-rise`} data-testid={`seat-${p.seatNo}-action`} data-kind={action.kind} key={action.text}>{tagText(action, p.shortTags === true, amounts)}</span> : null}
               {/* What the hand paid takes the place of "All in", which stays for screen readers. */}
               {seat.allIn && action === null ? <span className={outcome ? "sr-only" : "tp-act allin a-rise"}>All in</span> : null}
               {outcome ? <span className={`tp-act ${outcome.won ? "win" : "returned"} a-rise`} title={outcome.won ? exact(outcome.wei) : `Uncalled bet returned: ${exact(outcome.wei) ?? shownAmount(outcome.wei)}`}>{/* One child, so the flex tag wraps as text on the narrow stage. */}<span>{outcome.won ? "Won" : <>Uncalled<span className="sr-only"> bet returned</span></>} {shownAmount(outcome.wei)}</span></span> : null}

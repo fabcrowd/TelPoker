@@ -97,6 +97,9 @@
 :global(.tp-stage.portrait) .tagSlot[data-place="beside"] { max-width: 70px; }
 .tagRow { display: flex; gap: 4px; }
 .tagRow:empty { display: none; }
+/* My own action, sent and not confirmed yet. The spinner keeps the app's own reduced-motion and motion-off rules. */
+.tagRow :global(.tp-act.is-pending) { opacity: 0.6; }
+.tagRow :global(.tp-act.is-pending .tp-spinner) { flex: none; width: 10px; height: 10px; }
 .unit { font-size: max(11px, calc(12px / var(--fit, 1))); font-weight: 600; color: var(--text-3); }
 /* A bot's plate: the name gives way to the tag, never the other way round. */
 :global(.tp-plate) .botName { display: flex; justify-content: center; align-items: center; }

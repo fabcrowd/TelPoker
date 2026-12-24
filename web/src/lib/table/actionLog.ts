@@ -83,7 +83,7 @@ function blindTags(next: PublicTableState): Array<[PublicSeatView, ActionTag]> {
 }
 
 
-const SERVER_TAGS: Record<ServerAction["kind"], (a: bigint, to: bigint) => [ActionKind, string]> = {
+export const SERVER_TAGS: Record<ServerAction["kind"], (a: bigint, to: bigint) => [ActionKind, string]> = {
   smallBlind: (a) => ["sb", `Small blind ${unitText(a)}`],
   bigBlind: (a) => ["bb", `Big blind ${unitText(a)}`],
   fold: () => ["fold", "Fold"],

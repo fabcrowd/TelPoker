@@ -28,6 +28,8 @@ export interface ActionAreaProps {
   refusal?: string | null;
   /** Goes up with every server notice: the same refusal again also ends a pending click. */
   refusalSeq?: number;
+  /** Why the table cannot hear a press right now; a queued action waits for it to clear. */
+  blocked?: string | null;
   /** The hand log: docked in the band's left corner, where it cannot cover a seat. */
   log?: ((open: boolean) => ReactNode) | null;
   /** The name of my hand from my hole cards and the board ("Pair of kings"), or null. */
@@ -76,7 +78,7 @@ function RunningClockBar({ deadlineMs, totalMs }: { deadlineMs: number; totalMs:
 }
 
 /** The bottom band: the turn line, the clock bar and, on the player's own turn only, the action bar. Its height never changes. */
-export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal = null, refusalSeq = 0, log = null, ownHandName = null, resultShowing = false, resultVoided = false, result = null, afterHand = null, units = "tel", onAct }: ActionAreaProps) {
+export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal = null, refusalSeq = 0, blocked = null, log = null, ownHandName = null, resultShowing = false, resultVoided = false, result = null, afterHand = null, units = "tel", onAct }: ActionAreaProps) {
   const hand = state.hand;
   const turn = hand?.turn ?? null;
   const mine = turn !== null && mySeat === turn.seat;
@@ -122,9 +124,16 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
   useEffect(() => {
     latest.current = { hand, turn, onAct, refusalSeq };
   });
+  // A send made before the connection dropped may be lost, so its lock ends when the table can hear again.
+  // Declared before the send below, so a queued send made in that same commit keeps its own lock.
+  const wasBlocked = useRef(blocked !== null);
+  useEffect(() => {
+    if (blocked === null && wasBlocked.current) setSentLock(null);
+    wasBlocked.current = blocked !== null;
+  }, [blocked]);
   useEffect(() => {
     const now = latest.current;
-    if (turnKey === null || pre === null || !now.hand || !now.turn || sent.current === turnKey) return;
+    if (blocked !== null || turnKey === null || pre === null || !now.hand || !now.turn || sent.current === turnKey) return;
     sent.current = turnKey;
     const chosen = resolvePre(pre, now.turn.legal);
     setQueued(null);
@@ -134,7 +143,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
         if (ok === false) setSentLock(null);
       }).catch(() => setSentLock(null));
     }
-  }, [turnKey, pre]);
+  }, [turnKey, pre, blocked]);
   // The lock ends like a pending click in the bar: when a refusal arrives, or after the same timeout.
   useEffect(() => {
     if (sentLock === null) return;
@@ -241,7 +250,8 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
             bigBlind={parseWeiString(state.rules.bigBlind)}
             refusal={refusal}
             refusalSeq={refusalSeq}
-            lockedText={autoChoice ? `${autoChoice.label} sent (queued), waiting for the chain` : sentLock && sentLock.key === `${hand.handId}:${turn.seq}` ? sentLock.text : null}
+            blocked={blocked}
+            lockedText={autoChoice && blocked === null ? `${autoChoice.label} sent (queued), waiting for the chain` : sentLock && sentLock.key === `${hand.handId}:${turn.seq}` ? sentLock.text : null}
           />
         ) : (
           <div className={styles.actionHint} role="status">

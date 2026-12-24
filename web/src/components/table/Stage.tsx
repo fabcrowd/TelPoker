@@ -63,6 +63,8 @@ export interface StageProps {
   onSit: (seat: number) => void;
   onBotMenu?: (seat: number, x: number, y: number) => void;
   actions?: Record<number, ActionTag>;
+  /** My own action that was sent and is not confirmed yet: drawn at my seat. */
+  pendingAction?: ActionTag | null;
   /** What the last confirmed states added: the motion layer plays it. */
   tracker?: ActionTracker;
   /** What the log may already tell; it lags `tracker` while run-out cards lie face down. */
@@ -331,6 +333,7 @@ export function Stage(props: StageProps) {
               onSit={props.onSit}
               onBotMenu={props.onBotMenu}
               action={tags?.[seatNo] ?? null}
+              pendingAction={mySeat === seatNo ? props.pendingAction : undefined}
               tagPlace={tagPlace(L, at, side, mySeat === seatNo)}
               tagAnchor={mySeat === seatNo ? undefined : tagAnchor(L, at, side, settings.cards, textScale, reveal !== null)}
               shortTags={layoutName === "port"}

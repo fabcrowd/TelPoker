@@ -24,7 +24,7 @@ beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe(): void {} disconnect(): void {} });
   vi.stubGlobal("innerWidth", 1280);
   mocks.session = { provider: null, me: null, meLoaded: true, account: null, chainOk: false, wallet: null, lobby: null, decision: null, sessionKey: null, chain: null, error: null, networkName: "Adiri", wallets: [] };
-  mocks.socket = { connected: true, attempts: 0, authed: false, state: tableState(), hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: () => true, reconnect: () => undefined };
+  mocks.socket = { connected: true, attempts: 0, authed: false, proving: false, state: tableState(), hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: () => true, reconnect: () => undefined };
   mocks.chat = chat([1]);
 });
 afterEach(() => {

@@ -43,7 +43,7 @@ beforeEach(() => {
   localStorage.clear();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
   vi.stubGlobal("ResizeObserver", class { observe(): void {} disconnect(): void {} });
-  mocks.socket = { connected: true, authed: false, state: null, hole: null, result: null, notice: null, noticeCode: null, send: vi.fn(), reconnect: vi.fn() };
+  mocks.socket = { connected: true, authed: false, proving: false, state: null, hole: null, result: null, notice: null, noticeCode: null, send: vi.fn(), reconnect: vi.fn() };
 });
 afterEach(() => {
   cleanup();

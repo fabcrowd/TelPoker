@@ -35,7 +35,7 @@ const readyKey = ("0x" + "11".repeat(32)) as `0x${string}`;
 
 function setup(session: WalletSession, state: PublicTableState | null, socketExtra: Partial<TableSocket> = {}): void {
   mocks.session = session;
-  mocks.socket = { connected: true, attempts: 0, authed: false, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: vi.fn(), reconnect: vi.fn(), ...socketExtra } satisfies TableSocket;
+  mocks.socket = { connected: true, attempts: 0, authed: false, proving: false, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: vi.fn(), reconnect: vi.fn(), ...socketExtra } satisfies TableSocket;
 }
 
 beforeEach(() => {

@@ -15,6 +15,89 @@ describe("helloMatches", () => {
   });
 });
 
+describe("proving the session key", () => {
+  class FakeSocket {
+    static readonly OPEN = 1;
+    static all: FakeSocket[] = [];
+    readyState = 0;
+    sent: string[] = [];
+    onopen: () => void = () => undefined;
+    onclose: () => void = () => undefined;
+    onmessage: (e: { data: string }) => void = () => undefined;
+    constructor() {
+      FakeSocket.all.push(this);
+    }
+    send(data: string): void {
+      this.sent.push((JSON.parse(data) as { type: string }).type);
+    }
+    close(): void {}
+  }
+  const owner = "0x00000000000000000000000000000000000000d4";
+  const sessionKey = `0x${"11".repeat(32)}` as const;
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    FakeSocket.all = [];
+    vi.stubGlobal("WebSocket", FakeSocket);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  const receive = (message: object): void => act(() => FakeSocket.all.at(-1)!.onmessage({ data: JSON.stringify(message) }));
+  const open = () => {
+    const hook = renderHook(() => useTableSocket({ wsUrl: "ws://localhost/ws", table: 1, owner, sessionKey, chain: null }));
+    const socket = FakeSocket.all[0]!;
+    act(() => {
+      socket.readyState = 1;
+      socket.onopen();
+    });
+    return { ...hook, socket };
+  };
+  const sendAuth = async () => {
+    const opened = open();
+    receive({ type: "hello", chainId: 2017, handLedger: owner, authMessage: "prove" });
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(opened.socket.sent).toContain("auth");
+    return opened;
+  };
+
+  it("is under way from the open connection, before the server has said hello", () => {
+    expect(open().result.current.proving).toBe(true);
+  });
+
+  it("is under way after the auth message, and over once the server accepts it", async () => {
+    const { result } = await sendAuth();
+    expect(result.current.proving).toBe(true);
+    receive({ type: "authed" });
+    expect(result.current).toMatchObject({ proving: false, authed: true });
+  });
+
+  for (const code of ["AUTH_FAILED", "NOT_AUTHENTICATED"]) {
+    it(`is over on a ${code} answer`, async () => {
+      const { result } = await sendAuth();
+      receive({ type: "error", code, message: "No." });
+      expect(result.current.proving).toBe(false);
+    });
+  }
+
+  it("is over after 6 seconds without an answer", async () => {
+    const { result } = await sendAuth();
+    act(() => void vi.advanceTimersByTime(5_999));
+    expect(result.current.proving).toBe(true);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(result.current).toMatchObject({ proving: false, authed: false, connected: true });
+  });
+
+  it("is over when the connection closes", async () => {
+    const { result, socket } = await sendAuth();
+    act(() => socket.onclose());
+    expect(result.current.proving).toBe(false);
+  });
+});
+
 describe("a connection that has gone silent", () => {
   class FakeSocket {
     static readonly OPEN = 1;

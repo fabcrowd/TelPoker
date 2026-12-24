@@ -9,7 +9,8 @@ import { eventAnnouncements, announcement } from "../../lib/table/announce";
 import { networkForChain, publicChain } from "../../lib/table/readClient";
 import { missingFor } from "../../lib/table/funds";
 import { claimOnItsWay, claimOpen, useFaucet } from "../../lib/onboarding/useFaucet";
-import { emptyTracker, trackState, withoutFreshStreets } from "../../lib/table/actionLog";
+import { emptyTracker, trackState, withoutFreshStreets, type ActionTag } from "../../lib/table/actionLog";
+import { ownPending } from "../../lib/table/ownPending";
 import { resultLines } from "../../lib/table/resultLines";
 import { handTitle } from "../../lib/table/handName";
 import { isStickyNotice, NOTICE_MS, useAuthResolved, useExpiringNotice, useLocalNotice, useRemovalResolved } from "../../lib/table/notices";
@@ -229,7 +230,22 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   // The handlers below stay the same function for the life of the page and always use the newest actions.
   const actRef = useRef(act);
   actRef.current = act;
-  const onAct = useCallback<ActionAreaProps["onAct"]>((a, n, shown, queued) => actRef.current.act(a, n, shown, queued), []);
+  // My last action that was sent: its tag stands at my seat until the table shows it, or anything says it may not.
+  const [press, setPress] = useState<{ handId: string; seq: number; tag: ActionTag; noticeSeq: number } | null>(null);
+  const pressFacts = useRef({ hand: state?.hand, me: mySeatView, noticeSeq: socket.noticeSeq });
+  pressFacts.current = { hand: state?.hand, me: mySeatView, noticeSeq: socket.noticeSeq };
+  const onAct = useCallback<ActionAreaProps["onAct"]>(async (a, n, shown, queued) => {
+    const { hand, me, noticeSeq } = pressFacts.current;
+    const sent = await actRef.current.act(a, n, shown, queued);
+    if (sent && hand && me) setPress({ handId: shown.handId, seq: shown.seq, tag: ownPending(a, n, hand, me), noticeSeq });
+    return sent;
+  }, []);
+  useEffect(() => {
+    if (!socket.connected) setPress(null);
+  }, [socket.connected]);
+  const pressTurn = state?.hand?.turn ?? null;
+  const pendingAction = press !== null && socket.connected && socket.noticeSeq === press.noticeSeq && state?.hand?.handId === press.handId && pressTurn?.seq === press.seq && pressTurn.seat === mySeat ? press.tag : null;
+  const blocked = signer === null ? null : !socket.connected ? "Reconnecting to the table..." : socket.proving ? "Proving your session key..." : null;
   // Set by Leave, Leave from my wallet and Force exit: a seat then held for me is given up, not bought into.
   // It holds the hand the press was made in ("" between hands), until I am dealt into a later one.
   const choseToLeave = useRef<string | null>(null);
@@ -595,6 +611,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
                   onSit={setSitSeat}
                   onBotMenu={votes !== null ? onBotMenu : undefined}
                   actions={tracker.tags}
+                  pendingAction={pendingAction}
                   tracker={tracker}
                   logTracker={spoken}
                   showReceiptChip={!drawerOpen || drawerTab !== "receipt"}
@@ -686,7 +703,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={mySeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={mySeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} />

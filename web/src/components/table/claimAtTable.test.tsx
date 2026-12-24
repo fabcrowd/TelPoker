@@ -20,7 +20,7 @@ const ADDRESS = "0x00000000000000000000000000000000000000d4";
 const CLAIM = { amountWei: (500n * TEL).toString(), txHash: `0x${"ab".repeat(32)}`, claimedAt: "2026-12-23T00:00:00.000Z" };
 const provider = { request: async () => null };
 const refresh = vi.fn(async () => undefined);
-const socket: TableSocket = { connected: true, attempts: 0, authed: false, state: tableState(), hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: vi.fn(() => true), reconnect: vi.fn() };
+const socket: TableSocket = { connected: true, attempts: 0, authed: false, proving: false, state: tableState(), hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: vi.fn(() => true), reconnect: vi.fn() };
 const newcomer = (over: Partial<WalletSession> = {}): WalletSession => ({
   provider, me: { address: ADDRESS, profile: { username: "carol", country: "NL", memberSince: "2026-01-01" } as never }, meLoaded: true, account: ADDRESS,
   chainOk: true, wallet: 0n, lobby: 0n, decision: "first-time", sessionKey: null, chain: { provider, reader: provider, config: CONFIG, owner: ADDRESS } as never, error: null,

@@ -69,7 +69,7 @@ const wallet = {
 };
 
 const socketOf = (state: PublicTableState | null, connected: boolean): TableSocket => ({
-  connected, attempts: connected ? 0 : 1, authed: false, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: () => connected, reconnect: () => undefined,
+  connected, attempts: connected ? 0 : 1, authed: false, proving: false, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send: () => connected, reconnect: () => undefined,
 });
 
 /** One good visit while the service is up, then the service goes down. */

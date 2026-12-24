@@ -35,7 +35,7 @@ const held = (over: Partial<PublicTableState> = {}): PublicTableState => tableSt
 
 const send = vi.fn((_message: object) => true);
 function socketOf(state: PublicTableState, extra: Partial<TableSocket> = {}): TableSocket {
-  return { connected: true, attempts: 0, authed: true, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send, reconnect: vi.fn(), ...extra };
+  return { connected: true, attempts: 0, authed: true, proving: false, state, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send, reconnect: vi.fn(), ...extra };
 }
 const sent = (type: string): object[] => send.mock.calls.map(([m]) => m as { type: string }).filter((m) => m.type === type);
 const wait = async (ms = 0): Promise<void> => void (await act(async () => void (await vi.advanceTimersByTimeAsync(ms))));

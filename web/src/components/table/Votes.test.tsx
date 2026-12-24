@@ -31,7 +31,7 @@ const send = vi.fn(() => true);
 
 async function show(state: PublicTableState, username = "alice") {
   mocks.session = sessionOf(username);
-  const set = (s: PublicTableState): void => void (mocks.socket = { connected: true, attempts: 0, authed: true, state: s, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send, reconnect: vi.fn() });
+  const set = (s: PublicTableState): void => void (mocks.socket = { connected: true, attempts: 0, authed: true, proving: false, state: s, hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send, reconnect: vi.fn() });
   set(state);
   const view = render(<TablePage tableId={1} />);
   await act(async () => void (await vi.advanceTimersByTimeAsync(0)));

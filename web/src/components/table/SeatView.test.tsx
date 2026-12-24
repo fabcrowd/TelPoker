@@ -15,6 +15,22 @@ const base: SeatViewProps = {
 };
 
 describe("SeatView feedback", () => {
+  it("draws my sent action as a pending tag in place of the earlier one", () => {
+    render(<SeatView {...base} isHero action={{ kind: "bb", text: "Big blind 2.00" }} pendingAction={{ kind: "check", text: "Check" }} />);
+    const tag = screen.getByTestId("seat-0-action-pending");
+    expect(tag.className).toBe("tp-act check is-pending");
+    expect(tag.textContent).toBe("Check, sent");
+    expect(tag.querySelector(".tp-spinner")).not.toBeNull();
+    expect(screen.queryByTestId("seat-0-action")).toBeNull();
+  });
+
+  it("draws a pending fold as a Fold tag before the seat has folded", () => {
+    render(<SeatView {...base} isHero pendingAction={{ kind: "fold", text: "Fold" }} />);
+    const tag = screen.getByTestId("seat-0-action-pending");
+    expect(tag.className).toBe("tp-act fold is-pending");
+    expect(tag.textContent).toBe("Fold, sent");
+  });
+
   it("shows a short Joining label with a spinner while another player's buy-in is pending", () => {
     render(<SeatView {...base} seat={undefined} pendingBuyIn />);
     expect(screen.getByTestId("seat-0-pending").textContent).toContain("Joining");
