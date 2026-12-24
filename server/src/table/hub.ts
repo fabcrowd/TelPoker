@@ -115,12 +115,12 @@ export class TableHub implements TableSink {
     };
   }
 
-  #error(state: ConnState, code: TableErrorCode, message: string): void {
-    state.conn.send({ type: "error", code, message });
+  #error(state: ConnState, code: TableErrorCode, message: string, table?: number): void {
+    state.conn.send({ type: "error", code, message, ...(table === undefined ? {} : { table }) });
   }
 
-  #reply(state: ConnState, reply: Reply): void {
-    if (!reply.ok) this.#error(state, reply.code, reply.message);
+  #reply(state: ConnState, reply: Reply, table: number): void {
+    if (!reply.ok) this.#error(state, reply.code, reply.message, table);
   }
 
   #limited(state: ConnState): boolean {
@@ -155,33 +155,33 @@ export class TableHub implements TableSink {
     if (msg.type === "ping") return state.conn.send({ type: "pong" });
     if (msg.type === "auth") return this.#auth(state, msg.owner, msg.signature);
     const loop = this.deps.loops.get("table" in msg ? msg.table : 0);
-    if (loop === undefined) return this.#error(state, "UNKNOWN_TABLE", "No such table.");
+    if (loop === undefined) return this.#error(state, "UNKNOWN_TABLE", "No such table.", msg.table);
     if (msg.type === "watch") {
       state.watching.add(msg.table);
       for (const m of loop.replayFor(state.owner)) state.conn.send(m);
       return;
     }
     const owner = state.owner;
-    if (owner === null) return this.#error(state, "NOT_AUTHENTICATED", "Prove your session key first.");
+    if (owner === null) return this.#error(state, "NOT_AUTHENTICATED", "Prove your session key first.", msg.table);
     switch (msg.type) {
       case "seed":
-        return this.#reply(state, await loop.submitSeed(owner, msg));
+        return this.#reply(state, await loop.submitSeed(owner, msg), msg.table);
       case "action":
-        return this.#reply(state, await loop.submitAction(owner, msg));
+        return this.#reply(state, await loop.submitAction(owner, msg), msg.table);
       case "buyIn":
-        return this.#reply(state, await loop.requestBuyIn(owner, msg));
+        return this.#reply(state, await loop.requestBuyIn(owner, msg), msg.table);
       case "leave":
-        return this.#reply(state, await loop.requestLeave(owner, msg));
+        return this.#reply(state, await loop.requestLeave(owner, msg), msg.table);
       case "showCards":
-        return this.#reply(state, loop.showCards(owner, msg));
+        return this.#reply(state, loop.showCards(owner, msg), msg.table);
       case "startVote":
-        return this.#reply(state, loop.startVote(owner, msg));
+        return this.#reply(state, loop.startVote(owner, msg), msg.table);
       case "castVote":
-        return this.#reply(state, loop.castVote(owner, msg));
+        return this.#reply(state, loop.castVote(owner, msg), msg.table);
       case "releaseSeat":
-        return this.#reply(state, loop.releaseSeat(owner));
+        return this.#reply(state, loop.releaseSeat(owner), msg.table);
       case "claimSeat":
-        return this.#reply(state, await loop.requestClaim(owner, msg));
+        return this.#reply(state, await loop.requestClaim(owner, msg), msg.table);
     }
   }
 

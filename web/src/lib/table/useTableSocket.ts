@@ -233,20 +233,24 @@ export function useTableSocket(input: {
           setResult(message.result);
           return;
         case "error":
+          // Like the hole cards, an error about the player's other table arrives here too.
+          if (typeof message.table === "number" && message.table !== table) return;
           if (message.code === "AUTH_FAILED" || message.code === "NOT_AUTHENTICATED") stopProving();
           report(message.message, message.code);
           return;
         case "seedRequest": {
           const ctx = chainRef.current;
+          // The other table's request is answered too, in case its tab is closed, but this table's notices stay as they are.
+          const own = message.table === table;
           if (sessionKey === null || ctx === null) {
-            report("A seed was requested, but your wallet is not connected, so none was sent.", null);
+            if (own) report("A seed was requested, but your wallet is not connected, so none was sent.", null);
             return;
           }
           const request = { table: message.table, handId: message.handId, seat: message.seat };
           const outcome = await seedGate.run(request, socket, (current) =>
             answerSeedRequest({ request, chain: ctx, sessionKey, socket: current, deadlineMs: message.deadlineMs }),
           );
-          if (outcome !== null) {
+          if (outcome !== null && own) {
             report(outcome.sent ? null : outcome.reason, null);
           }
           return;

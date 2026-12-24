@@ -208,10 +208,11 @@ export class HandPlay {
 
   async submitSeed(owner: Address, msg: ClientSeedMessage): Promise<Reply> {
     const entry = this.#awaiting?.get(msg.seat);
+    // Every tab of a player answers the seed request: a second copy of a seed we have is no error, at any stage of the hand.
+    if (entry !== undefined && msg.handId === this.handId.toString() && sameAddress(entry.owner, owner) && this.#seeds.has(msg.seat)) return OK;
     if (this.#stage !== "seeds" || entry === undefined) return refuse("STALE", "No seed is awaited.");
     if (msg.handId !== this.handId.toString()) return refuse("STALE", "That is not the open hand.");
     if (!sameAddress(entry.owner, owner)) return refuse("NOT_SEATED", "That seat is not yours.");
-    if (this.#seeds.has(msg.seat)) return refuse("STALE", "Seed already received.");
     const typed = seedTypedData(this.#domain(), {
       table: this.ctx.table,
       handId: this.handId,
@@ -223,7 +224,8 @@ export class HandPlay {
     if (signer === null || !sameAddress(signer, entry.key) || !hasContractSignatureForm(msg.signature)) {
       return refuse("AUTH_FAILED", "The seed is not signed by your session key.");
     }
-    if (this.#stage !== "seeds" || this.#seeds.has(msg.seat)) return refuse("STALE", "The seed round is over.");
+    if (this.#seeds.has(msg.seat)) return OK; // the other copy was stored while this one was being checked
+    if (this.#stage !== "seeds") return refuse("STALE", "The seed round is over.");
     this.#seeds.set(msg.seat, { seed: msg.playerSeed, sig: msg.signature });
     if (this.#seeds.size === this.#awaiting?.size) this.#seedsDone.resolve();
     return OK;

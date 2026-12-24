@@ -196,7 +196,17 @@ describe("TableHub", () => {
     await a.auth();
     await a.send({ type: "claimSeat", table: 1, seat: 1 });
     // The table's own answer: the message reached the loop.
-    expect(a.inbox.at(-1)).toEqual({ type: "error", code: "REJECTED", message: "You already have a seat or a request at this table." });
+    expect(a.inbox.at(-1)).toEqual({ type: "error", code: "REJECTED", message: "You already have a seat or a request at this table.", table: 1 });
+  });
+
+  it("names the table of the message it refuses, and none for an error about the connection", async () => {
+    const { a } = build();
+    await a.send("not json");
+    expect(a.inbox.at(-1)).toEqual({ type: "error", code: "BAD_MESSAGE", message: "Not JSON." });
+    await a.send({ type: "claimSeat", table: 1, seat: 1 });
+    expect(a.inbox.at(-1)).toMatchObject({ code: "NOT_AUTHENTICATED", table: 1 });
+    await a.send({ type: "watch", table: 9 });
+    expect(a.inbox.at(-1)).toMatchObject({ code: "UNKNOWN_TABLE", table: 9 });
   });
 
   const unchecked: ServerMessage = { type: "error", code: "AUTH_FAILED", message: "The table could not check your session key just now. Prove it again." };

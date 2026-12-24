@@ -603,7 +603,7 @@ export class TableLoop {
   /** A message that cannot be delivered changes nothing else. */
   #tell(owner: Address, message: string): void {
     try {
-      this.#sink.sendTo(owner, { type: "error", code: "REJECTED", message });
+      this.#sink.sendTo(owner, { type: "error", code: "REJECTED", message, table: this.table });
     } catch (error) {
       this.#log?.warn({ table: this.table, reason: safeReason(error) }, "telling a claimant failed");
     }
@@ -828,7 +828,7 @@ export class TableLoop {
         }
         if (error instanceof CallRevertedError) this.#noteRevert(item.owner);
         try {
-          this.#sink.sendTo(item.owner, { type: "error", code: "REJECTED", message: safeReason(error) });
+          this.#sink.sendTo(item.owner, { type: "error", code: "REJECTED", message: safeReason(error), table: this.table });
         } catch (sendError) {
           this.#log?.warn({ table: this.table, reason: safeReason(sendError) }, "telling the owner of a failed relayed call failed");
         }
@@ -932,7 +932,7 @@ export class TableLoop {
       this.#log?.warn({ table: this.table, seat: seat.seat }, "removeSeat was refused: the seat was already given up");
       return false;
     }
-    if (reason !== null) this.#sink.sendTo(seat.owner, { type: "error", code: "REMOVED", message: reason });
+    if (reason !== null) this.#sink.sendTo(seat.owner, { type: "error", code: "REMOVED", message: reason, table: this.table });
     return true;
   }
 

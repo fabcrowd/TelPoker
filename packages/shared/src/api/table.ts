@@ -406,7 +406,8 @@ export type ServerMessage =
   /** Sent to the owner of a snapshot seat: sign Seed(table, handId, seat, playerSeed) with the session key. */
   | { type: "seedRequest"; table: number; handId: string; seat: number; deadlineMs: number }
   | { type: "result"; table: number; result: HandResultView }
-  | { type: "error"; code: TableErrorCode; message: string }
+  /** `table`: the table the error is about, when it is about one. */
+  | { type: "error"; code: TableErrorCode; message: string; table?: number }
   | { type: "pong" };
 
 // ---------------------------------------------------------------- HTTP

@@ -84,7 +84,7 @@ describe("TableLoop faults", () => {
     await s.loop.start();
     await until(() => s.sink.results().length >= 1, "a hand");
     expect(s.ledger.core.sent).toContain("removeSeat");
-    expect(s.players[2]?.inbox.some((m) => m.type === "error" && m.code === "REMOVED")).toBe(true);
+    expect(s.players[2]?.inbox.find((m) => m.type === "error" && m.code === "REMOVED")).toMatchObject({ table: 1 });
   });
 
   it("reloads the step from the chain when another submission won the seq (act returns false)", async () => {

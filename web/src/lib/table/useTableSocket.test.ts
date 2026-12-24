@@ -1,5 +1,9 @@
-import { act, cleanup, renderHook } from "@testing-library/react";
+import { handLedgerAbi } from "@telcoinpoker/shared";
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
+import { encodeFunctionResult } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ChainContext } from "./chain";
+import { chainOf } from "./fixtures";
 import { helloMatches, useTableSocket } from "./useTableSocket";
 
 describe("helloMatches", () => {
@@ -105,6 +109,102 @@ describe("proving the session key", () => {
     act(() => socket.onclose());
     expect(result.current.proving).toBe(false);
   });
+});
+
+describe("a player at two tables", () => {
+  class FakeSocket {
+    static readonly OPEN = 1;
+    static all: FakeSocket[] = [];
+    readyState = 0;
+    sent: { type: string; table?: number }[] = [];
+    onopen: () => void = () => undefined;
+    onclose: () => void = () => undefined;
+    onmessage: (e: { data: string }) => void = () => undefined;
+    constructor() {
+      FakeSocket.all.push(this);
+    }
+    send(data: string): void {
+      this.sent.push(JSON.parse(data) as { type: string; table?: number });
+    }
+    close(): void {}
+  }
+  const owner = "0x00000000000000000000000000000000000000d4";
+  const sessionKey = `0x${"11".repeat(32)}` as const;
+  /** A chain that shows hand 7 open (phase 1) for the given table. */
+  const openAt = (table: number) =>
+    chainOf({
+      async request() {
+        return encodeFunctionResult({ abi: handLedgerAbi, functionName: "handView", result: [1, table, 255, 0n, 0, [], [], 0, 0] });
+      },
+    });
+
+  beforeEach(() => {
+    FakeSocket.all = [];
+    vi.stubGlobal("WebSocket", FakeSocket);
+  });
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  const receive = (message: object): void => act(() => FakeSocket.all.at(-1)!.onmessage({ data: JSON.stringify(message) }));
+  const open = (chain: ChainContext | null = null) => {
+    const hook = renderHook(() => useTableSocket({ wsUrl: "ws://localhost/ws", table: 1, owner, sessionKey, chain }));
+    const socket = FakeSocket.all[0]!;
+    act(() => {
+      socket.readyState = 1;
+      socket.onopen();
+    });
+    return { ...hook, socket };
+  };
+  const refusal = { type: "error", code: "STALE", message: "Refused." };
+  const removed = { type: "error", code: "REMOVED", message: "You were removed from the table." };
+  const seedRequest = (table: number) => ({ type: "seedRequest", table, handId: "7", seat: 0, deadlineMs: Date.now() + 60_000 });
+  const seeds = (socket: FakeSocket) => socket.sent.filter((m) => m.type === "seed");
+
+  it("ignores an error about the other table", () => {
+    const { result } = open();
+    receive(refusal);
+    const before = { ...result.current };
+    receive({ ...removed, table: 2 });
+    expect(result.current).toMatchObject({ notice: before.notice, noticeCode: before.noticeCode, noticeSeq: before.noticeSeq });
+  });
+
+  for (const [name, extra] of [["this table", { table: 1 }], ["no table", {}]] as const) {
+    it(`shows an error that names ${name}`, () => {
+      const { result } = open();
+      receive({ ...removed, ...extra });
+      expect(result.current).toMatchObject({ notice: removed.message, noticeCode: "REMOVED", noticeSeq: 1 });
+    });
+  }
+
+  it("answers the other table's seed request and leaves the notice alone", async () => {
+    const { result, socket } = open(openAt(2));
+    receive(refusal);
+    receive(seedRequest(2));
+    await waitFor(() => expect(seeds(socket)).toMatchObject([{ table: 2 }]));
+    await act(async () => undefined);
+    expect(result.current).toMatchObject({ notice: "Refused.", noticeCode: "STALE", noticeSeq: 1 });
+  });
+
+  it("clears the notice when this table's seed is sent", async () => {
+    const { result, socket } = open(openAt(1));
+    receive(refusal);
+    receive(seedRequest(1));
+    await waitFor(() => expect(seeds(socket)).toMatchObject([{ table: 1 }]));
+    await waitFor(() => expect(result.current.notice).toBeNull());
+  });
+
+  for (const [name, chain] of [["the chain does not show it open", { ...openAt(1) }], ["no wallet is connected", null]] as const) {
+    it(`raises no notice when the other table's seed cannot be sent because ${name}`, async () => {
+      // A request without a deadline: the chain is read once.
+      const { result, socket } = open(chain);
+      await act(async () => void FakeSocket.all[0]!.onmessage({ data: JSON.stringify({ type: "seedRequest", table: 2, handId: "7", seat: 0 }) }));
+      await act(() => new Promise<void>((r) => setTimeout(r, 20)));
+      expect(seeds(socket)).toEqual([]);
+      expect(result.current).toMatchObject({ notice: null, noticeSeq: 0 });
+    });
+  }
 });
 
 describe("a connection that has gone silent", () => {
