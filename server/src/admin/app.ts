@@ -52,6 +52,7 @@ export interface AdminAppDeps {
 
 /** Where the site serves the dashboard. */
 const BASE = "/admin";
+const OPERATOR_NAME_MAX = 64;
 /**
  * Wrong tries counted over everybody, because behind two proxies an address proves little. The same wrong login counts once:
  * a page left open with an old password repeats it at every refresh.
@@ -122,8 +123,9 @@ export function buildAdminApp({ db, username = "", password, adminPass, serverUr
   const sessions = adminPass === undefined ? null : new AdminSessions(adminPass.db);
   /** The requests that a wallet's session let in, with the wallet. */
   const wallets = new WeakMap<FastifyRequest, string>();
-  // A password login is marked as one: with no ADMIN_USERNAME it may choose a wallet's address as its name.
-  const operator = (req: FastifyRequest): string => wallets.get(req) ?? `password:${sentLogin(req.headers.authorization)?.username || "operator"}`;
+  // A password login is marked as one: with no ADMIN_USERNAME it may choose a wallet's address as its name, and a name
+  // of any length, which is why it is cut.
+  const operator = (req: FastifyRequest): string => wallets.get(req) ?? `password:${(sentLogin(req.headers.authorization)?.username || "operator").slice(0, OPERATOR_NAME_MAX)}`;
   const holders = adminPass === undefined ? null : createPassHolders(adminPass.reader, now, (reason) => app.log.error({ reason }, "the admin pass holders could not be read"));
 
   /** What the request's session cookie says; "out" without one. Sessions that cannot be read do not stop the password. */

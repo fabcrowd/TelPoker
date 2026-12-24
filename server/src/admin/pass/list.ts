@@ -4,7 +4,9 @@ import type { PassReader } from "./chain";
 
 /** How long a list that was read is used. With the 20 s between a session's checks (access.ts), a revoked wallet is out within 30 s. */
 const LIST_MS = 10_000;
-/** One log line a minute at most: every request after a failed read reads again. */
+/** After a failed read nobody reads again for this long: when the RPC refuses for load, strangers' sign-ins must not add to it. */
+const RETRY_MS = 2_000;
+/** One log line a minute at most. */
 const LOG_EVERY_MS = 60_000;
 
 export interface PassList {
@@ -27,6 +29,7 @@ export function createPassHolders(reader: PassReader, now: () => number, failed:
   let kept: PassList | null = null;
   let reading: Promise<PassList | null> | null = null;
   let loggedAt = -Infinity;
+  let failedAt = -Infinity;
   const read = async (): Promise<PassList | null> => {
     const at = now();
     try {
@@ -34,15 +37,17 @@ export function createPassHolders(reader: PassReader, now: () => number, failed:
       kept = { at, ids: new Map(holders.map((h) => [h.address, h.id])) };
       return kept;
     } catch (error) {
+      failedAt = now();
       if (now() - loggedAt >= LOG_EVERY_MS) {
         loggedAt = now();
         failed(reasonOf(error));
       }
-      return null; // not kept: the next one asks again
+      return null; // not kept: after RETRY_MS the next one asks again
     }
   };
   return () => {
     if (kept !== null && now() - kept.at <= LIST_MS) return Promise.resolve(kept);
+    if (now() - failedAt < RETRY_MS) return Promise.resolve(null);
     // One read at a time, shared by everybody who waits for it.
     reading ??= read().finally(() => (reading = null));
     return reading;

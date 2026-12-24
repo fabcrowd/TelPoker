@@ -249,12 +249,29 @@ describe("signing in", () => {
   });
 
   it("does not keep a read that failed", async () => {
-    const { signIn, state } = setup();
+    const { signIn, state, clock } = setup();
     const who = account();
     state.holding.add(who.address.toLowerCase());
     state.down = true;
     expect((await signIn(who)).statusCode).toBe(503);
     state.down = false;
+    clock.at += 2_000;
+    expect((await signIn(who)).statusCode).toBe(200);
+    expect(state.reads).toBe(2);
+  });
+
+  it("waits 2 seconds after a failed read, so that strangers cannot make it read again and again", async () => {
+    const { signIn, state, clock } = setup();
+    const who = account();
+    state.holding.add(who.address.toLowerCase());
+    state.down = true;
+    expect((await signIn(account())).statusCode).toBe(503);
+    state.down = false;
+    for (let i = 0; i < 5; i++) expect((await signIn(account())).statusCode).toBe(503);
+    expect(state.reads).toBe(1);
+    clock.at += 1_999;
+    expect((await signIn(who)).statusCode).toBe(503);
+    clock.at += 1;
     expect((await signIn(who)).statusCode).toBe(200);
     expect(state.reads).toBe(2);
   });
@@ -471,6 +488,8 @@ describe("the gate", () => {
     expect(await rows(who.address)).toBe(1);
     expect((await view("/admin", { authorization: basic("a", PASSWORD) })).statusCode).toBe(200);
     state.down = false;
+    // A failed read is not tried again for 2 seconds (list.ts).
+    clock.at += 2_000;
     expect((await view("/admin", { cookie })).statusCode).toBe(200);
   });
 
@@ -512,6 +531,13 @@ describe("the gate", () => {
     const password = (await view("/admin", { authorization: basic("Owner1", PASSWORD) })).body;
     expect(password).toContain("password:Owner1");
     expect(password).not.toContain('action="/admin/logout"');
+  });
+
+  it("cuts the name of a password login at 64 characters, in the page and so in the log", async () => {
+    const { view } = setup();
+    const body = (await view("/admin", { authorization: basic("x".repeat(1_000), PASSWORD) })).body;
+    expect(body).toContain(`password:${"x".repeat(64)}`);
+    expect(body).not.toContain("x".repeat(65));
   });
 
   it("names who acted in the log, for both ways in", async () => {
