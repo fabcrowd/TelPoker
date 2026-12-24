@@ -63,12 +63,20 @@ describe("robots, sitemap and manifest", () => {
     expect(siteMetadata().icons).toMatchObject({ icon: "/favicon.svg", apple: { url: "/icons/apple-touch-icon.png", sizes: pngSize("/icons/apple-touch-icon.png") } });
   });
 
-  it("draw the favicon and the logo files with the paths of the header's mark", () => {
+  it("draw the favicon and the nine logo files with the two paths of the header's mark, each in its coloring", () => {
     const logo = (name: string): string => resolve(process.cwd(), "../docs/design/brand", name);
-    for (const file of [publicFile("/favicon.svg"), logo("mark-brass-on-ink.svg"), logo("lockup-horizontal-brass-on-ink.svg"), logo("lockup-stacked-brass-on-ink.svg")]) {
+    const mark = (body: string, light: string): string => `<path fill="${body}" d="${MARK_SHADE}"/><path fill="${light}" d="${MARK_LIGHT}"/>`;
+    const colorings = { "brass-on-ink": mark("#e9b44c", "#f6d48a"), "one-color-light": mark("#f2f5f7", "#f2f5f7"), "one-color-dark": mark("#0b0f12", "#0b0f12") };
+    const files: [string, string, number][] = [[publicFile("/favicon.svg"), colorings["one-color-light"], 2]];
+    for (const [coloring, drawing] of Object.entries(colorings)) {
+      files.push([logo(`mark-${coloring}.svg`), drawing, 2]);
+      // A lockup adds one path: the name, drawn as outlines.
+      for (const form of ["horizontal", "stacked"]) files.push([logo(`lockup-${form}-${coloring}.svg`), drawing, 3]);
+    }
+    for (const [file, drawing, paths] of files) {
       const svg = readFileSync(file, "utf8");
-      expect(svg, file).toContain(`d="${MARK_SHADE}"`);
-      expect(svg, file).toContain(`d="${MARK_LIGHT}"`);
+      expect(svg, file).toContain(drawing);
+      expect(svg.match(/<path /g), file).toHaveLength(paths);
     }
   });
 

@@ -76,6 +76,7 @@ The owner's words: "deploy a telegram group using my telegram on this desktop wi
 - [x] T4. Done 2026-12-24 (the owner: "ensure everything else is done as well and live", then "lets go" for the Telegram setup): the bot runs as the `telegram` service on the API host; the bot on the desktop was stopped first.
 - [ ] T5. Needs a second Telegram account (LAUNCH 9b step 8): a join request with the right and with a wrong tap, a foreign link posted by a member, `/report`.
 - [x] T6. The site links to the group in the footer's Help column and in the first line of `/help` (`COMMUNITY_URL`); not in the header's Help menu, where a fifth row covers the leaderboard's tabs on a phone. On the host after its next update.
+- [x] T7. New logo for the site and Telegram (the owner's order of 2026-12-24, and the owner's pick of the one-color drawing): a spade with its top cut off as a block's lid, in the color of the name; in `BrandMark.tsx`, the favicon, the share image and app icons, the nine logo files, the six artboards that carried the site's mark and three Telegram photos (`docs/design/brand/`); the group's, the bot's and the admins' group's photos are set. It reaches the live site with the next update of the host, on the owner's order.
 
 **Bound.** Three build rounds at most; then report what is open.
 

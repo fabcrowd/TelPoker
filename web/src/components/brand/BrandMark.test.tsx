@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { BrandLockup, BrandMark } from "../../app/BrandMark";
+import { BrandLockup, BrandMark, MARK_LIGHT, MARK_SHADE } from "../../app/BrandMark";
 
 afterEach(cleanup);
 
@@ -12,6 +12,15 @@ describe("BrandMark", () => {
     expect(svg()?.getAttribute("width")).toBe("28");
     rerender(<BrandMark size={96} />);
     expect(svg()?.getAttribute("width")).toBe("96");
+  });
+
+  it("draws the body, then the lid and the stem, in the ink of the text around it, so the mark and the name are one color", () => {
+    const { container } = render(<BrandMark />);
+    const parts = [...container.querySelectorAll("path")].map((path) => [path.getAttribute("fill"), path.getAttribute("d")]);
+    expect(parts).toEqual([
+      ["currentColor", MARK_SHADE],
+      ["currentColor", MARK_LIGHT],
+    ]);
   });
 });
 
