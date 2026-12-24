@@ -76,6 +76,23 @@ describe("Lobby with one table", () => {
     expect(aside().getByRole("link", { name: "Open table" })).toBeTruthy();
   });
 
+  it("shows a held seat as taken", async () => {
+    await show([lobbyTable(1, 1, { maxSeats: 2, held: [{ seat: 1, username: "zoe" }] })]);
+    expect(row(1).getByTestId("lobby-seats").textContent).toContain("2/2");
+    expect(row(1).getByTestId("lobby-seats").querySelectorAll('[data-taken="true"]')).toHaveLength(2);
+    expect(row(1).getByText("Table full")).toBeTruthy();
+    expect(screen.queryByTestId("lobby-quick-seat")).toBeNull();
+  });
+
+  it("leads the player a seat is held for back to the table", async () => {
+    await show([lobbyTable(1, 1, { maxSeats: 2, held: [{ seat: 1, username: ME.profile!.username }] })], { ...ME, profile: { ...ME.profile!, username: "zoe" } });
+    expect(row(1).getByText("Table full")).toBeTruthy();
+    cleanup();
+    await show([lobbyTable(1, 1, { maxSeats: 2, held: [{ seat: 1, username: "zoe" }] })], { ...ME, profile: { ...ME.profile!, username: "zoe" } });
+    expect(row(1).getByRole("link", { name: "Return to your seat at Table 1" }).getAttribute("href")).toBe("/table/1");
+    expect(screen.queryByTestId("lobby-quick-seat")).toBeNull();
+  });
+
   it("offers no seat at a halted table and does not count it as open", async () => {
     await show([lobbyTable(1, 2, { status: "halted" })]);
     expect(row(1).getByText("Halted")).toBeTruthy();

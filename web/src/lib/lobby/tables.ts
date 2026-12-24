@@ -11,7 +11,10 @@ export interface LobbyFilter {
 /** A halted or stopped table takes no buy-in. */
 export const isOpen = (table: LobbyTableView): boolean => table.status !== "halted" && table.status !== "stopped";
 
-export const isFull = (table: LobbyTableView): boolean => table.seats.length >= table.maxSeats;
+/** Seats nobody can buy now: the taken ones, and those held or being bought. */
+export const seatsTaken = (table: LobbyTableView): number => table.seats.length + (table.held?.length ?? 0);
+
+export const isFull = (table: LobbyTableView): boolean => seatsTaken(table) >= table.maxSeats;
 
 export const hasFreeSeat = (table: LobbyTableView): boolean => isOpen(table) && !isFull(table);
 
@@ -33,6 +36,11 @@ export function mySeat(table: LobbyTableView, username: string | null): LobbySea
   return username === null ? null : (table.seats.find((s) => s.username === username) ?? null);
 }
 
+/** The player sits at the table, or a seat there is held for them or being bought by them. */
+export function hasSeatFor(table: LobbyTableView, username: string | null): boolean {
+  return mySeat(table, username) !== null || (username !== null && (table.held ?? []).some((h) => h.username === username));
+}
+
 /** 0 where people sit, 1 where house bots join a lone player, 2 where a new player would sit alone. */
 const companyRank = (table: LobbyTableView): number => (table.seats.some((s) => !s.bot) ? 0 : table.houseBots > 0 ? 1 : 2);
 
@@ -42,7 +50,7 @@ const companyRank = (table: LobbyTableView): number => (table.seats.some((s) => 
  * A full table with a bot seat to take comes after every table with a free seat.
  */
 export function quickSeat(tables: readonly LobbyTableView[], username: string | null, reachWei: bigint | null = null): LobbyTableView | null {
-  const open = tables.filter((t) => (hasFreeSeat(t) || botSeatsToTake(t) > 0) && mySeat(t, username) === null && (reachWei === null || parseWeiString(t.minBuyIn) <= reachWei));
+  const open = tables.filter((t) => (hasFreeSeat(t) || botSeatsToTake(t) > 0) && !hasSeatFor(t, username) && (reachWei === null || parseWeiString(t.minBuyIn) <= reachWei));
   return open.sort((a, b) => Number(isFull(a)) - Number(isFull(b)) || companyRank(a) - companyRank(b))[0] ?? null;
 }
 
@@ -53,8 +61,10 @@ export function stackAtTables(tables: readonly LobbyTableView[], username: strin
 const counted = (n: number, noun: string): string => `${n.toLocaleString("en-US")} ${noun}${n === 1 ? "" : "s"}`;
 
 export function summary(tables: readonly LobbyTableView[]): string {
-  const seated = tables.reduce((sum, t) => sum + t.seats.length, 0);
-  return `${counted(tables.filter(isOpen).length, "table")} open · ${counted(seated, "player")} seated`;
+  const seats = tables.flatMap((t) => t.seats);
+  const bots = seats.filter((s) => s.bot).length;
+  const people = `${counted(tables.filter(isOpen).length, "table")} open · ${counted(seats.length - bots, "player")} seated`;
+  return bots === 0 ? people : `${people} · ${counted(bots, "house bot")}`;
 }
 
 /** For text that has decimals: "0.10" is "0.1", "10,000.00" is "10,000". */

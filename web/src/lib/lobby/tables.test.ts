@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lobbyTable, TEL } from "./fixtures";
-import { avgPotText, feltTel, filterTables, hasFreeSeat, isOpen, mySeat, quickSeat, seatSpot, shortTel, stackAtTables, summary } from "./tables";
+import { avgPotText, botSeatsToTake, feltTel, filterTables, hasFreeSeat, hasSeatFor, isOpen, mySeat, quickSeat, seatSpot, seatsTaken, shortTel, stackAtTables, summary } from "./tables";
 
 const full = lobbyTable(1, 6);
 const free = lobbyTable(2, 2);
@@ -10,6 +10,47 @@ describe("lobby tables", () => {
   it("counts only open tables and every seated player", () => {
     expect(summary([full, free, halted])).toBe("2 tables open · 9 players seated");
     expect(summary([lobbyTable(1, 1)])).toBe("1 table open · 1 player seated");
+  });
+
+  it("counts house bots apart from players", () => {
+    const withBots = (id: number, people: number, bots: number) => {
+      const table = lobbyTable(id, people + bots);
+      return { ...table, seats: table.seats.map((s) => ({ ...s, bot: s.seat >= people })) };
+    };
+    expect(summary([withBots(1, 1, 2), withBots(2, 0, 0)])).toBe("2 tables open · 1 player seated · 2 house bots");
+    expect(summary([withBots(1, 0, 3)])).toBe("1 table open · 0 players seated · 3 house bots");
+    expect(summary([withBots(1, 2, 1)])).toBe("1 table open · 2 players seated · 1 house bot");
+  });
+
+  it("counts a held seat as taken", () => {
+    const table = lobbyTable(1, 1, { maxSeats: 2, held: [{ seat: 1, username: "zoe" }] });
+    expect(seatsTaken(table)).toBe(2);
+    expect(hasFreeSeat(table)).toBe(false);
+    expect(quickSeat([table], null)).toBeNull();
+    expect(quickSeat([table, free], null)?.id).toBe(2);
+  });
+
+  it("treats the viewer's own held seat as their seat", () => {
+    const table = lobbyTable(1, 1, { held: [{ seat: 1, username: "zoe" }] });
+    expect(hasSeatFor(table, "zoe")).toBe(true);
+    expect(hasSeatFor(table, "alice")).toBe(true);
+    expect(hasSeatFor(table, "bob")).toBe(false);
+    expect(hasSeatFor(table, null)).toBe(false);
+    expect(hasSeatFor(lobbyTable(1, 0, { held: [{ seat: 0, username: null }] }), null)).toBe(false);
+    expect(quickSeat([table], "zoe")).toBeNull();
+    expect(quickSeat([table], "bob")?.id).toBe(1);
+  });
+
+  it("reads a list without `held` as before", () => {
+    const table = lobbyTable(1, 1, { maxSeats: 2 });
+    expect(seatsTaken(table)).toBe(1);
+    expect(hasFreeSeat(table)).toBe(true);
+    expect(quickSeat([table], "zoe")?.id).toBe(1);
+  });
+
+  it("offers a bot's seat at a table that is full only through a held seat", () => {
+    const table = lobbyTable(1, 1, { maxSeats: 2, claims: [], held: [{ seat: 1, username: null }] });
+    expect(botSeatsToTake({ ...table, seats: [{ ...table.seats[0]!, bot: true }] })).toBe(1);
   });
 
   it("has a free seat only at an open table that is not full", () => {

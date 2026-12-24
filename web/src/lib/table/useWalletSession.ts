@@ -81,6 +81,12 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
     setMe(null);
     setAccount(null);
     setError(null);
+    // What was read, and the session key, belong to the account that is being left.
+    setSessionKey(null);
+    setDecision(null);
+    setKeyExpiry(null);
+    setWallet(null);
+    setLobby(null);
     pickWallet();
   }, [pickWallet]);
 
@@ -118,6 +124,10 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
     setError(why);
     setAccount(null);
     setSessionKey(null);
+    setDecision(null);
+    setKeyExpiry(null);
+    setWallet(null);
+    setLobby(null);
     setMe(null);
     await apiRequest<Record<string, never>>("/api/auth/logout", { method: "POST" }).catch(() => undefined);
   }, []);
@@ -130,7 +140,11 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
     try {
       const accounts = (await provider.request({ method: "eth_accounts" })) as string[];
       if (me && accounts[0]?.toLowerCase() !== me.address.toLowerCase()) {
-        await dropSession("Your wallet switched to a different account, so you were signed out. Sign in again with the account you want to play with.");
+        await dropSession(
+          accounts[0] === undefined
+            ? "Your wallet is locked or no longer shares an account with this site, so you were signed out. Unlock it and sign in again."
+            : "Your wallet switched to a different account, so you were signed out. Sign in again with the account you want to play with.",
+        );
         return;
       }
       const address = me?.address ?? (accounts[0] ? getAddress(accounts[0]) : null);

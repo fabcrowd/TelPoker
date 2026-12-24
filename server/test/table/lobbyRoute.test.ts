@@ -122,7 +122,28 @@ describe("GET /api/tables", () => {
         pot: null,
         stats: { handsSettled: 0, handsPerHour: null, avgPotBb: null },
         claims: [],
+        held: [],
       },
+    ]);
+    expect(raw).not.toMatch(/0x/);
+  });
+
+  it("names the seats that are held or being bought, never a seated one, and no address", async () => {
+    const { s, read } = await start([{ seat: 2, stack: 1_000n }]);
+    const state = s.loop.state.bind(s.loop);
+    const buyIn = (id: string, seat: number | null, username: string) => ({ id, kind: "buyIn" as const, username, seat, amount: "1000", bot: false });
+    s.loop.state = () => ({
+      ...state(),
+      holds: [
+        { seat: 0, username: "dave", untilMs: 1 },
+        { seat: 2, username: "alice", untilMs: 1 },
+      ],
+      pending: [buyIn("a", 0, "dave"), buyIn("b", 1, "erin"), buyIn("c", 1, "erin"), buyIn("d", null, "gus"), buyIn("e", 2, "frank"), { ...buyIn("f", 3, "heidi"), kind: "leave" as const }],
+    });
+    const { raw, tables } = await read();
+    expect(tables[0]?.held).toEqual([
+      { seat: 0, username: "dave" },
+      { seat: 1, username: "erin" },
     ]);
     expect(raw).not.toMatch(/0x/);
   });

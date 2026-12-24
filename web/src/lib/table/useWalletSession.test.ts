@@ -2,8 +2,20 @@ import { act, cleanup, renderHook } from "@testing-library/react";
 import type { MyAccount } from "@telcoinpoker/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { reconnectWallet, resolveWallet, type Eip1193Provider } from "../wallet";
+import { lobbyBalance, sessionKeyOf, walletBalance } from "./chain";
 import { CONFIG } from "./fixtures";
+import { decideSessionKey, refreshStoredKey } from "./sessionKey";
 import { useWalletSession } from "./useWalletSession";
+
+// The reads and the key decision pass through to the real code unless a test says otherwise.
+vi.mock("./chain", async (original) => {
+  const real = await original<typeof import("./chain")>();
+  return { ...real, walletBalance: vi.fn(real.walletBalance), lobbyBalance: vi.fn(real.lobbyBalance), sessionKeyOf: vi.fn(real.sessionKeyOf) };
+});
+vi.mock("./sessionKey", async (original) => {
+  const real = await original<typeof import("./sessionKey")>();
+  return { ...real, refreshStoredKey: vi.fn(real.refreshStoredKey), decideSessionKey: vi.fn(real.decideSessionKey) };
+});
 
 vi.mock("../wallet", async (original) => ({ ...(await original<object>()), resolveWallet: vi.fn() }));
 vi.mock("./readClient", async (original) => ({ ...(await original<object>()), watchPublicContracts: () => () => undefined }));
@@ -39,6 +51,67 @@ describe("useWalletSession while the wallet is being reconnected", () => {
 
   it("does sign out for it otherwise", async () => {
     expect(await loggedOut(false)).toBe(true);
+  });
+});
+
+/** A wallet on the table's chain that shares `accounts`. */
+const sharingWallet = (accounts: string[]): Eip1193Provider => ({
+  request: ({ method }) => Promise.resolve(method === "eth_accounts" ? accounts : `0x${CONFIG.chainId.toString(16)}`),
+});
+
+async function signedIn(accounts: string[]) {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ success: true, data: {} }))));
+  vi.mocked(resolveWallet).mockResolvedValue({ provider: sharingWallet(accounts), wallets: [] });
+  const { result } = renderHook(() => useWalletSession(CONFIG, ME));
+  await act(async () => void (await new Promise((done) => setTimeout(done, 0))));
+  return result;
+}
+
+describe("useWalletSession says why it signed the player out", () => {
+  it("says the wallet is locked when it shares no account", async () => {
+    const result = await signedIn([]);
+    expect(result.current.me).toBeNull();
+    expect(result.current.error).toBe("Your wallet is locked or no longer shares an account with this site, so you were signed out. Unlock it and sign in again.");
+  });
+
+  it("says the account switched when it shares another one", async () => {
+    const result = await signedIn(["0x2222222222222222222222222222222222222222"]);
+    expect(result.current.me).toBeNull();
+    expect(result.current.error).toBe("Your wallet switched to a different account, so you were signed out. Sign in again with the account you want to play with.");
+  });
+});
+
+describe("useWalletSession forgets what it read for an account it leaves", () => {
+  const KEY = `0x${"ab".repeat(32)}` as const;
+
+  function readsAnswer(): void {
+    vi.mocked(walletBalance).mockResolvedValue(7n);
+    vi.mocked(lobbyBalance).mockResolvedValue(42n);
+    vi.mocked(sessionKeyOf).mockResolvedValue({ key: "0x3333333333333333333333333333333333333333", expiry: 99n });
+    vi.mocked(refreshStoredKey).mockReturnValue(KEY as unknown as ReturnType<typeof refreshStoredKey>);
+    vi.mocked(decideSessionKey).mockReturnValue("ready");
+  }
+
+  const read = (s: ReturnType<typeof useWalletSession>) => ({ lobby: s.lobby, wallet: s.wallet, sessionKey: s.sessionKey, decision: s.decision, keyExpiry: s.keyExpiry });
+  const NOTHING = { lobby: null, wallet: null, sessionKey: null, decision: null, keyExpiry: null };
+  const READ = { lobby: 42n, wallet: 7n, sessionKey: KEY, decision: "ready", keyExpiry: 99n };
+
+  it("when another wallet is chosen", async () => {
+    readsAnswer();
+    const result = await signedIn([ME.address]);
+    expect(read(result.current)).toEqual(READ);
+    await act(async () => result.current.chooseWallet("other.rdns"));
+    expect(read(result.current)).toEqual(NOTHING);
+  });
+
+  it("when the wallet's account signs the player out", async () => {
+    readsAnswer();
+    const accounts = [ME.address as string];
+    const result = await signedIn(accounts);
+    expect(read(result.current)).toEqual(READ);
+    accounts.length = 0;
+    await act(() => result.current.refresh());
+    expect(read(result.current)).toEqual(NOTHING);
   });
 });
 
