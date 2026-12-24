@@ -36,9 +36,11 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
             <span className={styles.addressLabel}>Wallet</span>
             <span className="address" data-testid="account-address">{me.address}</span>
           </p>
-          <Link href={publicPath} className="btn btn-secondary">
-            View your public profile
-          </Link>
+          {stats ? (
+            <Link href={publicPath} className="btn btn-secondary">
+              View your public profile
+            </Link>
+          ) : null}
         </div>
       </PlayerIdentity>
       <section className="card" aria-labelledby="settings-title">

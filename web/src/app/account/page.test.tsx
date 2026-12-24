@@ -81,6 +81,8 @@ describe("the account page of a signed-in player", () => {
     expect(screen.getByText(NO_STATS_LINE)).toBeTruthy();
     expect(screen.queryByRole("heading", { name: "Your stats" })).toBeNull();
     expect(screen.queryByRole("link", { name: "All time" })).toBeNull();
+    // The link would lead to the not-found page.
+    expect(screen.queryByRole("link", { name: "View your public profile" })).toBeNull();
   });
 
   it("throws on any other failure of the public profile", async () => {
