@@ -46,6 +46,25 @@ it("offers vibration only where the device can vibrate", () => {
   }
 });
 
+it("offers keeping the screen on only where the browser has a wake lock", () => {
+  const onChange = vi.fn();
+  const panel = <SettingsPanel settings={DEFAULT_SETTINGS} onChange={onChange} wallets={[]} activeRdns={null} onChooseWallet={() => undefined} />;
+  const name = "Keep the screen on while I am seated";
+  const without = render(panel);
+  expect(screen.queryByRole("group", { name })).toBeNull();
+  without.unmount();
+  Object.defineProperty(navigator, "wakeLock", { configurable: true, value: {} });
+  try {
+    render(panel);
+    const group = within(screen.getByRole("group", { name }));
+    expect(group.getByRole("button", { name: "On" }).getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(group.getByRole("button", { name: "Off" }));
+    expect(onChange).toHaveBeenLastCalledWith({ keepAwake: false });
+  } finally {
+    Reflect.deleteProperty(navigator, "wakeLock");
+  }
+});
+
 it("turns auto top up on and off, off by default", () => {
   const onChange = vi.fn();
   render(<SettingsPanel settings={DEFAULT_SETTINGS} onChange={onChange} wallets={[]} activeRdns={null} onChooseWallet={() => undefined} autoTopUpOffered />);

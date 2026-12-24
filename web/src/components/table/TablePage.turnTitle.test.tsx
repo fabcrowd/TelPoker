@@ -59,6 +59,24 @@ async function open(state: PublicTableState): Promise<(next: PublicTableState) =
   };
 }
 
+describe("the screen of a table", () => {
+  it("is kept on while the player is seated, and not while they are watching", async () => {
+    const request = vi.fn(async () => ({ released: false, release: async () => undefined }));
+    Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request } });
+    try {
+      mocks.session = { ...seated, me: { address: ADDRESS, profile: { username: "zed", country: "NL", memberSince: "2026-01-01" } as never } };
+      await open(turnOf(1, 1));
+      expect(request).not.toHaveBeenCalled();
+      cleanup();
+      mocks.session = seated;
+      await open(turnOf(1, 1));
+      expect(request).toHaveBeenCalledWith("screen");
+    } finally {
+      Reflect.deleteProperty(navigator, "wakeLock");
+    }
+  });
+});
+
 describe("the tab title of a table", () => {
   it("starts with Your turn on the player's own turn, and not after it", async () => {
     const update = await open(turnOf(0, 1));

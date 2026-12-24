@@ -4,6 +4,7 @@ import type { DiscoveredWallet } from "@telcoinpoker/shared";
 import { useSyncExternalStore } from "react";
 import { buzz } from "../../lib/table/buzz";
 import type { Felt, TableSettings } from "../../lib/table/settings";
+import { wakeLockSupported } from "../../lib/table/useWakeLock";
 import styles from "./Table.module.css";
 
 const FELTS: { id: Felt; label: string }[] = [
@@ -45,6 +46,7 @@ export interface SettingsPanelProps {
 
 export function SettingsPanel({ settings, onChange, wallets, activeRdns, onChooseWallet, autoTopUpOffered = false }: SettingsPanelProps) {
   const canVibrate = useSyncExternalStore(noChanges, buzz.supported, unsupported);
+  const canKeepAwake = useSyncExternalStore(noChanges, wakeLockSupported, unsupported);
   return (
     <section className={`tp-panel ${styles.section}`} aria-label="Table settings" data-testid="settings">
       <h2 className="t-h3">Table settings</h2>
@@ -55,6 +57,7 @@ export function SettingsPanel({ settings, onChange, wallets, activeRdns, onChoos
       <Seg label="Motion" value={settings.motion} options={[{ id: "off", label: "Off" }, { id: "fast", label: "Fast" }, { id: "normal", label: "Normal" }, { id: "cinematic", label: "Cinematic" }]} onPick={(motion) => onChange({ motion })} />
       <Seg label="Sound" value={settings.sound ? "on" : "off"} options={[{ id: "off", label: "Off" }, { id: "on", label: "On" }]} onPick={(v) => onChange(v === "on" ? { sound: true, muted: false } : { sound: false })} />
       {canVibrate ? <Seg label="Vibrate on my turn" value={settings.vibrate ? "on" : "off"} options={[{ id: "off", label: "Off" }, { id: "on", label: "On" }]} onPick={(v) => onChange({ vibrate: v === "on" })} /> : null}
+      {canKeepAwake ? <Seg label="Keep the screen on while I am seated" value={settings.keepAwake ? "on" : "off"} options={[{ id: "off", label: "Off" }, { id: "on", label: "On" }]} onPick={(v) => onChange({ keepAwake: v === "on" })} /> : null}
       <Seg label="Show amounts in big blinds" value={settings.units} options={[{ id: "tel", label: "Off" }, { id: "bb", label: "On" }]} onPick={(units) => onChange({ units })} />
       <Seg label="My cards after a hand" value={settings.afterHand} options={[{ id: "ask", label: "Ask me" }, { id: "muck", label: "Always muck" }, { id: "show", label: "Always show" }]} onPick={(afterHand) => onChange({ afterHand })} />
       <span className="t-small c-3">All-in hands and the best hand at a showdown are always shown. &quot;Always show&quot; leaves out hands you folded. Mucked cards stay face down here, but every hand is public on the chain once it has settled.</span>
