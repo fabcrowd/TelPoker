@@ -10,7 +10,7 @@ import { CountText } from "./CountText";
 import { winningCards } from "../../lib/table/bestFive";
 import { heldAmounts, seatOutcome } from "../../lib/table/heldResult";
 import { livePots, potSplitText } from "../../lib/table/livePots";
-import { resultLines } from "../../lib/table/resultLines";
+import { resultLines, resultSeatOf, takenSince } from "../../lib/table/resultLines";
 import { readPots } from "../../lib/table/serverFields";
 import { motionMult } from "../../lib/table/motion";
 import { ChipStack } from "./ChipStack";
@@ -47,6 +47,8 @@ export interface StageProps {
   onOpenChat?: () => void;
   state: PublicTableState;
   mySeat: number | null;
+  /** Who I am: finds my row of a result also after I left or changed seats. Absent: whoever sits at `mySeat`. */
+  username?: string | null;
   hole: OwnHole | null;
   commitment: CommitmentCheck | null;
   result: HandResultView | null;
@@ -153,8 +155,9 @@ export function Stage(props: StageProps) {
   }, bigBlind);
   // After the hand: one line per pot (the prototype awards pot by pot), each shown when its chips arrive.
   // Ranking seven cards tries every five of them, so it runs once per result, not on every render.
-  const lines = useMemo(() => (settled ? resultLines(settled, mySeat, (wei) => amountText(wei, { units: settings.units, bigBlind: state.rules.bigBlind }).text) : []), [settled, mySeat, settings.units, state.rules.bigBlind]);
-  const telLines = useMemo(() => (settled && settings.units === "bb" ? resultLines(settled, mySeat) : lines), [settled, mySeat, settings.units, lines]);
+  const myResultSeat = resultSeatOf(settled, props.username ?? state.seats.find((s) => s.seat === mySeat)?.username ?? null);
+  const lines = useMemo(() => (settled ? resultLines(settled, myResultSeat, (wei) => amountText(wei, { units: settings.units, bigBlind: state.rules.bigBlind }).text) : []), [settled, myResultSeat, settings.units, state.rules.bigBlind]);
+  const telLines = useMemo(() => (settled && settings.units === "bb" ? resultLines(settled, myResultSeat) : lines), [settled, myResultSeat, settings.units, lines]);
   const winning = useMemo(() => (settled ? winningCards(settled) : null), [settled]);
   const rowPlan = resultRowPlan(L, lines.length, settings.cards);
   const potCount = settled ? (readPots(settled)?.length ?? 1) : 1;
@@ -189,7 +192,7 @@ export function Stage(props: StageProps) {
     <div ref={roomRef} className={`tp-room ${styles.room}`}>
       <div
         ref={stageRef}
-        className={`tp-stage ${styles.stage} ${layoutName === "port" ? "portrait" : ""}`}
+        className={`tp-stage ${styles.stage} ${layoutName === "land" ? "" : "portrait"} ${layoutName === "short" ? "short" : ""}`}
         data-cs={settings.cards}
         data-tight={layoutName === "land" && textScale < TIGHT_FIT ? "true" : undefined}
         data-testid="stage"
@@ -298,11 +301,13 @@ export function Stage(props: StageProps) {
           const k = slot(seatNo);
           const isTurn = turn?.seat === seatNo;
           const remaining = isTurn && turn ? turnDeadlineMs(turn) - nowMs : null;
-          const outcome = settled && seat ? seatOutcome(settled, seatNo) : null;
+          // The result's row of this seat is another player's: nothing of it shows here.
+          const taken = settled !== null && takenSince(settled, state.seats, seatNo);
+          const outcome = settled && seat && !taken ? seatOutcome(settled, seatNo) : null;
           const at = slots.seats[k] ?? L.pot;
           const side = slots.side[k] ?? "c";
-          const reveal = revealOf(state, settled, seatNo, mySeat, winning);
-          const paid = held?.paid.get(seatNo);
+          const reveal = taken ? null : revealOf(state, settled, seatNo, mySeat, winning);
+          const paid = taken ? undefined : held?.paid.get(seatNo);
           return (
             <SeatView
               key={seatNo}
@@ -333,10 +338,10 @@ export function Stage(props: StageProps) {
               action={tags?.[seatNo] ?? null}
               tagPlace={tagPlace(L, at, side, mySeat === seatNo)}
               tagAnchor={mySeat === seatNo ? undefined : tagAnchor(L, at, side, settings.cards, textScale, reveal !== null)}
-              shortTags={layoutName === "port"}
+              shortTags={layoutName !== "land"}
               shownStack={seat && paid !== undefined ? (parseWeiString(seat.stack) + paid).toString() : undefined}
               reveal={reveal}
-              mucked={seatNo !== mySeat && muckedAt(settled, seatNo)}
+              mucked={seatNo !== mySeat && !taken && muckedAt(settled, seatNo)}
               dealt={dealt}
             />
           );
@@ -356,7 +361,7 @@ export function Stage(props: StageProps) {
           if (!said || !props.onOpenChat) return null;
           const at = slots.seats[slot(s.seat)] ?? L.pot;
           const side = slots.side[slot(s.seat)] ?? "c";
-          if (revealOf(state, settled, s.seat, mySeat, null) !== null && bubbleOverRevealed(L, at, side, settings.cards, textScale)) return null;
+          if (!(settled && takenSince(settled, state.seats, s.seat)) && revealOf(state, settled, s.seat, mySeat, null) !== null && bubbleOverRevealed(L, at, side, settings.cards, textScale)) return null;
           return <SpeechBubble key={`speech${said.id}`} message={said} layout={L} at={at} side={side} isHero={mySeat === s.seat} seatNo={s.seat} fit={textScale} onOpen={props.onOpenChat} />;
         })}
         {ownHole ? (

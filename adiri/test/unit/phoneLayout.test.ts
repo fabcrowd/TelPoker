@@ -6,7 +6,7 @@ import type { Locator, Page } from "@playwright/test";
 import { describe, expect, it } from "vitest";
 import { ensureDrawerOpen } from "../../src/table/browser/drawer.js";
 import { Film, frameName, pagesFor, type FilmPage } from "../../src/table/browser/film.js";
-import { checkLayout, phoneCount, problemsOfReading, sidewaysOut, type PageReading, type PhoneControl, type PhoneReading } from "../../src/table/browser/layoutCheck.js";
+import { checkLayout, isPhoneWindow, phoneCount,problemsOfReading, sidewaysOut, type PageReading, type PhoneControl, type PhoneReading } from "../../src/table/browser/layoutCheck.js";
 import { describeProblem, type Rect } from "../../src/table/browser/layoutGeometry.js";
 import { markPhone, press, TapProof } from "../../src/table/browser/phone.js";
 import type { Player } from "../../src/table/browser/player.js";
@@ -20,6 +20,19 @@ function reading(phone: Partial<PhoneReading>): PageReading {
   return { viewport: VIEW, stage: STAGE, items: [], phone: { scrollWidth: 390, clientWidth: 390, controls: [], texts: [], band: [], containers: [], ...phone } };
 }
 const found = (phone: Partial<PhoneReading>): string[] => problemsOfReading(reading(phone), "flop", "phone-spectator").map((p) => `${p.rule}|${p.a}`);
+
+describe("which windows are phones", () => {
+  it("takes a narrow window and a low one on its side, not a desktop or a tablet", () => {
+    expect([[390, 844], [480, 900], [844, 390], [667, 375], [956, 440], [999, 500]].map(([w, h]) => isPhoneWindow(w as number, h as number))).toEqual([true, true, true, true, true, true]);
+    expect([[481, 844], [844, 501], [1000, 390], [1280, 1100]].map(([w, h]) => isPhoneWindow(w as number, h as number))).toEqual([false, false, false, false]);
+  });
+
+  it("applies the phone rules to a phone on its side", () => {
+    const page = { ...reading({ texts: [{ id: "seat-1-stack", px: 9, animating: false }] }), viewport: r(0, 0, 844, 390) };
+    expect(problemsOfReading(page, "flop", "phone-spectator-landscape").map((p) => p.rule)).toEqual(["phone: text under 11 px"]);
+    expect(problemsOfReading({ ...page, viewport: r(0, 0, 1280, 390) }, "flop", "spectator")).toEqual([]);
+  });
+});
 
 describe("phone rules", () => {
   it("finds nothing on a page that keeps them, and has no phone rules at a desktop size", () => {

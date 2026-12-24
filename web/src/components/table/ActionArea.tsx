@@ -3,15 +3,15 @@
 import { parseWeiString, type HandResultView, type HandStage, type PublicTableState } from "@telcoinpoker/shared";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { potOddsPercent, winnableWei } from "../../lib/table/odds";
-import { bandLayout, PORTRAIT_MAX_PX } from "../../lib/table/layout";
+import { bandLayout, FLAT_QUERY, PORTRAIT_MAX_PX } from "../../lib/table/layout";
 import { exactLabel, amountText, unitText, type AmountContext } from "../../lib/table/amounts";
 import { cannotCoverFee, STACK_UNDER_FEE_TEXT, turnDeadlineMs } from "../../lib/table/fee";
 import { keepPre, livePre, resolvePre, type PreAction, type QueuedPre } from "../../lib/table/preAction";
-import { handSummary } from "../../lib/table/resultLines";
+import { handSummary, resultSeatOf } from "../../lib/table/resultLines";
 import type { TableSettings } from "../../lib/table/settings";
 import { useLocalNow } from "../../lib/table/useLocalNow";
 import { ActionBar, PENDING_TIMEOUT_MS } from "./ActionBar";
-import { useWindowAtLeast } from "./BarStatus";
+import { useMediaQuery, useWindowAtLeast } from "./BarStatus";
 import { BotTag, withBotTags } from "../BotTag";
 import styles from "./Table.module.css";
 import { useClockLow, useTurnClock } from "./turnClock";
@@ -96,7 +96,8 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
     return () => observer.disconnect();
   }, []);
   const band = bandLayout(bandWidth);
-  const portrait = !useWindowAtLeast(PORTRAIT_MAX_PX + 1);
+  const flat = useMediaQuery(FLAT_QUERY);
+  const portrait = !useWindowAtLeast(PORTRAIT_MAX_PX + 1) || flat;
 
   // Pre-actions: queue a check or fold, or a call, before the turn; sent as a normal action when the turn arrives, cancelled if the bet changed.
   // A choice from an earlier street or hand is dead in the very render that shows the new one, so it can never be sent.
@@ -172,7 +173,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
   const shownAmount = (wei: string | bigint): string => amountText(wei, amounts).text;
   // Between hands: what the last hand paid, for a player at the table.
   const lastResult = result ?? state.lastResult;
-  const summary = resultShowing && !turn && me !== undefined && lastResult && (hand === null || hand.handId === lastResult.handId) ? handSummary(lastResult, me.seat, shownAmount) : null;
+  const summary = resultShowing && !turn && me !== undefined && lastResult && (hand === null || hand.handId === lastResult.handId) ? handSummary(lastResult, resultSeatOf(lastResult, me.username), shownAmount) : null;
   const betweenHands = resultShowing && !turn && me !== undefined;
   const yourHand = ownHandName !== null || callWei !== null ? (
     <div className={styles.yourHand} data-testid="your-hand">
@@ -190,7 +191,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
   ) : null;
 
   return (
-    <footer ref={bandRef} className={styles.actionArea} data-testid="action-band" data-my-turn={mine ? "true" : "false"} data-log={portrait ? "none" : band.mode} data-portrait={portrait ? "true" : undefined}>
+    <footer ref={bandRef} className={styles.actionArea} data-testid="action-band" data-seated={me !== undefined ? "true" : undefined} data-my-turn={mine ? "true" : "false"} data-log={portrait ? "none" : band.mode} data-portrait={portrait ? "true" : undefined}>
       <ClockBar deadlineMs={mine && turn ? turnDeadlineMs(turn) : null} totalMs={state.rules.actionSeconds * 1000} />
       {column ? (
         <aside className={styles.bandLeft} data-testid="queue-column">

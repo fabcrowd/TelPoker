@@ -30,7 +30,7 @@ import { layoutFails } from "../src/table/browser/layoutGeometry.js";
 import { Chatter } from "../src/table/browser/chatter.js";
 import { proveEarlierSeat, stageEarlierSeat, type EarlierStage } from "../src/table/browser/earlierSeat.js";
 import { FakeOutsider, guestRemoval, type GuestAbsence } from "../src/table/browser/guest.js";
-import { PHONE_BOT_INDEX, PHONE_SPECTATOR, press } from "../src/table/browser/phone.js";
+import { PHONE_BOT_INDEX, press } from "../src/table/browser/phone.js";
 import type { Player } from "../src/table/browser/player.js";
 import { launchBrowsers, type Browsers } from "../src/table/browser/launch.js";
 import { addTel, renewSessionKeyIfAsked, signInAndClaim, sitDown } from "../src/table/browser/onboard.js";
@@ -158,10 +158,10 @@ async function main(): Promise<number> {
       browsers = await launchBrowsers(keys, chain.wallets, chain.log, mode, opts.headed, opts.film ? FILM_VIEWPORT : undefined, measured ? { botIndex: PHONE_BOT_INDEX } : undefined);
       shots = new Shots(mode);
       await browsers.spectator.page.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
-      await browsers.phoneSpectator?.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
+      for (const p of browsers.phoneSpectators) await p.page.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
       if (measured) {
         const phoneBot = browsers.players[PHONE_BOT_INDEX] as Player;
-        const phones = [...(browsers.phoneSpectator !== undefined ? [{ name: PHONE_SPECTATOR, page: browsers.phoneSpectator }] : []), { name: `phone-${phoneBot.label}`, page: phoneBot.page }];
+        const phones = [...browsers.phoneSpectators, { name: `phone-${phoneBot.label}`, page: phoneBot.page }];
         film = new Film(mode, sessionId, (browsers.players[0] as Player).page, browsers.spectator.page, print, RESULTS_ROOT, opts.film, phones);
         film.start();
       }

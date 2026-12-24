@@ -10,7 +10,7 @@ import { networkForChain, publicChain } from "../../lib/table/readClient";
 import { missingFor } from "../../lib/table/funds";
 import { claimOnItsWay, claimOpen, useFaucet } from "../../lib/onboarding/useFaucet";
 import { emptyTracker, trackState, withoutFreshStreets } from "../../lib/table/actionLog";
-import { resultLines } from "../../lib/table/resultLines";
+import { resultLines, resultSeatOf } from "../../lib/table/resultLines";
 import { handTitle } from "../../lib/table/handName";
 import { isStickyNotice, NOTICE_MS, useAuthResolved, useExpiringNotice, useLocalNotice, useRemovalResolved } from "../../lib/table/notices";
 import { useCommitmentCheck } from "../../lib/table/useCommitmentCheck";
@@ -20,6 +20,7 @@ import { exactLabel } from "../../lib/table/amounts";
 import { needsRenewal } from "../../lib/table/sessionKey";
 import { unitName } from "../../lib/unit";
 import { useTableSettings } from "../../lib/table/settings";
+import { FLAT_QUERY, PHONE_QUERY } from "../../lib/table/layout";
 import { heldForOthers } from "../../lib/table/topUp";
 import { newClaimId, takeableSeats } from "../../lib/table/seatClaim";
 import type { Signer } from "../../lib/table/signing";
@@ -68,7 +69,6 @@ const KEY_CLOCK_TICK_MS = 10_000;
 const DRAWER_WIDE = 1700;
 /** The free claim sends test TEL, so no other chain has it. */
 const ADIRI_CHAIN_ID = Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID);
-const PORTRAIT_MAX_WIDTH = 899;
 const REMEMBERED_CONFIG_TEXT = "The table service is not answering. Your wallet exits and withdrawals still work.";
 
 const laterResult = (a: HandResultView | null, b: HandResultView | null): HandResultView | null =>
@@ -136,17 +136,26 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("cashier");
   const fullBar = useWindowAtLeast(FULL_BAR_PX);
   const [portrait, setPortrait] = useState(false);
+  // A phone on its side.
+  const [flat, setFlat] = useState(false);
   const { settings, update } = useTableSettings();
   const { muted, toggleMuted } = useMuted(settings, update);
   const notifyRef = useRef<(text: string) => void>(() => undefined);
 
   useEffect(() => {
     setDrawerOpen(window.innerWidth >= DRAWER_WIDE);
-    const query = window.matchMedia(`(max-width: ${PORTRAIT_MAX_WIDTH}px)`);
+    const query = window.matchMedia(PHONE_QUERY);
     const onChange = (): void => setPortrait(query.matches);
     onChange();
     query.addEventListener("change", onChange);
-    return () => query.removeEventListener("change", onChange);
+    const flatQuery = window.matchMedia(FLAT_QUERY);
+    const onFlat = (): void => setFlat(flatQuery.matches);
+    onFlat();
+    flatQuery.addEventListener("change", onFlat);
+    return () => {
+      query.removeEventListener("change", onChange);
+      flatQuery.removeEventListener("change", onFlat);
+    };
   }, []);
 
   const session = useWalletSession(config, initialMe, remembered);
@@ -242,7 +251,10 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   useEffect(() => {
     if (topUp.popup) closeSit();
   }, [topUp.popup, closeSit]);
+  // The presses that may stand, so that a refused wallet exit takes back only its own mark.
+  const leavePresses = useRef(0);
   const onLeave = useCallback((): void => {
+    leavePresses.current += 1;
     choseToLeave.current = handRef.current;
     void actRef.current.leave().then((sent) => {
       if (sent) setLeaving(true);
@@ -267,11 +279,23 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
     const claimId = newClaimId();
     if (actRef.current.claimSeat(seat, claimId)) rememberClaim(wei, claimId);
   }, [onConfirmSit, rememberClaim]);
-  const onLeaveDirect = useCallback((): void => {
+  // A wallet exit that sent nothing chose nothing: what stood before the press stands again.
+  const leaveByWallet = useCallback((exit: () => Promise<boolean>): void => {
+    const before = choseToLeave.current;
+    const press = ++leavePresses.current;
     choseToLeave.current = handRef.current;
+    void exit().then((sent) => {
+      // A later press stands: its mark is not this one's to take back.
+      if (sent || leavePresses.current !== press) return;
+      choseToLeave.current = before;
+      // Taken back, so an earlier prompt that is still open counts as the last press again.
+      leavePresses.current -= 1;
+    });
+  }, []);
+  const onLeaveDirect = useCallback((): void => {
     clearLocal();
-    void actRef.current.leaveDirect();
-  }, [clearLocal]);
+    leaveByWallet(actRef.current.leaveDirect);
+  }, [clearLocal, leaveByWallet]);
   const onVoid = useCallback((openHand: bigint | null) => void actRef.current.voidStalled(openHand), []);
   const onStartVote = useCallback((motion: Motion): void => actRef.current.startVote(motion), []);
   const onCastVote = useCallback((voteId: string, yes: boolean): void => actRef.current.castVote(voteId, yes), []);
@@ -287,10 +311,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   const menuFor = botMenu !== null && rawState?.seats.some((s) => s.seat === botMenu.seat && s.bot && s.username === botMenu.username) ? botMenu : null;
   // Votes are never held back with the finished hand: they run on the newest state.
   const votes = rawState?.votes ?? null;
-  const onForceExit = useCallback((): void => {
-    choseToLeave.current = handRef.current;
-    void actRef.current.forceExit();
-  }, []);
+  const onForceExit = useCallback((): void => leaveByWallet(actRef.current.forceExit), [leaveByWallet]);
 
   const onShowCards = useCallback((handId: string, cards: [boolean, boolean]): boolean => actRef.current.showCards(handId, cards), []);
 
@@ -301,7 +322,9 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
   useEffect(() => {
     lastShownResult.current = result;
   }, [result]);
-  useAutoShow(result, mySeat, settings.afterHand === "show" && socket.authed, onShowCards);
+  // My row of the result, which may be another seat than mine now. Showing still needs a seat.
+  const myResultSeat = resultSeatOf(result, username);
+  useAutoShow(result, mySeat === null ? null : myResultSeat, settings.afterHand === "show" && socket.authed, onShowCards);
   const readChain = useMemo(() => chain ?? (config ? publicChain(config) : null), [chain, config]);
   // The newest notice wins: one from the server ends a local one raised before it.
   useEffect(() => {
@@ -442,7 +465,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
 
   const shownHand = state?.hand ?? null;
   const ownHandTitle = useMemo(() => (hole && shownHand && !held.runout && hole.handId === shownHand.handId ? handTitle([...hole.cards, ...shownHand.board]) : null), [hole, shownHand, held.runout]);
-  const resultText = useMemo(() => (result ? resultLines(result, mySeat).join(" ") : ""), [result, mySeat]);
+  const resultText = useMemo(() => (result ? resultLines(result, myResultSeat).join(" ") : ""), [result, myResultSeat]);
   const bigBlind = state?.rules.bigBlind;
   const logAmounts = useMemo(() => (bigBlind === undefined ? undefined : { units: settings.units, bigBlind }), [settings.units, bigBlind]);
   const log = useCallback((roomy: boolean) => <ActionLog key={roomy ? "column" : "strip"} tracker={spoken} defaultOpen={roomy && !portrait} amounts={logAmounts} />, [spoken, portrait, logAmounts]);
@@ -527,6 +550,33 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         </button>
       </span>
     ) : null;
+  const needsAccountStep = !noTable && !walletOnly && (!session.me || !session.me.profile || !session.chainOk);
+  // On a phone the sign-in card would lie over the felt, so its content stands in the action area instead. Only without a seat and
+  // without a claim line or the top-up bar: the area shows one prompt, and none on a seated player's turn or between hands, so the
+  // step would be lost.
+  const stepInBand = portrait && mySeat === null && claimText === null && !topUp.bar;
+  const accountStep =
+    !stepInBand || !needsAccountStep ? null : !session.me && remembered ? (
+      <span className={styles.pickBar}>
+        <span>Connect your wallet to leave the table or withdraw.</span>
+        {signInButton("Connect your wallet")}
+      </span>
+    ) : !session.me ? (
+      <span className={styles.signInBar}>
+        <span>{botsWait ? "Sign in to sit; bots join." : "Sign in to take a seat."}</span>
+        <Link href="/login">Sign-in page</Link>
+        {signInButton("Sign in with your wallet")}
+      </span>
+    ) : !session.me.profile ? (
+      <p data-testid="needs-profile">
+        Pick a username and country to sit at a table. <Link href="/welcome">Finish setup</Link>
+      </p>
+    ) : (
+      <span className={styles.pickBar}>
+        Your wallet is not on {session.networkName}.
+        {switchButton()}
+      </span>
+    );
   // On a bot's seat the sit panel asks for the seat, so it says that instead of "sit".
   const claimingSeat = sitSeat !== null && rawState?.claims !== undefined && rawState.seats.some((s) => s.seat === sitSeat && s.bot);
   const connectionText =`${socket.connected ? "Connected to the table." : "Connecting to the table..."} ${account ? `Wallet connected${socket.authed ? " and session key proven" : ""}.` : "Watching as a spectator."}`;
@@ -565,10 +615,10 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         )}
       </Ticker>
       <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`} data-testid="table-main">
-        <div>
+        <div className={styles.mainHead}>
           {votes !== null && !noTable ? <VoteBar votes={votes} me={username} onCast={onCastVote} /> : null}
-          {/* The chat line gives way to the vote bar (Votes.module.css). */}
-          {portrait && chatGlance ? (
+          {/* The chat line gives way to the vote bar (Votes.module.css). On a phone on its side the bar's chat button has to do. */}
+          {portrait && !flat && chatGlance ? (
             <div className={chatStyles.ticker}>
               <ChatGlance {...chatGlance} testId="chat-ticker" />
             </div>
@@ -583,13 +633,14 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
                 <Stage
                   state={state}
                   mySeat={mySeat}
+                  username={username}
                   hole={hole}
                   commitment={commitment}
                   result={result}
                   canSit={canSit}
                   takeSeats={takeSeats}
                   settings={settings}
-                  layoutName={portrait ? "port" : "land"}
+                  layoutName={flat ? "short" : portrait ? "port" : "land"}
                   nowMs={nowMs}
                   heldSeats={heldForOthers(rawState, username)}
                   onSit={setSitSeat}
@@ -658,7 +709,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
               hidden={cashierOpen}
             />
           ) : null}
-          {!noTable && !walletOnly && !promptInBand && (!session.me || !session.me.profile || !session.chainOk) ? (
+          {!stepInBand && !promptInBand && needsAccountStep ? (
             <div className={`tp-panel-raised ${styles.prompt}`}>
               {!session.me && remembered ? (
                 <>
@@ -686,10 +737,12 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={mySeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} ownHandName={ownHandTitle} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
           </Ticker>
         ) : (
-          <footer className={styles.actionArea} />
+          <footer className={styles.actionArea} data-testid={accountStep === null ? undefined : "action-band"}>
+            {accountStep === null ? null : <div className={styles.actionMain}>{accountStep}</div>}
+          </footer>
         )}
         <div className="sr-only" aria-live="polite" data-testid="live-region">
           {state ? announcement(state, mySeat) : ""}
@@ -731,7 +784,7 @@ function LiveTable({ tableId, initialMe }: { tableId: number; initialMe: MyAccou
           receipt: (
             <>
               {result ? (
-                <ResultPanel key={result.handId} result={result} mySeat={mySeat} onVerify={readChain ? () => verifyDeckOnChain(readChain, result) : null} />
+                <ResultPanel key={result.handId} result={result} mySeat={myResultSeat} onVerify={readChain ? () => verifyDeckOnChain(readChain, result) : null} />
               ) : (
                 <p className="t-small c-2">No receipt yet. It shows here when a hand ends.</p>
               )}
