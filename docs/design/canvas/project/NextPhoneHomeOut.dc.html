@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Next: phone home, signed out</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+.tp .tp-btn.hero-act{background:var(--ink-850);border-color:var(--line-strong);color:var(--text)}
+.tp .tp-btn.hero-act:hover,.tp .tp-btn.hero-act:active{border-color:var(--brass-500);color:var(--brass-300)}
+</style>
+</helmet>
+<div class="tp" data-screen="next-home-out-phone" style="width: 390px; height: 844px; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<div style="height: 26px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--ink-950); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 650; color: var(--text-2)">Test network. Chips have no value.</div>
+
+<header style="height: 58px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; background: var(--ink-850); border-bottom: 1px solid var(--line)">
+<a href="NextPhoneHomeOut.dc.html" class="tp-brand" style="min-height: 44px; font-size: 18px"><svg viewBox="4 4 56 56" aria-hidden="true" focusable="false" style="width: 30px; height: 30px"><path fill="var(--brass-500)" d="M12.26 20.94C9.71 23.81 8 27.18 8 31.5C8 39 12 47 19.5 47C23.9 47 29.4 43.5 32 37.5C34.6 43.5 40.1 47 44.5 47C52 47 56 39 56 31.5C56 27.18 54.29 23.81 51.74 20.94L32 32Z"/><path fill="var(--brass-300)" d="M32 4C28.28 9.89 19.96 13.66 14.16 19.01L32 29L49.84 19.01C44.04 13.66 35.72 9.89 32 4ZM30.7 45.6L33.3 45.6L44 60L20 60Z"/></svg>TelcoinPoker</a>
+<div style="display: flex; align-items: center; gap: 8px">
+<button type="button" class="tp-iconbtn" aria-label="Player chat"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button>
+<a href="HeaderStates.dc.html" class="tp-btn" style="padding: 0 14px">Sign in</a>
+</div>
+</header>
+
+<main style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 20px; padding: 18px 12px 0; background: radial-gradient(ellipse 130% 55% at 50% 0%, #18232a 0%, #0b0f12 70%)">
+
+<section aria-label="Hero" style="flex: none; display: flex; flex-direction: column; gap: 10px">
+<h1 class="t-h1" style="font-size: 27px; text-wrap: balance">Poker you can check on chain</h1>
+<p class="c-2" style="font-size: 14px; line-height: 1.45">Six-seat no-limit hold'em on a test network, with every hand recorded on chain.</p>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 2px">
+<a href="NextPhoneHomeOut.dc.html" class="tp-btn hero-act" style="min-height: 54px; padding: 4px 6px; font-size: 14px; line-height: 1.2; white-space: normal; text-align: center">Take a seat</a>
+<a href="#" class="tp-btn hero-act" style="min-height: 54px; padding: 4px 6px; font-size: 14px; line-height: 1.2; white-space: normal; text-align: center">Try a practice hand</a>
+<a href="SiteMap.dc.html" class="tp-btn hero-act" style="min-height: 54px; padding: 4px 6px; font-size: 14px; line-height: 1.2; white-space: normal; text-align: center">How it works</a>
+</div>
+<p class="c-3" style="font-size: 12px">You need a wallet only to take a seat.</p>
+</section>
+
+<section aria-labelledby="tables-h" style="flex: none; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: baseline; justify-content: space-between"><h2 class="t-h3" id="tables-h">Cash games</h2><span style="display: inline-flex; gap: 10px; font-size: 12px"><span class="c-3">Stakes in chips</span><span class="c-2">Sample data.</span></span></div>
+<ul class="tp-panel" style="list-style: none; margin: 0; padding: 0; overflow: hidden">
+<li style="display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--line)">
+<div style="flex: 1; min-width: 0"><div class="t-num" style="font-size: 18px">5 / 10</div><div class="c-2" style="font-size: 12px">7 of 12 &middot; with and without bots</div></div>
+<button type="button" class="tp-iconbtn" aria-expanded="false" aria-label="Pick a table or seat at 5 / 10, or watch" style="flex: none"><svg width="14" height="14" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m2 3.5 3 3 3-3"/></svg></button>
+<a href="NextPhoneHomeOut.dc.html" class="tp-btn" style="flex: none; padding: 0 14px">Seat me</a>
+</li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--line)">
+<div style="flex: 1; min-width: 0"><div class="t-num" style="font-size: 18px">10 / 20</div><div class="c-2" style="font-size: 12px">9 of 12 &middot; with and without bots</div></div>
+<button type="button" class="tp-iconbtn" aria-expanded="false" aria-label="Pick a table or seat at 10 / 20, or watch" style="flex: none"><svg width="14" height="14" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m2 3.5 3 3 3-3"/></svg></button>
+<a href="NextPhoneHomeOut.dc.html" class="tp-btn" style="flex: none; padding: 0 14px">Seat me</a>
+</li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 0 10px 0 14px; border-bottom: 1px solid var(--line)">
+<div style="flex: 1; min-width: 0"><div class="t-num" style="font-size: 18px">25 / 50</div><div class="c-2" style="font-size: 12px">11 of 12 &middot; with and without bots</div></div>
+<button type="button" class="tp-iconbtn" aria-expanded="false" aria-label="Pick a table or seat at 25 / 50, or watch" style="flex: none"><svg width="14" height="14" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m2 3.5 3 3 3-3"/></svg></button>
+<a href="NextPhoneHomeOut.dc.html" class="tp-btn" style="flex: none; padding: 0 14px">Seat me</a>
+</li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 64px; padding: 0 10px 0 14px">
+<div style="flex: 1; min-width: 0"><div class="t-num" style="font-size: 18px">50 / 100</div><div class="c-2" style="font-size: 12px">4 of 12 &middot; with and without bots</div></div>
+<button type="button" class="tp-iconbtn" aria-expanded="false" aria-label="Pick a table or seat at 50 / 100, or watch" style="flex: none"><svg width="14" height="14" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m2 3.5 3 3 3-3"/></svg></button>
+<a href="NextPhoneHomeOut.dc.html" class="tp-btn" style="flex: none; padding: 0 14px">Seat me</a>
+</li>
+</ul>
+</section>
+
+<ul class="tp-panel" aria-label="Before you play" style="flex: none; list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden">
+<li style="display: flex; border-bottom: 1px solid var(--line)"><a href="SiteMap.dc.html" style="flex: 1; display: flex; align-items: center; min-height: 48px; padding: 6px 12px; font-size: 12px; line-height: 1.35; color: var(--text-2); text-decoration: none">The contract decides the winner</a></li>
+<li style="display: flex; border-bottom: 1px solid var(--line); border-left: 1px solid var(--line)"><a href="SiteMap.dc.html" style="flex: 1; display: flex; align-items: center; min-height: 48px; padding: 6px 12px; font-size: 12px; line-height: 1.35; color: var(--text-2); text-decoration: none">Leave and cash out at any time</a></li>
+<li style="display: flex"><a href="SiteMap.dc.html" style="flex: 1; display: flex; align-items: center; min-height: 48px; padding: 6px 12px; font-size: 12px; line-height: 1.35; color: var(--text-2); text-decoration: none">In this version the operator can see cards</a></li>
+<li style="display: flex; border-left: 1px solid var(--line)"><a href="SiteMap.dc.html" style="flex: 1; display: flex; align-items: center; min-height: 48px; padding: 6px 12px; font-size: 12px; line-height: 1.35; color: var(--text-2); text-decoration: none">House bots are labeled</a></li>
+</ul>
+
+</main>
+
+<nav aria-label="Main" style="height: 62px; flex: none; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--ink-850); border-top: 1px solid var(--line)">
+<a href="NextPhoneLobby.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; color: var(--text); background: var(--ink-700); box-shadow: inset 0 3px 0 var(--text); font-size: 12px; font-weight: 750; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="12" rx="10" ry="6.5"/><ellipse cx="12" cy="12" rx="5.5" ry="2.5"/></svg>Tables</a>
+<a href="#" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; color: var(--text-2); font-size: 12px; font-weight: 650; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="11" height="15" rx="2"/><path d="m16 5 4 1.2a2 2 0 0 1 1.300 2.500L18.500 18"/></svg>Practice</a>
+<a href="NextPhoneLeaderboard.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; color: var(--text-2); font-size: 12px; font-weight: 650; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V11"/><path d="M12 21V4"/><path d="M19 21v-7"/></svg>Leaderboard</a>
+<a href="NextPhoneMoney.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; color: var(--text-2); font-size: 12px; font-weight: 650; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Account</a>
+</nav>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

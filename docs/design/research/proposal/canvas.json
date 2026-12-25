@@ -1,0 +1,25 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-25T23:00:00Z"},"title":"Poker room design research and proposed changes","launch":{"view":"canvas"},"pages":[],"boards":{
+"NextHomeOut.dc.html":{"x":0,"y":0,"w":1440,"h":900,"title":"Proposed: home, signed out"},
+"NextLobby.dc.html":{"x":1520,"y":0,"w":1440,"h":900,"title":"Proposed: lobby"},
+"NextTable.dc.html":{"x":3040,"y":0,"w":1440,"h":900,"title":"Proposed: table"},
+"NextMoney.dc.html":{"x":4560,"y":0,"w":1440,"h":900,"title":"Proposed: money"},
+"NextLimits.dc.html":{"x":6080,"y":0,"w":1440,"h":900,"title":"Proposed: limits"},
+"NextLeaderboard.dc.html":{"x":7600,"y":0,"w":1440,"h":900,"title":"Proposed: leaderboard"},
+"NextPhoneHomeOut.dc.html":{"x":0,"y":1020,"w":390,"h":844,"title":"Proposed phone: home, signed out"},
+"NextPhoneLobby.dc.html":{"x":470,"y":1020,"w":390,"h":844,"title":"Proposed phone: lobby"},
+"NextPhoneTable.dc.html":{"x":940,"y":1020,"w":390,"h":844,"title":"Proposed phone: table"},
+"NextPhoneTablePending.dc.html":{"x":1410,"y":1020,"w":390,"h":844,"title":"Proposed phone: cash out pending"},
+"NextPhoneMoney.dc.html":{"x":1880,"y":1020,"w":390,"h":844,"title":"Proposed phone: money"},
+"NextPhoneLimits.dc.html":{"x":2350,"y":1020,"w":390,"h":844,"title":"Proposed phone: limits"},
+"NextPhoneLeaderboard.dc.html":{"x":2820,"y":1020,"w":390,"h":844,"title":"Proposed phone: leaderboard"}
+},"order":["NextHomeOut.dc.html","NextLobby.dc.html","NextTable.dc.html","NextMoney.dc.html","NextLimits.dc.html","NextLeaderboard.dc.html","NextPhoneHomeOut.dc.html","NextPhoneLobby.dc.html","NextPhoneTable.dc.html","NextPhoneTablePending.dc.html","NextPhoneMoney.dc.html","NextPhoneLimits.dc.html","NextPhoneLeaderboard.dc.html"],"notes":{
+"t_proposal":{"x":0,"y":-300,"text":"Proposed changes from the design research","kind":"title1","maxW":9040},
+"s_home":{"x":0,"y":2024,"w":420,"text":"Home: the tables and a live table are on the first screen; no wallet step until a seat is taken; bots and test chips are stated up front. The three actions look alike, as the owner ordered.","color":"gray"},
+"s_lobby":{"x":480,"y":2024,"w":420,"text":"Lobby: one row per stake with Seat me, which fills the fullest table. Opening a row lets a player choose a seat, watch, or join a waitlist.","color":"gray"},
+"s_phone":{"x":960,"y":2024,"w":420,"text":"Phone: a visible bottom tab bar replaces the Menu button. Chat is a button, not a bar over the content.","color":"gray"},
+"s_table":{"x":1440,"y":2024,"w":420,"text":"Table: larger cards and numbers; Fold, Call and Raise never move; preset bet sizes first, typed amount second, slider last; Cash out and Leave table always visible.","color":"gray"},
+"s_pending":{"x":1920,"y":2024,"w":420,"text":"Pending transaction: named stages, the amount that arrives, and a failure message that stays until dismissed.","color":"gray"},
+"s_money":{"x":2400,"y":2024,"w":420,"text":"Money and Limits: one page for balances, deposit, withdraw and recent transactions; limits and a break are one tap away; no suggested amounts.","color":"gray"},
+"s_leaderboard":{"x":2880,"y":2024,"w":420,"text":"Leaderboard: your own row with the players just above and below; bots are not ranked; results are in test chips.","color":"gray"},
+"s_sample":{"x":3360,"y":2024,"w":420,"text":"All names, player counts, balances and amounts on these screens are sample data.","color":"gray"}
+},"designSystems":[]}
