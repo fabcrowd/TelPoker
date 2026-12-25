@@ -6,6 +6,7 @@ import { ADIRI } from "../network.js";
 import { loadAllArtifacts } from "../table/artifacts.js";
 import { lobbyOf, seatedAt, stackAt, type ChainReader } from "../table/browser/chainView.js";
 import type { TableInfo } from "../table/browser/newcomer/context.js";
+import { startBotsOf } from "../table/browser/newcomer/expect.js";
 import { recover } from "../table/browser/newcomer/recovery.js";
 import { RunLog, transportFor } from "../table/chain.js";
 import { addressOf, type RunKeys } from "../table/keys.js";
@@ -109,7 +110,8 @@ export async function drain(
 
   const tables: TableInfo[] = readers.map((reader) => {
     const c = reader.deployment.config;
-    return { id: reader.deployment.table, maxSeats: c.maxSeats, smallBlind: c.smallBlind, bigBlind: c.bigBlind, minBuyIn: c.minBuyIn, maxBuyIn: c.maxBuyIn, houseBots: record.tables.find((t) => t.id === reader.deployment.table)?.config.houseBots ?? 0, reader };
+    const houseBots = record.tables.find((t) => t.id === reader.deployment.table)?.config.houseBots ?? 0;
+    return { id: reader.deployment.table, maxSeats: c.maxSeats, smallBlind: c.smallBlind, bigBlind: c.bigBlind, minBuyIn: c.minBuyIn, maxBuyIn: c.maxBuyIn, houseBots, startBots: startBotsOf(houseBots), reader };
   });
   const before = await client.getBalance({ address: options.returnTo });
   for (const key of keys) {

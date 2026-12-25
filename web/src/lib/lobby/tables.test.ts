@@ -67,6 +67,15 @@ describe("lobby tables", () => {
     expect(filterTables(many, { hideFull: false, search: "x" })).toEqual([]);
   });
 
+  it("filters by the kind of table, together with the other filters", () => {
+    const tables = [lobbyTable(1, 6, { botsMax: 0 }), lobbyTable(2, 2, { botsMax: 5 }), lobbyTable(3, 6, { houseBots: 2 }), lobbyTable(4, 2)];
+    const ids = (kind: "all" | "bots" | "people", hideFull = false) => filterTables(tables, { hideFull, search: "", kind }).map((t) => t.id);
+    expect(ids("all")).toEqual([1, 2, 3, 4]);
+    expect(ids("bots")).toEqual([2, 3]);
+    expect(ids("people")).toEqual([1, 4]);
+    expect(ids("bots", true)).toEqual([2]);
+  });
+
   it("keeps a full table the viewer has a seat at when full tables are hidden", () => {
     const mine = lobbyTable(1, 1, { maxSeats: 2, held: [{ seat: 1, username: "zoe" }] });
     const hide = { hideFull: true, search: "" };
