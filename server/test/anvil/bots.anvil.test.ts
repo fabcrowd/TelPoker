@@ -165,14 +165,17 @@ describe.skipIf(!RUN)("a house bot on a local anvil", () => {
       await until(() => table().votes?.blinds === "open" && table().rules.bigBlind === parseEther("0.02").toString(), "the first blinds to come back", LONG);
       expect(await chainBlinds()).toEqual([parseEther("0.01"), parseEther("0.02")]);
 
-      // The visitor comes back, the bot follows, and the visitor votes it out: it goes, and stays away while the visitor is there.
+      // The visitor comes back, the bot follows, and the visitor votes it out: it goes, and stays away until the visitor votes one back.
       await client.buyIn(0, parseEther("1"));
       await until(() => botSeat() !== undefined, "the bot to sit again", 60_000);
       client.send({ type: "startVote", table: TABLE, motion: { kind: "removeBot", seat: botSeat()?.seat as number } });
       await until(() => botSeat() === undefined && table().hand === null, "the bot to be removed", LONG);
-      expect(table().votes?.botsOut).toEqual(["bot_ada"]);
+      expect([table().bots?.wanted, table().votes?.botsOut]).toEqual([0, []]);
       await sleep(5_000);
       expect([botSeat(), table().pending.length]).toEqual([undefined, 0]);
+      client.send({ type: "startVote", table: TABLE, motion: { kind: "addBot" } });
+      await until(() => table().bots?.wanted === 1, "the vote to add the bot", 30_000);
+      await until(() => botSeat() !== undefined, "the voted-in bot to sit", LONG);
       if (table().seats.some((s) => s.username === "alice")) await client.leave();
       await until(() => table().seats.length === 0 && table().pending.length === 0, "the visitor to be gone again", LONG);
       expect(table().votes?.botsOut).toEqual([]);

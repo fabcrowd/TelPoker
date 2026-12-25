@@ -107,6 +107,8 @@
 :global(.tp-plate) .botName { display: flex; justify-content: center; align-items: center; }
 .botNameText { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .botRowTag { display: flex; flex: none; }
+/* "Kept for a bot" is longer than a phone's plate is wide, so there it may take two lines. */
+:global(.tp-stage .tp-plate) .keptText { white-space: normal; }
 /* Phone: the tag sits on the avatar's top corner, away from the flag below and from the cards, which lie on the other side. */
 .botBadge { display: none; }
 :global(.tp-stage.portrait) .botBadge { display: block; position: absolute; top: -6px; right: calc(100% - 16px); line-height: 0; z-index: 2; }

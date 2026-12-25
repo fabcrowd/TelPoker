@@ -7,6 +7,7 @@ import type { BotEnv, BotSpec } from "./env";
 import { reason, type Logger } from "./log";
 import {
   absentSince,
+  botSeat,
   buyInAmount,
   fundingPlan,
   IDLE_LEAVE_MS,
@@ -18,15 +19,15 @@ import {
   viewTable,
   type TableView,
 } from "./rules";
+import { personaFor } from "./persona";
 import { createSigner, newPlayerSeed, newSessionKey, type Signer } from "./signer";
-import { chooseMove } from "./strategy";
+import { chooseTurn, type Move } from "./strategy";
+import { thinkTime, type TurnInfo } from "./timing";
 import { createBotWallet, type BotWallet } from "./wallet";
 
 const SESSION_KEY_TTL_SECONDS = 7 * 24 * 60 * 60;
 /** A key with less than this left is replaced before the bot sits. */
 const SESSION_KEY_RENEW_SECONDS = 24 * 60 * 60;
-const THINK_MIN_MS = 1_000;
-const THINK_MAX_MS = 3_000;
 const TICK_MS = 1_000;
 /** The wait before a refused action is tried again: time for a node that did not answer, far within the turn's clock. */
 const ACTION_RETRY_MS = 1_000;
@@ -38,10 +39,12 @@ const REFUSED_PAUSE_MS = 10_000;
 const UNFUNDED_PAUSE_MS = 60_000;
 const STOP_WAIT_MS = 45_000;
 const STOP_POLL_MS = 100;
+/** How long the other bots of a table wait for one that is sitting down. */
+const SIT_WAIT_MS = 30_000;
 
 export interface BotOptions {
-  /** The pause before an action. */
-  thinkMs?: () => number;
+  /** The pause before an action; by default it follows from the decision and the bot's personality. */
+  thinkMs?: (turn: TurnInfo) => number;
   /** The pause before a refused action is tried again. */
   retryMs?: number;
   idleLeaveMs?: number;
@@ -59,7 +62,21 @@ export interface HouseBotDeps {
   botNames: Set<string>;
   log: Logger;
   options?: BotOptions;
+  /** All of this process's bots, so that those of one table sit one at a time. */
+  roster?: Roster;
 }
+
+/** What a bot shows the other bots of its table. */
+export interface RosterMember {
+  readonly table: number;
+  readonly index: number;
+  /** A sit of its own is under way and has not taken too long for the others to wait. */
+  readonly sitting: boolean;
+  /** It would sit at the table as `state` shows it. */
+  wouldSit(state: PublicTableState): boolean;
+}
+
+export type Roster = Set<RosterMember>;
 
 export interface HouseBot {
   start(): void;
@@ -74,7 +91,6 @@ interface Rules {
   maxBuyIn: bigint;
 }
 
-const think = (): number => THINK_MIN_MS + Math.random() * (THINK_MAX_MS - THINK_MIN_MS);
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 class Bot implements HouseBot {
@@ -91,11 +107,14 @@ class Bot implements HouseBot {
   #state: PublicTableState | null = null;
   #absentSince: number | null = null;
   #sitting = false;
+  #sitSinceMs = 0;
   /** The background top-up while it is in flight. It never rejects. */
   #topUp: Promise<void> | null = null;
   /** Set once the server showed this bot's seat without the label: it then never sits again. */
   #unlabeled = false;
   #notBeforeMs = 0;
+  /** The pause after a failure or a refusal, while which the other bots of the table do not wait for this one. */
+  #failedUntilMs = 0;
   #stopping = false;
   #stopped = false;
   #wake: () => void = () => undefined;
@@ -116,6 +135,43 @@ class Bot implements HouseBot {
     this.#signer = createSigner({ chainId, handLedger: env.handLedger, table: spec.table, owner: this.#owner.address, session: this.#session });
     this.#api = new BotApi({ apiOrigin: env.apiOrigin, webOrigin: env.webOrigin, chainId, account: this.#owner });
     this.#wallet = createBotWallet({ network: env.network, rpcUrl: env.rpcUrl, account: this.#owner, playerVault: env.playerVault });
+    deps.roster?.add(this);
+  }
+
+  get table(): number {
+    return this.#deps.spec.table;
+  }
+
+  get index(): number {
+    return this.#deps.index;
+  }
+
+  get sitting(): boolean {
+    return this.#sitting && !this.#stalled();
+  }
+
+  /** A funding transaction can hang for minutes: the other bots of the table do not wait that long. */
+  #stalled(): boolean {
+    return this.#sitting && Date.now() - this.#sitSinceMs >= SIT_WAIT_MS;
+  }
+
+  wouldSit(state: PublicTableState): boolean {
+    if (this.#state === null || this.#username === null || this.#stopping || this.#unlabeled || this.#stalled() || Date.now() < this.#failedUntilMs) return false;
+    return shouldSit(viewTable(state, this.#username, this.#deps.botNames));
+  }
+
+  /** Whether no other bot of the table is sitting down and none before this one would. A server that states no number gets no queue. */
+  #myTurn(): boolean {
+    const state = this.#state;
+    if (state?.bots === undefined) return true;
+    return ![...(this.#deps.roster ?? [])].some(
+      (other) => other !== this && other.table === this.table && (other.sitting || (other.index < this.index && other.wouldSit(state))),
+    );
+  }
+
+  #pauseAfterFailure(ms: number): void {
+    this.#notBeforeMs = Date.now() + ms;
+    this.#failedUntilMs = this.#notBeforeMs;
   }
 
   get ready(): boolean {
@@ -259,8 +315,9 @@ class Bot implements HouseBot {
         this.#send(await this.#signer.leave());
         this.#log.info({}, "leaving the table");
       });
-    } else if (!this.#stopping && !this.#unlabeled && shouldSit(view)) {
+    } else if (!this.#stopping && !this.#unlabeled && shouldSit(view) && this.#myTurn()) {
       this.#sitting = true;
+      this.#sitSinceMs = now;
       this.#guard("sit", () => this.#sit().finally(() => (this.#sitting = false)));
     }
   }
@@ -276,13 +333,13 @@ class Bot implements HouseBot {
     await this.#topUp;
     const amount = buyInAmount(await this.#fund(range, { deposit: "always" }), range.minBuyIn, range.maxBuyIn);
     if (amount === null) {
-      this.#notBeforeMs = Date.now() + UNFUNDED_PAUSE_MS;
+      this.#pauseAfterFailure(UNFUNDED_PAUSE_MS);
       return;
     }
     // The table may have changed while the wallet's transactions were under way.
     const view = this.#view();
     if (view === null || this.#stopping || !shouldSit(view)) return;
-    const seat = view.freeSeats[this.#deps.index % view.freeSeats.length] as number;
+    const seat = botSeat(view, this.#deps.index);
     this.#send(await this.#signer.buyIn(seat, amount));
     this.#log.info({ seat, amountWei: amount.toString() }, "sitting down");
   }
@@ -317,7 +374,7 @@ class Bot implements HouseBot {
     // The table moved on before the answer arrived; nothing to do.
     if (code === "STALE") return this.#endRetries();
     this.#log.warn({ code, detail }, "the server refused a message");
-    this.#notBeforeMs = Date.now() + REFUSED_PAUSE_MS;
+    this.#pauseAfterFailure(REFUSED_PAUSE_MS);
     if (code === "AUTH_FAILED") this.#channel?.close();
     else this.#retry();
   }
@@ -351,21 +408,41 @@ class Bot implements HouseBot {
     this.#guard("action", () => this.#act(id));
   }
 
-  async #act(id: string): Promise<void> {
-    await sleep((this.#deps.options?.thinkMs ?? think)());
-    await this.#play(id);
+  /** The bot's personality: from its own address alone, so it plays the same way after every restart. */
+  get #persona() {
+    return personaFor(this.#owner.address);
   }
 
-  async #play(id: string): Promise<void> {
+  /** The move for this turn and how hard it was; null once it is no longer the turn `id`. */
+  #decide(id: string) {
     const state = this.#state;
     const hand = state?.hand;
-    if (!state || !hand?.turn || `${hand.handId}:${hand.turn.seq}` !== id) return;
+    if (!state || !hand?.turn || `${hand.handId}:${hand.turn.seq}` !== id) return null;
     const hole = this.#hole?.handId === hand.handId ? this.#hole.cards : null;
-    if (hole === null) this.#log.warn({ handId: hand.handId }, "the bot has not received its cards; it checks or folds");
     const lastTry = this.#turn?.id === id && this.#turn.retries === MAX_ACTION_RETRIES;
     // With no cards to weigh, the strategy checks or folds.
-    const move = chooseMove(state, hand.turn.seat, lastTry ? null : hole, this.#deps.options?.roll ?? Math.random);
-    this.#send(await this.#signer.action(hand.handId, hand.turn.seq, move));
+    const roll = this.#deps.options?.roll ?? Math.random;
+    const decision = chooseTurn(state, hand.turn.seat, lastTry ? null : hole, roll, undefined, this.#persona);
+    return { handId: hand.handId, seq: hand.turn.seq, hole, ...decision };
+  }
+
+  /** Decides first, so that the wait follows from the decision. */
+  async #act(id: string): Promise<void> {
+    const decision = this.#decide(id);
+    if (decision === null) return;
+    const thinkMs = this.#deps.options?.thinkMs ?? ((turn: TurnInfo) => thinkTime(turn, Math.random, this.#persona.tempo));
+    await sleep(thinkMs(decision.turn));
+    await this.#play(id, decision);
+  }
+
+  /** Sends the move of turn `id`: the one already decided, unless the turn has passed or the cards have only since arrived. */
+  async #play(id: string, decided: { hole: [number, number] | null; move: Move } | null = null): Promise<void> {
+    const hand = this.#state?.hand;
+    if (!hand?.turn || `${hand.handId}:${hand.turn.seq}` !== id) return;
+    const decision = decided === null || decided.hole === null ? this.#decide(id) : decided;
+    if (decision === null) return;
+    if (decision.hole === null) this.#log.warn({ handId: hand.handId }, "the bot has not received its cards; it checks or folds");
+    this.#send(await this.#signer.action(hand.handId, hand.turn.seq, decision.move));
     if (this.#turn?.id === id) this.#turn.awaiting = true;
   }
 
@@ -376,7 +453,7 @@ class Bot implements HouseBot {
 
   #guard(what: string, work: () => Promise<unknown>): void {
     void work().catch((error: unknown) => {
-      this.#notBeforeMs = Date.now() + REFUSED_PAUSE_MS;
+      this.#pauseAfterFailure(REFUSED_PAUSE_MS);
       this.#log.error({ what, reason: reason(error) }, "the bot could not do that; it will try again");
     });
   }

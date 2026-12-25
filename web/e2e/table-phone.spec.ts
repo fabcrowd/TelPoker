@@ -247,6 +247,22 @@ test.describe("signed in", () => {
     }
   });
 
+  test("the Votes tab offers a vote to add a bot with a full-size button", async () => {
+    await page.goto("/table/1");
+    await expect(page.getByTestId("seat-1-plate")).toBeVisible();
+    push({ ...stateFor(me, 0), bots: { max: 5, wanted: 2, seats: [] }, votes: { open: null, last: null, blinds: "open", nextBlinds: { smallBlind: wei(2), bigBlind: wei(4) }, botsOut: [] } });
+    const size = PORTRAIT[3]!;
+    await page.setViewportSize(size);
+    await page.locator('button[aria-label="Table menu"]').click();
+    await page.getByTestId("drawer-tab-votes").click();
+    const button = page.getByTestId("start-add-bot-vote");
+    await button.scrollIntoViewIfNeeded();
+    await shot(page, "add-bot-vote", size);
+    const box = (await button.boundingBox()) as Box;
+    expect(box.height).toBeGreaterThanOrEqual(MIN_HIT_PX - TOLERANCE_PX);
+    expect(box.x + box.width).toBeLessThanOrEqual(size.width + TOLERANCE_PX);
+  });
+
   test("sideways, Fold, Call and Raise are on screen with and without a vote", async () => {
     await page.goto("/table/1");
     const vote: NonNullable<PublicTableState["votes"]> = {

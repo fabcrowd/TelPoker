@@ -24,6 +24,52 @@ export interface SeatClaim {
 
 const lower = (owner: Address): string => owner.toLowerCase();
 
+/** How long a seat is kept for a bot the players voted into it. */
+export const BOT_KEEP_MS = 60_000;
+
+/** Seats kept for a bot after a passed vote. Memory only, like the claims: a kept seat blocks no hand and no exit. */
+export class BotKeeps {
+  /** In the order they were made. */
+  readonly #keeps = new Map<number, { untilMs: number; timer: ReturnType<typeof setTimeout> }>();
+
+  constructor(private readonly options: { now: () => number; changed: () => void }) {}
+
+  add(seat: number): void {
+    this.#drop(seat);
+    const timer = setTimeout(() => {
+      this.#keeps.delete(seat);
+      this.options.changed();
+    }, BOT_KEEP_MS);
+    timer.unref();
+    this.#keeps.set(seat, { untilMs: this.options.now() + BOT_KEEP_MS, timer });
+  }
+
+  /**
+   * Drops the keeps that ran out or whose seat is `taken`, then the newest ones until no more than `coming` are left. A seat that is
+   * being bought into stays stored and is not returned.
+   */
+  trim(coming: number, taken: (seat: number) => boolean, buying: (seat: number) => boolean): number[] {
+    const now = this.options.now();
+    for (const [seat, { untilMs }] of this.#keeps) if (untilMs <= now || taken(seat)) this.#drop(seat);
+    const open = this.seats().filter((seat) => !buying(seat));
+    for (const seat of open.slice(Math.max(0, coming))) this.#drop(seat);
+    return open.slice(0, Math.max(0, coming));
+  }
+
+  seats(): number[] {
+    return [...this.#keeps.keys()];
+  }
+
+  clear(): void {
+    for (const seat of this.seats()) this.#drop(seat);
+  }
+
+  #drop(seat: number): void {
+    clearTimeout(this.#keeps.get(seat)?.timer);
+    this.#keeps.delete(seat);
+  }
+}
+
 export class SeatClaims {
   /** Keyed by owner, lower case: one claim per player at a table. In the order they were made. */
   readonly #claims = new Map<string, SeatClaim>();

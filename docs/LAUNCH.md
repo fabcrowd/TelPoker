@@ -71,16 +71,24 @@ Later on, from your own machine:
 
 ## 3a. More tables, the test-TEL claim and house bots
 
-`infra/launch/adiri.json` names four tables. Tables 2 and 3 have `houseBots` (2 and 1): that many house bots sit there. Tables 2, 3 and 4 use a hundredth of table 1's blinds, buy-in range, rake cap and hand fee, so that the test TEL lasts. Table 3 has two seats. A deployment that already has table 1 gets the others without a new deployment. A table that exists cannot be changed or removed, its bot count included.
+`infra/launch/adiri.json` names eight tables of six seats. Tables 1 to 4 have `houseBots: 5`: five bot accounts belong to each, twenty bot keys in all, and one seat always stays for a person. Tables 5 to 8 are for players only. Rake is 5% and the act, seed and settle timeouts are 45, 45 and 60 seconds on every table. One chip is 10^11 wei.
+
+| Tables (with bots, players only) | Blinds (chips) | Buy-in (chips) | Hand fee (chips) | Rake cap (chips) |
+|---|---|---|---|---|
+| 1 and 2, 5 and 6 | 50 / 100 | 2,000 to 10,000 | 1 | 200 |
+| 3, 7 | 500 / 1,000 | 20,000 to 100,000 | 10 | 2,000 |
+| 4, 8 | 5,000 / 10,000 | 200,000 to 1,000,000 | 100 | 20,000 |
+
+A table that exists cannot be changed or removed, its seats and bot count included. `launch:add-tables` adds the config's tables after the recorded ones only when the recorded ones are the config's own. A deployment with the earlier four tables is not, so it needs a new deployment (section 9a); `launch:status`, `launch:pause`, `launch:sweep` and `launch:drain` still work on its record.
 
 Run these on your own machine, in this order:
 
-1. Make the faucet key and the three bot keys: `npm run launch:keygen`. It only adds the files that are missing; the four launch keys are not touched. Copy the new files to offline storage.
+1. Make the faucet key and the twenty bot keys (`bot-1` to `bot-20`): `npm run launch:keygen`. It only adds the files that are missing; the four launch keys are not touched. Copy the new files to offline storage.
 2. See what would be created: `npm run launch:add-tables -- --dry-run`. It sends nothing and reads no key.
 3. Create the tables: `npm run launch:add-tables`. The operator pays the gas. The tool writes `infra/launch/deployment.adiri.json` after each table: commit that file. If it stops half way, run it again; it creates only what is missing.
 4. Give the operator the TEL that the faucet and the bots will get, plus gas: `npm run launch:fund-operator -- --amount <TEL>`
 5. Fill the faucet: `npm run launch:fund-faucet -- --amount <TEL>`
-6. Fill the bots, this much each: `npm run launch:fund-bots -- --amount <TEL>`
+6. Fill the bots, this much each: `npm run launch:fund-bots -- --amount <TEL>`. A bot keeps three buy-ins of the middle of its table's range in the lobby: 0.0018 TEL at tables 1 and 2, 0.018 TEL at table 3 and 0.18 TEL at table 4. The command sends every bot the same amount, so `--amount 0.2` covers table 4 and takes 4 TEL from the operator for the twenty; step 4 has to include it.
 7. Write the two env files, outside the repository:
    `npm run launch:env -- --out <server file> --bots-out <bots file> --api-origin https://api.telcoinpoker.com --web-origin https://telcoinpoker.com`
 8. Check tables, seats, the faucet and the bots: `npm run launch:status`
@@ -89,12 +97,14 @@ The server file now also holds:
 
 | Name | Value |
 |---|---|
-| `TABLE_IDS` | every table of the record, such as `1,2,3,4` |
+| `TABLE_IDS` | every table of the record, such as `1,2,3,4,5,6,7,8` |
 | `FAUCET_PRIVATE_KEY` | secret: the key that pays the test-TEL claim, never the relayer key |
 | `FAUCET_CLAIM_WEI` | what one claim sends, from `funding.faucetClaimWei` in `infra/launch/adiri.json`: `1000000000000000000` (1 TEL, shown as 10,000,000 chips) |
-| `HOUSE_BOTS` | the bots' addresses by table: `2:0xAbc...,0xDef...;3:0x123...` |
+| `HOUSE_BOTS` | the bots' addresses by table: `1:0xAbc...,0xDef...;2:0x123...` (five for each of tables 1 to 4) |
 
 `infra/docker-compose.yml` passes the server only the names it lists. `FAUCET_PRIVATE_KEY`, `FAUCET_CLAIM_WEI` and `HOUSE_BOTS` must be listed there before the hosted server sees them.
+
+The server file also sets `WS_MAX_CONNECTIONS_PER_IP` to 20 plus the number of bots (40 for twenty bots), and it must reach `infra/.env` with the other values. The server allows 20 WebSocket connections per address by default, and the twenty bots connect from one address, so they would use all of it.
 
 The bots file is for the bot process only. It holds `TELCOIN_NETWORK`, `HAND_LEDGER_ADDRESS`, `PLAYER_VAULT_ADDRESS`, `TABLE_RPC_URL`, `BOT_API_ORIGIN`, `BOT_WEB_ORIGIN` and `HOUSE_BOT_KEYS` (secret; the same shape as `HOUSE_BOTS`, with private keys in place of addresses).
 

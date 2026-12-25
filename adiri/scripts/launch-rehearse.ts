@@ -4,11 +4,11 @@ import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BaseError, ContractFunctionRevertedError, parseEther, type Abi, type Address, type Hex } from "viem";
+import { BaseError, ContractFunctionRevertedError, formatEther, parseEther, type Abi, type Address, type Hex } from "viem";
 import { generatePrivateKey } from "viem/accounts";
 import { KEY_ENV_NAME } from "../src/key.js";
 import { parseFlags } from "../src/launch/args.js";
-import { botCount, loadLaunchConfig } from "../src/launch/config.js";
+import { botCount, botSlots, loadLaunchConfig, operatorNeedWei } from "../src/launch/config.js";
 import { deployLaunch } from "../src/launch/deploy.js";
 import { proveDrain, proveMove } from "../src/launch/drainRehearsal.js";
 import { cleanStops, DockerStack, STACK_API_ORIGIN, STACK_WS_URL, stackSettings } from "../src/launch/dockerStack.js";
@@ -21,9 +21,10 @@ import { deploymentOf, loadRecord } from "../src/launch/record.js";
 import { accountPageProblems, cleanStopSeen, restartMidHand, ssrHeaderProblems, stopMidHand, type StackProof } from "../src/launch/stackProof.js";
 import { forgeBuild, startFork } from "../src/table/anvil.js";
 import { loadAllArtifacts } from "../src/table/artifacts.js";
+import { auditRun } from "../src/table/audit.js";
 import { takeSnapshot } from "../src/table/auditFetch.js";
 import { forkTestClient, makeActor, RunLog, send, type Actor } from "../src/table/chain.js";
-import { GAS, MIN_BUY_IN_WEI, PLAYER_DEPOSIT_WEI, PLAYER_FUNDING_WEI, REBUY_WEI } from "../src/table/config.js";
+import { GAS, PLAYER_FUNDING_WEI } from "../src/table/config.js";
 import { addressOf, redactAll, type RunKeys } from "../src/table/keys.js";
 import { together } from "../src/table/together.js";
 import type { ChainReader } from "../src/table/browser/chainView.js";
@@ -58,6 +59,8 @@ const PLAY_CAP_MS = 20 * 60_000;
 /** Container stack: hands that end before the restart, before the stop, and in all. */
 const STACK_HANDS = { restart: 1, stop: 4, all: 6 } as const;
 const FUNDER_WEI = parseEther("10");
+/** What fund-bots sends to each house bot: enough to deposit two buy-ins of the first table. */
+const BOT_FUND_TEL = "0.001";
 const vaultAbi = (): Abi => loadAllArtifacts().PlayerVault.abi;
 
 const print = (line: string): void => void process.stdout.write(`${line}\n`);
@@ -148,13 +151,16 @@ async function main(): Promise<number> {
     await run("launch-keygen", ["--dir", target.keyDir], { code: 0, says: /nothing was added/ });
     await run("launch-deploy", ["real", ...fork], { code: 1, says: /Nothing was sent/ });
     await forkTestClient().setBalance({ address: addressOf(funderKey), value: FUNDER_WEI });
-    await run("launch-ops", ["fund-operator", ...fork], { code: 0 }, { [KEY_ENV_NAME]: funderKey });
+    // A deployment's need, and what the house bots are filled with afterwards: the operator's reserve alone does not cover twenty.
+    const operatorTel = formatEther(operatorNeedWei(config) + parseEther(BOT_FUND_TEL) * BigInt(botCount(config)));
+    await run("launch-ops", ["fund-operator", ...fork, "--amount", operatorTel], { code: 0 }, { [KEY_ENV_NAME]: funderKey });
     await run("launch-deploy", ["real", ...fork], { code: 0, says: /Read back at block/ });
     await run("launch-deploy", ["real", ...fork], { code: 1, says: /already deployed/ });
     await run("launch-ops", ["env", ...fork, "--out", join(REPO_ROOT, "launch.env")], { code: 1, says: /inside the repo/ });
     await run("launch-ops", ["env", ...fork, "--out", envFile, "--bots-out", join(secretDir, "bots.env"), "--api-origin", API_ORIGIN, "--web-origin", WEB_ORIGIN]);
     await run("launch-ops", ["fund-faucet", ...fork, "--amount", "0.001"], { code: 0, says: /Done in block/ });
-    await run("launch-ops", ["fund-bots", ...fork, "--amount", "0.001"], { code: 0, says: /bot-3 \(table 3\)/ });
+    const lastBot = botSlots(config.tables.map((t, i) => ({ id: i + 1, config: t }))).at(-1);
+    await run("launch-ops", ["fund-bots", ...fork, "--amount", BOT_FUND_TEL], { code: 0, says: new RegExp(`bot-${lastBot?.bot} \\(table ${lastBot?.tableId}\\)`) });
     await run("launch-ops", ["fund-gifts", ...fork, "--amount", "0.001"], { code: 0, says: /Done in block/ });
 
     // A launch of one table, grown to the config's by add-tables: the way a deployment that is already live gets its tables.
@@ -165,13 +171,16 @@ async function main(): Promise<number> {
     await deployLaunch(grown, { ...config, tables: config.tables.slice(0, 1) }, false, print);
     await run("launch-keygen", ["--dir", grown.keyDir], { code: 0, says: /Faucet, gift-wallet and house-bot keys added/ });
     secrets.push(...LAUNCH_ROLES.map((role) => loadLaunchKey(grown.keyDir, role)), ...helpers.map((name) => loadLaunchKey(grown.keyDir, name)));
-    await run("launch-ops", ["add-tables", ...grow, "--dry-run"], { code: 0, says: /Would add 3 table\(s\)[\s\S]*nothing was sent/ });
-    await run("launch-ops", ["add-tables", ...grow], { code: 0, says: /Record written: .*\(4 tables/ });
+    const tableCount = config.tables.length;
+    await run("launch-ops", ["add-tables", ...grow, "--dry-run"], { code: 0, says: new RegExp(`Would add ${tableCount - 1} table\\(s\\)[\\s\\S]*nothing was sent`) });
+    await run("launch-ops", ["add-tables", ...grow], { code: 0, says: new RegExp(`Record written: .*\\(${tableCount} tables`) });
     await run("launch-ops", ["add-tables", ...grow], { code: 0, says: /Nothing was sent/ });
-    await run("launch-ops", ["status", ...grow], { code: 0, says: /Table 4:[\s\S]*hold exactly what they owe/ });
+    await run("launch-ops", ["status", ...grow], { code: 0, says: new RegExp(`Table ${tableCount}:[\\s\\S]*hold exactly what they owe`) });
 
     const record = loadRecord(target);
     const deployment = deploymentOf(record, TABLE_ID);
+    // The visitors' amounts are those of the table they play at: they deposit its largest buy-in and sit with half of it.
+    const { minBuyIn, maxBuyIn, handFee } = deployment.config;
     const funder = await makeActor("funder", funderKey, "fork");
     const relayer = await makeActor("relayer", loadLaunchKey(target.keyDir, "relayer"), "fork");
     const client = funder.signer.publicClient;
@@ -223,8 +232,8 @@ async function main(): Promise<number> {
     film.start();
 
     await Promise.all(players.map((p, i) => signInAndClaim(p, PLAYER_COUNTRIES[i] as string)));
-    await together(players.map((p) => addTel(p, PLAYER_DEPOSIT_WEI, reader)));
-    await together(players.map((p) => sitDown(p, REBUY_WEI, p.index, reader)));
+    await together(players.map((p) => addTel(p, maxBuyIn, reader)));
+    await together(players.map((p) => sitDown(p, maxBuyIn / 2n, p.index, reader)));
     print("Two visitors signed in, deposited and sat down");
     const owners = players.map((p) => p.address);
     const snapshots = [await takeSnapshot(client, deployment, owners, "after buy-ins")];
@@ -264,9 +273,11 @@ async function main(): Promise<number> {
 
     problems.push(...(await settleWallets(players.map((p) => p.wallet))));
     await waitForRelayerIdle(relayer);
-    const { report, input } = await auditFromChain({
+    const { input } = await auditFromChain({
       client, deployment, relayer, wallets: players.map((p) => p.wallet), log, stats, snapshots, before, treasury: deployment.treasury, startBlock, voidedHands, openTable: true, print,
     });
+    // auditFromChain expects the hand fee of the table runs; this table charges its own.
+    const report = auditRun({ ...input, expected: { ...input.expected, handFee } });
     const timedOut = timedOutTurns(input.logs, deployment.config.actTimeout);
     for (const turn of timedOut) print(timedOutLine(turn));
     expect(timedOut.every((t) => t.why !== "unexplained"), `every timed-out turn has its reason (${timedOut.length})`);
@@ -279,18 +290,18 @@ async function main(): Promise<number> {
 
     const [first, second] = players as [Player, Player];
     // The first visitor puts some TEL back in, so that there is something to take out while the vault is paused.
-    await addTel(first, MIN_BUY_IN_WEI, reader);
+    await addTel(first, minBuyIn, reader);
     await run("launch-ops", ["status", ...fork], { code: 0, says: /money-in is open/ });
     await run("launch-ops", ["pause", ...fork], { code: 0, says: /money-in is paused/ });
     await run("launch-ops", ["status", ...fork], { code: 0, says: /money-in is PAUSED/ });
-    const refused = await depositRefusal(reader, second.address, MIN_BUY_IN_WEI);
+    const refused = await depositRefusal(reader, second.address, minBuyIn);
     expect(refused === "PausedError", `a deposit is refused while paused (${String(refused)})`);
     const taken = await withdrawAll(first, reader);
-    expect(taken === MIN_BUY_IN_WEI && (await lobbyOf(reader, first.address)) === 0n, "a withdraw through the page works while paused");
+    expect(taken === minBuyIn &&(await lobbyOf(reader, first.address)) === 0n, "a withdraw through the page works while paused");
     await run("launch-ops", ["unpause", ...fork], { code: 0, says: /money-in is open/ });
-    expect((await depositRefusal(reader, second.address, MIN_BUY_IN_WEI)) === null, "a deposit is accepted again after unpause");
+    expect((await depositRefusal(reader, second.address, minBuyIn)) === null,"a deposit is accepted again after unpause");
     await run("launch-ops", ["flag", ...fork, "--address", second.address, "--flags", "blocked-region"], { code: 0, says: /has the flags blocked-region/ });
-    expect((await depositRefusal(reader, second.address, MIN_BUY_IN_WEI)) === "Flagged", "a deposit of a flagged address is refused");
+    expect((await depositRefusal(reader, second.address, minBuyIn)) === "Flagged","a deposit of a flagged address is refused");
     await run("launch-ops", ["flag", ...fork, "--address", second.address, "--flags", "none"], { code: 0, says: /has the flags none/ });
     await run("launch-ops", ["flag", ...fork, "--address", record.roles.relayer, "--flags", "none"], { code: 1, says: /must stay flagged as staff/ });
     await run("launch-ops", ["fund-relayer", ...fork, "--amount", "0.01"], { code: 0, says: /Done in block/ });
@@ -315,7 +326,7 @@ async function main(): Promise<number> {
     if (stack === undefined) {
       const nextEnvFile = join(secretDir, "server-next.env");
       await proveMove({
-        target, client, print, expect, holder: wallets[1] as Actor, holderWei: MIN_BUY_IN_WEI,
+        target, client, print, expect, holder: wallets[1] as Actor, holderWei: minBuyIn,
         // A fresh actor: the server and the commands have moved the relayer's nonce since `relayer` read it.
         other: wallets[0] as Actor, relayer: await makeActor("relayer", loadLaunchKey(target.keyDir, "relayer"), "fork"), keysAfter: join(workDir, "keys-first"),
         clear: (flags) => run("launch-ops", ["clear-seats", ...fork, "--server-stopped", ...flags]),

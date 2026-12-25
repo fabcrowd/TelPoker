@@ -1,6 +1,6 @@
 // Steps 1 to 5: from no wallet to a signed-in newcomer with test TEL who sees the tables.
 import { metaMaskDeepLink } from "@telcoinpoker/shared";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { Address, Hex } from "viem";
 import { loadTestKey } from "../../../key.js";
 import { ADIRI } from "../../../network.js";
@@ -9,7 +9,7 @@ import { GAS } from "../../config.js";
 import { waitUntil } from "../player.js";
 import { PHONE_CONTEXT } from "../phone.js";
 import { openPage, type Ctx } from "./context.js";
-import { claimOutcome, claimProblems, lobbyRowProblems, shown, walletAddProblems } from "./expect.js";
+import { claimOutcome, claimProblems, lineupProblems, lobbyRowProblems, ROW_TAGS, shown, walletAddProblems } from "./expect.js";
 
 const STEP_MS = 90_000;
 const METAMASK_DOWNLOAD = "https://metamask.io/download/";
@@ -229,9 +229,19 @@ export async function claim(ctx: Ctx): Promise<{ faucet: Address; hash: Hex } | 
   return { faucet, hash };
 }
 
+/** The words among `ROW_TAGS` that stand on their own in a row. */
+async function tagsOf(row: Locator): Promise<string[]> {
+  const found: string[] = [];
+  for (const tag of Object.values(ROW_TAGS)) if ((await row.getByText(tag, { exact: true }).count()) > 0) found.push(tag);
+  return found;
+}
+
 /** Step 5: every table of the server in the lobby, with its figures and, where it has bots, their label. */
 export async function listTables(ctx: Ctx): Promise<void> {
   const { page } = ctx.newcomer;
+  // A running site may still be on an older lineup and lobby, so the lineup and the tags are checked against our own fork only.
+  const ownSite = ctx.mode === "fork";
+  if (ownSite) must(lineupProblems(ctx.tables), "the tables of the launch config");
   const rows = page.locator('[data-testid^="lobby-row-"]');
   await waitUntil(`the lobby to list ${ctx.tables.length} tables`, STEP_MS, async () => ((await rows.count()) === ctx.tables.length ? true : undefined));
   for (const table of ctx.tables) {
@@ -241,11 +251,13 @@ export async function listTables(ctx: Ctx): Promise<void> {
       name: (await row.locator(":scope > span").first().textContent()) ?? "",
       blinds: (await row.getByTestId("lobby-blinds").textContent()) ?? "",
       buyIn: (await row.getByTestId("lobby-buyin").textContent()) ?? "",
+      seats: (await row.getByTestId("lobby-seats").textContent()) ?? "",
+      ...(ownSite ? { tags: await tagsOf(row) } : {}),
     };
     must(lobbyRowProblems(table, read), "the lobby");
     ctx.print(`   lobby: ${read.name.trim()} | ${read.blinds.trim()} | ${read.buyIn.trim()}`);
   }
   await ctx.layout.lobby({ name: "desktop", page }, "lobby, signed in");
-  await ctx.shot("07-lobby-four-tables", page);
-  ctx.ok(`5. the lobby lists ${ctx.tables.length} tables with blinds and buy-ins in chips; bot labels on tables ${ctx.tables.filter((t) => t.houseBots > 0).map((t) => t.id).join(" and ")} only`);
+  await ctx.shot("07-lobby-tables", page);
+  ctx.ok(`5. the lobby lists ${ctx.tables.length} tables with blinds and buy-ins in chips and their seats; bot labels on tables ${ctx.tables.filter((t) => t.houseBots > 0).map((t) => t.id).join(", ")} only`);
 }

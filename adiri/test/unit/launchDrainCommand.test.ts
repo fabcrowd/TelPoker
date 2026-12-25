@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getAddress, type Address, type PublicClient } from "viem";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { configHash, loadLaunchConfig } from "../../src/launch/config.js";
+import { botCount, configHash, loadLaunchConfig }from "../../src/launch/config.js";
 import { drain } from "../../src/launch/drain.js";
 import type { DrainOptions } from "../../src/launch/drainPlan.js";
 import { addMissingKeys, createLaunchKeys, type LaunchAddresses } from "../../src/launch/keys.js";
@@ -25,9 +25,9 @@ const options: DrainOptions = { returnTo: addr(0xabc), groups: ["faucet", "bots"
 let roles: LaunchAddresses;
 beforeAll(() => {
   roles = createLaunchKeys(target.keyDir).addresses;
-  addMissingKeys(target.keyDir, 3);
+  addMissingKeys(target.keyDir, botCount(config));
   createLaunchKeys(otherKeys.keyDir);
-  addMissingKeys(otherKeys.keyDir, 3);
+  addMissingKeys(otherKeys.keyDir, botCount(config));
   const record: LaunchRecord = {
     network: "adiri", mode: "fork", chainId: ADIRI.chainId, revision: 2, configHash: configHash(config), deployedAt: "2026-12-23T12:00:00.000Z", deploymentBlock: 1n,
     contracts: { registry: addr(1), vault: addr(2), ledger: addr(3) }, roles, tables: config.tables.map((t, i) => ({ id: i + 1, config: t })),

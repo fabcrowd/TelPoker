@@ -64,6 +64,7 @@ export interface StageProps {
   nowMs: number;
   onSit: (seat: number) => void;
   onBotMenu?: (seat: number, x: number, y: number) => void;
+  onSeatMenu?: (seat: number, x: number, y: number) => void;
   actions?: Record<number, ActionTag>;
   /** My own action that was sent and is not confirmed yet: drawn at my seat. */
   pendingAction?: ActionTag | null;
@@ -332,6 +333,7 @@ export function Stage(props: StageProps) {
               canSit={props.canSit}
               take={props.takeSeats?.includes(seatNo)}
               held={props.heldSeats?.includes(seatNo)}
+              kept={state.bots?.seats.includes(seatNo)}
               keyPending={props.keyPending}
               minBuyIn={state.rules.minBuyIn}
               won={outcome?.kind === "won" ? outcome.amount.toString() : null}
@@ -339,6 +341,7 @@ export function Stage(props: StageProps) {
               amounts={amounts}
               onSit={props.onSit}
               onBotMenu={props.onBotMenu}
+              onSeatMenu={props.onSeatMenu}
               action={tags?.[seatNo] ?? null}
               pendingAction={mySeat === seatNo ? props.pendingAction : undefined}
               tagPlace={tagPlace(L, at, side, mySeat === seatNo)}

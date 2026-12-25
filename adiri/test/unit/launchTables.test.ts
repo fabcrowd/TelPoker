@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { parseEther, type Address } from "viem";
 import { afterAll, describe, expect, it } from "vitest";
 import { telAmount } from "../../src/launch/args.js";
-import { botSlots, configHash, loadLaunchConfig, parseLaunchConfig, tableInput, type LaunchConfig } from "../../src/launch/config.js";
+import { botCount, botSlots, configHash,loadLaunchConfig, parseLaunchConfig, tableInput, type LaunchConfig } from "../../src/launch/config.js";
 import { parseEnvFile, writeEnvFiles } from "../../src/launch/envFile.js";
+import { drainKeys } from "../../src/launch/drainPlan.js";
 import type { OnChainIdentity } from "../../src/launch/identity.js";
 import { addMissingKeys, createLaunchKeys, keyFile, LAUNCH_ROLES, loadLaunchKey, missingKeyLines } from "../../src/launch/keys.js";
 import { LAUNCH_CONFIG_FILE, REPO_ROOT, type LaunchTarget } from "../../src/launch/paths.js";
@@ -38,21 +39,36 @@ const chainWith = (count: number): OnChainIdentity => ({
 });
 const targetIn = (name: string): LaunchTarget => ({ mode: "real", keyDir: join(dir, name, "keys"), recordFile: join(dir, name, "deployment.adiri.json"), resultsDir: join(dir, name, "results") });
 
-describe("the four tables of the launch config", () => {
-  const [first, second, third, fourth] = config.tables as [LaunchConfig["tables"][number], LaunchConfig["tables"][number], LaunchConfig["tables"][number], LaunchConfig["tables"][number]];
+/** One chip on the testnet. */
+const CHIP = 100_000_000_000n;
+/** A table's money in chips: small blind, big blind, smallest and largest buy-in, hand fee, rake cap. */
+type Row = [bigint, bigint, bigint, bigint, bigint, bigint];
+const LOW: Row = [50n, 100n, 2_000n, 10_000n, 1n, 200n];
+const MID: Row = [500n, 1_000n, 20_000n, 100_000n, 10n, 2_000n];
+const HIGH: Row = [5_000n, 10_000n, 200_000n, 1_000_000n, 100n, 20_000n];
+const tableRow = ([small, big, min, max, fee, cap]: Row, houseBots: number): LaunchConfig["tables"][number] => ({
+  smallBlindWei: small * CHIP, bigBlindWei: big * CHIP, minBuyInWei: min * CHIP, maxBuyInWei: max * CHIP, maxSeats: 6, rakeBps: 500, rakeCapWei: cap * CHIP,
+  actTimeoutSeconds: 45, seedTimeoutSeconds: 45, settleTimeoutSeconds: 60, handFeeWei: fee * CHIP, ...(houseBots === 0 ? {} : { houseBots }),
+});
+/** Five bot keys to each of the first four tables, in table order. */
+const TWENTY_BOTS = Array.from({ length: 20 }, (_, i) => ({ tableId: Math.floor(i / 5) + 1, bot: i + 1 }));
+/** `tableId:a,b,...` of the twenty bots, as HOUSE_BOTS and HOUSE_BOT_KEYS are written. */
+const byBotTable = (of: (bot: number) => string): string => [1, 2, 3, 4].map((id) => `${id}:${TWENTY_BOTS.filter((b) => b.tableId === id).map((b) => of(b.bot)).join(",")}`).join(";");
 
-  it("keep the first table, and vary the others as planned", () => {
-    expect(config.tables).toHaveLength(4);
-    expect(first.houseBots).toBeUndefined();
-    const small = {
-      ...first, smallBlindWei: 5_000_000_000_000n, bigBlindWei: 10_000_000_000_000n, minBuyInWei: 200_000_000_000_000n,
-      maxBuyInWei: 1_000_000_000_000_000n, rakeCapWei: 20_000_000_000_000n, handFeeWei: 100_000_000_000n,
-    };
-    expect(second).toEqual({ ...small, houseBots: 2 });
-    expect(third).toEqual({ ...small, maxSeats: 2, houseBots: 1 });
-    expect(fourth).toEqual(small);
-    expect(small.smallBlindWei * 100n).toBe(first.smallBlindWei);
-    expect(botSlots(tablesOf(config, 4))).toEqual([{ tableId: 2, bot: 1 }, { tableId: 2, bot: 2 }, { tableId: 3, bot: 3 }]);
+describe("the eight tables of the launch config", () => {
+  it("all have six seats, four with five house bots and four for players only", () => {
+    expect(config.tables).toEqual([
+      tableRow(LOW, 5), tableRow(LOW, 5), tableRow(MID, 5), tableRow(HIGH, 5),
+      tableRow(LOW, 0), tableRow(LOW, 0), tableRow(MID, 0), tableRow(HIGH, 0),
+    ]);
+  });
+
+  it("ask for twenty bot keys, five to each bot table", () => {
+    expect(botCount(config)).toBe(20);
+    expect(botSlots(tablesOf(config, 8))).toEqual(TWENTY_BOTS);
+    const keyDir = join(dir, "twenty", "keys");
+    const added = addMissingKeys(keyDir, botCount(config));
+    expect(added.extra.map((k) => k.name)).toEqual(["faucet", "gifts", ...TWENTY_BOTS.map((b) => `bot-${b.bot}`)]);
   });
 
   it.each<[string, unknown]>([["negative", -1], ["a fraction", 1.5], ["a string", "1"], ["every seat", 6], ["more than the seats", 7]])("refuses houseBots that is %s", (_label, value) => {
@@ -63,26 +79,26 @@ describe("the four tables of the launch config", () => {
 });
 
 describe("the plan of add-tables", () => {
-  it("creates the three tables that a one-table record lacks, with the record's relayer", () => {
+  it("creates the seven tables that a one-table record lacks, with the record's relayer", () => {
     const steps = planAddTables(recordOf(1), config, chainWith(1));
-    expect(steps.map((s) => [s.kind, s.id])).toEqual([["create", 2], ["create", 3], ["create", 4]]);
+    expect(steps.map((s) => [s.kind, s.id])).toEqual([2, 3, 4, 5, 6, 7, 8].map((id) => ["create", id]));
     expect(steps.map((s) => s.table)).toEqual(config.tables.slice(1));
-    expect(steps.map((s) => tableInput(s.table, roles.relayer).maxSeats)).toEqual([6, 2, 6]);
+    expect(steps.map((s) => tableInput(s.table, roles.relayer).maxSeats)).toEqual([6, 6, 6, 6, 6, 6, 6]);
   });
 
-  it("does nothing when the record already has all four", () => {
-    expect(planAddTables(recordOf(4), config, chainWith(4))).toEqual([]);
+  it("does nothing when the record already has all eight", () => {
+    expect(planAddTables(recordOf(8), config, chainWith(8))).toEqual([]);
   });
 
   it("takes over a table that was created but not recorded, and creates only the rest", () => {
-    expect(planAddTables(recordOf(1), config, chainWith(2)).map((s) => [s.kind, s.id])).toEqual([["record", 2], ["create", 3], ["create", 4]]);
+    expect(planAddTables(recordOf(1), config, chainWith(2)).map((s) => [s.kind, s.id])).toEqual([["record", 2], ...[3, 4, 5, 6, 7, 8].map((id) => ["create", id])]);
   });
 
   it.each<[string, OnChainIdentity, LaunchRecord, RegExp]>([
     ["a recorded table that differs from the chain", { ...chainWith(1), tables: { 1: { ...tableInput(config.tables[0]!, roles.relayer), handFee: 1n } } }, recordOf(1), /table 1 handFee/],
     ["another relayer on the recorded table", { ...chainWith(1), tables: { 1: tableInput(config.tables[0]!, addr(99)) } }, recordOf(1), /table 1 relayer/],
-    ["an unrecorded table that is not the config's", { ...chainWith(2), tables: { ...chainWith(2).tables, 2: tableInput(config.tables[2]!, roles.relayer) } }, recordOf(1), /table 2 maxSeats/],
-    ["more tables on the chain than in the config", { ...chainWith(4), tableCount: 5 }, recordOf(4), /tableCount is 5/],
+    ["an unrecorded table that is not the config's", { ...chainWith(2), tables: { ...chainWith(2).tables, 2: tableInput(config.tables[2]!, roles.relayer) } }, recordOf(1), /table 2 smallBlind/],
+    ["more tables on the chain than in the config", { ...chainWith(8), tableCount: 9 }, recordOf(8), /tableCount is 9/],
     ["fewer tables on the chain than in the record", chainWith(1), recordOf(2), /tableCount is 1/],
     ["a recorded table that the config changed", chainWith(1), { ...recordOf(1), tables: [{ id: 1, config: { ...config.tables[0]!, rakeBps: 1 } }] }, /table 1 of the launch config differs/],
   ])("refuses %s", (_label, chain, record, message) => {
@@ -91,6 +107,37 @@ describe("the plan of add-tables", () => {
 
   it("refuses a config with fewer tables than the record", () => {
     expect(() => planAddTables(recordOf(2), { ...config, tables: config.tables.slice(0, 1) }, chainWith(2))).toThrow(/fewer/);
+  });
+});
+
+// A deployment of the four tables of 2026-12-22 is wound down with these tools while the config already names eight.
+describe("a record of the old four tables against the config of eight", () => {
+  const old: LaunchRecord["tables"] = [tableRow(HIGH, 0), tableRow(LOW, 2), { ...tableRow(LOW, 1), maxSeats: 2 }, tableRow(LOW, 0)].map((table, i) => ({ id: i + 1, config: table }));
+  const oldRecord = (who: LaunchRecord["roles"] = roles): LaunchRecord => ({ ...recordOf(4, who), tables: old });
+  const oldChain: OnChainIdentity = { ...chainWith(4), tables: Object.fromEntries(old.map((t) => [t.id, tableInput(t.config, roles.relayer)])) };
+
+  it("is refused by add-tables", () => {
+    expect(() => planAddTables(oldRecord(), config, oldChain)).toThrow(/table 1 of the launch config differs from the record/);
+  });
+
+  it("gets its three bots in the status, the drain and fund-bots, not the config's twenty", () => {
+    expect(helperWallets(join(dir, "no-keys"), oldRecord()).bots.map((b) => [b.bot, b.tableId])).toEqual([[1, 2], [2, 2], [3, 3]]);
+    expect(drainKeys(["bots"], oldRecord().tables)).toEqual(["bot-1", "bot-2", "bot-3"]);
+    expect(botSlots(oldRecord().tables)).toHaveLength(3);
+  });
+
+  // `env` does not read the config's tables: at the current revision it writes the record's own tables and bots.
+  it("has its env files written from the record alone", () => {
+    const target = targetIn("old-env");
+    addMissingKeys(target.keyDir, botCount(config));
+    const who = Object.fromEntries(LAUNCH_ROLES.map((r) => [r, addressOf(loadLaunchKey(target.keyDir, r))])) as LaunchRecord["roles"];
+    writeRecord(target, oldRecord(who));
+    const out = join(dir, "old-server.env");
+    writeEnvFiles(target, { out }, config.funding.relayerLowWei);
+    const server = parseEnvFile(readFileSync(out, "utf8"));
+    const bot = (n: number): Address => addressOf(loadLaunchKey(target.keyDir, `bot-${n}`));
+    expect(server.TABLE_IDS).toBe("1,2,3,4");
+    expect(server.HOUSE_BOTS).toBe(`2:${bot(1)},${bot(2)};3:${bot(3)}`);
   });
 });
 
@@ -122,10 +169,10 @@ describe("the record while tables are added", () => {
 
   it("records the config's hash with the last table, and no transaction for a table taken over", async () => {
     const saved: LaunchRecord[] = [];
-    const steps = planAddTables(recordOf(1), config, chainWith(4));
+    const steps = planAddTables(recordOf(1), config, chainWith(8));
     await applyTableSteps(recordOf(1), config, steps, async () => { throw new Error("nothing to create"); }, (r) => void saved.push(r));
     const last = saved.at(-1)!;
-    expect(last.tables).toEqual(tablesOf(config, 4));
+    expect(last.tables).toEqual(tablesOf(config, 8));
     expect(last.configHash).toBe(configHash(config));
     expect(last.transactions).toHaveLength(1);
   });
@@ -181,9 +228,9 @@ describe("the faucet and house-bot keys", () => {
 
 describe("the env files", () => {
   const target = targetIn("env");
-  addMissingKeys(target.keyDir, 3);
+  addMissingKeys(target.keyDir, 20);
   const who = Object.fromEntries(LAUNCH_ROLES.map((r) => [r, addressOf(loadLaunchKey(target.keyDir, r))])) as LaunchRecord["roles"];
-  writeRecord(target, recordOf(4, who));
+  writeRecord(target, recordOf(8, who));
   const key = (name: Parameters<typeof loadLaunchKey>[1]): string => loadLaunchKey(target.keyDir, name);
   const botAddress = (n: number): Address => addressOf(loadLaunchKey(target.keyDir, `bot-${n}`));
   const origins = { apiOrigin: "https://api.example.test", webOrigin: "https://example.test" };
@@ -195,19 +242,20 @@ describe("the env files", () => {
     const lines = writeEnvFiles(target, { out, botsOut, ...origins }, low, config.funding.faucetClaimWei);
     const server = parseEnvFile(readFileSync(out, "utf8"));
     expect(server).toEqual({
-      TELCOIN_NETWORK: "adiri", TABLE_IDS: "1,2,3,4", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), COMPLIANCE_REGISTRY_ADDRESS: addr(1),
+      TELCOIN_NETWORK: "adiri", TABLE_IDS: "1,2,3,4,5,6,7,8", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), COMPLIANCE_REGISTRY_ADDRESS: addr(1),
       RELAYER_PRIVATE_KEY: key("relayer"), TABLE_RPC_URL: rpcUrlFor("real"), RELAYER_MIN_BALANCE_WEI: String(low),
-      FAUCET_PRIVATE_KEY: key("faucet"), FAUCET_CLAIM_WEI: "1000000000000000000", HOUSE_BOTS: `2:${botAddress(1)},${botAddress(2)};3:${botAddress(3)}`,
+      FAUCET_PRIVATE_KEY: key("faucet"), FAUCET_CLAIM_WEI: "1000000000000000000", HOUSE_BOTS: byBotTable((n) => botAddress(n)),
+      WS_MAX_CONNECTIONS_PER_IP: "40",
     });
     expect(parseEnvFile(readFileSync(botsOut, "utf8"))).toEqual({
       TELCOIN_NETWORK: "adiri", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), TABLE_RPC_URL: rpcUrlFor("real"),
-      BOT_API_ORIGIN: origins.apiOrigin, BOT_WEB_ORIGIN: origins.webOrigin, HOUSE_BOT_KEYS: `2:${key("bot-1")},${key("bot-2")};3:${key("bot-3")}`,
+      BOT_API_ORIGIN: origins.apiOrigin, BOT_WEB_ORIGIN: origins.webOrigin, HOUSE_BOT_KEYS: byBotTable((n) => key(`bot-${n}`)),
     });
     const botsText = readFileSync(botsOut, "utf8");
     for (const secret of [key("relayer"), key("faucet"), key("operator"), key("compliance"), key("treasury")]) expect(botsText).not.toContain(secret.slice(2));
     expect(botsText).not.toMatch(/DATABASE|POSTGRES|RELAYER|FAUCET/i);
     for (const name of ["operator", "compliance", "treasury", "bot-1"] as const) expect(readFileSync(out, "utf8")).not.toContain(key(name).slice(2));
-    for (const secret of [key("relayer"), key("faucet"), key("bot-1"), key("bot-2"), key("bot-3")]) expect(lines.join("\n")).not.toContain(secret.slice(2));
+    for (const secret of [key("relayer"), key("faucet"), ...TWENTY_BOTS.map((b) => key(`bot-${b.bot}`))]) expect(lines.join("\n")).not.toContain(secret.slice(2));
   });
 
   it("are refused inside the repo, and then neither file is written", () => {
@@ -241,7 +289,8 @@ describe("the faucet's claim amount", () => {
     raw.funding.faucetClaimWei = "0";
     expect(() => parseLaunchConfig(JSON.stringify(raw))).toThrow(/faucetClaimWei/);
     const target = targetIn("claim");
-    addMissingKeys(target.keyDir, 0);
+    // Table 1 has five house bots, whose addresses go into the server's file.
+    addMissingKeys(target.keyDir, 5);
     const who = Object.fromEntries(LAUNCH_ROLES.map((r) => [r, addressOf(loadLaunchKey(target.keyDir, r))])) as LaunchRecord["roles"];
     writeRecord(target, recordOf(1, who));
     const out = join(dir, "claim.env");
@@ -258,27 +307,28 @@ describe("the funding amounts", () => {
 });
 
 describe("the status of several tables", () => {
-  const record = recordOf(4);
+  const record = recordOf(8);
   const table = (id: number, stack: bigint): TableStatus => ({ id, openHand: 0n, phase: null, committed: 0n, heldFees: 0n, unswept: 1n, unclaimedFees: 2n, seats: [{ seat: 0, owner: addr(20 + id), stack, leaving: false }] });
   const status: LaunchStatus = {
-    block: 5n, paused: false, balances: { operator: 1n, compliance: 1n, relayer: 10n, treasury: 0n }, ledgerBalance: 112n, vaultBalance: 5n,
-    lobbies: [{ owner: addr(31), lobby: 5n }], identity: [], tables: [table(1, 10n), table(2, 20n), table(3, 30n), table(4, 40n)],
+    block: 5n, paused: false, balances: { operator: 1n, compliance: 1n, relayer: 10n, treasury: 0n }, ledgerBalance: 384n, vaultBalance: 5n,
+    lobbies: [{ owner: addr(31), lobby: 5n }], identity: [], tables: [1, 2, 3, 4, 5, 6, 7, 8].map((id) => table(id, BigInt(id) * 10n)),
     faucet: { address: addr(40), balance: parseEther("2") },
-    bots: [{ tableId: 2, bot: 1, address: addr(41), balance: parseEther("0.5"), lobby: 5n }, { tableId: 3, bot: 3, address: null, balance: 0n, lobby: 0n }],
+    bots: [{ tableId: 1, bot: 1, address: addr(41), balance: parseEther("0.5"), lobby: 5n }, { tableId: 4, bot: 20, address: null, balance: 0n, lobby: 0n }],
   };
 
   it("checks the contracts over all tables", () => {
     expect(statusProblems(status)).toEqual([]);
-    expect(statusProblems({ ...status, ledgerBalance: 111n })[0]).toMatch(/1 wei are MISSING/);
+    expect(statusProblems({ ...status, ledgerBalance: 383n })[0]).toMatch(/1 wei are MISSING/);
   });
 
   it("lists every table, the faucet and each bot by table", () => {
     const text = statusLines(record, status, 1n).join("\n");
-    for (const id of [1, 2, 3, 4]) expect(text).toContain(`Table ${id}:`);
-    expect(text).toMatch(/Table 3: .*2 seats.*1 house bot/);
+    for (const id of [1, 2, 3, 4, 5, 6, 7, 8]) expect(text).toContain(`Table ${id}:`);
+    expect(text).toMatch(/Table 3: .*6 seats.*5 house bot/);
+    expect(text).toMatch(/Table 5: .*6 seats.*0 house bot/);
     expect(text).toContain(`faucet     ${addr(40)} holds 2 TEL`);
-    expect(text).toContain(`bot-1 (table 2) ${addr(41)} holds 0.5 TEL in its wallet and 0.000000000000000005 TEL in the lobby`);
-    expect(text).toMatch(/bot-3 \(table 3\) has no key/);
+    expect(text).toContain(`bot-1 (table 1) ${addr(41)} holds 0.5 TEL in its wallet and 0.000000000000000005 TEL in the lobby`);
+    expect(text).toMatch(/bot-20 \(table 4\) has no key/);
   });
 
   it("takes the addresses from the key folder, and says null where there is no key", () => {
@@ -286,6 +336,6 @@ describe("the status of several tables", () => {
     addMissingKeys(keyDir, 1);
     const wallets = helperWallets(keyDir, record);
     expect(wallets.faucet).toBe(addressOf(loadLaunchKey(keyDir, "faucet")));
-    expect(wallets.bots).toEqual([{ tableId: 2, bot: 1, address: addressOf(loadLaunchKey(keyDir, "bot-1")) }, { tableId: 2, bot: 2, address: null }, { tableId: 3, bot: 3, address: null }]);
+    expect(wallets.bots).toEqual(TWENTY_BOTS.map((b) => ({ ...b, address: b.bot === 1 ? addressOf(loadLaunchKey(keyDir, "bot-1")) : null })));
   });
 });

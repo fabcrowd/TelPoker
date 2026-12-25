@@ -71,9 +71,11 @@ export async function hostedTables(api: string, client: PublicClient): Promise<T
   const tables = await Promise.all(listed.map(async (t): Promise<TableInfo> => {
     const config = (await client.readContract({ address: ledger, abi, functionName: "tableConfig", args: [t.id] })) as TableConfigInput;
     const deployment: Deployment = { registry, vault, ledger, treasury: UNKNOWN, relayer: config.relayer, operator: UNKNOWN, table: t.id, deploymentBlock, config, txHashes: [] };
+    // An older server lists no botsMax: there `houseBots` is the table's bots.
+    const { botsMax } = t as LobbyTableView & { botsMax?: number };
     return {
       id: t.id, smallBlind: parseWeiString(t.smallBlind), bigBlind: parseWeiString(t.bigBlind), minBuyIn: parseWeiString(t.minBuyIn), maxBuyIn: parseWeiString(t.maxBuyIn),
-      houseBots: t.houseBots, maxSeats: t.maxSeats, reader: { client, deployment },
+      houseBots: botsMax ?? t.houseBots, startBots: t.houseBots, maxSeats: t.maxSeats, reader: { client, deployment },
     };
   }));
   return tables;

@@ -12,6 +12,12 @@ const MENU_WIDTH = 248;
 const MENU_HEIGHT = 64;
 const NOT_SEATED_TEXT = "Take a seat to vote.";
 const VOTE_RUNNING_TEXT = "Another vote is running.";
+const ALL_BOTS_TEXT = "Every bot of this table is already joining.";
+
+/** The table's votes with a vote to add a bot, which the server sends in fields of its own, in the place of any other. */
+export function allVotes(votes: VotesView): VotesView {
+  return { ...votes, open: votes.addOpen ?? votes.open, last: votes.addLast ?? votes.last };
+}
 
 /** Why this player cannot start a vote now, or null. */
 export function startRefusal(votes: VotesView, seated: boolean): string | null {
@@ -20,6 +26,7 @@ export function startRefusal(votes: VotesView, seated: boolean): string | null {
 }
 
 const outcomeText = (last: LastVoteView): string => {
+  if (last.motion.kind === "addBot") return last.passed ? "Vote passed. A bot joins the table." : "The vote to add a bot did not pass.";
   if (!last.passed) return last.bot !== null ? `The vote to remove ${last.bot} did not pass.` : "The vote to raise the blinds did not pass.";
   return last.bot !== null ? `Vote passed. ${last.bot} leaves the table between hands.` : "Vote passed. The blinds go up with the next hand.";
 };
@@ -44,11 +51,14 @@ function OpenVote({ vote, votes, me, onCast }: { vote: VoteView; votes: VotesVie
   const seconds = Math.max(0, Math.ceil((vote.endsAtMs - now) / 1000));
   const mine = me === null || !vote.voters.includes(me) ? null : vote.yes.includes(me) ? "yes" : vote.no.includes(me) ? "no" : "open";
   const next = votes.nextBlinds;
-  const what = vote.bot !== null ? `remove ${vote.bot}` : next !== null ? `raise the blinds to ${exactText(next.smallBlind)} / ${exactText(next.bigBlind)}` : "raise the blinds";
+  const adding = vote.motion.kind === "addBot";
+  const what = adding ? "add a bot" : vote.bot !== null ? `remove ${vote.bot}` : next !== null ? `raise the blinds to ${exactText(next.smallBlind)} / ${exactText(next.bigBlind)}` : "raise the blinds";
+  // A vote to add a bot names its starter to everyone, the starter too.
+  const mineToSay = vote.startedBy === me && !adding;
   return (
     <>
       <p className={styles.barText}>
-        <strong>{vote.startedBy === me ? "You" : vote.startedBy}</strong> {vote.startedBy === me ? "want" : "wants"} to {what}.
+        <strong>{mineToSay ? "You" : vote.startedBy}</strong> {mineToSay ? "want" : "wants"} to {what}.
         <span className="c-3" data-testid="vote-count">
           {" "}
           {vote.yes.length} of {vote.needed} yes{mine === "yes" || mine === "no" ? `, you voted ${mine}` : ""}
@@ -96,11 +106,14 @@ export interface VotesPanelProps {
   onStart: (motion: Motion) => void;
 }
 
-/** The Votes tab of the drawer: raise the blinds, or send a bot away. */
+/** The Votes tab of the drawer: raise the blinds, send a bot away or ask for one. */
 export function VotesPanel({ state, votes, seated, onStart }: VotesPanelProps) {
   const refusal = startRefusal(votes, seated);
   const bots = state.seats.filter((s) => s.bot);
   const { rules } = state;
+  // Absent from an older table service, which takes no vote to add a bot.
+  const table = state.bots;
+  const full = table !== undefined && table.wanted >= table.max;
   return (
     <>
       <section className={`tp-panel ${styles.section}`} aria-label="Raise the blinds" data-testid="vote-blinds">
@@ -130,13 +143,28 @@ export function VotesPanel({ state, votes, seated, onStart }: VotesPanelProps) {
           <div key={bot.seat} className={styles.botRow}>
             <span className={styles.botName}>{bot.username}</span>
             <BotTag />
-            <button type="button" className="tp-btn small" disabled={refusal !== null || votes.botsOut.includes(bot.username)} onClick={() => onStart({ kind: "removeBot", seat: bot.seat })} data-testid={`start-bot-vote-${bot.seat}`}>
-              {votes.botsOut.includes(bot.username) ? "Leaving" : "Vote to remove"}
+            <button type="button" className="tp-btn small" disabled={refusal !== null || bot.votedOut === true || bot.leaving || votes.botsOut.includes(bot.username)} onClick={() => onStart({ kind: "removeBot", seat: bot.seat })} data-testid={`start-bot-vote-${bot.seat}`}>
+              {bot.votedOut === true || bot.leaving || votes.botsOut.includes(bot.username) ? "Leaving" : "Vote to remove"}
             </button>
           </div>
         ))}
         {bots.length > 0 ? <p className="t-small c-3">You can also right-click a bot at the table.</p> : null}
       </section>
+      {table !== undefined ? (
+        <section className={`tp-panel ${styles.section}`} aria-label="Add a bot" data-testid="vote-add-bot">
+          <h2 className="t-h3">Add a bot</h2>
+          {table.max === 0 ? (
+            <p className="t-small c-2">This table is for players only.</p>
+          ) : (
+            <>
+              <button type="button" className="tp-btn primary" disabled={refusal !== null || full} onClick={() => onStart({ kind: "addBot" })} data-testid="start-add-bot-vote">
+                Vote to add a bot
+              </button>
+              {full ? <p className="t-small c-2">{ALL_BOTS_TEXT}</p> : null}
+            </>
+          )}
+        </section>
+      ) : null}
       <p className="t-small c-3" data-testid="vote-rules">
         {refusal !== null ? `${refusal} ` : ""}Only people seated here vote; bots never do. A vote passes when more than half say yes within 30 seconds. When the last person leaves, the blinds go back and the bots may return.
       </p>
@@ -151,11 +179,16 @@ export interface BotMenuAt {
   y: number;
 }
 
-/** The menu a right-click on a bot opens. */
-export function BotMenu({ at, votes, seated, onStart, onClose }: { at: BotMenuAt; votes: VotesView; seated: boolean; onStart: (motion: Motion) => void; onClose: () => void }) {
+export interface SeatMenuAt {
+  seat: number;
+  x: number;
+  y: number;
+}
+
+/** A menu of one item at a right-click: it takes the focus and closes on Escape, a press elsewhere or a resize. */
+function RightClickMenu({ at, label, testId, itemTestId, item, refusal, onPick, onClose }: { at: SeatMenuAt; label: string; testId: string; itemTestId: string; item: string; refusal: string | null; onPick: () => void; onClose: () => void }) {
   const menuRef = useRef<HTMLDivElement>(null);
   const itemRef = useRef<HTMLButtonElement>(null);
-  const refusal = votes.botsOut.includes(at.username) ? "This bot is already leaving." : startRefusal(votes, seated);
   useEffect(() => {
     itemRef.current?.focus();
     const outside = (e: Event): void => {
@@ -176,7 +209,7 @@ export function BotMenu({ at, votes, seated, onStart, onClose }: { at: BotMenuAt
   const left = Math.max(8, Math.min(at.x, window.innerWidth - MENU_WIDTH - 8));
   const top = Math.max(8, Math.min(at.y, window.innerHeight - MENU_HEIGHT - 8));
   return (
-    <div ref={menuRef} className={styles.menu} style={{ left, top, width: MENU_WIDTH }} role="menu" aria-label={`${at.username}, a bot`} data-testid="bot-menu">
+    <div ref={menuRef} className={styles.menu} style={{ left, top, width: MENU_WIDTH }} role="menu" aria-label={label} data-testid={testId}>
       <button
         ref={itemRef}
         type="button"
@@ -184,14 +217,26 @@ export function BotMenu({ at, votes, seated, onStart, onClose }: { at: BotMenuAt
         aria-disabled={refusal !== null}
         onClick={() => {
           if (refusal !== null) return;
-          onStart({ kind: "removeBot", seat: at.seat });
+          onPick();
           onClose();
         }}
-        data-testid="bot-menu-remove"
+        data-testid={itemTestId}
       >
-        Vote to remove {at.username}
+        {item}
       </button>
       {refusal !== null ? <p className="t-small c-3">{refusal}</p> : null}
     </div>
   );
+}
+
+/** The menu a right-click on a bot opens. */
+export function BotMenu({ at, votes, seated, leaving, onStart, onClose }: { at: BotMenuAt; votes: VotesView; seated: boolean; leaving: boolean; onStart: (motion: Motion) => void; onClose: () => void }) {
+  const refusal = leaving || votes.botsOut.includes(at.username) ? "This bot is already leaving." : startRefusal(votes, seated);
+  return <RightClickMenu at={at} label={`${at.username}, a bot`} testId="bot-menu" itemTestId="bot-menu-remove" item={`Vote to remove ${at.username}`} refusal={refusal} onPick={() => onStart({ kind: "removeBot", seat: at.seat })} onClose={onClose} />;
+}
+
+/** The menu a right-click on an empty seat opens, at a table with bots. `full`: every bot of the table is already wanted. */
+export function SeatMenu({ at, votes, seated, full, onStart, onClose }: { at: SeatMenuAt; votes: VotesView; seated: boolean; full: boolean; onStart: (motion: Motion) => void; onClose: () => void }) {
+  const refusal = startRefusal(votes, seated) ?? (full ? ALL_BOTS_TEXT : null);
+  return <RightClickMenu at={at} label={`Seat ${at.seat + 1}, empty`} testId="seat-menu" itemTestId="seat-menu-add-bot" item="Vote to add a bot here" refusal={refusal} onPick={() => onStart({ kind: "addBot", seat: at.seat })} onClose={onClose} />;
 }

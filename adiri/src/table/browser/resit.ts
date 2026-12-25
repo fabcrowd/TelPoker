@@ -1,4 +1,4 @@
-import { MIN_BUY_IN_WEI, PLAYER_DEPOSIT_WEI, PLAYER_FUNDING_WEI, REBUY_WEI } from "../config.js";
+import { PLAYER_DEPOSIT_WEI, PLAYER_FUNDING_WEI, REBUY_WEI } from "../config.js";
 import { lobbyOf, seatedAt } from "./chainView.js";
 import { addTel, dismissTopUp, sitDown } from "./onboard.js";
 import type { Player } from "./player.js";
@@ -11,6 +11,12 @@ const MAX_TOP_UPS = 6;
 export class TopUpLimitError extends Error {}
 
 const FEE_KEEP_WEI = 4_000_000_000_000_000n;
+
+/** What a player sits down with again: what it wants, but no more than its lobby balance or the table's largest buy-in. */
+export function rebuySeat(table: { maxBuyIn: bigint; minBuyIn: bigint }, want: bigint, lobby: bigint): bigint {
+  const amount = lobby < want ? lobby : want;
+  return amount < table.maxBuyIn ? amount : table.maxBuyIn;
+}
 
 /**
  * Puts players back at the table through the page: a seat freed by a leave or a bust is taken again, after topping up
@@ -61,11 +67,12 @@ export class Resitter {
     const { reader } = this.env;
     await dismissTopUp(p);
     let lobby = await lobbyOf(reader, p.address);
-    if (lobby < MIN_BUY_IN_WEI) {
+    const table = reader.deployment.config;
+    if (lobby < table.minBuyIn) {
       const wallet = await reader.client.getBalance({ address: p.address });
       const room = wallet > FEE_KEEP_WEI ? wallet - FEE_KEEP_WEI : 0n;
       let amount = room < PLAYER_DEPOSIT_WEI ? room : PLAYER_DEPOSIT_WEI;
-      if (lobby + amount < MIN_BUY_IN_WEI) {
+      if (lobby + amount < table.minBuyIn) {
         if (this.topUps >= MAX_TOP_UPS) throw new TopUpLimitError("the lobby and the wallet together are below the minimum buy-in and the top-up limit is reached");
         this.topUps += 1;
         await this.env.topUp(p, PLAYER_FUNDING_WEI);
@@ -74,7 +81,7 @@ export class Resitter {
       await addTel(p, amount, reader);
       lobby += amount;
     }
-    await sitDown(p, lobby < want ? lobby : want, p.index, reader);
+    await sitDown(p, rebuySeat(table, want, lobby), p.index, reader);
     this.env.print(`${p.label} sat down again`);
     await milestone(this.env, this.stats, "after-leave");
   }

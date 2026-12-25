@@ -1,51 +1,31 @@
-// Step 8b, fork run only: the heads-up table holds the newcomer and its bot, so it is full. A second wallet takes the bot's
-// seat through the page: it asks while a hand is in play, and the page buys in by itself once the server holds the seat.
+// Step 8b, fork run only: votes fill a bot table with the newcomer and one bot for every other seat. A second wallet takes
+// a bot's seat through the page: it asks while a hand is in play, and the page buys in by itself once the server holds the seat.
 import type { Locator, Page } from "@playwright/test";
 import type { Address } from "viem";
 import { loadAllArtifacts } from "../../artifacts.js";
 import { fetchRunLogs, takeSnapshot, txOf } from "../../auditFetch.js";
 import type { ChainLog } from "../../auditTypes.js";
-import { handIsOver, openHandId, seatedAt, settlementOf } from "../chainView.js";
-import { perform } from "../act.js";
+import { openHandId, seatedAt, settlementOf } from "../chainView.js";
 import { typedAmount } from "../display.js";
 import { clickWhenEnabled, dismissKeyPrompt, leaveTable, renewSessionKeyIfAsked } from "../onboard.js";
 import { PHONE_CONTEXT, press } from "../phone.js";
 import { sleep, waitUntil, type Player } from "../player.js";
-import { snapshotOf, type PageSnap } from "../snapshot.js";
+import { snapshotOf } from "../snapshot.js";
+import { addBotByTab } from "./botVotes.js";
 import { openPage, type Ctx, type TableInfo } from "./context.js";
 import { waitStep } from "./lobbySteps.js";
-import { botsGone, openTableAt, sitWithBots, waitProven } from "./playSteps.js";
+import { act, botsGone, openTableAt, sitWithBots, turnOf, waitBots, waitProven, type Turn } from "./playSteps.js";
 
 const STEP_MS = 90_000;
 const HANDS_MS = 4 * 60_000;
-const LOBBY_TEXT = "Full · 1 bot seat you can take";
+const lobbyText = (botSeats: number): string => `Full · ${botSeats} bot ${botSeats === 1 ? "seat" : "seats"} you can take`;
 
 export const CLAIM_PAGES = ["claim-1440x900", "claim-phone-390x844"] as const;
 const [DESKTOP, PHONE] = CLAIM_PAGES;
 
-interface Turn {
-  snap: PageSnap;
-  hand: string;
-  seat: number;
-}
-
-async function turnOf(p: Player, table: TableInfo): Promise<Turn | null> {
-  const snap = await snapshotOf(p.page);
-  const mine = snap.seats.find((s) => s.mine);
-  const hand = snap.hand !== null && snap.hand !== "none" ? snap.hand : null;
-  const barUp = snap.bar.fold || snap.bar.check || snap.bar.call;
-  if (mine === undefined || hand === null || !barUp || snap.bar.pending || (await handIsOver(table.reader, BigInt(hand)))) return null;
-  return { snap, hand, seat: mine.n };
-}
-
-/** Check, else fold: nobody can lose a stack, so the bot still sits in its seat when the hand ends. */
-async function act(p: Player, table: TableInfo, turn: Turn): Promise<void> {
-  const env = { reader: table.reader, bigBlind: table.bigBlind, handId: BigInt(turn.hand), seat: turn.seat, latenciesMs: [], rng: Math.random };
-  await perform(p, { kind: turn.snap.bar.check ? "check" : "fold" }, turn.snap, env);
-}
-
+// A full table of bots can take long to reach the newcomer.
 const nextTurn = (p: Player, table: TableInfo): Promise<Turn> =>
-  waitUntil(`table ${table.id}: the newcomer's turn`, STEP_MS, async () => (await turnOf(p, table)) ?? undefined);
+  waitUntil(`table ${table.id}: the newcomer's turn`, HANDS_MS, async () => (await turnOf(p, table)) ?? undefined);
 
 /** The button must be on screen when the layout is read, or the reading says nothing about it. */
 async function seeButton(page: Page, button: Locator, what: string): Promise<void> {
@@ -73,9 +53,10 @@ async function lobbyRowSays(ctx: Ctx, page: Page, table: TableInfo, name: string
   await page.goto(`${ctx.site}/`);
   const row = page.getByTestId(`lobby-row-${table.id}`);
   let last = "";
-  await waitUntil(`${name}: the lobby row of table ${table.id} to read "${LOBBY_TEXT}"`, STEP_MS, async () => {
+  const wanted = lobbyText(table.maxSeats - 1);
+  await waitUntil(`${name}: the lobby row of table ${table.id} to read "${wanted}"`, STEP_MS, async () => {
     last = (await row.count()) > 0 ? ((await row.textContent()) ?? "") : "no row";
-    return last.includes(LOBBY_TEXT) ? true : undefined;
+    return last.includes(wanted) ? true : undefined;
   }).catch((error: unknown) => {
     throw new Error(`${error instanceof Error ? error.message : String(error)}; it reads "${last}"`);
   });
@@ -149,6 +130,14 @@ async function playWithBoth(ctx: Ctx, table: TableInfo, players: readonly Player
   }
 }
 
+/** With the newcomer alone as a person each vote passes at once: one bot more per vote, until only its own seat is left. */
+async function fillWithBots(ctx: Ctx, table: TableInfo): Promise<void> {
+  for (let bots = table.startBots; bots < table.maxSeats - 1; bots += 1) {
+    await addBotByTab(ctx.newcomer.page);
+    await waitBots(ctx, table, bots + 1);
+  }
+}
+
 export async function claimSeatStep(ctx: Ctx, table: TableInfo): Promise<void> {
   const newcomer = ctx.newcomer;
   const second = await prepare(ctx, table);
@@ -156,6 +145,7 @@ export async function claimSeatStep(ctx: Ctx, table: TableInfo): Promise<void> {
 
   await openTableAt(ctx, table);
   const ownSeat = await sitWithBots(ctx, table);
+  await fillWithBots(ctx, table);
   const botSeat = (await snapshotOf(newcomer.page)).seats.find((s) => s.bot)?.n;
   if (botSeat === undefined) throw new Error(`table ${table.id}: no bot seat on the newcomer's page`);
   const takeOn = (page: Page): Locator => page.getByTestId(`seat-${botSeat}`).getByTestId("take-seat-button");
@@ -234,5 +224,5 @@ export async function claimSeatStep(ctx: Ctx, table: TableInfo): Promise<void> {
   if (second.wallet.failures.length > 0) throw new Error(`the second wallet's transactions failed: ${second.wallet.failures.join("; ")}`);
   await desktop.context().close();
   if ((await botsGone(ctx, table)) === null) ctx.notChecked.push(`step 8b: that the bots leave table ${table.id}`);
-  ctx.ok(`8b. table ${table.id} full with a bot: the lobby read "${LOBBY_TEXT}", a second wallet took the bot's seat ${botSeat} while hand ${handId} was in play, the page said "${line}", hand ${handId} settled, removeSeat paid the bot's ${removal.amount} wei to its lobby balance, the page bought in by itself and hand ${next} settled with both players`);
+  ctx.ok(`8b. table ${table.id} filled by votes with ${table.maxSeats - 1} bots: the lobby read "${lobbyText(table.maxSeats - 1)}", a second wallet took the bot's seat ${botSeat} while hand ${handId} was in play, the page said "${line}", hand ${handId} settled, removeSeat paid the bot's ${removal.amount} wei to its lobby balance, the page bought in by itself and hand ${next} settled with both players`);
 }
