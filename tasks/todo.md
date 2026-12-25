@@ -23,10 +23,10 @@ The owner's words: "dispatch multiple swarm subagents to get this done accuratel
 **How it is run.** Three leads, each commanding its own subagents in its own working copy: A (config, launch tools, lobby, proofs), B (votes: protocol, server, the bots' seating, the table page), C (how the bots play and how that is measured). The main session wrote the specification and the protocol contract between them, integrates, runs the proofs that need ports, and signs off.
 
 - [x] Scouts: votes, bot process, table layout assumptions, published figures on how people play
-- [ ] A: eight tables in the config, launch tools and tests for twenty bots, lobby label and filter, new-player proof and rehearsal for the new layout
-- [ ] B: the add vote, the wanted number of bots, the seat kept for a bot, bots that follow it, the page's controls
-- [ ] C: statistics harness, personalities, position, sizes, thinking time
-- [ ] Integration: merge the three branches, `npm run check`, `npm run e2e`, the fork proofs
+- [x] A: eight tables in the config, launch tools and tests for twenty bots, lobby label and filter, new-player proof and rehearsal for the new layout
+- [x] B: the add vote, the wanted number of bots, the seat kept for a bot, bots that follow it, the page's controls
+- [x] C: statistics harness, personalities, position, sizes, thinking time
+- [x] Integration: merge the three branches, `npm run check`, `npm run e2e`, the fork proofs (all pass on the final tree; `tasks/handoff.md` has the figures and the one failed run with its cause)
 - [ ] Cold review of the integrated diff, pull request, merge
 - [ ] Live: the new deployment by runbook 9a with twenty bots, and the walk on the live site. The owner ordered it on 2026-12-25 ("that's fine", to the question whether to deploy the eight-table contracts on Adiri and move the live site to them once the build is merged).
 
