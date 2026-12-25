@@ -79,7 +79,7 @@ export async function runSteps(ctx: Ctx): Promise<{ faucet: Address; claimHash: 
   const straight = ctx.mode === "fork" && !ctx.failAfterSit ? await straightToTable(ctx, picked.straight) : null;
   await quietTable(ctx, picked.quiet, depositFor(picked, ctx.claimWei));
   await openWatchers(ctx, picked.bots);
-  const votes = ctx.mode === "fork" ? { votes: { hands: HEADS_UP_HANDS, shots: HEADS_UP_SHOTS } } : {};
+  const votes = ctx.makeVotes ? { votes: { hands: HEADS_UP_HANDS, shots: HEADS_UP_SHOTS } } : {};
   await botTable(ctx, picked.bots, FULL_HANDS, { number: 7, measure: true, shots: BOTS_SHOTS, ...votes });
   // It needs the second wallet's lobby balance from step 5b.
   if (straight !== null) {

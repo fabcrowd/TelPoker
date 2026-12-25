@@ -33,6 +33,8 @@ export interface Ctx {
   claimWei: bigint;
   /** False on a running site without `--claim`: the newcomer gets `claimWei` from the test wallet instead. */
   makeClaim: boolean;
+  /** False on a running site without `--votes`: the bot table is played without the votes. */
+  makeVotes: boolean;
   newcomer: Player;
   chains: WalletChains;
   layout: LayoutLog;
