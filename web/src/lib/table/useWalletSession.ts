@@ -11,6 +11,7 @@ import { watchWalletEvents } from "./pickProvider";
 import { chooseReader, networkForChain, watchPublicContracts } from "./readClient";
 import { decideSessionKey, refreshStoredKey, hasFreshPendingKey, KEY_PENDING_NOTICE, type SessionKeyDecision } from "./sessionKey";
 import { isRequestPending, WALLET_PENDING_TEXT } from "../walletWait";
+import { accountLeft, endSession } from "../walletAccount";
 
 export interface WalletSession {
   provider: Eip1193Provider | null;
@@ -159,7 +160,7 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
     setWallet(null);
     setLobby(null);
     setMe(null);
-    await apiRequest<Record<string, never>>("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+    await endSession();
   }, []);
 
   const readFailures = useRef(0);
@@ -171,9 +172,10 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
     try {
       const accounts = (await provider.request({ method: "eth_accounts" })) as string[];
       if (generation !== accountGeneration.current) return;
-      if (me && accounts[0]?.toLowerCase() !== me.address.toLowerCase()) {
+      const left = me ? accountLeft(me.address, accounts) : null;
+      if (left !== null) {
         await dropSession(
-          accounts[0] === undefined
+          left === "locked"
             ? "Your wallet is locked or no longer shares an account with this site, so you were signed out. Unlock it and sign in again."
             : "Your wallet switched to a different account, so you were signed out. Sign in again with the account you want to play with.",
         );

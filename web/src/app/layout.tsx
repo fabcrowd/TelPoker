@@ -3,6 +3,7 @@ import type { Viewport } from "next";
 import type { ReactNode } from "react";
 import { DisplayChain } from "../components/DisplayChain";
 import { SignInMarkerSweep } from "../components/SignInMarkerSweep";
+import { WalletAccountGuard } from "../components/WalletAccountGuard";
 import { getTableChainId } from "../lib/network";
 import { getMe } from "../lib/server-api";
 import { GROUND_COLOR, siteMetadata } from "../lib/site";
@@ -32,7 +33,10 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <HideAtTable>
           <Header me={me} />
         </HideAtTable>
-        <main id="main" className="page">{children}</main>
+        <main id="main" className="page">
+          <WalletAccountGuard me={me} />
+          {children}
+        </main>
         <HideAtTable>
           <Footer chainId={chainId} />
         </HideAtTable>
