@@ -208,6 +208,12 @@ describe("the number of bots the players want", () => {
     expect(shouldSit(view({ rules: six, houseBots: 2, bots: bots(2), ...over }))).toBe(false);
   });
 
+  it("does not count a voted-out bot, which itself does not sit again", () => {
+    const table = { rules: six, houseBots: 2, bots: bots(2), seats: [visitor, seat(2, "bot_lin", { bot: true }), seat(3, "carl", { bot: true, votedOut: true })] };
+    expect(shouldSit(view(table))).toBe(true);
+    expect(shouldSit(viewTable(state(table), "carl", new Set(["carl", "bot_lin"])))).toBe(false);
+  });
+
   it("still labels bots when none is wanted, and does not sit", () => {
     const v = view({ seats: [visitor], houseBots: 0, bots: bots(0) });
     expect(v.labels).toBe(true);

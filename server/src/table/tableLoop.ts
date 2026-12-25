@@ -187,7 +187,7 @@ export class TableLoop {
   readonly #votedOut = new Set<string>();
   /** How many house bots the players want; null for the start value, which also returns once no person and no bot is left. */
   #botTarget: number | null = null;
-  /** Bots (lower case) whose buy-in was relayed and whose seat has not been read back yet. */
+  /** Bots (lower case) whose buy-in was relayed and whose seat has not been read back yet. A failed buy-in also takes its bot out. */
   readonly #botsComing = new Set<string>();
   /** Seats the players voted a bot into, until it buys in. */
   readonly #botKeeps: BotKeeps;
@@ -973,8 +973,6 @@ export class TableLoop {
       } catch (error) {
         this.#log?.warn({ table: this.table, reason: safeReason(error) }, "reload after a relayed call failed");
       }
-      // Only now: until the seat is read, the bot must still count, or a second one would be let in.
-      if (item.kind === "buyIn") this.#botsComing.delete(lower(item.owner));
       if (item.kind === "buyIn") this.#seatHolds.release(item.owner);
       this.#poke();
     })();
@@ -1321,6 +1319,8 @@ export class TableLoop {
     this.#blindLevel = loaded.blindLevel === null ? null : (set?.level ?? loaded.blindLevel);
     this.#config = set === null ? loaded.config : { ...loaded.config, smallBlind: set.smallBlind, bigBlind: set.bigBlind };
     this.#seats = new Map(loaded.seats.map((s) => [s.seat, s]));
+    // Only now: until its seat is read (this read may fail or lag), a bot must still count, or a second one would be let in.
+    for (const s of loaded.seats) this.#botsComing.delete(lower(s.owner));
     this.#votes.retain(new Set(loaded.seats.filter((s) => !s.leaving).map((s) => lower(s.owner))));
     // A voted-out bot whose seat is gone has been dealt with: it may sit again when one more bot is wanted.
     for (const bot of this.#votedOut) if (!loaded.seats.some((s) => lower(s.owner) === bot)) this.#votedOut.delete(bot);
