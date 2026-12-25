@@ -137,6 +137,8 @@
 .tp-betline { position: absolute; inset: 13% 9%; border-radius: 999px; border: 1.5px solid rgba(255, 255, 255, 0.1); }
 /* The logo printed on the felt: the horizontal lockup in its light coloring, faint (docs/design/brand/README.md, "Felt print"). */
 .tp-felt-mark { position: absolute; left: 50%; top: 72%; transform: translate(-50%, -50%); opacity: 0.07; white-space: nowrap; pointer-events: none; }
+/* The site's mark is brass; printed on the felt it keeps the one ink of the name. */
+.tp-felt-mark path { fill: currentColor; }
 
 /* ---------- Cards ---------- */
 .tp-card {

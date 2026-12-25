@@ -59,16 +59,30 @@ for (const { name, viewport, hasTouch } of SCREENS) {
       await expect(page.getByTestId("get-started")).toContainText("0 of 5 done");
     });
 
-    test("the header shows four items, and Help lists the rules and the practice table", async ({ page }) => {
+    test("the header's site menu lists the rules and the practice table, and in a narrow window the two main pages too", async ({ page }) => {
       await openHome(page);
       const header = page.getByRole("banner");
       const nav = header.getByRole("navigation", { name: "Main" });
-      // The brand is a link of the header, not one of its items: two links and Help in the bar, then Sign in.
-      await expect(nav.getByRole("link")).toHaveText(["Cash games", "Leaderboard"]);
-      await expect(nav.getByRole("button")).toHaveText(["Help"]);
-      await expect(header.getByRole("link")).toHaveCount(4);
-      await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
-      await nav.getByRole("button", { name: "Help" }).click();
+      // allInnerTexts reads rendered text only: the hidden label of the other width is left out.
+      if (name === "desktop") {
+        // The brand is a link of the header, not one of its items: two links and Help in the bar, then Sign in.
+        await expect(nav.getByRole("link")).toHaveText(["Cash games", "Leaderboard"]);
+        await expect(nav.getByRole("button", { name: "Help" })).toBeVisible();
+        expect(await nav.getByRole("button").allInnerTexts()).toEqual(["Help"]);
+        await expect(header.getByRole("link")).toHaveCount(4);
+        await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
+        await nav.getByRole("button", { name: "Help" }).click();
+      } else {
+        // On a narrow window the bar holds the brand and Sign in; the two links move into the menu, which reads Menu.
+        await expect(nav.getByRole("button", { name: "Menu" })).toBeVisible();
+        await expect(nav.getByRole("link")).toHaveCount(0);
+        expect(await nav.getByRole("button").allInnerTexts()).toEqual(["Menu"]);
+        await expect(header.getByRole("link")).toHaveCount(2);
+        await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
+        await nav.getByRole("button", { name: "Menu" }).click();
+        await expect(nav.getByRole("link", { name: "Cash games" })).toBeVisible();
+        await expect(nav.getByRole("link", { name: "Leaderboard" })).toBeVisible();
+      }
       await expect(nav.getByRole("link", { name: "How to play" })).toHaveAttribute("href", "/learn");
       await expect(nav.getByRole("link", { name: "Practice table" })).toHaveAttribute("href", "/practice");
     });

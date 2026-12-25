@@ -36,5 +36,7 @@ describe("the logo printed on the felt", () => {
     const rule = /\.tp-felt-mark\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(rule).toMatch(/opacity:\s*0\.\d+/);
     expect(rule).not.toMatch(/color|font|letter-spacing|filter|shadow/);
+    // The mark is brass on the site; on the felt both its paths take that ink too.
+    expect(css).toMatch(/\.tp-felt-mark path\s*\{\s*fill:\s*currentColor;\s*\}/);
   });
 });

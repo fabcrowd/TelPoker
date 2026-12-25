@@ -48,7 +48,9 @@ The tokens live in `web/src/app/globals.css`. `docs/UI-DESIGN.md` 3.1 has the fu
 
 Brass is the one warm accent. On most screens it appears in the logo, one button and the inlay under the current page.
 
-Outside the table, brass has four jobs and no other:
+Outside the table, brass has five jobs and no other:
+
+- **The logo:** the mark, its body `--brass-500`, its lid and stem `--brass-300`. The name beside it stays `--text`, and the print on the felt stays one ink.
 
 - **The main action:** the one filled brass button of a screen. Every other button is quiet (`--ink-700` with a `--line-strong` edge): the header's "Sign in", a row's "Sit", "Quick seat", the chat's "Send".
 - **The current page or item:** the inlay (`--inlay`, 2 px, `--brass-500`) under a header link, beside a menu item, under an entry of a contents list, beside the chosen row of the lobby's table list. The words stay `--text`.

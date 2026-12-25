@@ -552,7 +552,7 @@ The footer's trust facts and testnet line, and the facts of 11.1 where 11.1 puts
 - A fold is a native `details` element, so the browser's find-in-page can open it. It opens by keyboard. A link to a folded answer opens it.
 
 **Navigation stays visible.**
-- The header has four items on every page: Cash games, Leaderboard, Help, and Sign in or the account menu. All four show on a phone, down to 360 px. None hides behind an icon.
+- The header holds the mark with the name, Cash games, Leaderboard, Help, and Sign in or the account menu. The mark and the name show at every width, down to 360 px. At 520 px and under, Cash games and Leaderboard are inside the menu, whose button reads "Menu" instead of "Help". No item hides behind an icon.
 - A menu is a button with `aria-expanded`. It closes on Escape.
 
 **Paths, not subdomains.** Every page is a path of the one site. A wallet's permission and the sign-in message are bound to the exact site address, so a second host would ask the player to connect and sign again.

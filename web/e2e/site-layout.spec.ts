@@ -1,5 +1,6 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { E2E_CHAIN_COOKIE, E2E_HAND_COUNT, E2E_PLAYER_KEY, e2eSettleHash } from "../../server/scripts/lib/e2ePlayer";
+import { USERNAME_MAX_LENGTH } from "../../packages/shared/src/identity/username";
 import { lobbyTable, TEL } from "../src/lib/lobby/fixtures";
 import { createProfile, freshName, signIn } from "./account";
 import { roomUnderLimit } from "./limit";
@@ -226,15 +227,29 @@ async function asKnownPlayer(page: Page): Promise<void> {
   knownCookies = await page.context().cookies();
 }
 
-/** The header's four items stand in one row inside the window. */
-async function expectFourInOneRow(page: Page, account: Locator, minHit: number): Promise<void> {
+/** At this width and under, Cash games and Leaderboard stand in the Help menu (Header.module.css). */
+const MENU_LINKS_MAX_PX = 520;
+const MIN_NAME_PX = 15;
+/** The site menu's button: Menu where it holds the site's main pages, Help where the bar does. */
+const siteMenuName = (width: number): string => (width <= MENU_LINKS_MAX_PX ? "Menu" : "Help");
+
+/** The header's items, the logo with its name first, stand in one row inside the window. */
+async function expectHeaderInOneRow(page: Page, account: Locator, minHit: number): Promise<void> {
   const header = page.getByRole("banner");
-  const items = [
-    header.getByRole("link", { name: "Cash games" }),
-    header.getByRole("link", { name: "Leaderboard" }),
-    header.getByRole("button", { name: "Help" }),
-    account,
-  ];
+  const narrow = (page.viewportSize()?.width ?? 0) <= MENU_LINKS_MAX_PX;
+  const name = header.getByRole("link", { name: "TelcoinPoker" }).locator("span span");
+  await expect(name).toBeVisible();
+  await expect(name).toHaveText("TelcoinPoker");
+  const drawn = await name.evaluate((el) => ({ width: el.getBoundingClientRect().width, cut: el.scrollWidth - el.clientWidth, size: parseFloat(getComputedStyle(el).fontSize) }));
+  expect(drawn.size).toBeGreaterThanOrEqual(MIN_NAME_PX);
+  expect(drawn.width, "the whole name is drawn").toBeGreaterThan(drawn.size * 6);
+  expect(drawn.cut, "the name is not cut").toBeLessThanOrEqual(1);
+  const bar = [header.getByRole("link", { name: "Cash games" }), header.getByRole("link", { name: "Leaderboard" })];
+  if (narrow) for (const link of bar) await expect(link).toBeHidden();
+  const menuName = siteMenuName(page.viewportSize()?.width ?? 0);
+  const menu = header.getByRole("button", { name: menuName, exact: true });
+  await expect(menu).toHaveText(menuName, { useInnerText: true });
+  const items = [header.getByRole("link", { name: "TelcoinPoker" }), ...(narrow ? [] : bar), menu, account];
   const width = await page.evaluate(() => document.documentElement.clientWidth);
   expect(await page.evaluate(() => document.documentElement.scrollWidth), "no sideways scroll").toBeLessThanOrEqual(width);
   const middles: number[] = [];
@@ -283,21 +298,63 @@ async function asPlayer(page: Page): Promise<void> {
   playerCookies = await page.context().cookies();
 }
 
-for (const width of [360, 390, 1440]) {
+/** A picture of the header for a reader of the run: the top of the page. */
+async function pictureHeader(page: Page, path: string): Promise<void> {
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path, clip: { x: 0, y: 0, width: page.viewportSize()?.width ?? 0, height: 80 } });
+}
+
+// 521 and 601 are one pixel above the header's breakpoints, where each arrangement has the least room.
+for (const width of [360, 390, 520, 521, 601, 701, 1440]) {
   const isPhone = width < 700;
   const minHit = isPhone ? MIN_HIT_PX : 0;
+  // The menu check measures the whole page, and at 601 px the leaderboard's own column links are 37.5 px high. The header's items are still held to 44.
+  const pageMinHit = width === 601 ? 0 : minHit;
   test.describe(`the header at ${width} px`, () => {
     test.use({ viewport: { width, height: 844 }, hasTouch: isPhone });
-    test("shows four items to a visitor, and the Help menu opens inside the window", async ({ page }) => {
+    test("shows the name to a visitor on one row, and the Help menu opens inside the window", async ({ page }, testInfo) => {
       await page.goto("/leaderboard");
-      await expectFourInOneRow(page, page.getByTestId("header-sign-in"), minHit);
-      await expectMenuInWindow(page, page.getByRole("banner").getByRole("button", { name: "Help" }), "Check my setup", minHit);
+      await expectHeaderInOneRow(page, page.getByTestId("header-sign-in"), minHit);
+      await pictureHeader(page, testInfo.outputPath(`header-signed-out-${width}.png`));
+      const help = page.getByRole("banner").getByRole("button", { name: siteMenuName(width), exact: true });
+      // The closed menu shows the current page's mark only where it holds that page's link.
+      const mark = await help.evaluate((el) => getComputedStyle(el, "::after").content);
+      expect(mark !== "none", "the closed menu button is marked").toBe(width <= MENU_LINKS_MAX_PX);
+      await expectMenuInWindow(page, help, "Check my setup", pageMinHit);
+      if (width <= MENU_LINKS_MAX_PX) await expectMenuInWindow(page, help, "Leaderboard", pageMinHit);
     });
-    test("shows four items to a player, and the account menu opens inside the window", async ({ page }) => {
+    test("shows the name to a player on one row, and the account menu opens inside the window", async ({ page }, testInfo) => {
       await asPlayer(page);
       await page.goto("/leaderboard");
-      await expectFourInOneRow(page, page.getByTestId("header-account"), minHit);
-      await expectMenuInWindow(page, page.getByTestId("header-account"), "My public profile", minHit);
+      await expectHeaderInOneRow(page, page.getByTestId("header-account"), minHit);
+      await pictureHeader(page, testInfo.outputPath(`header-signed-in-${width}.png`));
+      await expectMenuInWindow(page, page.getByTestId("header-account"), "My public profile", pageMinHit);
+    });
+    if (width !== 360) return;
+    test("keeps one row with the longest username", async ({ page }, testInfo) => {
+      await signIn(page);
+      const longest = `${freshName()}_max`.padEnd(USERNAME_MAX_LENGTH, "x");
+      expect(longest).toHaveLength(USERNAME_MAX_LENGTH);
+      await createProfile(page, longest);
+      await page.goto("/leaderboard");
+      await expect(page.getByTestId("header-account")).toContainText(longest);
+      await expectHeaderInOneRow(page, page.getByTestId("header-account"), minHit);
+      await pictureHeader(page, testInfo.outputPath("header-longest-name-360.png"));
+    });
+    test("marks the current page inside the open menu", async ({ page }, testInfo) => {
+      await asPlayer(page);
+      await page.goto("/leaderboard");
+      const header = page.getByRole("banner");
+      await header.getByRole("button", { name: "Menu", exact: true }).click();
+      const links = header.getByRole("navigation", { name: "Main" }).getByRole("link");
+      await expect(links).toHaveText(["Cash games", "Leaderboard", "How to play", "Practice table", "Common questions", "Check my setup", "How it works", "Terms"]);
+      const current = header.getByRole("link", { name: "Leaderboard" });
+      await expect(current).toHaveAttribute("aria-current", "page");
+      await expect(current).toHaveCSS("box-shadow", /inset/);
+      await expect(header.getByRole("link", { name: "Cash games" })).not.toHaveAttribute("aria-current");
+      // The line between the site's pages and the help pages.
+      await expect(header.getByRole("listitem").filter({ hasText: "How to play" })).toHaveCSS("border-top-width", "1px");
+      await page.screenshot({ path: testInfo.outputPath("menu-open-360.png") });
     });
   });
 }

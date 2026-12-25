@@ -1,11 +1,11 @@
-// Brass is the one warm accent (docs/design/brand/README.md, "Color"). Outside the poker table it has four roles only:
-// the page's main action, the inlay that marks the current page or item, the focus ring, and a drawing of a table or
-// the lamp. A new use of brass fails here until it is listed with its role.
+// Brass is the one warm accent (docs/design/brand/README.md, "Color"). Outside the poker table it has five roles only:
+// the page's main action, the inlay that marks the current page or item, the focus ring, a drawing of a table or
+// the lamp, and the mark of the logo. A new use of brass fails here until it is listed with its role.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
-type Role = "primary" | "current" | "focus" | "drawing";
+type Role = "primary" | "current" | "focus" | "drawing" | "logo";
 
 const SRC = __dirname;
 /**
@@ -24,7 +24,10 @@ const ALLOWED_RULES: Readonly<Record<string, readonly { selector: string; role: 
     { selector: ".btn:hover", role: "primary" },
     { selector: ".skip-link:focus, .skip-link:focus-visible", role: "primary" },
   ],
-  "app/Header.module.css": [{ selector: ".link[aria-current]::after, .link[data-current]::after", role: "current" }],
+  "app/Header.module.css": [
+    { selector: ".link[aria-current]::after, .link[data-current]::after", role: "current" },
+    { selector: ".link[data-current-narrow]::after", role: "current" },
+  ],
   "components/account/FeltPanel.module.css": [{ selector: ".table", role: "drawing" }],
   "components/chat/Chat.module.css": [
     { selector: ".chat :focus-visible", role: "focus" },
@@ -48,8 +51,13 @@ const ALLOWED_RULES: Readonly<Record<string, readonly { selector: string; role: 
   "components/nav/NavMenu.module.css": [{ selector: '.item[aria-current]', role: "current" }],
 };
 
-/** Code files that draw with brass, beyond the excluded drawings. Their only possible role is `drawing`. */
-const DRAWN_IN_CODE: readonly string[] = ["components/table/Portrait.tsx"];
+/** Code files that use brass, beyond the excluded drawings, each with its role: the logo's mark, or a drawing. */
+const BRASS_IN_CODE: Readonly<Record<string, Extract<Role, "logo" | "drawing">>> = {
+  "app/BrandMark.tsx": "logo",
+  "components/table/Portrait.tsx": "drawing",
+};
+/** The one use of brass allowed in BrandMark.tsx: the fill of each of the mark's two paths. */
+const MARK_FILL = /<path fill="var\(--brass-\d+\)" d=\{MARK_(?:SHADE|LIGHT)\} \/>/g;
 
 const BRASS = /var\(\s*--brass-|#(?:e9b44c|f6d48a|efc266|c9963a|8f6a26)|rgba?\(\s*(?:233[\s,]+180[\s,]+76|246[\s,]+212[\s,]+138|239[\s,]+194[\s,]+102|201[\s,]+150[\s,]+58|143[\s,]+106[\s,]+38)(?!\d)/i;
 /** An outline that draws something: not `none` or `0`, and not only an offset or a width. */
@@ -109,7 +117,7 @@ const codeFound = FILES.filter(({ name }) => !name.endsWith(".css") && BRASS.tes
 
 const listed = (use: Use): boolean => (ALLOWED_RULES[use.file] ?? []).some((rule) => rule.selector === use.selector);
 
-describe("brass keeps to its four roles", () => {
+describe("brass keeps to its five roles", () => {
   it("is used in no rule that is not listed", () => {
     expect(cssFound.filter((use) => !listed(use)).map((use) => `${use.file} | ${use.selector} | ${use.declaration}`)).toEqual([]);
   });
@@ -134,7 +142,13 @@ describe("brass keeps to its four roles", () => {
     expect(aliases.map((use) => `${use.file} | ${use.selector} | ${use.declaration}`)).toEqual([]);
   });
 
-  it("is used in no code outside the listed drawings", () => {
-    expect([...codeFound].sort()).toEqual([...DRAWN_IN_CODE].sort());
+  it("is used in no code outside the logo and the listed drawings", () => {
+    expect([...codeFound].sort()).toEqual(Object.keys(BRASS_IN_CODE).sort());
+  });
+
+  it("is used in BrandMark.tsx only as the fill of the mark's two paths", () => {
+    const source = read(join(SRC, "app/BrandMark.tsx"));
+    expect(source.match(MARK_FILL)).toHaveLength(2);
+    expect(source.replace(MARK_FILL, "")).not.toMatch(BRASS);
   });
 });
