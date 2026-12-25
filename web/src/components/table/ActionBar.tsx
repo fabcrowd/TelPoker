@@ -1,7 +1,7 @@
 "use client";
 
 import { parseWeiString, type LegalView } from "@telcoinpoker/shared";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { balanceText, exactText, toDecimal, unitText } from "../../lib/table/amounts";
 import { isTyping } from "../../lib/table/typing";
 import { checkRaise, visibleActions } from "../../lib/table/actionBar";
@@ -29,6 +29,8 @@ export interface ActionBarProps {
   lockedText?: string | null;
   /** Why the table cannot hear a press right now: while set, nothing can be sent and the status line says this. */
   blocked?: string | null;
+  /** Shown in the status line while it has nothing else to say. */
+  tip?: ReactNode;
 }
 
 export const PENDING_TIMEOUT_MS = 20000;
@@ -39,7 +41,7 @@ const RAISE_FIELD_ID = "raise-amount";
 const SENT = " sent, waiting for the chain";
 
 /** Rendered only on the player's own turn. Fold, Check or Call and Raise keep fixed places (UI-DESIGN 5.4). */
-export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet = 0n, street = 0, smallBlind = 1n, bigBlind = 1n, refusal = null, refusalSeq = 0, lockedText = null, blocked = null }: ActionBarProps) {
+export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet = 0n, street = 0, smallBlind = 1n, bigBlind = 1n, refusal = null, refusalSeq = 0, lockedText = null, blocked = null, tip = null }: ActionBarProps) {
   const shown = visibleActions(legal);
   const min = legal.raiseMin === null ? 0n : BigInt(legal.raiseMin);
   const max = legal.raiseMax === null ? 0n : BigInt(legal.raiseMax);
@@ -207,7 +209,7 @@ export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet
           <p className="c-2" role="status" data-testid="act-note">
             The connection dropped. Press again if your action does not show.
           </p>
-        ) : null}
+        ) : tip}
       </div>
       {shown.includes("raise") ? (
         <div className="tp-sizing">

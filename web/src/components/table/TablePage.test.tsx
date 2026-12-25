@@ -136,6 +136,33 @@ describe("TablePage", () => {
     expect(screen.getByTestId("connection-state").dataset.state).toBe("wrong-network");
   });
 
+  const lastHand = { handId: "4", voided: false, board: [], rake: "0", uncalled: "0", seats: [{ seat: 1, bot: true, username: "bot_kay", folded: false, hole: null, committed: "1", payout: "400" }], pots: [{ amount: "400", winners: [{ seat: 1, amount: "400" }] }] };
+
+  it("shows nothing of the last hand on a table where nobody is seated", () => {
+    setup(base, tableState({ seats: [], status: "idle", lastResult: lastHand }), { result: lastHand });
+    render(<TablePage tableId={1} />);
+    expect(screen.getByTestId("turn-indicator").textContent).toBe("No one is seated yet.");
+    expect(screen.queryByTestId("result-line")).toBeNull();
+    expect(screen.getByTestId("table-view").querySelector(".tp-inlay.is-final")).toBeNull();
+    expect(screen.getByTestId("result-panel").dataset.hand).toBe("4");
+  });
+
+  it("keeps the last hand's result while somebody is still seated", () => {
+    setup(base, tableState({ lastResult: lastHand }), { result: lastHand });
+    render(<TablePage tableId={1} />);
+    expect(screen.getByTestId("turn-indicator").textContent).toBe("Hand complete.");
+    expect(screen.getByTestId("result-line")).toBeTruthy();
+  });
+
+  it("offers a practice hand beside the sign-in prompt to a visitor without a wallet, not on a phone", () => {
+    render(<TablePage tableId={1} />);
+    expect(screen.getByRole("link", { name: "Try a practice hand" }).getAttribute("href")).toBe("/practice");
+    cleanup();
+    setup(seated, tableState());
+    render(<TablePage tableId={1} />);
+    expect(screen.queryByRole("link", { name: "Try a practice hand" })).toBeNull();
+  });
+
   it("keeps the hand number, pot, turn line and wallet balances readable by test id", async () => {
     setup({ ...seated, wallet: 12345678901234567890n, lobby: 5n * 10n ** 18n }, tableState());
     render(<TablePage tableId={1} />);

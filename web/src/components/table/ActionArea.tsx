@@ -13,8 +13,11 @@ import { useLocalNow } from "../../lib/table/useLocalNow";
 import { ActionBar, PENDING_TIMEOUT_MS } from "./ActionBar";
 import { useMediaQuery, useWindowAtLeast } from "./BarStatus";
 import { BotTag, withBotTags } from "../BotTag";
+import { AloneAtTable } from "./AloneAtTable";
 import styles from "./Table.module.css";
+import { Term } from "./Term";
 import { useClockLow, useTurnClock } from "./turnClock";
+import { TurnHint, type TurnHintProps } from "./TurnHint";
 
 export interface ActionAreaProps {
   state: PublicTableState;
@@ -46,6 +49,9 @@ export interface ActionAreaProps {
   afterHand?: ReactNode;
   /** The units for the amounts to read (to win, the result). What is sent, typed or pressed stays in TEL. */
   units?: TableSettings["units"];
+  /** The "Explain my options" setting: a hint on my turn. A phone has no free line for it, so there a "?" opens it. */
+  explain?: boolean;
+  onHideTips?: () => void;
   /** `shown` is the (hand, turn seq) this action bar was rendered for; the handler refuses a click whose turn is no longer the raw one. False means nothing was sent. */
   onAct: (action: 0 | 1 | 2 | 3, amount: bigint, shown: { handId: string; seq: number }, queued?: boolean) => boolean | void | Promise<boolean | void>;
 }
@@ -82,8 +88,13 @@ function RunningClockBar({ deadlineMs, totalMs }: { deadlineMs: number; totalMs:
   return <div className={`${styles.clockBar} ${styles.running} ${low ? styles.low : ""}`} style={clock} data-testid="clock-bar" aria-hidden="true" />;
 }
 
+/** The turn hint with the turn's own clock: from two thirds of the way on it says what a timeout does. */
+function LiveTurnHint({ deadlineMs, totalMs, ...hint }: Omit<TurnHintProps, "timeLow"> & { deadlineMs: number; totalMs: number }) {
+  return <TurnHint {...hint} timeLow={useClockLow(deadlineMs, totalMs / 3)} />;
+}
+
 /** The bottom band: the turn line, the clock bar and, on the player's own turn only, the action bar. Its height never changes. */
-export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal = null, refusalSeq = 0, blocked = null, log = null, ownHandName = null, onHandRanks, resultShowing = false, resultVoided = false, result = null, afterHand = null, units = "tel", onAct }: ActionAreaProps) {
+export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal = null, refusalSeq = 0, blocked = null, log = null, ownHandName = null, onHandRanks, resultShowing = false, resultVoided = false, result = null, afterHand = null, units = "tel", explain = false, onHideTips = () => undefined, onAct }: ActionAreaProps) {
   const hand = state.hand;
   const turn = hand?.turn ?? null;
   const mine = turn !== null && mySeat === turn.seat;
@@ -194,6 +205,14 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
   const lastResult = result ?? state.lastResult;
   const summary = resultShowing && !turn && me !== undefined && lastResult && (hand === null || hand.handId === lastResult.handId) ? handSummary(lastResult, resultSeatOf(lastResult, me.username), shownAmount) : null;
   const betweenHands = resultShowing && !turn && me !== undefined;
+  // Nobody else is seated or buying in, and no hand runs: a wait that will not end by itself.
+  const alone = me !== undefined && hand === null && (state.status === "idle" || state.status === "running") && !cannotCover && state.seats.every((s) => s.seat === mySeat) && !state.pending.some((p) => p.kind === "buyIn" && p.seat !== mySeat);
+  const aloneBlock = alone ? <AloneAtTable tableId={state.table} botTable={(state.bots?.max ?? state.houseBots) > 0} /> : null;
+  // My turn with nothing sent yet.
+  const hintFor = (form: NonNullable<TurnHintProps["form"]>): ReactNode =>
+    explain && mine && turn && hand && !received && !autoChoice && !(sentLock && sentLock.key === `${hand.handId}:${turn.seq}`) ? (
+      <LiveTurnHint key={turnDeadlineMs(turn)} deadlineMs={turnDeadlineMs(turn)} totalMs={state.rules.actionSeconds * 1000} legal={turn.legal} stack={stack} betToMatch={parseWeiString(hand.betToMatch)} amount={unitText} enabled onHide={onHideTips} form={form} />
+    ) : null;
   const yourHand = ownHandName !== null || callWei !== null ? (
     <div className={styles.yourHand} data-testid="your-hand">
       <div className={styles.bandTitle}>Your hand</div>
@@ -204,9 +223,9 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
       )}
       {callWei !== null ? (
         <dl className={styles.oddsList}>
-          <dt>To call</dt>
+          <dt><Term id="to-call">To call</Term></dt>
           <dd data-testid="to-call" title={units === "bb" ? `${exactLabel(callWei)} to win ${exactLabel(potWei)}` : undefined}>{shownAmount(callWei)} to win {shownAmount(potWei)}</dd>
-          <dt>Pot odds</dt>
+          <dt><Term id="pot-odds" hit="up">Pot odds</Term></dt>
           <dd data-testid="pot-odds">{potOddsPercent(callWei, potWei) ?? "-"}</dd>
         </dl>
       ) : null}
@@ -217,11 +236,11 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
     <footer ref={bandRef} className={styles.actionArea} data-testid="action-band" data-seated={me !== undefined ? "true" : undefined} data-my-turn={mine ? "true" : "false"} data-log={portrait ? "none" : band.mode} data-portrait={portrait ? "true" : undefined}>
       <ClockBar deadlineMs={mine && turn && !received ? turnDeadlineMs(turn) : null} totalMs={state.rules.actionSeconds * 1000} />
       {column ? (
-        <aside className={styles.bandLeft} data-testid="queue-column">
+        <aside className={styles.bandLeft} data-testid="queue-column" aria-label="Your turn queue">
           {dealtIn && !resultShowing && hand.stage === "betting" ? (
             <>
               <div className={styles.bandTitle}>Queue for your turn</div>
-              {waiting ? preBlock : <p className="t-small c-3">{mine ? "It is your turn." : "Available while you wait for your turn."}</p>}
+              {waiting ? preBlock : (hintFor("block") ??<p className="t-small c-3">{mine ? "It is your turn." : "Available while you wait for your turn."}</p>)}
             </>
           ) : null}
         </aside>
@@ -232,7 +251,9 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
         {/* On my turn the plate says it already: the line stays for screen readers, and the action bar's status line takes its place.
             On a phone the lit seat says whose turn it is, so only a stack that cannot play is said in words. */}
         <p className={mine || (portrait && !(cannotCover && !betweenHands)) ? "sr-only" : styles.turnLine} data-testid="turn-indicator" data-seat={turn ? turn.seat : ""}>
-          {resultShowing && !turn
+          {hand === null && state.seats.length === 0
+            ? "No one is seated yet."
+            : resultShowing && !turn
             ? resultVoided
               ? "Hand voided. Every chip was returned."
               : "Hand complete."
@@ -251,7 +272,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
               ? STAGE_TEXT[hand.stage]
               : "Waiting for the next hand."}
         </p>
-        {portrait && dealtIn && !betweenHands ? <div className={styles.handLine}>{yourHand}</div> : !column && dealtIn ? yourHand : null}
+        {portrait && dealtIn && !betweenHands ? <div className={styles.handLine}>{yourHand}{hintFor("help")}</div> : !column && dealtIn ? yourHand : null}
         {mine && turn && hand ? (
           <ActionBar
             key={`${hand.handId}:${turn.seq}`}
@@ -266,6 +287,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
             refusal={refusal}
             refusalSeq={refusalSeq}
             blocked={blocked}
+            tip={column || portrait ? null : hintFor("line")}
             lockedText={autoChoice && blocked === null ? `${autoChoice.label} sent (queued), waiting for the chain` : sentLock && sentLock.key === `${hand.handId}:${turn.seq}` ? sentLock.text : received ? RECEIVED_TEXT : null}
           />
         ) : (
@@ -274,16 +296,16 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
               <div className={styles.handSummary} data-testid="hand-summary">
                 {summary ? <p className={styles.handTitle}>{withBotTags(summary)}</p> : null}
                 {afterHand}
-                {state.status !== "running" ? null : <p className="t-small c-2">{cannotCoverFee(me.stack, state.rules) && hand === null ? STACK_UNDER_FEE_TEXT : "Next hand starts shortly"}</p>}
+                {aloneBlock ?? (state.status !== "running" ? null : <p className="t-small c-2">{cannotCoverFee(me.stack, state.rules) && hand === null ? STACK_UNDER_FEE_TEXT : "Next hand starts shortly"}</p>)}
               </div>
             ) : (
-              prompt ?? (mySeat === null ? hint : portrait && !turn && !cannotCover ? <span aria-hidden="true">{hand ? STAGE_TEXT[hand.stage] : "Waiting for the next hand."}</span> : null)
+              prompt ?? (mySeat === null ? hint : (aloneBlock ?? (portrait && !turn && !cannotCover ? <span aria-hidden="true">{hand ? STAGE_TEXT[hand.stage] : "Waiting for the next hand."}</span> : null)))
             )}
             {waiting && !column ? preBlock : null}
           </div>
         )}
       </div>
-      {column ? <aside className={styles.bandRight}>{dealtIn ? yourHand : null}</aside> : null}
+      {column ? <aside className={styles.bandRight} aria-label="Your hand">{dealtIn ? yourHand : null}</aside> : null}
     </footer>
   );
 }

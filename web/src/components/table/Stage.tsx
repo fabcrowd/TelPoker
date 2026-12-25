@@ -25,13 +25,15 @@ import { bettingClosed } from "../../lib/table/runout";
 import { cardsOnTable, holeDealt, isMucked, type TableCards } from "../../lib/table/shownCards";
 import { SeatView } from "./SeatView";
 import { LOW_CLOCK_MS } from "./turnClock";
-import { withBotTags } from "../BotTag";
+import { ResultLine } from "./ResultLine";
 import type { ChatMessageView } from "@telcoinpoker/shared";
 import chatStyles from "../chat/Chat.module.css";
 import { FeltChat, type GlanceProps } from "../chat/ChatGlance";
 import { SpeechBubble } from "../chat/SpeechBubble";
 import styles from "./Table.module.css";
 
+/** The felt's inner width on the narrow stage: the result box may grow to it when the name's room is used up. */
+const PORT_RESULT_W = 300;
 const EMPTY_TRACKER = emptyTracker();
 const POT_STEP_MS = 1040;
 const FAN = ["-6deg", "5deg"];
@@ -238,7 +240,7 @@ export function Stage(props: StageProps) {
           ) : null}
         </div>
         {lines.length > 0 || (settled && props.showReceiptChip && props.onOpenReceipt) ? (
-          <div className={`${styles.pos} ${styles.resultLines}`} style={{ left: rowPlan.box.x + rowPlan.box.w / 2, top: rowPlan.box.y, maxWidth: rowPlan.box.w }} data-testid="result-line" role="status">
+          <div className={`${styles.pos} ${styles.resultLines}`} style={{ left: rowPlan.box.x + rowPlan.box.w / 2, top: rowPlan.box.y, maxWidth: layoutName === "port" ? PORT_RESULT_W : rowPlan.box.w }} data-testid="result-line" role="status">
             {(() => {
               const shown = lines.slice(0, Math.min(linesShown, rowPlan.shown));
               const more = rowPlan.more > 0 && linesShown >= rowPlan.shown ? rowPlan.more : 0;
@@ -250,7 +252,11 @@ export function Stage(props: StageProps) {
               const rows = shown.length > 0 ? shown : [null];
               return rows.map((line, i) => (
                 <div key={line ?? "none"} className={styles.resultRow}>
-                  {line !== null ? <p className="a-rise" title={telLines[lines.indexOf(line)]}>{withBotTags(line)}</p> : null}
+                  {line !== null ? (
+                    <p className={`a-rise ${styles.winLine}`} title={telLines[lines.indexOf(line)]}>
+                      <ResultLine line={line} />
+                    </p>
+                  ) : null}
                   {i === rows.length - 1 && more > 0 ? <span className={styles.moreLines}>+{more} more</span> : null}
                   {i === rows.length - 1 ? receipt : null}
                 </div>

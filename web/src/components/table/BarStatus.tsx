@@ -8,6 +8,7 @@ import { keyChip } from "../../lib/table/topBarInfo";
 import { CountryFlag } from "../CountryFlag";
 import { BotTag } from "../BotTag";
 import styles from "./Table.module.css";
+import { Term } from "./Term";
 
 /** Width from which the key chip shows its full text; below it the short form shows. Exactly one form is rendered. */
 export const KEY_CHIP_WIDE_PX = 1600;
@@ -78,13 +79,16 @@ export function BarStatus({ me, lobby, decision = null, keyExpiry = null, nowSec
           </button>
         ) : (
           <span className={`${styles.keyChip} ${chip.tone === "amber" ? styles.keyChipAmber : ""}`} data-testid="key-chip" data-tone={chip.tone} title={chip.text} aria-label={chip.text}>
-            {wide ? chip.text : chip.short}
+            <Term id="session-key">{wide ? chip.text : chip.short}</Term>
           </span>
         )
       ) : null}
       {lobby !== null ? (
         <span className={`tp-balance ${styles.lobbyBalance}`} title="Lobby balance" data-testid="topbar-lobby-balance">
-          {unitText(lobby)} <span className="unit">{unitName()} lobby</span>
+          {unitText(lobby)}{" "}
+          <span className="unit">
+            <Term id="lobby-balance">{unitName()} lobby</Term>
+          </span>
         </span>
       ) : null}
     </>

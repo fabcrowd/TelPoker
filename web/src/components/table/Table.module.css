@@ -161,6 +161,34 @@
 .cardText svg { width: 0.95em; height: 0.95em; fill: currentColor; }
 .handLine { min-width: 0; }
 
+/* The turn hint: a block in the left column, or one line in the action bar's message line. */
+.tip { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; font-size: 13px; line-height: 1.35; }
+.tipLine { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 13px; }
+.tip p, .tipLine p { margin: 0; }
+/* The press area is 44 px and reaches up, away from the sizing row and the buttons under it. */
+.tipHide { position: relative; flex: none; margin: 0; padding: 0; border: 0; background: none; font-size: 12px; line-height: 20px; text-decoration: underline; cursor: pointer; }
+.tipHide::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 44px; }
+.tipHide:focus-visible { outline: 2px solid var(--brass-300); outline-offset: 2px; }
+
+/* The hint in the phone's "?" popover (Term.tsx): Hide tips under the sentence, with a whole 44 px of its own. */
+.tipPop { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.tipPop .tipHide { min-height: 44px; }
+.tipPop .tipHide::after { display: none; }
+
+/* Alone at the table: the reason, the invite and the way to a table with bots. */
+.alone { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; }
+.alone p { margin: 0; }
+.aloneActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; }
+.aloneActions > button:global(.tp-btn) { min-height: 44px; }
+.aloneActions > a { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* While the page loads: the top bar's strip and the felt's outline. */
+.loading { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; }
+.loadingPage { grid-column: 1 / -1; grid-row: 1 / -1; grid-template-rows: 56px minmax(0, 1fr); }
+.loadingBar { background: var(--ink-850); border-bottom: 1px solid var(--line); }
+.loadingRoom { display: flex; align-items: center; justify-content: center; min-height: 0; padding: 24px; }
+.loadingFelt { width: min(100%, 860px); aspect-ratio: 2 / 1; max-height: 100%; border-radius: 999px; border: 1px solid var(--line-strong); }
+
 /* ---------- Which hand wins: the Help tab and the lobby's common questions, so it sets its own text sizes (lamplight.css is the table's) ---------- */
 .ranks { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .ranks h2 { margin: 0; }
@@ -173,6 +201,13 @@
 .rankHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; color: var(--text); }
 .rankCards { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .rankNow { font-size: 12px; font-weight: 750; color: var(--brass-300); }
+/* On a page of its own (/learn): body size, and on a wide screen each hand's words stand beside its cards. */
+.ranks.ranksPage .rankList, .ranks.ranksPage .rankText { font-size: 15px; }
+.ranksPage .rankCards { gap: 10px; }
+@media (min-width: 900px) {
+  .ranksPage .rankRow { display: grid; grid-template-columns: 390px minmax(0, 1fr); gap: 12px; align-items: baseline; }
+  .ranksPage .rankHead strong { min-width: 132px; }
+}
 .invite { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; padding: 16px; }
 .invite h2, .invite p { margin: 0; }
 .inviteByHand { display: flex; flex-direction: column; gap: 4px; align-self: stretch; }
@@ -212,8 +247,12 @@
 .exit { display: flex; flex-direction: column; gap: 4px; }
 .txRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .settingRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; font-size: 14px; }
-.settingRow .tp-seg { flex-wrap: wrap; justify-content: flex-end; }
-.settingRow .tp-seg > * { min-height: 36px; padding: 0 10px; font-size: 13px; cursor: pointer; }
+/* A control shares its row among its options, and goes under its label only as a whole. */
+.settingRow .tp-seg { display: flex; flex: 1 0 auto; max-width: 100%; min-width: 0; }
+.settingRow .tp-seg > * { flex: 1 1 0; justify-content: center; min-width: 0; min-height: 36px; padding: 0 4px; font-size: 13px; line-height: 1.2; text-align: center; cursor: pointer; }
+@media (max-width: 1100px) {
+  .settingRow .tp-seg > * { min-height: 44px; }
+}
 .receiptCards { display: flex; gap: 4px; --card-w: 32px; flex-wrap: wrap; }
 .receiptTable { width: 100%; font-size: 13px; border-collapse: collapse; }
 .receiptTable th { text-align: left; font-size: 12px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; padding: 4px 6px; }
@@ -288,6 +327,12 @@
 .receiptInRow::after { content: ""; position: absolute; left: -8px; right: -8px; top: 50%; height: calc(44px / var(--fit, 1)); translate: 0 -50%; }
 /* The box ends before the cards revealed at the side seats (RESULT_MAX_W), so a longer line ends in an ellipsis; the action area has it whole. */
 .resultLines p { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The parts of a line (ResultLine.tsx): the hand's words go first, then the name's end; the amount is never cut. */
+.winLine { display: flex; justify-content: center; align-items: center; }
+.winName { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.winLong { min-width: 5ch; }
+.winAmount { flex: none; white-space: pre; }
+.winTail { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
 /* Its room is remainingPotsBox in lib/table/layout.ts. */
 .potChips { translate: none; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-variant-numeric: tabular-nums lining-nums; }
 .potChips > span { font-size: max(12px, min(14px, calc(12px / var(--fit, 1)))); white-space: nowrap; }
@@ -393,6 +438,17 @@
   .handLine .handTitle.handNameButton { overflow-x: clip; overflow-y: visible; }
   .handLine .handNameButton::after { top: auto; bottom: -6px; translate: none; }
   .actionMain:has(.handNameButton) :global(.tp-actstatus:empty) { pointer-events: none; }
+  /* The same for a term in the hand's line (Term.tsx). */
+  .handLine:has([data-term]) { overflow: visible; }
+  .actionMain:has(.handLine [data-term]) :global(.tp-actstatus:empty) { pointer-events: none; }
+  /* The "?" ends the hand's line. When the line is short of room, the pot odds' words give way first. */
+  .handLine:has([data-term="help"]) { display: flex; align-items: center; gap: 10px; }
+  .handLine:has([data-term="help"]) .yourHand { flex: 1; min-width: 0; }
+  .handLine:has([data-term="help"]) .oddsList { flex: 0 1000 auto; min-width: 0; }
+  .handLine:has([data-term="help"]) .oddsList dt { min-width: 3ch; }
+  .handLine:has([data-term="help"]) .oddsList dt button { max-width: 100%; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
+  .signInBar > a[href="/login"] { position: relative; }
+  .signInBar > a[href="/login"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -3px; height: 44px; }
   /* A message of the action bar stands in the same line. */
   .actionMain:has(:global(.tp-actstatus) > *) .handLine { visibility: hidden; }
   /* The queue stands where the buttons of the player's turn will be. */
@@ -432,10 +488,17 @@
      and the menu's Help tab has the list. */
   .handLine .handNameButton { pointer-events: none; text-decoration: none; }
   .handLine .handNameButton::after { display: none; }
+  /* The "?" adds no height to the name's 16 px line: the sizing row under it has none to give. Its press area stops at that row. */
+  .handLine > :has(> [data-term="help"]) { display: flex; margin-block: -2px; }
+  .handLine [data-term="help"]::after { bottom: -2px; }
 }
 /* The smallest phones on their side. No room in the bar for the link (the menu's Help tab says the same) ... */
 @media (max-width: 619px) and (max-height: 500px) and (orientation: landscape) {
   .howLink { display: none; }
+}
+/* The upright phone's bar: the link's press area reaches up from the bar's bottom edge, off the chat line under the bar. */
+@media (max-width: 760px) and (orientation: portrait) {
+  .notes .howLink::after { top: auto; bottom: -5px; translate: none; }
 }
 /* ... nor in the column for the pot odds: with them the second row of presets is cut. */
 @media (max-width: 999px) and (max-height: 339px) and (orientation: landscape) {

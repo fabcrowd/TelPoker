@@ -2,6 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { handName } from "../../lib/table/handName";
 import { HAND_RANKS, HandRanks } from "./HandRanks";
+import styles from "./Table.module.css";
 
 afterEach(cleanup);
 
@@ -48,6 +49,27 @@ describe("which hand wins", () => {
     expect(details.open).toBe(false);
     expect(details.querySelector("summary")?.contains(screen.getByRole("heading", { name: "Which hand wins" }))).toBe(true);
     for (const row of rows()) expect(details.contains(row)).toBe(true);
+  });
+
+  it.each([
+    ["panel", false, [styles.ranks, styles.ranksPanel, "tp-panel"]],
+    ["plain", true, [styles.ranks]],
+  ])("is unchanged without the size prop (%s)", (_name, plain, classes) => {
+    render(<HandRanks plain={plain} />);
+    const section = screen.getByTestId("hand-ranks");
+    expect([...section.classList].sort()).toEqual([...classes].sort());
+    expect(section.getAttribute("aria-label")).toBe("Which hand wins");
+  });
+
+  it("is set larger on a page of its own, with no heading or name of its own", () => {
+    render(<HandRanks size="page" />);
+    const section = screen.getByTestId("hand-ranks");
+    expect(section.classList.contains(styles.ranksPage!)).toBe(true);
+    expect(section.classList.contains("tp-panel")).toBe(false);
+    expect(section.hasAttribute("aria-label")).toBe(false);
+    expect(section.querySelector("details")).toBeNull();
+    expect(screen.queryByRole("heading")).toBeNull();
+    expect(rows()).toHaveLength(10);
   });
 
   it("draws no panel where it stands inside another block", () => {

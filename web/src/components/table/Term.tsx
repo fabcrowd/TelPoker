@@ -1,0 +1,122 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import styles from "./Term.module.css";
+import { anchorOf, TERMS, type TermId } from "./terms";
+
+const GAP = 6;
+const EDGE = 8;
+
+export interface DisclosureProps {
+  /** Names the button for the stylesheet. */
+  name: string;
+  /** The button's own words or mark. */
+  children: ReactNode;
+  /** What the popover says; rendered only while it is open. */
+  body: ReactNode;
+  /** The accessible name, where the button's words are only a mark. */
+  label?: string;
+  className?: string;
+  /** Where the 44 px press area reaches, when what stands above or below the word must keep its own presses. */
+  hit?: "up" | "down";
+  /** The popover stands over the button, not under it. */
+  above?: boolean;
+}
+
+export interface TermProps {
+  id: TermId;
+  /** The words as they stand on the page: they stay as they are and become pressable. */
+  children: ReactNode;
+  hit?: "up" | "down";
+}
+
+/** A word with a dotted underline that opens a short explanation, with a link to the page that says more. */
+export function Term({ id, children, hit }: TermProps) {
+  return (
+    <Disclosure
+      name={id}
+      hit={hit}
+      body={
+        <>
+          {TERMS[id]}{" "}
+          {/* A new tab: leaving the table page would take a seated player offline. */}
+          <Link href={`/learn#${anchorOf(id)}`} className={styles.more} target="_blank" rel="noopener">
+            More <span className="sr-only">(opens in a new tab)</span>
+          </Link>
+        </>
+      }
+    >
+      {children}
+    </Disclosure>
+  );
+}
+
+/** A button that opens a short popover beside it. The popover is fixed, so no clipping parent cuts it. */
+export function Disclosure({ name, children, body, label, className, hit, above = false }: DisclosureProps) {
+  const [open, setOpen] = useState(false);
+  const [place, setPlace] = useState<CSSProperties>({});
+  const button = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLSpanElement>(null);
+  const popId = useId();
+
+  useLayoutEffect(() => {
+    if (!open || !button.current || !pop.current) return;
+    const word = button.current.getBoundingClientRect();
+    const box = pop.current.getBoundingClientRect();
+    const left = Math.max(EDGE, Math.min(word.left, window.innerWidth - box.width - EDGE));
+    const under = word.bottom + GAP;
+    const top = above || under + box.height > window.innerHeight - EDGE ? Math.max(EDGE, word.top - box.height - GAP) : under;
+    setPlace({ left, top });
+  }, [open, above]);
+
+  // The place was measured once, so a window or a list that moves under it closes it.
+  useEffect(() => {
+    if (!open) return;
+    const close = (): void => setOpen(false);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", close, true);
+    };
+  }, [open]);
+
+  return (
+    <span
+      className={styles.wrap}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !open) return;
+        // The drawer also closes on Escape: this press is the popover's.
+        event.stopPropagation();
+        setOpen(false);
+        button.current?.focus();
+      }}
+    >
+      <button
+        ref={button}
+        type="button"
+        className={className ?? styles.term}
+        data-term={name}
+        data-hit={hit}
+        aria-label={label}
+        aria-expanded={open}
+        aria-controls={popId}
+        onClick={(event) => {
+          // Some browsers give a clicked button no focus, and then leaving it could never close the popover.
+          event.currentTarget.focus();
+          setOpen(!open);
+        }}
+      >
+        {children}
+      </button>
+      {/* Empty while closed, so the words around it read as before. */}
+      <span ref={pop} id={popId} className={styles.pop} style={place} hidden={!open} tabIndex={-1}>
+        {open ? body : null}
+      </span>
+    </span>
+  );
+}

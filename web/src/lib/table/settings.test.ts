@@ -115,6 +115,12 @@ describe("parseSettings", () => {
     expect(parseSettings(JSON.stringify({ keepAwake: false })).keepAwake).toBe(false);
   });
 
+  it("explains my options unless that was switched off, also for a value stored before the field existed", () => {
+    expect(DEFAULT_SETTINGS.explainOptions).toBe(true);
+    expect(parseSettings(JSON.stringify({ felt: "blue" })).explainOptions).toBe(true);
+    expect(parseSettings(JSON.stringify({ explainOptions: false })).explainOptions).toBe(false);
+  });
+
   it("asks about my cards after a hand unless a choice was stored", () => {
     expect(DEFAULT_SETTINGS.afterHand).toBe("ask");
     for (const afterHand of ["ask", "muck", "show"]) expect(parseSettings(JSON.stringify({ afterHand })).afterHand).toBe(afterHand);
