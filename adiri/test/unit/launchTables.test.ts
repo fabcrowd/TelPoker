@@ -245,6 +245,7 @@ describe("the env files", () => {
       TELCOIN_NETWORK: "adiri", TABLE_IDS: "1,2,3,4,5,6,7,8", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), COMPLIANCE_REGISTRY_ADDRESS: addr(1),
       RELAYER_PRIVATE_KEY: key("relayer"), TABLE_RPC_URL: rpcUrlFor("real"), RELAYER_MIN_BALANCE_WEI: String(low),
       FAUCET_PRIVATE_KEY: key("faucet"), FAUCET_CLAIM_WEI: "1000000000000000000", HOUSE_BOTS: byBotTable((n) => botAddress(n)),
+      WS_MAX_CONNECTIONS_PER_IP: "40",
     });
     expect(parseEnvFile(readFileSync(botsOut, "utf8"))).toEqual({
       TELCOIN_NETWORK: "adiri", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), TABLE_RPC_URL: rpcUrlFor("real"),

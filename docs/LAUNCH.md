@@ -104,7 +104,7 @@ The server file now also holds:
 
 `infra/docker-compose.yml` passes the server only the names it lists. `FAUCET_PRIVATE_KEY`, `FAUCET_CLAIM_WEI` and `HOUSE_BOTS` must be listed there before the hosted server sees them.
 
-Set `WS_MAX_CONNECTIONS_PER_IP=40` in `infra/.env` too. The server allows 20 WebSocket connections per address by default, and the twenty bots connect from one address, so they would use all of it.
+The server file also sets `WS_MAX_CONNECTIONS_PER_IP` to 20 plus the number of bots (40 for twenty bots), and it must reach `infra/.env` with the other values. The server allows 20 WebSocket connections per address by default, and the twenty bots connect from one address, so they would use all of it.
 
 The bots file is for the bot process only. It holds `TELCOIN_NETWORK`, `HAND_LEDGER_ADDRESS`, `PLAYER_VAULT_ADDRESS`, `TABLE_RPC_URL`, `BOT_API_ORIGIN`, `BOT_WEB_ORIGIN` and `HOUSE_BOT_KEYS` (secret; the same shape as `HOUSE_BOTS`, with private keys in place of addresses).
 

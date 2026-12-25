@@ -38,14 +38,19 @@ export class SettledHands {
   }
 }
 
-/** The free seats that cannot be bought now, once each: held for a player, or with a buy-in in flight. */
-function heldSeats({ seats, holds = [], pending }: PublicTableState): NonNullable<LobbyTableView["held"]> {
+/** The free seats that cannot be bought now, once each: held for a player, with a buy-in in flight, or kept for a house bot (no name). */
+function heldSeats({ seats, holds = [], pending, bots }: PublicTableState): NonNullable<LobbyTableView["held"]> {
   const taken = new Set(seats.map((s) => s.seat));
   const held: NonNullable<LobbyTableView["held"]> = [];
   for (const { kind, seat, username } of [...holds.map((h) => ({ ...h, kind: "buyIn" as const })), ...pending]) {
     if (kind !== "buyIn" || seat === null || taken.has(seat)) continue;
     taken.add(seat);
     held.push({ seat, username });
+  }
+  for (const seat of bots?.seats ?? []) {
+    if (taken.has(seat)) continue;
+    taken.add(seat);
+    held.push({ seat, username: "" });
   }
   return held;
 }

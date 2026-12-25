@@ -284,6 +284,7 @@ describe("the server's env file", () => {
       RELAYER_PRIVATE_KEY: key, TABLE_RPC_URL: rpcUrlFor("real"), RELAYER_MIN_BALANCE_WEI: String(config.funding.relayerLowWei),
       FAUCET_PRIVATE_KEY: loadLaunchKey(target.keyDir, "faucet"), FAUCET_CLAIM_WEI: "1000000000000000000",
       HOUSE_BOTS: `1:${[1, 2, 3, 4, 5].map((n) => addressOf(loadLaunchKey(target.keyDir, `bot-${n}`))).join(",")}`,
+      WS_MAX_CONNECTIONS_PER_IP: "25",
     });
     expect(lines.join("\n")).not.toContain(key.slice(2));
     expect(() => writeServerEnv(target, out, 1n)).toThrow(/refusing to overwrite/);
