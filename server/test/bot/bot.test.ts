@@ -1,11 +1,14 @@
 // The bot process plays the cards the server sent it: everything outside the bot is replaced, the strategy is real.
-import type { ServerMessage } from "@telcoinpoker/shared";
-import { generatePrivateKey } from "viem/accounts";
+import { mulberry, type ServerMessage } from "@telcoinpoker/shared";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChannelConfig } from "../../src/bot/channel";
 import { createHouseBot } from "../../src/bot/bot";
 import { parseBotEnv, type BotSpec } from "../../src/bot/env";
 import { createLogger } from "../../src/bot/log";
+import { PERSONAS, personaFor } from "../../src/bot/persona";
+import { chooseTurn } from "../../src/bot/strategy";
+import { thinkTime } from "../../src/bot/timing";
 import { Table } from "./handTable";
 
 const wire = vi.hoisted(() => ({ receive: null as null | ((m: unknown) => void), sent: [] as { type: string; action?: number }[], end: () => undefined as void }));
@@ -367,6 +370,55 @@ describe("the cards of the bot process", () => {
       expect(action).toBe(0);
       expect(logs).toContain("has not received its cards");
       await stop();
+    }
+  });
+});
+
+// The statistics of botStats.test.ts hold for the running bots only if a bot made as the process makes it uses both.
+describe("a house bot's own personality and pace", () => {
+  it("plays through its address's strategy and waits its thinking time, with no option set", async () => {
+    // The first fixed key whose bot is not the default tight-aggressive type, so that a bot playing the default shows.
+    let key = "0x" as `0x${string}`;
+    for (let i = 1; key === "0x"; i++) {
+      const candidate = `0x${i.toString(16).padStart(64, "0")}` as const;
+      if (personaFor(privateKeyToAccount(candidate).address).name === "station") key = candidate;
+    }
+    const persona = personaFor(privateKeyToAccount(key).address);
+    const state = new Table([6_000n, 6_000n], [0, 1, 2, 3, 4]).view();
+    const turn = state.hand!.turn!;
+    const SEED = 5;
+    const rng = mulberry(SEED);
+    const expected = chooseTurn(state, turn.seat, ACES, rng, undefined, persona);
+    const waitMs = thinkTime(expected.turn, rng, persona.tempo);
+    expect(expected.move).not.toEqual(chooseTurn(state, turn.seat, ACES, mulberry(SEED), undefined, PERSONAS.tag).move);
+
+    wire.receive = null;
+    wire.sent.length = 0;
+    const env = parseBotEnv({
+      HOUSE_BOT_KEYS: `1:${key}`, TELCOIN_NETWORK: "adiri", BOT_API_ORIGIN: "http://127.0.0.1:1", BOT_WEB_ORIGIN: "http://127.0.0.1:2",
+      HAND_LEDGER_ADDRESS: "0x00000000000000000000000000000000000000a1", PLAYER_VAULT_ADDRESS: "0x00000000000000000000000000000000000000a2",
+    });
+    const bot = createHouseBot({ env, spec: env.bots[0] as BotSpec, index: 0, botNames: new Set(), log: createLogger(() => undefined), options: { tickMs: 60_000 } });
+    const random = vi.spyOn(Math, "random").mockImplementation(mulberry(SEED));
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    try {
+      bot.start();
+      await vi.waitFor(() => expect(wire.receive).not.toBeNull());
+      deliver(hole("1"));
+      const from = Date.now();
+      deliver({ type: "state", state });
+      stop = async () => {
+        deliver({ type: "state", state: { ...state, hand: null, seats: [] } });
+        await bot.stop();
+      };
+      await vi.waitFor(() => expect(actions()).toHaveLength(1), 15_000);
+      expect(actions()[0]).toMatchObject({ action: expected.move.action, amount: String(expected.move.amount) });
+      expect(timers.mock.calls.map((call) => call[1])).toContain(waitMs);
+      // A timer may fire a few milliseconds early.
+      expect(Date.now() - from).toBeGreaterThanOrEqual(waitMs - 50);
+    } finally {
+      random.mockRestore();
+      timers.mockRestore();
     }
   });
 });

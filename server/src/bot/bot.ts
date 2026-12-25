@@ -18,15 +18,15 @@ import {
   viewTable,
   type TableView,
 } from "./rules";
+import { personaFor } from "./persona";
 import { createSigner, newPlayerSeed, newSessionKey, type Signer } from "./signer";
-import { chooseMove } from "./strategy";
+import { chooseTurn, type Move } from "./strategy";
+import { thinkTime, type TurnInfo } from "./timing";
 import { createBotWallet, type BotWallet } from "./wallet";
 
 const SESSION_KEY_TTL_SECONDS = 7 * 24 * 60 * 60;
 /** A key with less than this left is replaced before the bot sits. */
 const SESSION_KEY_RENEW_SECONDS = 24 * 60 * 60;
-const THINK_MIN_MS = 1_000;
-const THINK_MAX_MS = 3_000;
 const TICK_MS = 1_000;
 /** The wait before a refused action is tried again: time for a node that did not answer, far within the turn's clock. */
 const ACTION_RETRY_MS = 1_000;
@@ -40,8 +40,8 @@ const STOP_WAIT_MS = 45_000;
 const STOP_POLL_MS = 100;
 
 export interface BotOptions {
-  /** The pause before an action. */
-  thinkMs?: () => number;
+  /** The pause before an action; by default it follows from the decision and the bot's personality. */
+  thinkMs?: (turn: TurnInfo) => number;
   /** The pause before a refused action is tried again. */
   retryMs?: number;
   idleLeaveMs?: number;
@@ -74,7 +74,6 @@ interface Rules {
   maxBuyIn: bigint;
 }
 
-const think = (): number => THINK_MIN_MS + Math.random() * (THINK_MAX_MS - THINK_MIN_MS);
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 class Bot implements HouseBot {
@@ -351,21 +350,41 @@ class Bot implements HouseBot {
     this.#guard("action", () => this.#act(id));
   }
 
-  async #act(id: string): Promise<void> {
-    await sleep((this.#deps.options?.thinkMs ?? think)());
-    await this.#play(id);
+  /** The bot's personality: from its own address alone, so it plays the same way after every restart. */
+  get #persona() {
+    return personaFor(this.#owner.address);
   }
 
-  async #play(id: string): Promise<void> {
+  /** The move for this turn and how hard it was; null once it is no longer the turn `id`. */
+  #decide(id: string) {
     const state = this.#state;
     const hand = state?.hand;
-    if (!state || !hand?.turn || `${hand.handId}:${hand.turn.seq}` !== id) return;
+    if (!state || !hand?.turn || `${hand.handId}:${hand.turn.seq}` !== id) return null;
     const hole = this.#hole?.handId === hand.handId ? this.#hole.cards : null;
-    if (hole === null) this.#log.warn({ handId: hand.handId }, "the bot has not received its cards; it checks or folds");
     const lastTry = this.#turn?.id === id && this.#turn.retries === MAX_ACTION_RETRIES;
     // With no cards to weigh, the strategy checks or folds.
-    const move = chooseMove(state, hand.turn.seat, lastTry ? null : hole, this.#deps.options?.roll ?? Math.random);
-    this.#send(await this.#signer.action(hand.handId, hand.turn.seq, move));
+    const roll = this.#deps.options?.roll ?? Math.random;
+    const decision = chooseTurn(state, hand.turn.seat, lastTry ? null : hole, roll, undefined, this.#persona);
+    return { handId: hand.handId, seq: hand.turn.seq, hole, ...decision };
+  }
+
+  /** Decides first, so that the wait follows from the decision. */
+  async #act(id: string): Promise<void> {
+    const decision = this.#decide(id);
+    if (decision === null) return;
+    const thinkMs = this.#deps.options?.thinkMs ?? ((turn: TurnInfo) => thinkTime(turn, Math.random, this.#persona.tempo));
+    await sleep(thinkMs(decision.turn));
+    await this.#play(id, decision);
+  }
+
+  /** Sends the move of turn `id`: the one already decided, unless the turn has passed or the cards have only since arrived. */
+  async #play(id: string, decided: { hole: [number, number] | null; move: Move } | null = null): Promise<void> {
+    const hand = this.#state?.hand;
+    if (!hand?.turn || `${hand.handId}:${hand.turn.seq}` !== id) return;
+    const decision = decided === null || decided.hole === null ? this.#decide(id) : decided;
+    if (decision === null) return;
+    if (decision.hole === null) this.#log.warn({ handId: hand.handId }, "the bot has not received its cards; it checks or folds");
+    this.#send(await this.#signer.action(hand.handId, hand.turn.seq, decision.move));
     if (this.#turn?.id === id) this.#turn.awaiting = true;
   }
 
