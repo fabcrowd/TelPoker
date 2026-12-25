@@ -259,7 +259,8 @@
 .tp-action { position: relative; min-height: 64px; border-radius: var(--r-l); border: 1px solid var(--line-strong); background: var(--ink-700); color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-weight: 800; font-size: 18px; font-stretch: 108%; letter-spacing: 0.02em; text-transform: uppercase; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45); transition: transform var(--t-tap) var(--ease-out); }
 .tp-action:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45); }
 .tp-action:focus-visible { outline: 2px solid var(--tel-300); outline-offset: 2px; }
-.tp-action small { font-size: 14px; font-weight: 700; font-stretch: 88%; letter-spacing: 0; text-transform: none; opacity: 0.9; }
+/* No opacity here: at 0.9 the amount on the blue Call button fell under 4.5:1 (axe, 2026-12-25). */
+.tp-action small { font-size: 14px; font-weight: 700; font-stretch: 88%; letter-spacing: 0; text-transform: none; }
 .tp-action.fold { background: var(--ink-700); color: var(--text-2); }
 .tp-action.call { background: var(--tel-600); border-color: var(--tel-400); color: #fff; }
 .tp-action.raise { background: var(--brass-500); border-color: var(--brass-300); color: var(--text-on-brass); }

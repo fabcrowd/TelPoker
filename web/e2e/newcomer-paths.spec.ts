@@ -10,8 +10,8 @@ const SCREENS = [
 ];
 
 /** The same table and an empty chat room on every run, as site-shape.spec.ts scripts them. */
-async function openHome(page: Page): Promise<void> {
-  await page.route("**/api/tables", (route) => route.fulfill({ json: { success: true, data: [lobbyTable(1, 0)] } }));
+async function openHome(page: Page, tables = [lobbyTable(1, 0)]): Promise<void> {
+  await page.route("**/api/tables", (route) => route.fulfill({ json: { success: true, data: tables } }));
   const chat = { messages: [], connected: 1, you: "signed-out", moderator: false, wsUrl: `${WEB_ORIGIN.replace("http", "ws")}/scripted-chat` };
   await page.route("**/api/chat", (route) => route.fulfill({ json: { success: true, data: chat } }));
   await page.routeWebSocket("**/scripted-chat", () => {});
@@ -45,6 +45,18 @@ for (const { name, viewport, hasTouch } of SCREENS) {
       await press(page, "New to poker? How to play", hasTouch);
       await expect(page).toHaveURL(/\/learn$/);
       await expect(page.getByRole("heading", { level: 1, name: "How to play" })).toBeVisible();
+    });
+
+    test("the get-started steps come before the lobby's filters, with their count", async ({ page }) => {
+      // The lobby shows its filters only when there is more than one table to choose from.
+      await openHome(page, [lobbyTable(1, 0), lobbyTable(2, 3)]);
+      const steps = await page.getByTestId("get-started").boundingBox();
+      const filters = await page.getByTestId("lobby-filters").boundingBox();
+      expect(steps, "the get-started steps are on the page").not.toBeNull();
+      expect(filters, "the lobby's filters are on the page").not.toBeNull();
+      if (steps === null || filters === null) return;
+      expect(steps.y + steps.height, "the steps end above the filters").toBeLessThanOrEqual(filters.y);
+      await expect(page.getByTestId("get-started")).toContainText("0 of 5 done");
     });
 
     test("the header shows four items, and Help lists the rules and the practice table", async ({ page }) => {

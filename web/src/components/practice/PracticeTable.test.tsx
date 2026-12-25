@@ -9,6 +9,10 @@ const SEED = 7;
 const BOT_WAIT_MS = 1_600;
 const BANNED = /\b(chain|contract|verify|operator|tel|provably|trustless|gasless)\b/i;
 
+// Each test draws the whole table through a hand or more. Alone that takes up to 1.5 s; with every test file of the
+// workspace running beside it, one took 5.3 s and hit the default limit (2026-12-25). No test here waits on real time.
+vi.setConfig({ testTimeout: 20_000 });
+
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
