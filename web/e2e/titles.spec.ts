@@ -7,6 +7,7 @@ const TITLES: [path: string, title: string][] = [
   ["/learn", "How to play | TelcoinPoker"],
   ["/login", "Sign in | TelcoinPoker"],
   [`/players/${SEEDED_NAME}`, `${SEEDED_NAME} | TelcoinPoker`],
+  ["/practice", "Practice table | TelcoinPoker"],
   ["/table/1", "Table 1 | TelcoinPoker"],
 ];
 
