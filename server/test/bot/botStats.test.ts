@@ -68,6 +68,9 @@ const { fastRank7 } = vi.hoisted(() => {
   };
 });
 vi.mock("@telcoinpoker/shared", async (original) => ({ ...(await original<object>()), rank7: fastRank7 }));
+// Since 2026-12-25 the strategy lives inside @telcoinpoker/shared and reaches rank7 by a relative import,
+// which the mock of the package's entry above does not cover.
+vi.mock("../../../packages/shared/dist/engine/rank7.js", async (original) => ({ ...(await original<object>()), rank7: fastRank7 }));
 
 interface Seen {
   street: number;
