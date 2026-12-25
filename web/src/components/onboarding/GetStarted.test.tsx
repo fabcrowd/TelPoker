@@ -118,6 +118,23 @@ describe("GetStarted progress", () => {
     expect(segments("4 of 5 steps done")).toEqual(["done", "done", "done", "done", "current"]);
   });
 
+  it("states no step as done while a signed-in player's wallet is still being read", async () => {
+    let answer: (id: string) => void = () => undefined;
+    const chain = new Promise<string>((resolve) => (answer = resolve));
+    const spy = vi.spyOn(provider, "request").mockImplementation(async ({ method }) => (method === "eth_chainId" ? chain : [ADDRESS]));
+    await show();
+    const count = () => screen.getByTestId("get-started").querySelector<HTMLElement>("h2 + p")!;
+    // The line keeps its space, so nothing moves when the number arrives.
+    expect(count().style.visibility).toBe("hidden");
+    expect(segments("Checking your progress")).toEqual(["unknown", "unknown", "unknown", "unknown", "unknown"]);
+    await act(async () => answer("0x1"));
+    await settle();
+    expect(count().style.visibility).toBe("");
+    expect(count().textContent).toBe("2 of 5 done");
+    expect(segments("2 of 5 steps done")).toEqual(["done", "current", "done", "todo", "todo"]);
+    spy.mockRestore();
+  });
+
   it("offers no practice hand once a wallet is found", async () => {
     await show(null);
     expect(screen.queryByRole("link", { name: "Try a practice hand first." })).toBeNull();

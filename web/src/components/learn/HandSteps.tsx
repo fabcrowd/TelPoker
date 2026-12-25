@@ -44,7 +44,8 @@ const STEPS = [
   },
   {
     title: "Your two cards",
-    text: "Each player gets two cards of their own, called hole cards. A round of betting starts with the player after the big blind.",
+    // Who starts a round: applyDeal in packages/shared/src/engine/hand.ts.
+    text: "Each player gets two cards, called hole cards. The first round of betting starts with the player after the big blind.",
     drawing: (
       <div className={styles.drawing} role="img" aria-label="Your two cards: ace of spades, king of diamonds.">
         <span className={styles.cards}>
@@ -57,7 +58,7 @@ const STEPS = [
   },
   {
     title: "The flop",
-    text: "Three shared cards are dealt face up. Another round of betting follows.",
+    text: "Three shared cards are dealt face up. From now on, betting starts with the first player after the button who can bet.",
     drawing: (
       <div className={styles.drawing} role="img" aria-label="The flop: king of clubs, seven of hearts, two of spades.">
         <Board dealt={3} />
@@ -66,7 +67,7 @@ const STEPS = [
   },
   {
     title: "The turn",
-    text: "A fourth shared card is dealt, then there is another round of betting.",
+    text: "A fourth shared card is dealt, then another round of betting.",
     drawing: (
       <div className={styles.drawing} role="img" aria-label="The turn adds the ace of diamonds.">
         <Board dealt={4} />
@@ -75,7 +76,7 @@ const STEPS = [
   },
   {
     title: "The river",
-    text: "The fifth shared card is dealt, then comes the last round of betting.",
+    text: "The fifth shared card is dealt, then the last round of betting.",
     drawing: (
       <div className={styles.drawing} role="img" aria-label="The river adds the nine of clubs.">
         <Board dealt={5} />
@@ -84,7 +85,11 @@ const STEPS = [
   },
   {
     title: "The showdown",
-    text: "If two or more players are still in, the best hand wins the pot and equal hands split it. If everyone else folds earlier, the last player wins without showing.",
+    text: (
+      <>
+        If two or more players are still in, each pot and <a href="#side-pot">side pot</a> goes to the best hand that paid into it, and ties split it. If everyone else folds earlier, the last player wins without showing.
+      </>
+    ),
     drawing: (
       <figure className={styles.figure}>
         <div className={styles.drawing} role="img" aria-label="Your best five: ace of spades, ace of diamonds, king of diamonds, king of clubs and nine of clubs.">

@@ -5,7 +5,7 @@ import styles from "./Leaderboard.module.css";
 import { unitName } from "../../lib/unit";
 
 /** Why a BB/100 is missing from a row. The BB/100 ranking shows it above the list; elsewhere it is folded here. */
-export const MINIMUM_LINE = `BB/100 needs at least ${MIN_HANDS_FOR_WINRATE} hands in the period. Below that it shows a dash and is not ranked.`;
+export const MINIMUM_LINE = `BB/100 needs at least ${MIN_HANDS_FOR_WINRATE} hands in the period. With fewer, a player has no BB/100 and is not ranked by it.`;
 
 /** `profile` is the signed-in player's own, or null for a visitor. */
 export function SidePanels({ profile, explainMinimum }: { profile: MyProfile | null; explainMinimum: boolean }) {

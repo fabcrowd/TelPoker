@@ -23,31 +23,27 @@ export interface TableListProps {
 
 const columns = (): string[] => ["Table", `Blinds (${unitName()})`, `Buy-in (${unitName()})`, "Seats", "Avg pot", "Hands, last hour"];
 
-/** What the two statistics columns mean, told at their heads and at a dash. */
-const COVERS = "Average pot and the hand count cover the last hour and show a dash under ten settled hands.";
-const COVERED = new Set(["Avg pot", "Hands, last hour"]);
+/** Why a statistic is a dash. In view at every width: a touch screen has no hover, and a phone has no column heads. */
+const DASH_REASON = "A dash means fewer than ten settled hands in the last hour.";
 
 const STAKES: Record<StakeTier, string> = { 1: "Low stakes", 2: "Middle stakes", 3: "High stakes" };
 
 /** The tables: a row each on a wide screen, a card each on a phone with the selected table's preview inside its card. */
 export function TableList({ tables, listed, selected, onSelect, username, quickId }: TableListProps) {
-  const coversId = useId();
+  const reasonId = useId();
+  const dashed = tables.some(({ stats }) => stats.avgPotBb === null || stats.handsPerHour === null);
   const shared = useSharedOnboarding();
   const startId = shared !== null && stepsShown(shared.onboarding) ? quickId : null;
   const dash = (
-    <span role="img" aria-label="not enough hands yet" aria-describedby={coversId} title={COVERS}>
+    <span role="img" aria-label="not enough hands yet" aria-describedby={reasonId}>
       {EMPTY_VALUE}
     </span>
   );
   return (
     <section className={`${styles.panel} ${styles.list}`} aria-label="Cash game tables">
-      {/* Hidden, so that it adds no words to the page and still describes what points to it. */}
-      <span id={coversId} hidden>
-        {COVERS}
-      </span>
       <div className={styles.head} aria-hidden="true">
         {columns().map((name) => (
-          <span key={name} className={styles.label} title={COVERED.has(name) ? COVERS : undefined} aria-describedby={COVERED.has(name) ? coversId : undefined}>
+          <span key={name} className={styles.label}>
             {name}
           </span>
         ))}
@@ -94,10 +90,10 @@ export function TableList({ tables, listed, selected, onSelect, username, quickI
                 </span>
                 {seatsTaken(table)}/{table.maxSeats}
               </Cell>
-              <Cell area="pot" label="Avg pot" testId="lobby-avg-pot" describedBy={coversId}>
+              <Cell area="pot" label="Avg pot" testId="lobby-avg-pot">
                 {avgPotBb === null ? dash : avgPotText(table.stats)}
               </Cell>
-              <Cell area="hands" label="Hands, last hour" testId="lobby-hands-per-hour" describedBy={coversId}>
+              <Cell area="hands" label="Hands, last hour" testId="lobby-hands-per-hour">
                 {handsPerHour === null ? dash : formatCount(handsPerHour)}
               </Cell>
               <span className={styles.action}>
@@ -112,13 +108,18 @@ export function TableList({ tables, listed, selected, onSelect, username, quickI
           );
         })}
       </ul>
+      {dashed ? (
+        <p id={reasonId} className={styles.dashReason}>
+          {DASH_REASON}
+        </p>
+      ) : null}
     </section>
   );
 }
 
-function Cell({ area, label, testId, describedBy, children }: { area: string; label: string; testId: string; describedBy?: string; children: ReactNode }) {
+function Cell({ area, label, testId, children }: { area: string; label: string; testId: string; children: ReactNode }) {
   return (
-    <span className={styles.cell} data-area={area} data-testid={testId} aria-describedby={describedBy}>
+    <span className={styles.cell} data-area={area} data-testid={testId}>
       <span className={`${styles.label} ${styles.cellLabel}`}>{label} </span>
       <span className={styles.value}>{children}</span>
     </span>

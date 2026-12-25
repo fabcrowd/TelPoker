@@ -16,6 +16,9 @@
 .steps { margin: 0; padding: 0; list-style: none; }
 .steps li { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px 32px; align-items: start; padding: 16px 0; }
 .steps li + li { border-top: 1px solid var(--line); }
+/* A link in a sentence stays in its line. Its 44 px tap area is a layer over it, as on the info pages. */
+.steps p a { position: relative; white-space: nowrap; }
+.steps p a::after { content: ""; position: absolute; inset: 50% 0 auto; height: 44px; transform: translateY(-50%); }
 .steps h3, .moves dt, .glossary dt { margin: 0; color: var(--text); font-size: 17px; font-weight: 650; line-height: 1.5; }
 
 /* The top padding is room for the lift of a winning card. A card narrows with a narrow window. */

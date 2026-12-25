@@ -45,6 +45,9 @@ function Steps({ chainId, me, pickHref, signInHere, network, onboarding }: GetSt
   const path = progress(states, shown);
   const open = path.find((step) => step.current)?.id;
   const done = path.filter((step) => step.done).length;
+  // A signed-in player's two hidden steps count as done, which is only known once the facts are in. Until then no number is
+  // stated, so it can never fall as they arrive. A visitor's steps are counted from facts that are known.
+  const known = me === null || settled;
   return (
     <div>
       <section id="get-started" className={styles.box} aria-labelledby="get-started-title" data-testid="get-started">
@@ -52,11 +55,12 @@ function Steps({ chainId, me, pickHref, signInHere, network, onboarding }: GetSt
           <h2 id="get-started-title" className={styles.title}>
             New here? Get to a seat
           </h2>
-          <p className={styles.count}>{`${done} of ${path.length} done`}</p>
+          {/* Hidden, not removed, while unknown: the line keeps its size, so nothing moves. */}
+          <p className={styles.count} style={known ? undefined : { visibility: "hidden" }}>{`${known ? done : 0} of ${path.length} done`}</p>
         </div>
-        <div className={styles.rail} role="img" aria-label={`${done} of ${path.length} steps done`}>
+        <div className={styles.rail} role="img" aria-label={known ? `${done} of ${path.length} steps done` : "Checking your progress"}>
           {path.map((step) => (
-            <span key={step.id} className={styles.segment} data-state={step.done ? "done" : step.current ? "current" : "todo"} />
+            <span key={step.id} className={styles.segment} data-state={!known ? "unknown" : step.done ? "done" : step.current ? "current" : "todo"} />
           ))}
         </div>
         <ol className={styles.steps}>

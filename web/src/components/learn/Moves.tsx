@@ -33,7 +33,7 @@ export function Moves() {
       </Link>
       {/* The keys ActionBar.tsx binds. */}
       <p>
-        With a keyboard: <kbd>F</kbd> folds, <kbd>C</kbd> checks or calls, and <kbd>R</kbd> goes to the amount box, where <kbd>Enter</kbd> sends your bet or raise.
+        With a keyboard: <kbd>F</kbd> folds, <kbd>C</kbd> checks or calls, and <kbd>R</kbd> goes to the amount box, where <kbd>Enter</kbd> sends your bet or raise. Press <kbd>F</kbd> twice to fold when checking is free, and <kbd>Enter</kbd> twice to bet all-in.
       </p>
     </>
   );

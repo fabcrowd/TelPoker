@@ -73,6 +73,25 @@ describe("/learn", () => {
     expect(list.querySelectorAll(":scope > div[id]")).toHaveLength(15);
   });
 
+  // The engine: applyDeal in packages/shared/src/engine/hand.ts.
+  it("says who starts the first round of betting, and who starts the later ones", () => {
+    render(<LearnPage />);
+    const text = document.body.textContent ?? "";
+    expect(text).toContain("The first round of betting starts with the player after the big blind.");
+    expect(text).toContain("From now on, betting starts with the first player after the button who can bet.");
+  });
+
+  it("gives side pots to those who paid into them, with a link to the word", () => {
+    render(<LearnPage />);
+    expect(document.body.textContent).toContain("each pot and side pot goes to the best hand that paid into it, and ties split it.");
+    expect(screen.getByRole("link", { name: "side pot" }).getAttribute("href")).toBe("#side-pot");
+  });
+
+  it("says which keys need a second press", () => {
+    render(<LearnPage />);
+    expect(document.body.textContent).toContain("Press F twice to fold when checking is free, and Enter twice to bet all-in.");
+  });
+
   it("ends with a practice hand and the tables", () => {
     render(<LearnPage />);
     expect(screen.getByRole("link", { name: "Try a practice hand" }).getAttribute("href")).toBe("/practice");

@@ -256,7 +256,6 @@ describe("Get started", () => {
 });
 
 describe("Helping a newcomer read the lobby", () => {
-  const COVERS = "Average pot and the hand count cover the last hour and show a dash under ten settled hands.";
   const described = (element: Element): string => document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent ?? "";
 
   it("puts the steps above the filters", async () => {
@@ -264,21 +263,34 @@ describe("Helping a newcomer read the lobby", () => {
     expect(screen.getByTestId("get-started").compareDocumentPosition(screen.getByTestId("lobby-filters")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("says one sentence under the title, and tells the columns' meaning where they are", async () => {
+  it("says one sentence under the title, and describes each dash by the line under the list", async () => {
     await show([lobbyTable(1, 2)]);
     expect(screen.getByText("No-limit hold'em on Telcoin Adiri Testnet.")).toBeTruthy();
-    for (const name of ["Avg pot", "Hands, last hour"]) {
-      const head = [...document.querySelectorAll('[aria-hidden="true"] > span')].find((span) => span.textContent === name)!;
-      expect(head.getAttribute("title")).toBe(COVERS);
-      expect(described(head)).toBe(COVERS);
-    }
+    const heads = [...document.querySelectorAll('[aria-hidden="true"] > span')].filter((span) => ["Avg pot", "Hands, last hour"].includes(span.textContent ?? ""));
+    expect(heads.map((head) => head.getAttribute("title"))).toEqual([null, null]);
     for (const cell of ["lobby-avg-pot", "lobby-hands-per-hour"]) {
       const dash = row(1).getByTestId(cell).querySelector('[role="img"]')!;
       expect(dash.textContent).toBe("–");
       expect(dash.getAttribute("aria-label")).toBe("not enough hands yet");
-      expect(dash.getAttribute("title")).toBe(COVERS);
-      expect(described(dash)).toBe(COVERS);
+      expect(dash.hasAttribute("title")).toBe(false);
+      expect(described(dash)).toBe(LINE);
     }
+  });
+
+  const LINE = "A dash means fewer than ten settled hands in the last hour.";
+  const counted = (id: number) => lobbyTable(id, 2, { stats: { handsSettled: 20, handsPerHour: 20, avgPotBb: 4 } });
+
+  it("shows one line that explains the dash, however many tables show one", async () => {
+    await show([lobbyTable(1, 2), lobbyTable(2, 0), counted(3)]);
+    const lines = screen.getAllByText(LINE);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]!.closest("[hidden]")).toBeNull();
+    expect(screen.getByRole("region", { name: "Cash game tables" }).contains(lines[0]!)).toBe(true);
+  });
+
+  it("has no such line when no listed table shows a dash", async () => {
+    await show([counted(1), counted(2)]);
+    expect(screen.queryByText(LINE)).toBeNull();
   });
 
   const staked = (id: number, bigBlind: bigint) => lobbyTable(id, 0, { bigBlind: (bigBlind * TEL).toString() });
