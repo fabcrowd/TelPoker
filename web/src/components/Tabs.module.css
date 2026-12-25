@@ -39,3 +39,9 @@
   color: var(--text);
   box-shadow: var(--shadow-1);
 }
+/* On a phone the item itself is 44 px; it takes the room of the group's padding, so the group is no taller. */
+@media (max-width: 699px) {
+  .tabs { padding: 0; }
+  .tab { min-height: 44px; }
+  .tab::after { inset: 0; }
+}

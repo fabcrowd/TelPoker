@@ -26,9 +26,11 @@ export interface TableSettings {
   afterHand: "ask" | "muck" | "show";
   /** Out of chips: buy in again from the lobby balance into the held seat without asking. Off until the player turns it on. */
   autoTopUp: boolean;
+  /** A line at my turn that says what the buttons do. On until the player hides it. */
+  explainOptions: boolean;
 }
 
-export const DEFAULT_SETTINGS: TableSettings = { felt: "teal", deck: "4c", cards: "m", view: "seat", motion: "normal", sound: false, muted: false, vibrate: true, keepAwake: true, units: "tel", afterHand: "ask", autoTopUp: false };
+export const DEFAULT_SETTINGS: TableSettings = { felt: "teal", deck: "4c", cards: "m", view: "seat", motion: "normal", sound: false, muted: false, vibrate: true, keepAwake: true, units: "tel", afterHand: "ask", autoTopUp: false, explainOptions: true };
 const STORAGE_KEY = "tp-table-settings";
 
 const FELTS: readonly string[] = ["teal", "green", "blue", "wine", "slate"];
@@ -51,6 +53,7 @@ export function parseSettings(raw: string | null): TableSettings {
       units: v.units === "bb" ? "bb" : "tel",
       afterHand: v.afterHand === "muck" || v.afterHand === "show" ? v.afterHand : "ask",
       autoTopUp: v.autoTopUp === true,
+      explainOptions: v.explainOptions !== false,
     };
   } catch {
     return DEFAULT_SETTINGS;

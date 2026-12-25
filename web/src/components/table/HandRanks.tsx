@@ -29,9 +29,12 @@ interface HandRanksProps {
   current?: string | null;
   /** Inside a block that has its own title (a common question): no panel and no heading. */
   plain?: boolean;
+  /** "page": set at a page's body size inside a section that names it, so no panel, heading or name of its own. */
+  size?: "page";
 }
 
-export function HandRanks({ current = null, plain = false }: HandRanksProps) {
+export function HandRanks({ current = null, plain = false, size }: HandRanksProps) {
+  const page = size === "page";
   const body = (
     <>
       <p className={`t-small c-2 ${styles.rankText}`}>Your best five cards count: any mix of your two and the five on the table.</p>
@@ -60,8 +63,12 @@ export function HandRanks({ current = null, plain = false }: HandRanksProps) {
     </>
   );
   return (
-    <section className={plain ? styles.ranks : `tp-panel ${styles.ranks} ${styles.ranksPanel}`} data-testid="hand-ranks" aria-label="Which hand wins">
-      {plain ? (
+    <section
+      className={page ? `${styles.ranks} ${styles.ranksPage}` : plain ? styles.ranks : `tp-panel ${styles.ranks} ${styles.ranksPanel}`}
+      data-testid="hand-ranks"
+      aria-label={page ? undefined : "Which hand wins"}
+    >
+      {plain || page ? (
         body
       ) : (
         <Fold summary={<h2 className="t-h3">Which hand wins</h2>}>

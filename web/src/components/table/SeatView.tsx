@@ -28,6 +28,8 @@ export interface SeatViewProps {
   isTurn: boolean;
   /** When this seat's action clock ends (wall-clock ms), or null. With `totalMs` the ring runs by itself and needs no `clock`. */
   deadlineMs?: number | null;
+  /** No turn has a time limit (the practice table): the viewer's "YOUR TURN" chip shows without a countdown. */
+  untimed?: boolean;
   /** The full length of the action clock. */
   totalMs?: number;
   /** Share of the action clock left (0 to 1) while it is this seat's turn: moves the ring in steps when there is no `deadlineMs`. */
@@ -224,14 +226,14 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
                 {inBb ? null : <span className={styles.unit}> {unitName()}</span>}
               </span>
             </div>
-            {p.isHero && p.isTurn && p.seconds != null ? (
+            {p.isHero && p.isTurn && (p.seconds != null || p.untimed) ? (
               <span className={styles.heroTurn} data-testid="hero-turn" data-received={p.received ? "true" : undefined}>
                 {p.received ? (
                   "Acted"
                 ) : (
                   <>
                     YOUR TURN
-                    <time data-testid="hero-clock">{clockText(p.seconds)}</time>
+                    {p.seconds != null ? <time data-testid="hero-clock">{clockText(p.seconds)}</time> : null}
                   </>
                 )}
               </span>

@@ -1,0 +1,43 @@
+/* The practice table's own pieces. The table itself is drawn by the real table's styles (components/table, app/table/lamplight.css). */
+
+/* The visitor is called "You", so the plate does not add "· you" after it. */
+.root :global([data-mine="true"] .tp-plate .name > .c-3) { display: none; }
+
+.bar { grid-column: 1 / -1; position: relative; display: flex; align-items: center; gap: 16px; min-width: 0; min-height: 56px; padding: 5px 20px; background: var(--ink-850); border-bottom: 1px solid var(--line); }
+.brand, .menuBrand { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-decoration: none; }
+.brand { flex: none; }
+.brand:hover, .menuBrand:hover { color: var(--text); }
+.title { flex: 1 1 auto; min-width: 0; }
+.bar .title h1 { margin: 0; font-size: 16px; font-weight: 750; font-stretch: 108%; line-height: 20px; }
+.bar .title p { margin: 0; font-size: 13px; line-height: 18px; color: var(--text-2); }
+.menu { flex: none; display: flex; align-items: center; gap: 10px; }
+.bar .menuButton, .bar .menuBrand { display: none; }
+
+/* Its line is kept for it, so nothing moves when it speaks; a second line lies over the felt's margin. */
+.refillSlot { position: relative; height: 24px; }
+.refill { position: absolute; z-index: 6; left: 0; right: 0; top: 0; text-align: center; font-size: 13px; line-height: 24px; color: var(--brass-300); }
+
+/* Focus lands here after Next hand. The outline is drawn inside, where nothing cuts it. */
+.root section[aria-label="Table"]:focus-visible { outline-offset: -3px; }
+/* The band lays its content in a row; the finished hand's takes its width. */
+.root [data-testid="hand-summary"] { flex: 1 1 auto; }
+
+.afterHand { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-width: 0; margin-block: 4px; }
+.why { flex: 0 0 100%; font-size: 14px; color: var(--text-2); }
+/* Room for the key cap, placed as on the action buttons. */
+.afterHand .next { position: relative; min-width: 180px; min-height: 48px; padding-inline: 36px; }
+.next > :global(.tp-key) { top: 50%; translate: 0 -50%; }
+.invite { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-width: 0; font-size: 14px; color: var(--text-2); }
+.invite a { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* The phone's layouts (PHONE_QUERY in lib/table/layout.ts): the title stays, the rest is behind the menu button. */
+@media (max-width: 899px), (max-width: 999px) and (max-height: 500px) and (orientation: landscape) {
+  .bar { gap: 8px; padding: 5px 10px; }
+  .bar .brand { display: none; }
+  .bar .menuButton { display: inline-flex; flex: none; }
+  .menu { display: none; }
+  .menu.menuOpen { display: flex; flex-direction: column; align-items: stretch; gap: 8px; position: absolute; z-index: 50; top: 100%; right: 0; min-width: min(240px, 100%); padding: 10px; background: var(--ink-800); border: 1px solid var(--line-strong); border-radius: 0 0 0 var(--r-l); box-shadow: var(--shadow-3); }
+  .menu .menuBrand { display: inline-flex; justify-content: center; }
+  .afterHand .next { flex: 1 0 100%; }
+  .next > :global(.tp-key) { display: none; }
+}

@@ -86,8 +86,66 @@ describe("GetStarted without a wallet", () => {
     expect(install.getAttribute("rel")).toBe("noopener noreferrer");
     expect(step("wallet").getByRole("link", { name: "Open this page in MetaMask" }).getAttribute("href")).toBe(metaMaskDeepLink(window.location.href));
     expect(screen.getByText(/reload this page/i)).toBeTruthy();
+    expect(step("wallet").getByText(/none was found/)).toBeTruthy();
+    expect(step("wallet").getByRole("link", { name: "Try a practice hand first." }).getAttribute("href")).toBe("/practice");
     expect(screen.queryByRole("button", { name: "Add Adiri to my wallet" })).toBeNull();
     expect(screen.queryByTestId("login-button")).toBeNull();
+  });
+});
+
+describe("GetStarted progress", () => {
+  const rail = (name: string) => screen.getByRole("img", { name });
+  const segments = (name: string): (string | null)[] => [...rail(name).children].map((s) => s.getAttribute("data-state"));
+
+  it("counts nothing done for a visitor without a wallet", async () => {
+    vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] });
+    await show(null);
+    expect(screen.getByText("0 of 5 done")).toBeTruthy();
+    expect(segments("0 of 5 steps done")).toEqual(["current", "todo", "todo", "todo", "todo"]);
+  });
+
+  it("counts the finished steps that a signed-in player no longer sees", async () => {
+    await show();
+    expect(screen.queryByTestId("step-wallet")).toBeNull();
+    expect(screen.getByText("3 of 5 done")).toBeTruthy();
+    expect(segments("3 of 5 steps done")).toEqual(["done", "done", "done", "current", "todo"]);
+  });
+
+  it("leaves only play when everything before it is done", async () => {
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: TEL, wallet: 0n });
+    await show();
+    expect(screen.getByText("4 of 5 done")).toBeTruthy();
+    expect(segments("4 of 5 steps done")).toEqual(["done", "done", "done", "done", "current"]);
+  });
+
+  it("states no step as done while a signed-in player's wallet is still being read", async () => {
+    let answer: (id: string) => void = () => undefined;
+    const chain = new Promise<string>((resolve) => (answer = resolve));
+    const spy = vi.spyOn(provider, "request").mockImplementation(async ({ method }) => (method === "eth_chainId" ? chain : [ADDRESS]));
+    await show();
+    const count = () => screen.getByTestId("get-started").querySelector<HTMLElement>("h2 + p")!;
+    // The line keeps its space, so nothing moves when the number arrives.
+    expect(count().style.visibility).toBe("hidden");
+    expect(segments("Checking your progress")).toEqual(["unknown", "unknown", "unknown", "unknown", "unknown"]);
+    await act(async () => answer("0x1"));
+    await settle();
+    expect(count().style.visibility).toBe("");
+    expect(count().textContent).toBe("2 of 5 done");
+    expect(segments("2 of 5 steps done")).toEqual(["done", "current", "done", "todo", "todo"]);
+    spy.mockRestore();
+  });
+
+  it("offers no practice hand once a wallet is found", async () => {
+    await show(null);
+    expect(screen.queryByRole("link", { name: "Try a practice hand first." })).toBeNull();
+  });
+
+  it("points someone new to poker at how to play, under the box of steps", async () => {
+    await show(null);
+    const link = screen.getByRole("link", { name: "New to poker? How to play" });
+    expect(link.getAttribute("href")).toBe("/learn");
+    expect(screen.getByTestId("get-started").contains(link)).toBe(false);
+    expect(screen.getByTestId("get-started").compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
@@ -209,7 +267,9 @@ describe("GetStarted shows one step in full", () => {
     copy.querySelectorAll("[hidden], svg").forEach((gone) => gone.remove());
     copy.querySelectorAll("*").forEach((element) => element.append(" "));
     const words = (copy.textContent ?? "").split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
-    expect(words.length).toBeLessThanOrEqual(50);
+    // 55 since 2026-12-25 (was 50): the box gained the count "0 of 5 done" (4 words) and the link to the practice table.
+    // The wallet sentence was once cut to fit 50 and no longer said that a wallet is needed, which a newcomer has to read.
+    expect(words.length).toBeLessThanOrEqual(55);
   });
 
   it("offers the claim to a signed-in player while the network step is the open one", async () => {

@@ -28,6 +28,8 @@ describe("Footer", () => {
     expect(column("Play")).toEqual([
       ["Cash games", "/"],
       ["Leaderboard", "/leaderboard"],
+      ["Practice table", "/practice"],
+      ["How to play", "/learn"],
     ]);
     expect(column("Help")).toEqual([
       ["Common questions", "/help#questions"],
@@ -39,7 +41,7 @@ describe("Footer", () => {
       ["Terms", "/terms"],
       ["GitHub", PROJECT_URL],
     ]);
-    expect(screen.getAllByRole("link")).toHaveLength(8);
+    expect(screen.getAllByRole("link")).toHaveLength(10);
   });
 
   it("names the site's own Telegram group and no other", () => {

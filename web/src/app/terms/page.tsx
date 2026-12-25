@@ -1,11 +1,8 @@
 import type { Metadata } from "next";
 import { InfoPage, type InfoSection } from "../../components/prose/InfoPage";
-import { PROJECT_URL } from "../../lib/site";
+import { PAGE_DESCRIPTIONS, PROJECT_URL } from "../../lib/site";
 
-export const metadata: Metadata = {
-  title: "Testnet terms",
-  description: "The terms for using the TelcoinPoker testnet: test tokens only, no warranty, and balances that can be lost.",
-};
+export const metadata: Metadata = { title: "Testnet terms", description: PAGE_DESCRIPTIONS.terms };
 
 const CLAUSES: readonly InfoSection[] = [
   {

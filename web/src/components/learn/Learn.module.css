@@ -1,0 +1,69 @@
+/* /learn, "How to play". The head and the section titles are those of prose/InfoPage.module.css; colours and shapes are the tokens of globals.css. */
+.layout { max-width: 720px; margin: 0 auto; padding: 36px 0 56px; color: var(--text-2); font-size: 17px; line-height: 1.65; }
+.layout :where(p) { margin: 0; max-width: 65ch; text-wrap: pretty; }
+.head { padding-bottom: 32px; }
+
+.contents { padding-bottom: 24px; }
+.contents .contentsTitle { color: var(--text-3); font-size: 14px; font-weight: 600; }
+.contents ul { display: flex; flex-wrap: wrap; column-gap: 24px; margin: 0; padding: 0; list-style: none; }
+.contents a, .more { display: flex; align-items: center; width: fit-content; min-width: 44px; min-height: 44px; }
+.contents a[aria-current] { color: var(--brass-300); }
+
+.section { padding: 32px 0; border-top: 1px solid var(--line); }
+.section > h2 { margin-bottom: 20px; color: var(--text); }
+.section > p + p { margin-top: 12px; }
+
+.steps { margin: 0; padding: 0; list-style: none; }
+.steps li { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 12px 32px; align-items: start; padding: 16px 0; }
+.steps li + li { border-top: 1px solid var(--line); }
+/* A link in a sentence stays in its line. Its 44 px tap area is a layer over it, as on the info pages. */
+.steps p a { position: relative; white-space: nowrap; }
+.steps p a::after { content: ""; position: absolute; inset: 50% 0 auto; height: 44px; transform: translateY(-50%); }
+.steps h3, .moves dt, .glossary dt { margin: 0; color: var(--text); font-size: 17px; font-weight: 650; line-height: 1.5; }
+
+/* The top padding is room for the lift of a winning card. A card narrows with a narrow window. */
+.drawing { display: flex; flex-wrap: wrap; gap: 8px 12px; padding-top: 8px; --card-w: min(36px, calc((100vw - 56px) / 8)); }
+.cards { display: flex; gap: 4px; }
+.figure { margin: 0; }
+.figure figcaption { margin-top: 8px; font-size: 14px; }
+/* The button and the blinds: the table's disc and chips, each blind with its letters under it. */
+.marker { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; min-width: 36px; gap: 2px; color: var(--text); font-size: 13px; font-weight: 700; }
+
+.moves, .glossary { margin: 0; }
+.moves > div, .glossary > div { padding: 12px 0; }
+.moves > div + div, .glossary > div + div { border-top: 1px solid var(--line); }
+.moves dd, .glossary dd { margin: 0; max-width: 65ch; }
+.moves { margin-bottom: 20px; }
+/* The picture of the move's button stands left of the name and its sentence. */
+.moves > div { position: relative; min-height: 66px; padding-left: 116px; }
+/* About two thirds of the table's button. It is a picture: no press, pointer or hover reaches it. */
+.moves .picture { position: absolute; top: 14px; left: 0; width: 100px; min-height: 42px; border-radius: var(--r-m); font-size: 13px; pointer-events: none; }
+/* A link to /learn#<word> stops a little above the word. */
+.glossary > div { scroll-margin-top: 24px; }
+
+.layout kbd { display: inline-block; min-width: 1.6em; padding: 0 5px; border: 1px solid var(--line-strong); border-radius: var(--r-s); background: var(--ink-800); color: var(--text); font: inherit; font-size: 14px; line-height: 1.5; text-align: center; }
+
+.closing { display: flex; flex-wrap: wrap; gap: 12px; }
+
+@media (min-width: 900px) {
+  /* Down the first column, then the second. Every word has its line above, so both columns start alike. */
+  .glossary { columns: 2; column-gap: 32px; }
+  .glossary > div { break-inside: avoid; border-top: 1px solid var(--line); }
+}
+
+/* Wide: the list of sections stands beside the page and stays in view. */
+@media (min-width: 1100px) {
+  .layout { display: grid; grid-template-columns: 180px minmax(0, 860px); column-gap: 40px; justify-content: center; max-width: none; }
+  .layout > * { grid-column: 2; }
+  .layout > .contents { grid-column: 1; grid-row: 1 / span 12; position: sticky; top: 24px; align-self: start; padding: 8px 0 0; font-size: 15px; }
+  .contents ul { flex-direction: column; }
+  .steps li { grid-template-columns: minmax(0, 1fr) 340px; }
+  .drawing { --card-w: 42px; }
+}
+
+@media (max-width: 700px) {
+  .layout { padding: 8px 0 24px; font-size: 16px; line-height: 1.6; }
+  .steps li { grid-template-columns: minmax(0, 1fr); }
+  .moves > div { padding-left: 96px; }
+  .moves .picture { width: 84px; }
+}

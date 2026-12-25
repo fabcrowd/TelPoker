@@ -1,7 +1,8 @@
 "use client";
 
 import type { LobbyTableView, MyAccount, TelcoinNetwork } from "@telcoinpoker/shared";
-import { allDone } from "../../lib/onboarding/steps";
+import Link from "next/link";
+import { progress, stepsShown } from "../../lib/onboarding/steps";
 import { useOnboarding, type Onboarding } from "../../lib/onboarding/useOnboarding";
 import styles from "./GetStarted.module.css";
 import { NetworkStep } from "./NetworkStep";
@@ -36,25 +37,44 @@ function OwnReading(props: GetStartedProps & { network: TelcoinNetwork }) {
 
 function Steps({ chainId, me, pickHref, signInHere, network, onboarding }: GetStartedProps & { network: TelcoinNetwork; onboarding: Onboarding }) {
   const { states, wallet, seatedAt, seatHeld, settled } = onboarding;
-  // A seated player has most likely finished, and must not see the steps flash by while the facts come in. Anyone else sees them at once.
-  if (allDone(states) || (seatedAt !== null && !settled)) return null;
+  if (!stepsShown(onboarding)) return null;
   // Signing in took a wallet, so for a signed-in player its two steps show only when one of them needs something.
   const showWallet = me === null || (settled && states.wallet !== "done");
   const showNetwork = me === null || (settled && states.network !== "done");
   const shown = [showWallet ? "wallet" : null, showNetwork ? "network" : null, "signIn", "tel", "play"] as const;
-  const open = shown.find((id) => id !== null && states[id] !== "done");
+  const path = progress(states, shown);
+  const open = path.find((step) => step.current)?.id;
+  const done = path.filter((step) => step.done).length;
+  // A signed-in player's two hidden steps count as done, which is only known once the facts are in. Until then no number is
+  // stated, so it can never fall as they arrive. A visitor's steps are counted from facts that are known.
+  const known = me === null || settled;
   return (
-    <section id="get-started" className={styles.box} aria-labelledby="get-started-title" data-testid="get-started">
-      <h2 id="get-started-title" className={styles.title}>
-        New here? Get to a seat
-      </h2>
-      <ol className={styles.steps}>
-        {showWallet ? <WalletStep state={states.wallet} wallet={wallet} open={open === "wallet"} /> : null}
-        {showNetwork ? <NetworkStep onboarding={onboarding} chainName={network.chainName} open={open === "network"} /> : null}
-        <SignInStep state={states.signIn} wallet={wallet} me={me} chainId={chainId} signInHere={signInHere} open={open === "signIn"} />
-        <TelStep onboarding={onboarding} signedIn={me !== null} network={network} open={open === "tel"} />
-        <PlayStep state={states.play} seatedAt={seatedAt} seatHeld={seatHeld} pickHref={pickHref} ready={states.signIn === "done" && states.tel === "done"} open={open === "play"} />
-      </ol>
-    </section>
+    <div>
+      <section id="get-started" className={styles.box} aria-labelledby="get-started-title" data-testid="get-started">
+        <div className={styles.header}>
+          <h2 id="get-started-title" className={styles.title}>
+            New here? Get to a seat
+          </h2>
+          {/* Hidden, not removed, while unknown: the line keeps its size, so nothing moves. */}
+          <p className={styles.count} style={known ? undefined : { visibility: "hidden" }}>{`${known ? done : 0} of ${path.length} done`}</p>
+        </div>
+        <div className={styles.rail} role="img" aria-label={known ? `${done} of ${path.length} steps done` : "Checking your progress"}>
+          {path.map((step) => (
+            <span key={step.id} className={styles.segment} data-state={!known ? "unknown" : step.done ? "done" : step.current ? "current" : "todo"} />
+          ))}
+        </div>
+        <ol className={styles.steps}>
+          {showWallet ? <WalletStep state={states.wallet} wallet={wallet} open={open === "wallet"} /> : null}
+          {showNetwork ? <NetworkStep onboarding={onboarding} chainName={network.chainName} open={open === "network"} /> : null}
+          <SignInStep state={states.signIn} wallet={wallet} me={me} chainId={chainId} signInHere={signInHere} open={open === "signIn"} />
+          <TelStep onboarding={onboarding} signedIn={me !== null} network={network} open={open === "tel"} />
+          <PlayStep state={states.play} seatedAt={seatedAt} seatHeld={seatHeld} pickHref={pickHref} ready={states.signIn === "done" && states.tel === "done"} open={open === "play"} />
+        </ol>
+      </section>
+      {/* Under the box, so its words do not count against the steps' own. */}
+      <Link className={`${styles.link} ${styles.learn}`} href="/learn">
+        New to poker? How to play
+      </Link>
+    </div>
   );
 }

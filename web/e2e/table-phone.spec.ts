@@ -303,6 +303,28 @@ test.describe("signed in", () => {
   });
 });
 
+test("upright, the blinds, the hand fee and the link each take their own taps", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: PORTRAIT[0]!, hasTouch: true });
+  const page = await context.newPage();
+  await scriptTable(page, { ...stateFor(null, 1), rules: { ...rules, handFee: wei(1) } });
+  await page.goto("/table/1");
+  for (const size of [PORTRAIT[0]!, PORTRAIT[3]!]) {
+    await resize(page, size);
+    await shot(page, "bar-terms", size);
+    for (const selector of ['[data-term="blinds"]', '[data-term="hand-fee"]', '[data-testid="how-it-works"]']) {
+      const target = page.locator(selector);
+      await expect(target).toBeVisible();
+      const hit = await target.evaluate((e) => {
+        const r = e.getBoundingClientRect();
+        const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return { own: e.contains(at), at: at?.outerHTML.slice(0, 120) ?? "nothing" };
+      });
+      expect.soft(hit.own, `${selector} takes its taps at ${size.width}x${size.height}, not ${hit.at}`).toBe(true);
+    }
+  }
+  await context.close();
+});
+
 test("a player without a username has the step while the table has not loaded", async ({ browser }) => {
   const context = await browser.newContext({ viewport: PORTRAIT[0]!, hasTouch: true });
   const page = await context.newPage();

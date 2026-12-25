@@ -12,15 +12,15 @@ export function useTurnClock(deadlineMs: number, totalMs: number): CSSProperties
   return { "--turn-ms": `${totalMs}ms`, "--turn-at": `${startAt}ms` } as CSSProperties;
 }
 
-/** True from LOW_CLOCK_MS before the deadline on, with one timer instead of a tick. */
-export function useClockLow(deadlineMs: number): boolean {
-  const [low, setLow] = useState(() => deadlineMs - Date.now() <= LOW_CLOCK_MS);
+/** True from LOW_CLOCK_MS (or `leadMs`) before the deadline on, with one timer instead of a tick. */
+export function useClockLow(deadlineMs: number, leadMs: number = LOW_CLOCK_MS): boolean {
+  const [low, setLow] = useState(() => deadlineMs - Date.now() <= leadMs);
   useEffect(() => {
-    const left = deadlineMs - Date.now() - LOW_CLOCK_MS;
+    const left = deadlineMs - Date.now() - leadMs;
     setLow(left <= 0);
     if (left <= 0) return;
     const timer = setTimeout(() => setLow(true), left);
     return () => clearTimeout(timer);
-  }, [deadlineMs]);
+  }, [deadlineMs, leadMs]);
   return low;
 }

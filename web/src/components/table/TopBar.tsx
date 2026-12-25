@@ -8,8 +8,11 @@ import { BarStatus, FULL_BAR_PX, useWindowAtLeast, type BarStatusProps } from ".
 import { MuteButton } from "./MuteButton";
 import { ChatBadge, ChatIcon } from "../chat/ChatGlance";
 import styles from "./Table.module.css";
+import { Term } from "./Term";
 
 const HAND_DIGITS_SHOWN = 6;
+/** The words feeText() starts with: the part of it that is pressable. */
+const FEE_WORDS = "Hand fee";
 
 const STATUS_WORDS: Record<Exclude<TableStatus, "running">, string> = {
   starting: "Table opening",
@@ -67,13 +70,16 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
             {state ? (
               <>
                 <span className={styles.metaGame}>{`No-limit hold'em · ${state.rules.maxSeats} seats · `}</span>
-                {`${unitText(state.rules.smallBlind)} / ${unitText(state.rules.bigBlind)} ${unitName()}`}
+                <Term id="blinds" hit="down">{`${unitText(state.rules.smallBlind)} / ${unitText(state.rules.bigBlind)} ${unitName()}`}</Term>
               </>
             ) : null}
             {fee ? (
               <>
                 {" · "}
-                <span data-testid="hand-fee">{fee}</span>
+                <span data-testid="hand-fee">
+                  <Term id="hand-fee" hit="down">{FEE_WORDS}</Term>
+                  {fee.slice(FEE_WORDS.length)}
+                </span>
               </>
             ) : null}
           </span>

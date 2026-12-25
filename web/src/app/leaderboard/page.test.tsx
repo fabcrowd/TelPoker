@@ -71,6 +71,39 @@ describe("leaderboard page", () => {
       expect(screen.getByRole("link", { name: "All time" }).getAttribute("href")).toBe(`/leaderboard?metric=${metric}&period=all`);
     });
 
+  const UNRANKED = [entry(1, "Okonkwo", { hands: 40 }), entry(2, "Sven", { hands: MIN_HANDS_FOR_WINRATE - 1 })];
+
+  it("leaves the BB/100 column out when no row has a value", async () => {
+    await show(UNRANKED, { total: 5 });
+    const table = screen.getByRole("table");
+    expect(within(table).queryByRole("columnheader", { name: "BB/100" })).toBeNull();
+    expect(table.querySelector('[data-column="bb100"]')).toBeNull();
+    expect(table.textContent).not.toContain("BB/100");
+    expect(within(table).getAllByRole("columnheader")).toHaveLength(4);
+    // The "more players" row spans the columns that are left.
+    const more = screen.getByText("3 more players").closest("tr") as HTMLTableRowElement;
+    expect([...more.cells].reduce((sum, c) => sum + c.colSpan, 0)).toBe(4);
+  });
+
+  it("keeps the BB/100 column when one row has a value, also when it is the pinned one", async () => {
+    await show([...UNRANKED, entry(3, "Mika")], { total: 3 });
+    expect(screen.getByRole("columnheader", { name: "BB/100" })).toBeTruthy();
+    expect(cell(rows()[0] as HTMLElement, "bb100").textContent).toBe("–");
+    cleanup();
+    await show(UNRANKED, { total: 9, you: entry(9, "river_fox") }, account("river_fox"));
+    expect(screen.getByRole("columnheader", { name: "BB/100" })).toBeTruthy();
+    expect(cell(screen.getByTestId("leaderboard-you"), "bb100").textContent).toBe("14.10");
+  });
+
+  it("stretches a row's one link over the player's box, at least 44 px tall at both sizes", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/components/leaderboard/Leaderboard.module.css"), "utf8");
+    expect(css).toContain('.name a::after { content: ""; position: absolute; inset: 0; }');
+    expect(/\n\.player \{[^}]*\}/.exec(css)?.[0]).toContain("position: relative");
+    const heights = [...css.matchAll(/\.player \{[^}]*min-height: (\d+)px/g)].map(([, px]) => Number(px));
+    expect(heights).toHaveLength(2);
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+  });
+
   it("pins the caller below the list and counts the players between", async () => {
     await show(ROWS, { total: 41, you: entry(41, "river_fox", { hands: 612 }) }, account("river_fox"));
     expect(screen.getByText("36 more players")).toBeTruthy();

@@ -1,0 +1,17 @@
+/* A term explained where it is met: the word keeps its box, so nothing around it moves. */
+.wrap { display: inline; }
+.term { position: relative; margin: 0; padding: 0; border: 0; background: none; text-align: inherit; letter-spacing: inherit; text-transform: inherit; line-height: inherit; cursor: pointer; text-decoration: underline dotted var(--text-3); text-underline-offset: 3px; }
+/* A 44 px press area around the word; it takes no room. */
+.term::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: 44px; translate: -50% -50%; }
+.term[data-hit="up"]::after { top: auto; bottom: -6px; translate: -50% 0; }
+.term[data-hit="down"]::after { top: -4px; translate: -50% 0; }
+.term:focus-visible, .more:focus-visible { outline: 2px solid var(--brass-300); outline-offset: 2px; }
+/* The phone's "?" at the end of the hand's line: drawn inside the 22 px line, pressed in 44 px (.help::after). */
+.help { position: relative; flex: none; width: 20px; height: 20px; margin: 0; padding: 0; border: 1px solid var(--line-strong); border-radius: 50%; background: none; font-size: 13px; font-weight: 700; line-height: 18px; text-align: center; cursor: pointer; }
+.help::after { content: ""; position: absolute; left: 50%; bottom: -7px; width: 44px; height: 44px; translate: -50% 0; }
+.help:focus-visible { outline: 2px solid var(--brass-300); outline-offset: 2px; }
+.pop { position: fixed; z-index: 70; left: 8px; top: 8px; width: min(260px, calc(100vw - 16px)); box-sizing: border-box; padding: 10px 12px; border-radius: var(--r-m); background: var(--ink-700); border: 1px solid var(--line-strong); box-shadow: var(--shadow-2); color: var(--text); font-size: 13px; font-weight: 400; font-stretch: 100%; line-height: 1.45; letter-spacing: normal; text-transform: none; text-align: left; white-space: normal; animation: term-in 120ms var(--ease-out); }
+.pop[hidden] { display: none; }
+.more { display: inline-block; padding: 13px 7px; margin: -13px -7px; color: var(--tel-400); font-weight: 700; }
+@keyframes term-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pop { animation: none; } }

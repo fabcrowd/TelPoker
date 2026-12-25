@@ -65,7 +65,8 @@
 
 /* One row down to 360 px: the four items close up, and a long name shortens. */
 @media (max-width: 700px) {
-  .inner { padding: 0 var(--space-2); }
+  /* The right side is the page's own padding (.page in globals.css), so Sign in ends where the content does. */
+  .inner { padding: 0 var(--space-4) 0 var(--space-2); }
   .brand { min-height: 60px; margin-right: var(--space-1); }
   .nav { gap: 0; }
   .link { justify-content: center; min-width: 44px; padding: 0 var(--space-1); font-size: 14px; white-space: nowrap; }
@@ -78,11 +79,15 @@
 @media (max-width: 600px) {
   .brand > span > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* The mark is 28 px wide, so the link is widened to 44 px to tap. It reaches into the left padding and takes its right
-     margin, and the right padding gives 4 px, so the other three items keep the room they had. */
-  .inner { padding-right: var(--space-1); }
+     margin, so the other three items keep their room. */
   .brand { justify-content: center; min-width: 44px; margin: 0 0 0 calc(-1 * var(--space-2)); }
 }
 @media (max-width: 420px) {
   .account [data-country] { display: none; }
+  .account :global(.btn) { padding: 0 var(--space-2); }
+}
+/* The narrowest phones: Finish setup, the longest last item, needs a smaller text to stay inside the right padding. */
+@media (max-width: 380px) {
+  .link { font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) { .link { transition: none; } }

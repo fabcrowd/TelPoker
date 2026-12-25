@@ -1,4 +1,5 @@
 import type { ChatMessageView } from "@telcoinpoker/shared";
+import { useEffect, useState } from "react";
 import { badgeText } from "../../lib/chat/room";
 import styles from "./Chat.module.css";
 
@@ -30,9 +31,27 @@ export interface GlanceProps {
   onOpen: () => void;
 }
 
-/** The newest message on one line, with the badge. Pressing it opens the chat. */
-export function ChatGlance({ messages, unread, onOpen, testId }: GlanceProps & { testId: string }) {
+/** A message older than this is no longer shown on the bar: an old last word reads as a dead room. */
+const FRESH_MS = 10 * 60_000;
+
+/** Whether the message is still new. The page draws again when it stops being so. */
+function useFresh(sentAt: string | undefined): boolean {
+  const until = sentAt === undefined ? 0 : Date.parse(sentAt) + FRESH_MS;
+  // Counts the timer's runs: one that fires a moment early is set again.
+  const [runs, setRuns] = useState(0);
+  useEffect(() => {
+    const left = until - Date.now();
+    if (left <= 0) return;
+    const timer = setTimeout(() => setRuns((n) => n + 1), left);
+    return () => clearTimeout(timer);
+  }, [until, runs]);
+  return Date.now() < until;
+}
+
+/** The newest message on one line while it is new, with the badge. Pressing it opens the chat. `here`: the count in words, where the caller has it. */
+export function ChatGlance({ messages, unread, onOpen, here, testId }: GlanceProps & { here?: string; testId: string }) {
   const newest = messages.at(-1);
+  const fresh = useFresh(newest?.sentAt);
   return (
     <button type="button" className={styles.glance} onClick={onOpen} data-hotkeys="off" data-testid={testId}>
       <span className={styles.glanceIcon}>
@@ -41,7 +60,7 @@ export function ChatGlance({ messages, unread, onOpen, testId }: GlanceProps & {
       </span>
       <span className="sr-only">{openLabel(unread)}</span>
       <span className={styles.glanceLine} data-testid="chat-newest">
-        {newest ? <Line message={newest} /> : "Player chat. Say hello."}
+        {newest && fresh ? <Line message={newest} /> : ["Player chat", here].filter(Boolean).join(" · ")}
       </span>
     </button>
   );

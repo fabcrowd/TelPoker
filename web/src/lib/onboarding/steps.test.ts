@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lobbyTable, TEL } from "../lobby/fixtures";
-import { allDone, GAS_MARGIN_WEI, neededWei, stepStates, type OnboardingFacts, type StepState } from "./steps";
+import { allDone, GAS_MARGIN_WEI, neededWei, progress, stepStates, stepsShown, type OnboardingFacts, type StepState } from "./steps";
 
 const NEEDED = TEL / 25n + GAS_MARGIN_WEI;
 
@@ -68,6 +68,31 @@ describe("stepStates", () => {
     expect(allDone(stepStates(facts({ seated: true })))).toBe(true);
     expect(allDone(stepStates(facts({ walletWei: NEEDED })))).toBe(false);
     expect(allDone(stepStates(facts({ seated: true, network: "off" })))).toBe(false);
+  });
+});
+
+describe("progress", () => {
+  const all = ["wallet", "network", "signIn", "tel", "play"] as const;
+
+  it("counts every step of the path, a hidden one as done", () => {
+    const visitor = stepStates(facts({ wallet: { kind: "none" }, network: "unknown", signedIn: false, walletWei: null, lobbyWei: null }));
+    expect(progress(visitor, all).map((s) => s.done)).toEqual([false, false, false, false, false]);
+    expect(progress(stepStates(facts()), ["signIn", "tel", "play"]).map((s) => s.done)).toEqual([true, true, true, false, false]);
+  });
+
+  it("marks the first step that is not done as the current one", () => {
+    expect(progress(stepStates(facts()), all).map((s) => s.current)).toEqual([false, false, false, true, false]);
+  });
+});
+
+describe("stepsShown", () => {
+  const read = (over: Partial<OnboardingFacts>, seatedAt: number | null, settled: boolean) => stepsShown({ states: stepStates(facts(over)), seatedAt, settled });
+
+  it("hides the steps once all are done, and while a seated player's facts come in", () => {
+    expect(read({}, null, false)).toBe(true);
+    expect(read({ seated: true }, 1, true)).toBe(false);
+    expect(read({ seated: true, network: "off" }, 1, false)).toBe(false);
+    expect(read({ seated: true, network: "off" }, 1, true)).toBe(true);
   });
 });
 

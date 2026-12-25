@@ -109,6 +109,15 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
     title: "Finding your way around",
     questions: [
       {
+        id: "q-start",
+        q: "I have never played poker. Where do I start?",
+        a: (
+          <p>
+            Read <Link href="/learn">How to play</Link>, then try a <Link href="/practice">practice hand</Link> against computer players. Nothing is at stake.
+          </p>
+        ),
+      },
+      {
         id: "q-pick-table",
         q: "How do I pick a table?",
         a: <p>The <Link href="/#tables">table list</Link> shows blinds, buy-ins and free seats. Press Sit to open a table; you can watch first. Some tables have bots that join when you sit.</p>,
@@ -121,7 +130,14 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
       {
         id: "q-hand-ranks",
         q: "Which hand beats which?",
-        a: <HandRanks plain />,
+        a: (
+          <>
+            <HandRanks plain />
+            <Link className={styles.more} href="/learn#which-hand-wins">
+              How to play
+            </Link>
+          </>
+        ),
       },
       {
         id: "q-turn-buttons",

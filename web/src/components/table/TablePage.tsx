@@ -63,6 +63,7 @@ import { SettingsPanel } from "./SettingsPanel";
 import { KEY_WAIT_TEXT, SitPanel } from "./SitPanel";
 import { Stage } from "./Stage";
 import styles from "./Table.module.css";
+import { TableLoading } from "./TableLoading";
 import { Ticker } from "./Ticker";
 import { TopBar } from "./TopBar";
 import { TopUpBar, TopUpPanel } from "./TopUp";
@@ -129,7 +130,7 @@ export function TablePage({ tableId, initialMe = null, meKnown = true }: { table
   const mounted = useMounted();
   return (
     <div className={`tp ${styles.shell}`} data-testid="table-page">
-      {mounted ? <LiveTable tableId={tableId} initialMe={initialMe} meKnown={meKnown} /> : <p className="t-small c-3" style={{ padding: 24 }} data-testid="table-loading">Loading the table...</p>}
+      {mounted ? <LiveTable tableId={tableId} initialMe={initialMe} meKnown={meKnown} /> : <TableLoading bar />}
     </div>
   );
 }
@@ -272,6 +273,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const choseToLeave = useRef<string | null>(null);
   const handRef = useRef("");
   handRef.current = noticeHand ?? "";
+  const hideTips = useCallback((): void => update({ explainOptions: false }), [update]);
   const saveAutoTopUp = useCallback((autoTopUp: boolean): void => update({ autoTopUp }), [update]);
   const topUp = useTopUp({ tableId, state: rawState, username, ready: signer !== null && socket.authed, lobby: session.lobby, noticeSeq: socket.noticeSeq, auto: settings.autoTopUp, waiting: held.runout || held.holding || held.state?.hand?.handId !== rawState?.hand?.handId, left: choseToLeave, saveAuto: saveAutoTopUp, actions: actRef });
   const rememberAmount = topUp.remember;
@@ -524,10 +526,17 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
     return () => clearTimeout(timer);
   }, [sitting]);
 
+  // With nobody seated and no hand in play the last result is nobody's news: the felt and the dock drop it, the Receipt tab keeps it.
+  // A player who sits alone may be new to the table: they see only a result that settled while this page was open. The first state's
+  // last result is the one that had settled before.
+  const openedAt = useRef<string | null | undefined>(undefined);
+  if (openedAt.current === undefined && rawState !== null) openedAt.current = rawState.lastResult?.handId ?? null;
+  const staleAlone = state !== null && state.hand === null && mySeat !== null && state.seats.length === 1 && result?.handId === openedAt.current;
+  const feltResult = staleAlone || (state !== null && state.hand === null && state.seats.length === 0) ? null : result;
   const shownHand = state?.hand ?? null;
   const ownHandTitle = useMemo(() => (hole && shownHand && !held.runout && hole.handId === shownHand.handId ? handTitle([...hole.cards, ...shownHand.board]) : null), [hole, shownHand, held.runout]);
   const ownHandName = useMemo(() => (hole && shownHand && !held.runout && hole.handId === shownHand.handId ? handName([...hole.cards, ...shownHand.board]) : null), [hole, shownHand, held.runout]);
-  const resultText = useMemo(() => (result ? resultLines(result, myResultSeat).join(" ") : ""), [result, myResultSeat]);
+  const resultText = useMemo(() => (feltResult ? resultLines(feltResult, myResultSeat).join(" ") : ""), [feltResult, myResultSeat]);
   const bigBlind = state?.rules.bigBlind;
   const logAmounts = useMemo(() => (bigBlind === undefined ? undefined : { units: settings.units, bigBlind }), [settings.units, bigBlind]);
   const log = useCallback((roomy: boolean) => <ActionLog key={roomy ? "column" : "strip"} tracker={spoken} defaultOpen={roomy && !portrait} amounts={logAmounts} />, [spoken, portrait, logAmounts]);
@@ -597,6 +606,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
       {signInButton("Sign in with your wallet")}
       <span>{botsWait ? "to take a seat. Bots join when you sit." : "to take a seat."}</span>
       <Link href="/login">Sign-in page</Link>
+      {session.provider ? null : <Link href="/practice">Try a practice hand</Link>}
     </span>
   ) : session.me.profile && !session.chainOk ? (
     <span className={styles.pickBar}>
@@ -723,7 +733,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
                   username={username}
                   hole={hole}
                   commitment={commitment}
-                  result={result}
+                  result={feltResult}
                   canSit={canSit}
                   takeSeats={takeSeats}
                   settings={settings}
@@ -749,9 +759,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
               )}
             </Ticker>
           ) : (
-            <p className="t-small c-3" style={{ padding: 24 }} data-testid="table-loading">
-              Loading the table...
-            </p>
+            <TableLoading />
           )}
           {noTable ? null : <ConnectionCard phase={phase} seated={mySeat !== null} configError={configError} onRetry={configError !== null ? reloadConfig : socket.reconnect} />}
           {halted ? (
@@ -831,7 +839,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={result !== null && (state.hand == null || state.hand.handId === result.handId)} resultVoided={result?.voided === true} result={result} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} log={log} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} data-testid={accountStep === null ? undefined : "action-band"}>

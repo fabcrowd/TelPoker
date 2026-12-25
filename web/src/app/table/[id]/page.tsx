@@ -3,13 +3,15 @@ import { notFound } from "next/navigation";
 import { TablePage } from "../../../components/table/TablePage";
 import { TABLE_ID_PATTERN, tableTitle } from "../../../lib/pageTitles";
 import { getMeIfKnown } from "../../../lib/server-api";
+import { tableDescription } from "../../../lib/site";
 import "../lamplight.css";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
-  const title = tableTitle((await params).id);
-  return title === null ? {} : { title };
+  const { id } = await params;
+  const title = tableTitle(id);
+  return title === null ? {} : { title, description: tableDescription(id) };
 }
 
 export default async function TableRoute({ params }: { params: Promise<{ id: string }> }) {

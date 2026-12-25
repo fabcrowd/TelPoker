@@ -10,6 +10,7 @@ const sheets = {
   footer: read("src/app/Footer.module.css"),
   tabs: read("src/components/Tabs.module.css"),
   stats: read("src/components/StatsGrid.module.css"),
+  lobby: read("src/components/lobby/Lobby.module.css"),
 };
 
 /** The value of one property in the rule that starts a line with exactly this selector. */
@@ -56,6 +57,7 @@ describe("contrast on the dark site", () => {
     ["globals", ".banner"],
     ["globals", ".warn"],
     ["tabs", ".active,\n.active:hover"],
+    ["lobby", ".choice input:checked + span"],
   ] as const)("%s %s is readable on its own background", (sheet, selector) => {
     expect(contrast(declared(sheets[sheet], selector, "color"), declared(sheets[sheet], selector, "background"))).toBeGreaterThanOrEqual(TEXT_MIN);
   });

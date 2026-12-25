@@ -32,12 +32,14 @@ export interface DrawerProps {
   onClose: () => void;
   /** Shown above the tabs: what a narrow top bar has no room for. */
   status?: ReactNode;
+  /** The drawer's accessible name, where it holds other tabs. */
+  label?: string;
   /** A tab without a panel is not offered: a server without a chat or without votes gives none. */
   panels: Record<Exclude<DrawerTab, "chat" | "votes">, ReactNode> & { chat?: ReactNode; votes?: ReactNode };
 }
 
 /** The side drawer: docked beside the room on a wide window, a sheet from the bottom on a narrow one. Every panel stays mounted, so a typed amount or a deck verdict survives a tab change. */
-export function Drawer({ open, tab, onTab, onClose, status = null, panels }: DrawerProps) {
+export function Drawer({ open, tab, onTab, onClose, status = null, label = "Cashier, chat, receipt, votes, settings and help", panels }: DrawerProps) {
   const tabs = TABS.filter((t) => panels[t.id] !== undefined);
   function onTabKey(event: KeyboardEvent<HTMLDivElement>): void {
     const next = tabs[nextIndex(event.key, tabs.findIndex((t) => t.id === tab), tabs.length) ?? -1];
@@ -50,7 +52,7 @@ export function Drawer({ open, tab, onTab, onClose, status = null, panels }: Dra
     <aside
       id="table-drawer"
       className={`${styles.drawer} ${open ? "" : styles.drawerClosed}`}
-      aria-label="Cashier, chat, receipt, votes, settings and help"
+      aria-label={label}
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();

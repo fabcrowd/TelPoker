@@ -2,7 +2,8 @@
 
 import { CHAT_MAX_LENGTH, checkChatText, type ChatMessageView, type ChatStanding } from "@telcoinpoker/shared";
 import Link from "next/link";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { dayKey, dayLabel, fullTime } from "../../lib/chat/days";
 import type { Chat } from "../../lib/chat/useChat";
 import { PlayerName } from "../PlayerName";
 import styles from "./Chat.module.css";
@@ -73,25 +74,36 @@ export function ChatPanel({ chat, me, hidden, onHide, onShowAll, returnTo }: Cha
         data-testid="chat-list"
       >
         {shown.length === 0 ? <p className={styles.empty}>{chat.phase === "loading" ? "Loading the chat..." : "Nobody has written anything yet. Say hello."}</p> : null}
-        {shown.map((m) => (
-          <Message key={m.id} message={m} mine={m.username === me} open={openId === m.id} onToggle={() => setOpenId(openId === m.id ? null : m.id)}>
-            {m.username === me ? null : (
-              <button type="button" className={styles.small} onClick={() => onHide(m.username)}>
-                Hide {m.username}
-              </button>
-            )}
-            {chat.moderator ? (
-              <>
-                <button type="button" className={styles.small} onClick={() => moderate(m.id, "remove")} data-testid="chat-remove">
-                  Remove message
-                </button>
-                <button type="button" className={styles.small} onClick={() => moderate(m.id, "mute")} data-testid="chat-mute">
-                  Mute for 24 hours
-                </button>
-              </>
-            ) : null}
-          </Message>
-        ))}
+        {shown.map((m, i) => {
+          const before = shown[i - 1];
+          const day = before && dayKey(before.sentAt) === dayKey(m.sentAt) ? null : dayLabel(m.sentAt, Date.now());
+          return (
+            <Fragment key={m.id}>
+              {day === null ? null : (
+                <div className={styles.day} role="separator" aria-label={day} data-testid="chat-day">
+                  {day}
+                </div>
+              )}
+              <Message message={m} mine={m.username === me} open={openId === m.id} onToggle={() => setOpenId(openId === m.id ? null : m.id)}>
+                {m.username === me ? null : (
+                  <button type="button" className={styles.small} onClick={() => onHide(m.username)}>
+                    Hide {m.username}
+                  </button>
+                )}
+                {chat.moderator ? (
+                  <>
+                    <button type="button" className={styles.small} onClick={() => moderate(m.id, "remove")} data-testid="chat-remove">
+                      Remove message
+                    </button>
+                    <button type="button" className={styles.small} onClick={() => moderate(m.id, "mute")} data-testid="chat-mute">
+                      Mute for 24 hours
+                    </button>
+                  </>
+                ) : null}
+              </Message>
+            </Fragment>
+          );
+        })}
       </div>
       {hidden.size > 0 ? (
         <p className={styles.note}>
@@ -133,7 +145,7 @@ function Message({ message, mine, open, onToggle, children }: { message: ChatMes
     <div className={styles.message} data-mine={mine} data-testid="chat-message">
       <div className={styles.head}>
         <PlayerName username={message.username} country={message.country} bot={message.bot} />
-        <time dateTime={message.sentAt} title={new Date(message.sentAt).toLocaleString("en-US")}>
+        <time dateTime={message.sentAt} title={fullTime(message.sentAt)}>
           {TIME.format(new Date(message.sentAt))}
         </time>
         {hasActions ? (

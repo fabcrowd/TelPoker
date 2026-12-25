@@ -18,6 +18,8 @@
 .faq ul, .faq ol { display: grid; gap: 8px; margin: 0; padding-left: 22px; }
 .faq p + ul { margin-top: 10px; }
 .faq strong { font-weight: 650; color: var(--text); }
+/* A link on a line of its own: 44 px to tap. */
+.more { display: inline-flex; align-items: center; min-height: 44px; }
 .key { padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: 13px; color: var(--text); }
 
 @media (max-width: 700px) { .title { font-size: 26px; } .check { padding: 16px; } }

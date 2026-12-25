@@ -11,12 +11,14 @@ import { BrandLockup } from "./BrandMark";
 import styles from "./Header.module.css";
 
 const HELP_LINKS = [
+  { href: "/learn", label: "How to play" },
+  { href: "/practice", label: "Practice table" },
   { href: "/help#questions", label: "Common questions" },
   { href: "/help#setup", label: "Check my setup" },
   { href: "/about", label: "How it works" },
   { href: "/terms", label: "Terms" },
 ];
-const HELP_PAGES = ["/help", "/about", "/terms"];
+const HELP_PAGES = ["/help", "/about", "/terms", "/learn", "/practice"];
 
 export function Header({ me }: { me: MyAccount | null }) {
   const path = usePathname();

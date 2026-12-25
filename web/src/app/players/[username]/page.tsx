@@ -9,6 +9,7 @@ import { loadDisplayUnit } from "../../../lib/network";
 import { playerTitle } from "../../../lib/pageTitles";
 import { parsePeriod } from "../../../lib/params";
 import { serverApi } from "../../../lib/server-api";
+import { playerDescription } from "../../../lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -18,7 +19,8 @@ interface Props {
 }
 
 export async function generateMetadata({ params }: Pick<Props, "params">): Promise<Metadata> {
-  return { title: playerTitle((await params).username) };
+  const title = playerTitle((await params).username);
+  return { title, description: playerDescription(title) };
 }
 
 export default async function PlayerPage({ params, searchParams }: Props) {

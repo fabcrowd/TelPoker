@@ -2,13 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { InfoPage, type InfoSection } from "../../components/prose/InfoPage";
 import { TRUST_FACTS } from "../../components/table/Banners";
-import { PROJECT_URL } from "../../lib/site";
+import { PAGE_DESCRIPTIONS, PROJECT_URL } from "../../lib/site";
 import styles from "./About.module.css";
 
-export const metadata: Metadata = {
-  title: "About",
-  description: "What TelcoinPoker is, how a hand works on chain, and what you have to trust the operator with.",
-};
+export const metadata: Metadata = { title: "About", description: PAGE_DESCRIPTIONS.about };
 
 // Each sentence states what PLAN 3.12 and the contracts do; change them together.
 const HAND_STEPS = [

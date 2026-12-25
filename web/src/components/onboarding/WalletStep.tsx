@@ -1,4 +1,5 @@
 import { metaMaskDeepLink } from "@telcoinpoker/shared";
+import Link from "next/link";
 import type { StepState, WalletFact } from "../../lib/onboarding/steps";
 import styles from "./GetStarted.module.css";
 import { Step } from "./Step";
@@ -12,7 +13,8 @@ export function WalletStep({ state, wallet, open }: { state: StepState; wallet: 
       {wallet.kind === "found" ? <p>{wallet.name === null ? "A wallet was found." : `${wallet.name} found.`}</p> : null}
       {wallet.kind === "none" ? (
         <>
-          <p>You need a wallet to play, and none was found in this browser. After installing one, reload this page.</p>
+          {/* The browser proof in adiri/ waits for "none was found". */}
+          <p>You need a wallet, and none was found. Install one, then reload this page.</p>
           <div className={styles.actions}>
             <a className="btn btn-secondary" href={METAMASK_DOWNLOAD} target="_blank" rel="noopener noreferrer">
               Install MetaMask
@@ -22,6 +24,11 @@ export function WalletStep({ state, wallet, open }: { state: StepState; wallet: 
               Open this page in MetaMask
             </a>
           </div>
+          <p>
+            <Link className={styles.link} href="/practice">
+              Try a practice hand first.
+            </Link>
+          </p>
         </>
       ) : null}
     </Step>

@@ -6,9 +6,10 @@ import { LoginButton } from "../../components/LoginButton";
 import { GetStarted } from "../../components/onboarding/GetStarted";
 import { getTableChainId } from "../../lib/network";
 import { getMe } from "../../lib/server-api";
+import { PAGE_DESCRIPTIONS } from "../../lib/site";
 import styles from "./Login.module.css";
 
-export const metadata: Metadata = { title: "Sign in" };
+export const metadata: Metadata = { title: "Sign in", description: PAGE_DESCRIPTIONS.login };
 
 export default async function LoginPage() {
   const [me, chainId] = await Promise.all([getMe(), getTableChainId()]);

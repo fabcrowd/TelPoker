@@ -7,7 +7,7 @@ import styles from "./Table.module.css";
 const COPIED_MS = 3_000;
 
 /** Hands over the link to this table. The link carries the table's number and nothing else: no query, no name, no address. */
-export function InviteFriend({ table }: { table: number }) {
+export function InviteAction({ table, testId = "invite", announce = true }: { table: number; testId?: string; /** False inside a status region, which says "Link copied" itself. */ announce?: boolean }) {
   // Counts the copies, so that a second press shows the words for the full time again; 0 shows none.
   const [copied, setCopied] = useState(0);
   const [byHand, setByHand] = useState<string | null>(null);
@@ -42,24 +42,32 @@ export function InviteFriend({ table }: { table: number }) {
   }
 
   return (
-    <section className={`tp-panel ${styles.invite}`} aria-label="Play with a friend">
-      <Fold summary={<h2 className="t-h3">Play with a friend</h2>}>
-        <p className="t-small c-2">Send the link to this table. A friend can watch at once and sit down after the get-started steps.</p>
-      </Fold>
-      <button type="button" className="tp-btn small" onClick={() => void invite()} data-testid="invite-friend">
+    <>
+      <button type="button" className="tp-btn small" onClick={() => void invite()} data-testid={testId === "invite" ? "invite-friend" : testId}>
         Invite a friend
       </button>
       {copied > 0 ? (
-        <span className="t-small c-2" role="status" data-testid="invite-status">
+        <span className="t-small c-2" role={announce ? "status" : undefined} data-testid={`${testId}-status`}>
           Link copied.
         </span>
       ) : null}
       {byHand !== null ? (
         <label className={`t-small c-2 ${styles.inviteByHand}`}>
           Copy this link:
-          <input className="tp-input" readOnly value={byHand} aria-label="Link to this table" onFocus={(e) => e.currentTarget.select()} data-testid="invite-link" />
+          <input className="tp-input" readOnly value={byHand} aria-label="Link to this table" onFocus={(e) => e.currentTarget.select()} data-testid={`${testId}-link`} />
         </label>
       ) : null}
+    </>
+  );
+}
+
+export function InviteFriend({ table }: { table: number }) {
+  return (
+    <section className={`tp-panel ${styles.invite}`} aria-label="Play with a friend">
+      <Fold summary={<h2 className="t-h3">Play with a friend</h2>}>
+        <p className="t-small c-2">Send the link to this table. A friend can watch at once and sit down after the get-started steps.</p>
+      </Fold>
+      <InviteAction table={table} />
     </section>
   );
 }

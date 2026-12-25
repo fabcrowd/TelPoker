@@ -16,7 +16,7 @@ import { motionMult } from "../../lib/table/motion";
 import { ChipStack } from "./ChipStack";
 import type { CommitmentCheck } from "../../lib/table/commitment";
 import { turnDeadlineMs } from "../../lib/table/fee";
-import { bubbleOverRevealed, CHAT_DOCK_MAX_SEATS, chatDockBox, compactLogBox, remainingPotsBox, resultRowPlan, revealShift, fitStage, LAYOUTS, seatSlots, slotOf, tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
+import { boardBox, bubbleOverRevealed,CHAT_DOCK_MAX_SEATS, chatDockBox, compactLogBox, remainingPotsBox, resultRowPlan, revealShift, fitStage, LAYOUTS, seatSlots, slotOf, tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
 import type { TableSettings } from "../../lib/table/settings";
 import type { OwnHole } from "../../lib/table/useTableSocket";
 import { CompactLog } from "./ActionLog";
@@ -25,7 +25,7 @@ import { bettingClosed } from "../../lib/table/runout";
 import { cardsOnTable, holeDealt, isMucked, type TableCards } from "../../lib/table/shownCards";
 import { SeatView } from "./SeatView";
 import { LOW_CLOCK_MS } from "./turnClock";
-import { withBotTags } from "../BotTag";
+import { fitsNarrowLine, ResultLine } from "./ResultLine";
 import type { ChatMessageView } from "@telcoinpoker/shared";
 import chatStyles from "../chat/Chat.module.css";
 import { FeltChat, type GlanceProps } from "../chat/ChatGlance";
@@ -79,6 +79,8 @@ export interface StageProps {
   sitting?: number | null;
   /** The player pressed Leave: shown at once, before the state carries the pending leave. */
   leaving?: boolean;
+  /** The practice table: no turn has a time limit, and there is nothing to check the viewer's cards against. */
+  practice?: boolean;
 }
 
 /** The hole cards that lie face up at this seat: shown in the settled hand, or tabled in an all-in before it settles (never the viewer's own: those show in own-hole). */
@@ -164,6 +166,12 @@ export function Stage(props: StageProps) {
   const telLines = useMemo(() => (settled && settings.units === "bb" ? resultLines(settled, myResultSeat) : lines), [settled, myResultSeat, settings.units, lines]);
   const winning = useMemo(() => (settled ? winningCards(settled) : null), [settled]);
   const rowPlan = resultRowPlan(L, lines.length, settings.cards);
+  // The upright phone's box is narrow (the side seats' revealed cards): a line that cannot fit beside "Receipt" takes two lines of its own,
+  // from just under the board, ending above the viewer's cards at every card size (with large cards there is no room for the usual 6 px gap).
+  const narrow = layoutName === "port";
+  const tall = narrow && lines.some((line) => !fitsNarrowLine(line));
+  const board5 = boardBox(L, settings.cards);
+  const tallTop = board5.y + board5.h + 1;
   const potCount = settled ? (readPots(settled)?.length ?? 1) : 1;
   const [linesShown, setLinesShown] = useState(0);
   useEffect(() => {
@@ -238,10 +246,14 @@ export function Stage(props: StageProps) {
           ) : null}
         </div>
         {lines.length > 0 || (settled && props.showReceiptChip && props.onOpenReceipt) ? (
-          <div className={`${styles.pos} ${styles.resultLines}`} style={{ left: rowPlan.box.x + rowPlan.box.w / 2, top: rowPlan.box.y, maxWidth: rowPlan.box.w }} data-testid="result-line" role="status">
+          <div className={`${styles.pos} ${styles.resultLines} ${tall ? styles.tall : ""}`} style={{ left: rowPlan.box.x + rowPlan.box.w / 2, top: tall ? tallTop : rowPlan.box.y, maxWidth: rowPlan.box.w }} data-testid="result-line" role="status">
             {(() => {
-              const shown = lines.slice(0, Math.min(linesShown, rowPlan.shown));
-              const more = rowPlan.more > 0 && linesShown >= rowPlan.shown ? rowPlan.more : 0;
+              // Two lines of one pot take the room of two pot rows, so the other pots are counted beside the name.
+              const most = tall ? 1 : rowPlan.shown;
+              const shown = lines.slice(0, Math.min(linesShown, most));
+              const more = lines.length > most && linesShown >= most ? lines.length - most : 0;
+              // The lines left out are pots; the narrow stage says so, as its names have a "+N more" of their own.
+              const moreText = more > 0 ? <span className={styles.moreLines}>+{more} {narrow ? (more === 1 ? "pot" : "pots") : "more"}</span> : null;
               const receipt = settled && props.showReceiptChip && props.onOpenReceipt ? (
                 <button type="button" className={`tp-btn quiet ${styles.receiptInRow}`} onClick={props.onOpenReceipt} data-testid="receipt-chip">
                   Receipt
@@ -250,9 +262,13 @@ export function Stage(props: StageProps) {
               const rows = shown.length > 0 ? shown : [null];
               return rows.map((line, i) => (
                 <div key={line ?? "none"} className={styles.resultRow}>
-                  {line !== null ? <p className="a-rise" title={telLines[lines.indexOf(line)]}>{withBotTags(line)}</p> : null}
-                  {i === rows.length - 1 && more > 0 ? <span className={styles.moreLines}>+{more} more</span> : null}
-                  {i === rows.length - 1 ? receipt : null}
+                  {line !== null ? (
+                    <p className={`a-rise ${styles.winLine} ${tall ? styles.winTall : ""}`} title={telLines[lines.indexOf(line)]}>
+                      <ResultLine line={line} narrow={narrow} noWords={layoutName === "short"} tall={tall ? { beside: moreText, below: receipt } : null} />
+                    </p>
+                  ) : null}
+                  {tall && line !== null ? null : i === rows.length - 1 ? moreText : null}
+                  {tall && line !== null ? null : i === rows.length - 1 ? receipt : null}
                 </div>
               ));
             })()}
@@ -304,7 +320,7 @@ export function Stage(props: StageProps) {
           const seat = state.seats.find((s) => s.seat === seatNo);
           const k = slot(seatNo);
           const isTurn = turn?.seat === seatNo;
-          const remaining = isTurn && turn ? turnDeadlineMs(turn) - nowMs : null;
+          const remaining = isTurn && turn && !props.practice ? turnDeadlineMs(turn) - nowMs : null;
           // The result's row of this seat is another player's: nothing of it shows here.
           const taken = settled !== null && takenSince(settled, state.seats, seatNo);
           const outcome = settled && seat && !taken ? seatOutcome(settled, seatNo) : null;
@@ -322,7 +338,8 @@ export function Stage(props: StageProps) {
               seat={seat}
               isHero={mySeat === seatNo}
               isTurn={isTurn}
-              deadlineMs={isTurn && turn ? turnDeadlineMs(turn) : null}
+              untimed={props.practice}
+              deadlineMs={isTurn && turn && !props.practice ? turnDeadlineMs(turn) : null}
               totalMs={totalMs}
               clockLow={remaining !== null && remaining <= LOW_CLOCK_MS}
               pendingBuyIn={state.pending.some((p) => p.kind === "buyIn" && p.seat === seatNo)}
@@ -373,13 +390,13 @@ export function Stage(props: StageProps) {
           return <SpeechBubble key={`speech${said.id}`} message={said} layout={L} at={at} side={side} isHero={mySeat === s.seat} seatNo={s.seat} fit={textScale} onOpen={props.onOpenChat} />;
         })}
         {ownHole ? (
-          <div className={`${styles.pos} ${styles.heroHand}`} style={place(L.hero)} data-testid="own-hole" data-check={commitment ?? "pending"}>
+          <div className={`${styles.pos} ${styles.heroHand}`} style={place(L.hero)} data-testid="own-hole" data-check={props.practice ? undefined : (commitment ?? "pending")}>
             <div className={styles.heroCards}>
               {ownHole.cards.map((c, i) => (
                 <CardFace key={c} card={c} win={winning?.has(c)} dim={heroFolded || (winning !== null && !winning.has(c))} style={HERO_CARD_STYLES[i]} />
               ))}
             </div>
-            {commitment === "mismatch" ? (
+            {props.practice ? null : commitment === "mismatch" ? (
               <p className={styles.commitBad} role="alert" data-testid="commitment-warning">
                 Warning: these cards do not match the commitment posted on chain for this hand. Do not trust this hand; leave or void it.
               </p>

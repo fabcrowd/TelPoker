@@ -1,6 +1,16 @@
 /* The steps from no wallet to a seat, on the lobby and the sign-in page. */
 .box { padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--ink-800); font-family: var(--font); color: var(--text); }
-.title { margin: 0 0 4px; font-size: 16px; line-height: 1.3; font-weight: 700; font-stretch: 100%; }
+.title { margin: 0; font-size: 16px; line-height: 1.3; font-weight: 700; font-stretch: 100%; }
+.header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; }
+.box .count { margin: 0; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-2); }
+/* One segment per step: filled when done, outlined when not, and the current one is taller with a thicker outline. */
+.rail { display: flex; align-items: center; gap: 4px; margin: 8px 0 4px; }
+.segment { position: relative; flex: 1; height: 6px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 3px; }
+.segment::after { content: ""; position: absolute; inset: 0; background: var(--brass-500); transform: scaleX(0); transform-origin: left; transition: transform 240ms var(--ease-out); }
+.segment[data-state="done"] { border-color: var(--brass-500); }
+.segment[data-state="done"]::after { transform: scaleX(1); }
+.segment[data-state="current"] { height: 10px; border: 2px solid var(--brass-300); border-radius: 5px; }
+@media (prefers-reduced-motion: reduce) { .segment::after { transition: none; } }
 .steps { margin: 0; padding: 0; list-style: none; }
 .step { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; }
 .step + .step { border-top: 1px solid var(--line); }
@@ -21,5 +31,13 @@
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
 .actions:empty { display: none; }
 .link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; }
+/* The pointer under the box of steps. */
+.learn { font-size: 13px; }
 .actions .phoneOnly { display: none; }
-@media (max-width: 700px) { .actions .phoneOnly { display: inline-flex; } }
+@media (max-width: 700px) {
+  .actions .phoneOnly { display: inline-flex; }
+  /* Tighter on a phone, where every row of the page counts. */
+  .box { padding: 12px 16px; }
+  .rail { margin: 4px 0 0; }
+  .step[data-open="true"] { margin: 4px -8px; padding: 8px; }
+}

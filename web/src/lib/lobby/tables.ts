@@ -63,6 +63,18 @@ export function quickSeat(tables: readonly LobbyTableView[], username: string | 
   return open.sort((a, b) => Number(isFull(a)) - Number(isFull(b)) || companyRank(a) - companyRank(b))[0] ?? null;
 }
 
+export type StakeTier = 1 | 2 | 3;
+
+/** Where a table's big blind stands among the listed ones: 1 lowest, 3 highest, 2 between. Null when they are all the same. */
+export function stakeTier(tables: readonly LobbyTableView[], table: LobbyTableView): StakeTier | null {
+  const blinds = tables.map((t) => parseWeiString(t.bigBlind));
+  const at = parseWeiString(table.bigBlind);
+  const lower = blinds.some((b) => b < at);
+  const higher = blinds.some((b) => b > at);
+  if (lower) return higher ? 2 : 3;
+  return higher ? 1 : null;
+}
+
 /** A seat is held for the player at a table whose minimum buy-in is more than they can reach. False while the reach is unknown. */
 export function heldSeatNeedsChips(tables: readonly LobbyTableView[], username: string | null, reachWei: bigint | null): boolean {
   if (username === null || reachWei === null) return false;

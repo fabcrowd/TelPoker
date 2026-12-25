@@ -1,6 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { lobbyTable, TEL } from "./fixtures";
-import { avgPotText, botSeatsToTake, feltTel, filterTables, hasFreeSeat, hasSeatFor, heldSeatNeedsChips, isOpen, mySeat, quickSeat, seatSpot, seatsTaken, shortTel, stackAtTables, summary } from "./tables";
+import { avgPotText, botSeatsToTake, feltTel, filterTables, hasFreeSeat, hasSeatFor, heldSeatNeedsChips, isOpen, mySeat, quickSeat, seatSpot, seatsTaken, shortTel, stackAtTables, stakeTier, summary } from "./tables";
+
+describe("stakeTier", () => {
+  const at = (id: number, bigBlind: bigint) => lobbyTable(id, 0, { bigBlind: bigBlind.toString() });
+  const listed = [at(1, TEL), at(2, 5n * TEL), at(3, 10n * TEL), at(4, 20n * TEL), at(5, TEL)];
+
+  it("ranks the distinct big blinds: lowest, highest, and anything between", () => {
+    expect(listed.map((t) => stakeTier(listed, t))).toEqual([1, 2, 2, 3, 1]);
+    expect(stakeTier([listed[0]!, listed[2]!], listed[2]!)).toBe(3);
+  });
+
+  it("says nothing when every table has the same big blind", () => {
+    expect(stakeTier([at(1, TEL), at(2, TEL)], at(1, TEL))).toBeNull();
+  });
+});
 
 const full = lobbyTable(1, 6);
 const free = lobbyTable(2, 2);

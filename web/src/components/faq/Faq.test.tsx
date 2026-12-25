@@ -149,14 +149,24 @@ describe("the common questions", () => {
 
   it("start closed, each with a question, an answer and an id of its own", async () => {
     await show(null);
-    expect(all()).toHaveLength(21);
+    expect(all()).toHaveLength(22);
     for (const one of all()) {
       expect(one.open).toBe(false);
       expect(one.querySelector("summary")?.textContent).toMatch(/\?$/);
       expect(one.querySelector("div")?.textContent).toBeTruthy();
       expect(one.id).toMatch(/^q-[a-z-]+$/);
     }
-    expect(new Set(all().map((one) => one.id)).size).toBe(21);
+    expect(new Set(all().map((one) => one.id)).size).toBe(22);
+  });
+
+  it("send someone who never played to how to play and the practice table, first among the ways around", async () => {
+    await show(null);
+    const start = answer("I have never played poker. Where do I start?");
+    expect(answer("How do I pick a table?").previousElementSibling).toBe(start);
+    expect(within(start).getByRole("link", { name: "How to play", hidden: true }).getAttribute("href")).toBe("/learn");
+    expect(within(start).getByRole("link", { name: "practice hand", hidden: true }).getAttribute("href")).toBe("/practice");
+    const words = (start.querySelector("div")?.textContent ?? "").split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
+    expect(words.length).toBeLessThanOrEqual(25);
   });
 
   it("open all at once, and close all again", async () => {
@@ -241,6 +251,7 @@ describe("the common questions", () => {
     expect(within(ranks).getAllByRole("listitem", { hidden: true })).toHaveLength(10);
     expect(within(ranks).queryByTestId("hand-ranks-current")).toBeNull();
     expect(within(ranks).getByTestId("hand-ranks").classList.contains("tp-panel")).toBe(false);
+    expect(within(ranks).getByRole("link", { name: "How to play", hidden: true }).getAttribute("href")).toBe("/learn#which-hand-wins");
   });
 
   it("say how to play with a friend, after how to pick a table", async () => {

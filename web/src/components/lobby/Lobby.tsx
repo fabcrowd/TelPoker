@@ -87,7 +87,7 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
           <div>
             <Title className={styles.title}>Cash games</Title>
             <p className={styles.sub}>
-              No-limit hold&apos;em{networkName === null ? "" : ` on ${networkName}`}. Average pot and the hand count cover the last hour and show a dash under ten settled hands.
+              No-limit hold&apos;em{networkName === null ? "" : ` on ${networkName}`}.
             </p>
           </div>
           {all.length > 0 ? (
@@ -113,11 +113,11 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
           {lost ? `Connection lost, retrying.${all.length > 0 ? " What you see here is from before that." : ""}` : null}
         </div>
 
-        {canFilter ? <Filters filter={filter} onChange={setFilter} /> : null}
-
         <div className={styles.layout} data-testid="lobby-content" data-stale={lost}>
           <div className={styles.main} id="tables">
+            {/* The steps come first: a newcomer needs them before any way to sort the list. */}
             <GetStarted chainId={chainId} me={me} tables={all} pickHref={affordable === null ? "#table-list" : `/table/${affordable.id}`} signInHere />
+            {canFilter ? <Filters filter={filter} onChange={setFilter} /> : null}
             {tables === null ? (
               <section className={`${styles.panel} ${styles.message}`} data-testid="lobby-unknown">
                 <h2 className={styles.h2}>The table list has not loaded</h2>
@@ -140,7 +140,7 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
               </section>
             ) : (
               <div id="table-list">
-                <TableList tables={visible} selected={selected} onSelect={setSelectedId} username={username} />
+                <TableList tables={visible} listed={all} selected={selected} onSelect={setSelectedId} username={username} quickId={quick?.id ?? null} />
               </div>
             )}
           </div>
