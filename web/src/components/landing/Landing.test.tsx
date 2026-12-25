@@ -86,7 +86,7 @@ describe("the landing on /", () => {
 });
 
 describe("what the landing says", () => {
-  it("has a headline, one line, two buttons, a text link and the row of facts, in this order", () => {
+  it("has a headline, one line, three like buttons and the row of facts, in this order", () => {
     render(<Landing />);
     expect(screen.getByRole("heading", { name: HEADLINE })).toBeTruthy();
     const line = screen.getByText("Free no-limit hold'em, played with test chips. The contract, not the operator, decides who wins each hand.");
@@ -94,10 +94,7 @@ describe("what the landing says", () => {
     const practice = screen.getByRole("link", { name: "Try a practice hand" });
     const how = screen.getByRole("link", { name: "How it works" });
     expect([seat, practice, how].map((a) => a.getAttribute("href"))).toEqual(["#tables", "/practice", "/about"]);
-    expect(seat.classList.contains("btn")).toBe(true);
-    expect(seat.classList.contains("btn-secondary")).toBe(false);
-    expect(practice.classList.contains("btn-secondary")).toBe(true);
-    expect(how.classList.contains("btn")).toBe(false);
+    expect([seat, practice, how].map((a) => a.className)).toEqual(Array(3).fill("btn btn-secondary"));
     const facts = screen.getByRole("list", { name: "Before you play" });
     for (const [before, after] of [
       [screen.getByRole("heading", { name: HEADLINE }), line],

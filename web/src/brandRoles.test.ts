@@ -35,7 +35,11 @@ const ALLOWED_RULES: Readonly<Record<string, readonly { selector: string; role: 
   ],
   "components/leaderboard/Leaderboard.module.css": [{ selector: ".name a:focus-visible", role: "focus" }],
   "components/account/PortraitEditor.module.css": [{ selector: ".option input:focus-visible + .face", role: "focus" }],
-  "components/landing/Landing.module.css": [{ selector: ".pulse", role: "drawing" }],
+  "components/landing/Landing.module.css": [
+    // The landing's three ways on are quiet at rest; the one the player picks is the main action.
+    { selector: ".actions > a:hover, .actions > a:focus-visible, .actions > a:active", role: "primary" },
+    { selector: ".pulse", role: "drawing" },
+  ],
   "components/learn/Learn.module.css": [{ selector: ".contents a[aria-current]", role: "current" }],
   "components/lobby/Lobby.module.css": [
     { selector: ".lobby :focus-visible", role: "focus" },

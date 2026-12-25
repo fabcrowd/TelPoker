@@ -28,13 +28,13 @@ export function Landing() {
           </h1>
           <p className={styles.support}>Free no-limit hold&apos;em, played with test chips. The contract, not the operator, decides who wins each hand.</p>
           <div className={styles.actions}>
-            <a href={START_HREF} className="btn">
+            <a href={START_HREF} className="btn btn-secondary">
               Take a seat
             </a>
             <Link href="/practice" className="btn btn-secondary">
               Try a practice hand
             </Link>
-            <Link href="/about" className={styles.how}>
+            <Link href="/about" className="btn btn-secondary">
               How it works
             </Link>
           </div>
