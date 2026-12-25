@@ -8,7 +8,6 @@ import { eventAnnouncements, announcement } from "../../lib/table/announce";
 import type { ActionTracker } from "../../lib/table/actionLog";
 import { handName, handTitle } from "../../lib/table/handName";
 import { FLAT_QUERY, PHONE_QUERY } from "../../lib/table/layout";
-import { resultLines } from "../../lib/table/resultLines";
 import type { TableSettings } from "../../lib/table/settings";
 import { ActionArea } from "../table/ActionArea";
 import { ActionLog } from "../table/ActionLog";
@@ -107,8 +106,9 @@ export function PracticeRoom({ view, tracker, handNo, settings, act, onNext, onH
       <div className="sr-only" aria-live="polite" data-testid="live-region">
         {announcement(state, mySeat)}
       </div>
+      {/* The result is not repeated here: the felt's result line and the action band already speak it. */}
       <div className="sr-only" aria-live="polite" data-testid="event-region">
-        {[eventAnnouncements(tracker.fresh), result ? resultLines(result, mySeat).join(" ") : ""].filter((x) => x !== "").join(" ")}
+        {eventAnnouncements(tracker.fresh)}
       </div>
     </>
   );

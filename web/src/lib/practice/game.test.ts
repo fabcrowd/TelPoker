@@ -94,6 +94,20 @@ describe("practice table", () => {
     expect(refills).toBeGreaterThan(5);
   });
 
+  it("meets side pots and all-in run-outs in those hands", () => {
+    let sidePots = 0;
+    let runOuts = 0;
+    for (const states of hands) {
+      const { result } = frame(states.at(-1)!);
+      if ((result!.pots?.length ?? 0) > 1) sidePots += 1;
+      // The last step ends the hand. A board that it completes was run out with nobody left to bet.
+      const contested = result!.seats.filter((s) => !s.folded).length > 1;
+      if (contested && result!.board.length === 5 && frame(states.at(-2)!).table.hand!.board.length < 5) runOuts += 1;
+    }
+    expect(sidePots).toBeGreaterThan(0);
+    expect(runOuts).toBeGreaterThan(0);
+  });
+
   it("never shows a negative stack, and every hand ends with a result that pays out the pot", () => {
     for (const states of hands) {
       for (const state of states) for (const seat of frame(state).table.seats) expect(BigInt(seat.stack) >= 0n).toBe(true);

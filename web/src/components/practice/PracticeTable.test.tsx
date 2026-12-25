@@ -74,7 +74,7 @@ describe("the practice table", () => {
     render(<PracticeTable />);
     untilMyTurn();
     expect(screen.getByTestId("turn-indicator").textContent).toBe("Your turn");
-    expect(screen.getByTestId("turn-hint-text").textContent).toMatch(/Fold gives up|Check passes/);
+    expect(screen.getByTestId("turn-hint-text").textContent).toMatch(/Fold gives up this hand\.|^Check is free: no need to fold\./);
     expect(screen.queryByTestId("clock-bar")).toBeNull();
     expect(screen.queryByTestId("hero-clock")).toBeNull();
     tick(120_000);
@@ -130,6 +130,84 @@ describe("the practice table", () => {
       expect(screen.queryByTestId("why-won")).toBeNull();
     }
     expect(seen.length).toBeGreaterThan(0);
+  });
+
+  const pressNext = (target: Element): void => {
+    for (const key of ["n", "Enter"]) fireEvent.keyDown(target, { key });
+  };
+
+  it("ignores N and Enter while the phone menu is open, and with the focus inside it", () => {
+    render(<PracticeTable />);
+    playOut();
+    const menu = screen.getByRole("button", { name: "Menu" });
+    fireEvent.click(menu);
+    pressNext(document.body);
+    pressNext(menu);
+    expect(nextButton()).not.toBeNull();
+    fireEvent.click(menu);
+    pressNext(screen.getByRole("button", { name: "Settings" }));
+    expect(nextButton()).not.toBeNull();
+    pressNext(document.body);
+    expect(nextButton()).toBeNull();
+  });
+
+  it("ignores N and Enter while the drawer is open, and with the focus inside it", () => {
+    render(<PracticeTable />);
+    playOut();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    tick(100);
+    pressNext(document.body);
+    pressNext(screen.getByTestId("table-drawer"));
+    expect(nextButton()).not.toBeNull();
+    fireEvent.click(screen.getByTestId("drawer-close"));
+    tick(100);
+    pressNext(screen.getByTestId("table-drawer"));
+    expect(nextButton()).not.toBeNull();
+    pressNext(document.body);
+    expect(nextButton()).toBeNull();
+  });
+
+  it("announces a result in the table's two places only, and why it went so once", () => {
+    render(<PracticeTable />);
+    const RESULT = /(wins?|won|split) [\d,]+/;
+    let explained = 0;
+    for (let hand = 0; hand < 6; hand++) {
+      playOut();
+      const regions = [...document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')];
+      const telling = regions.filter((el) => RESULT.test(el.textContent ?? ""));
+      // The felt's result line and the action band's summary are the real table's own.
+      expect(telling.map((el) => el.getAttribute("data-testid") ?? el.firstElementChild?.getAttribute("data-testid"))).toEqual(["result-line", "hand-summary"]);
+      const why = screen.queryByTestId("why-won")?.textContent;
+      if (why) {
+        explained += 1;
+        expect(regions.filter((el) => el.textContent?.includes(why))).toHaveLength(1);
+      }
+      fireEvent.click(nextButton()!);
+    }
+    expect(explained).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["on a desktop, to the bar's Hand ranks button", false, "Hand ranks"],
+    ["on a phone, to the Menu button", true, "Menu"],
+  ])("gives the focus back %s when the hand's name has gone", (_name, phone, target) => {
+    vi.stubGlobal("matchMedia", () => ({ matches: phone, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    render(<PracticeTable />);
+    for (let i = 0; i < 40 && screen.queryByTestId("own-hand-name") === null; i++) {
+      const button = passive();
+      if (button) fireEvent.click(button);
+      else tick();
+    }
+    const name = screen.getByTestId("own-hand-name");
+    name.focus();
+    fireEvent.click(name);
+    tick(100);
+    playOut();
+    fireEvent.click(nextButton()!);
+    expect(name.isConnected).toBe(false);
+    fireEvent.click(screen.getByTestId("drawer-close"));
+    tick(100);
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: target }));
   });
 
   it("invites to a table after the third finished hand, until dismissed", () => {

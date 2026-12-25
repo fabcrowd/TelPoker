@@ -5,6 +5,7 @@ import { BrandLockup } from "../../app/BrandMark";
 import styles from "./Practice.module.css";
 
 export const MENU_BUTTON_ID = "practice-menu-button";
+export const HAND_RANKS_BUTTON_ID = "practice-hand-ranks-button";
 
 function HomeLink({ className }: { className: string | undefined }) {
   return (
@@ -45,7 +46,7 @@ export function PracticeBar({ onHandRanks, onSettings }: { onHandRanks: () => vo
         <a href="/learn" target="_blank" rel="noopener" className="tp-btn quiet" onClick={() => setOpen(false)}>
           How to play <span className="sr-only">(opens in a new tab)</span>
         </a>
-        <button type="button" className="tp-btn quiet" onClick={pick(onHandRanks)}>
+        <button id={HAND_RANKS_BUTTON_ID} type="button" className="tp-btn quiet" onClick={pick(onHandRanks)}>
           Hand ranks
         </button>
         <button type="button" className="tp-btn quiet" onClick={pick(onSettings)}>

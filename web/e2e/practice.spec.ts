@@ -8,6 +8,7 @@ const SCREENS = [
   { name: "phone", viewport: { width: 390, height: 844 }, hasTouch: true },
 ];
 const MIN_TAP_PX = 44;
+const STATIC_FILES = ["/favicon.svg", "/favicon.ico", "/manifest.webmanifest"];
 
 /** Everything the page does that a practice table must not. Filled while the test runs. */
 async function watch(page: Page): Promise<string[]> {
@@ -18,11 +19,19 @@ async function watch(page: Page): Promise<string[]> {
     if (request.method() !== "GET") problems.push(`${request.method()} ${url.href}`);
     if (url.origin !== WEB_ORIGIN) problems.push(`another origin: ${url.href}`);
     if (url.pathname.startsWith("/api/")) problems.push(`the API: ${url.pathname}`);
+    // The page itself and its own files. Anything else, a page fetched ahead of a press among them, is one request too many.
+    const own = /^\/(_next|icons)\//.test(url.pathname) || STATIC_FILES.includes(url.pathname) || (request.isNavigationRequest() && url.pathname === "/practice");
+    if (!own) problems.push(`more than the page's own files: ${url.pathname}${url.search}`);
   });
   page.on("websocket", (socket) => problems.push(`a WebSocket: ${socket.url()}`));
   await page.addInitScript(() => {
-    const seen = window as unknown as { walletReads: number };
+    const seen = window as unknown as { walletReads: number; walletAsks: number };
     seen.walletReads = 0;
+    seen.walletAsks = 0;
+    // Wallet discovery (EIP-6963): a page that looks for wallets asks them to announce themselves.
+    window.addEventListener("eip6963:requestProvider", () => {
+      seen.walletAsks += 1;
+    });
     Object.defineProperty(window, "ethereum", {
       configurable: true,
       get() {
@@ -94,6 +103,7 @@ for (const { name, viewport, hasTouch } of SCREENS) {
       await expect.poll(() => myCards(page)).not.toEqual(first);
       expect(await sideways(page)).toBeLessThanOrEqual(0);
       expect(await page.evaluate(() => (window as unknown as { walletReads: number }).walletReads)).toBe(0);
+      expect(await page.evaluate(() => (window as unknown as { walletAsks: number }).walletAsks)).toBe(0);
       expect(problems, problems.join("\n")).toEqual([]);
     });
   });

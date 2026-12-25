@@ -177,6 +177,29 @@ describe("TablePage", () => {
     expect(screen.getByTestId("result-line").textContent).toContain("bot_kay");
   });
 
+  const myHand = { ...lastHand, seats: [{ seat: 0, bot: false, username: "alice", folded: false, hole: [1, 2] as [number, number], shown: [false, false] as [boolean, boolean], committed: "1", payout: "400" }], pots: [{ amount: "400", winners: [{ seat: 0, amount: "400" }] }] };
+
+  it("still offers to show my last hand when I open the page again and sit alone", () => {
+    setup(seated, onlyMe(myHand as never), { result: null, authed: true });
+    render(<TablePage tableId={1} />);
+    expect(screen.queryByTestId("result-line")).toBeNull();
+    expect(screen.getAllByTestId("show-cards")).toHaveLength(1);
+  });
+
+  it("offers it once when the result is on display", () => {
+    setup(seated, tableState({ lastResult: myHand as never }), { result: myHand as never, authed: true });
+    render(<TablePage tableId={1} />);
+    expect(screen.getByTestId("result-line")).toBeTruthy();
+    expect(screen.getAllByTestId("show-cards")).toHaveLength(1);
+  });
+
+  it("offers nothing to show for a stranger's old hand", () => {
+    setup(seated, onlyMe(lastHand), { authed: true });
+    render(<TablePage tableId={1} />);
+    expect(screen.queryByTestId("result-line")).toBeNull();
+    expect(screen.queryByTestId("show-cards")).toBeNull();
+  });
+
   it("offers a practice hand beside the sign-in prompt to a visitor without a wallet, not on a phone", () => {
     render(<TablePage tableId={1} />);
     expect(screen.getByRole("link", { name: "Try a practice hand" }).getAttribute("href")).toBe("/practice");

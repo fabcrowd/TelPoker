@@ -72,6 +72,28 @@ describe("ActionArea", () => {
   });
 });
 
+describe("ActionArea with a queued action", () => {
+  /** Queues check or fold while another player acts, then passes the turn over. The send stays open, so its lock stays on the page. */
+  const queued = (practice?: boolean) => {
+    const onAct = vi.fn(() => new Promise<boolean>(() => undefined));
+    const area = (turnSeat: number) => <ActionArea state={spot(turnSeat)} mySeat={0} nowMs={Date.now()} hint="" practice={practice} onAct={onAct} />;
+    const view = render(area(1));
+    fireEvent.click(screen.getByTestId("pre-checkfold"));
+    view.rerender(area(0));
+    expect(onAct).toHaveBeenCalledWith(0, 0n, { handId: "9", seq: 1 }, true);
+  };
+
+  it("says by default that it waits for the chain", () => {
+    queued();
+    expect(screen.getByTestId("act-pending").textContent).toBe("Fold sent (queued), waiting for the chain");
+  });
+
+  it("says nothing of the chain at a practice table", () => {
+    queued(true);
+    expect(screen.getByTestId("action-band").textContent).not.toMatch(/waiting for the chain|queued\)/);
+  });
+});
+
 describe("ActionBar", () => {
   const press = (practice?: boolean) => {
     const onAct = vi.fn(() => new Promise<boolean>(() => undefined));

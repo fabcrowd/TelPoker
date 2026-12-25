@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { PHONE_QUERY } from "../../lib/table/layout";
 import type { DrawerTab } from "../table/Drawer";
-import { MENU_BUTTON_ID } from "./PracticeBar";
+import { HAND_RANKS_BUTTON_ID, MENU_BUTTON_ID } from "./PracticeBar";
 
 const part = (selector: string): HTMLElement | null => document.querySelector<HTMLElement>(selector);
 
@@ -31,8 +32,12 @@ export function useDrawer() {
       const back = opener.current;
       opener.current = null;
       back?.focus();
-      // On a phone the opener sits in a menu that has closed since.
-      if (back === null || document.activeElement !== back) document.getElementById(MENU_BUTTON_ID)?.focus();
+      // The opener may be gone (the hand's name), or sit in the phone's menu, which has closed since.
+      if (back !== null && back !== document.body && document.activeElement === back) return;
+      // The bar's own button for this window's size, else the table.
+      const fallback = document.getElementById(window.matchMedia?.(PHONE_QUERY).matches ? MENU_BUTTON_ID : HAND_RANKS_BUTTON_ID);
+      fallback?.focus();
+      if (fallback === null || document.activeElement !== fallback) part('[data-testid="table-main"]')?.focus();
     }, 0);
   }, []);
 

@@ -307,6 +307,8 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
             ) : (
               prompt ?? (mySeat === null ? hint : (aloneBlock ?? (portrait && !turn && !cannotCover ? <span aria-hidden="true">{hand ? STAGE_TEXT[hand.stage] : "Waiting for the next hand."}</span> : null)))
             )}
+            {/* The result is not on display (an old one, to a player alone), but their hand may still be shown or mucked. */}
+            {!practice && !betweenHands && hand === null && me !== undefined ? afterHand : null}
             {waiting && !column ? preBlock : null}
           </div>
         )}
