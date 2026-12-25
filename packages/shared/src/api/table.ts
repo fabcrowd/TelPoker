@@ -79,9 +79,10 @@ export const showCardsMessageSchema = z.object({
   /** Which of the two cards to show, in the order of the player's own hand. */
   cards: z.tuple([z.boolean(), z.boolean()]).refine(([a, b]) => a || b, { message: "name at least one card" }),
 });
-/** What a table can vote on: sending a house bot away, or doubling the blinds. */
+/** What a table can vote on: sending a house bot away, bringing one in (into `seat`, or any free seat), or doubling the blinds. */
 export const motionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("removeBot"), seat: seatNumber }),
+  z.object({ kind: z.literal("addBot"), seat: seatNumber.optional() }),
   z.object({ kind: z.literal("raiseBlinds") }),
 ]);
 /** Votes move no chips and are not signed: the connection has proved the session key, as for `watch`. */
@@ -166,6 +167,8 @@ export interface PublicSeatView {
   country: string;
   stack: string;
   leaving: boolean;
+  /** A house bot the players voted out, until the table has removed it between two hands. */
+  votedOut?: true;
   inHand: boolean;
   folded: boolean;
   allIn: boolean;
@@ -325,7 +328,7 @@ export interface HandResultView {
 export interface VoteView {
   id: string;
   motion: Motion;
-  /** The username of the bot the vote would remove; null for the blinds. */
+  /** The username of the bot the vote would remove; null for every other motion. */
   bot: string | null;
   startedBy: string;
   /** Usernames of everyone who may vote: the people seated and connected when it started. Never a bot. */
@@ -360,6 +363,12 @@ export interface VotesView {
   nextBlinds: { smallBlind: string; bigBlind: string } | null;
   /** Usernames of the bots voted out. They stay away until no person is seated. */
   botsOut: string[];
+  /**
+   * A running or just ended vote to add a bot. It travels here, with `open` or `last` null, because a page from before this vote reads
+   * any vote there that names no bot as a vote on the blinds. Absent for every other vote.
+   */
+  addOpen?: VoteView;
+  addLast?: LastVoteView;
 }
 
 export interface PublicTableState {
@@ -367,8 +376,14 @@ export interface PublicTableState {
   status: TableStatus;
   haltReason: string | null;
   rules: TableRulesView;
-  /** House bots that serve this table: they sit down when a visitor does. 0 for a table without bots. A bot voted out does not count. */
+  /** How many house bots join when a visitor sits down (`bots.wanted`). 0 for a table without bots. */
   houseBots: number;
+  /**
+   * The table's house bots and the players' votes on them. `max`: the house bots of the table, 0 at a players-only table. `wanted`: how
+   * many should be seated while a person is at the table. `seats`: seats kept for a bot right now. Absent from an older table service,
+   * which takes no vote to add a bot.
+   */
+  bots?: { max: number; wanted: number; seats: number[] };
   seats: PublicSeatView[];
   pending: PendingView[];
   /** Seats held for players who ran out of chips; empty when there are none. Absent only from an older table service, which holds no seat. */

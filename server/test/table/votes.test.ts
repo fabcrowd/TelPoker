@@ -114,7 +114,7 @@ describe("votes at the table", () => {
     await until(() => !s.loop.state().seats.some((x) => x.seat === 2), "the bot to go");
     // Never marked as leaving in the middle of a hand.
     expect(s.sink.publicLog.some((m) => m.type === "state" && m.state.seats.some((x) => x.seat === 2 && x.leaving))).toBe(false);
-    expect(s.loop.state()).toMatchObject({ houseBots: 0, votes: { botsOut: ["carol"], last: { passed: true } } });
+    expect(s.loop.state()).toMatchObject({ houseBots: 0, votes: { botsOut: [], last: { passed: true } } });
     const deadline = Math.floor(Date.now() / 1000) + 3600;
     const back = { type: "buyIn", table: 1, seat: 2, amount: "200", nonce: "7", deadline, signature: `0x${"11".repeat(65)}` } as const;
     expect(await s.loop.requestBuyIn(s.at(2), back)).toMatchObject({ ok: false, code: "REJECTED" });

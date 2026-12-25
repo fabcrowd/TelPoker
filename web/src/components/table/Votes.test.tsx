@@ -12,6 +12,7 @@ vi.mock("../../lib/table/useTableSocket", () => ({ useTableSocket: () => mocks.s
 
 import { TablePage } from "./TablePage";
 import { setDisplayChain } from "../../lib/unit";
+import { takeableSeats } from "../../lib/table/seatClaim";
 
 // The amounts here are asserted in TEL: name a chain that shows TEL, or the page takes chips from the config.
 setDisplayChain(731);
@@ -124,6 +125,161 @@ describe("the Votes tab", () => {
     update(withBot({ open: open() }));
     expect((screen.getByTestId("start-blinds-vote") as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByTestId("start-bot-vote-2") as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+/** Seats 0 and 1 are people and seat 2 is empty. */
+const botTable = (bots?: Partial<NonNullable<PublicTableState["bots"]>>, over: Partial<PublicTableState> = {}): PublicTableState =>
+  tableState({ bots: { max: 5, wanted: 2, seats: [], ...bots }, votes: VOTES, ...over });
+// `hidden`: the drawer is closed in these tests, as for the other controls of the tab.
+const addButton = () => screen.getByRole("button", { name: "Vote to add a bot", hidden: true }) as HTMLButtonElement;
+
+describe("the Votes tab, adding a bot", () => {
+  it("starts the vote", async () => {
+    await show(botTable());
+    expect(screen.getByRole("heading", { name: "Add a bot", hidden: true })).toBeTruthy();
+    fireEvent.click(addButton());
+    expect(send).toHaveBeenCalledWith({ type: "startVote", table: 1, motion: { kind: "addBot" } });
+  });
+
+  it("says a players-only table is for players only and has no button", async () => {
+    await show(botTable({ max: 0, wanted: 0 }));
+    expect(screen.getByTestId("vote-add-bot").textContent).toContain("This table is for players only.");
+    expect(screen.queryByRole("button", { name: "Vote to add a bot", hidden: true })).toBeNull();
+  });
+
+  it("has no add control with an older table service", async () => {
+    await show(withBot());
+    expect(screen.queryByTestId("vote-add-bot")).toBeNull();
+  });
+
+  it("is disabled once every bot is wanted, while a vote runs, and for a spectator", async () => {
+    const update = await show(botTable({ wanted: 5 }));
+    expect(addButton().disabled).toBe(true);
+    expect(screen.getByTestId("vote-add-bot").textContent).toContain("Every bot of this table is already joining.");
+    update(botTable({}, { votes: { ...VOTES, open: open() } }));
+    expect(addButton().disabled).toBe(true);
+    cleanup();
+    await show(botTable(), "carol");
+    expect(addButton().disabled).toBe(true);
+  });
+});
+
+describe("a right-click on an empty seat", () => {
+  it("offers a vote for a bot in that seat", async () => {
+    await show(botTable());
+    expect(fireEvent.contextMenu(screen.getByTestId("seat-2"), { clientX: 40, clientY: 50 })).toBe(false);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Vote to add a bot here" }));
+    expect(send).toHaveBeenCalledWith({ type: "startVote", table: 1, motion: { kind: "addBot", seat: 2 } });
+    expect(screen.queryByTestId("seat-menu")).toBeNull();
+  });
+
+  it("closes on Escape, on a press elsewhere and when the seat is taken or kept", async () => {
+    const update = await show(botTable());
+    fireEvent.contextMenu(screen.getByTestId("seat-2"));
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByTestId("seat-menu")).toBeNull();
+    fireEvent.contextMenu(screen.getByTestId("seat-2"));
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId("seat-menu")).toBeNull();
+    fireEvent.contextMenu(screen.getByTestId("seat-2"));
+    update(botTable({ seats: [2] }));
+    expect(screen.queryByTestId("seat-menu")).toBeNull();
+    update(botTable());
+    fireEvent.contextMenu(screen.getByTestId("seat-2"));
+    update(withBot());
+    expect(screen.queryByTestId("seat-menu")).toBeNull();
+  });
+
+  it("closes when the seat is held for somebody", async () => {
+    const update = await show(botTable());
+    fireEvent.contextMenu(screen.getByTestId("seat-2"));
+    update(botTable({}, { holds: [{ seat: 2, username: "dan", untilMs: Date.now() + 60_000 }] }));
+    expect(screen.queryByTestId("seat-menu")).toBeNull();
+  });
+
+  it("offers no vote against a bot that is already leaving", async () => {
+    const seats = [base.seats[0]!, { ...base.seats[1]!, bot: true, votedOut: true as const }];
+    await show(botTable({}, { seats }));
+    const button = screen.getByTestId("start-bot-vote-1") as HTMLButtonElement;
+    expect([button.disabled, button.textContent]).toEqual([true, "Leaving"]);
+    fireEvent.contextMenu(screen.getByTestId("seat-1"));
+    expect(screen.getByTestId("bot-menu").textContent).toContain("This bot is already leaving.");
+  });
+
+  it("does nothing special at a players-only table, with an older service or on a kept seat", async () => {
+    const update = await show(botTable({ max: 0, wanted: 0 }));
+    expect(fireEvent.contextMenu(screen.getByTestId("seat-2"))).toBe(true);
+    update(tableState({ votes: VOTES }));
+    expect(fireEvent.contextMenu(screen.getByTestId("seat-2"))).toBe(true);
+    update(botTable({ seats: [2] }));
+    expect(fireEvent.contextMenu(screen.getByTestId("seat-2"))).toBe(true);
+    expect(screen.queryByTestId("seat-menu")).toBeNull();
+  });
+
+  it("tells a spectator to take a seat and sends nothing", async () => {
+    await show(botTable(), "carol");
+    fireEvent.contextMenu(screen.getByTestId("seat-2"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Vote to add a bot here" }));
+    expect(screen.getByTestId("seat-menu").textContent).toContain("Take a seat to vote.");
+    expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "startVote" }));
+  });
+});
+
+describe("a seat kept for a bot", () => {
+  it("says so and offers no sitting there", async () => {
+    const update = await show(botTable(), "carol");
+    expect(screen.getByTestId("sit-here-2")).toBeTruthy();
+    update(botTable({ seats: [2] }));
+    expect(screen.getByTestId("seat-2").textContent).toContain("Kept for a bot");
+    expect(screen.queryByTestId("sit-here-2")).toBeNull();
+  });
+
+  it("does not tell anyone to pick an empty seat when the only one is kept", async () => {
+    await show(botTable({ seats: [2] }, { rules: { ...base.rules, maxSeats: 3 } }), "carol");
+    expect(document.body.textContent).toContain("No seat is free right now.");
+    expect(document.body.textContent).not.toContain("Pick an empty seat");
+  });
+
+  it("says so to a seated player too", async () => {
+    await show(botTable({ seats: [2] }));
+    expect(screen.getByTestId("seat-2").textContent).toContain("Kept for a bot");
+  });
+
+  it("is not a free seat, so a bot's seat can be taken", () => {
+    const seats = [base.seats[0]!, { ...base.seats[1]!, bot: true }];
+    expect(takeableSeats(botTable({ seats: [2] }, { seats, claims: [] }), [])).toEqual([1]);
+    expect(takeableSeats(botTable({}, { seats, claims: [] }), [])).toEqual([]);
+  });
+});
+
+describe("the vote to add a bot in the vote bar", () => {
+  const adding = (over = {}) => open({ motion: { kind: "addBot" }, bot: null, ...over });
+
+  it("names the starter, also to the starter", async () => {
+    const update = await show(botTable({}, { votes: { ...VOTES, open: adding() } }));
+    expect(screen.getByTestId("vote-bar").textContent).toContain("bob wants to add a bot. 1 of 2 yes");
+    update(botTable({}, { votes: { ...VOTES, open: adding({ startedBy: "alice", yes: ["alice"] }) } }));
+    expect(screen.getByTestId("vote-bar").textContent).toContain("alice wants to add a bot.");
+  });
+
+  it("reads the vote and its end from their own fields, as the server sends them", async () => {
+    const update = await show(botTable());
+    update(botTable({}, { votes: { ...VOTES, addOpen: adding() } }));
+    expect(screen.getByTestId("vote-bar").textContent).toContain("bob wants to add a bot.");
+    expect(addButton().disabled).toBe(true);
+    const addLast = { id: "v0", motion: { kind: "addBot" as const }, bot: null, passed: true, endedAtMs: 1 };
+    update(botTable({}, { votes: { ...VOTES, addLast } }));
+    expect(screen.getByTestId("vote-bar").textContent).toBe("Vote passed. A bot joins the table.");
+  });
+
+  it("says how it ended", async () => {
+    const last = { id: "v0", motion: { kind: "addBot" as const }, bot: null, passed: false, endedAtMs: 1 };
+    const update = await show(botTable({}, { votes: { ...VOTES, last } }));
+    update(botTable({}, { votes: { ...VOTES, last: { ...last, id: "v1", passed: true } } }));
+    expect(screen.getByTestId("vote-bar").textContent).toBe("Vote passed. A bot joins the table.");
+    update(botTable({}, { votes: { ...VOTES, last: { ...last, id: "v2" } } }));
+    expect(screen.getByTestId("vote-bar").textContent).toBe("The vote to add a bot did not pass.");
   });
 });
 
