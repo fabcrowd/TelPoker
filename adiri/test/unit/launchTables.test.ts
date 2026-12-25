@@ -11,7 +11,7 @@ import { addMissingKeys, createLaunchKeys, keyFile, LAUNCH_ROLES, loadLaunchKey,
 import { LAUNCH_CONFIG_FILE, REPO_ROOT, type LaunchTarget } from "../../src/launch/paths.js";
 import { loadRecord, updateRecord, writeRecord, type LaunchRecord } from "../../src/launch/record.js";
 import { helperWallets, statusLines, statusProblems, type LaunchStatus, type TableStatus } from "../../src/launch/status.js";
-import { applyTableSteps, planAddTables, type TableStep } from "../../src/launch/tables.js";
+import { addTables, applyTableSteps, planAddTables, type TableStep } from "../../src/launch/tables.js";
 import { rpcUrlFor } from "../../src/mode.js";
 import { ADIRI } from "../../src/network.js";
 import { addressOf } from "../../src/table/keys.js";
@@ -25,7 +25,7 @@ const hash = (n: number): `0x${string}` => `0x${String(n).padStart(64, "0")}`;
 const roles = { operator: addr(11), compliance: addr(12), relayer: addr(13), treasury: addr(14) };
 const tablesOf = (c: LaunchConfig, count: number): LaunchRecord["tables"] => c.tables.slice(0, count).map((t, i) => ({ id: i + 1, config: t }));
 const recordOf = (count: number, who: LaunchRecord["roles"] = roles): LaunchRecord => ({
-  network: "adiri", mode: "real", chainId: ADIRI.chainId, revision: 2, configHash: hash(1), deployedAt: "2026-12-22T12:00:00.000Z", deploymentBlock: 1_234n,
+  network: "adiri", mode: "real", chainId: ADIRI.chainId, revision: 3, configHash: hash(1), deployedAt: "2026-12-22T12:00:00.000Z", deploymentBlock: 1_234n,
   contracts: { registry: addr(1), vault: addr(2), ledger: addr(3) }, roles: who, tables: tablesOf(config, count),
   transactions: [{ kind: "createTable", hash: hash(7) }],
 });
@@ -91,6 +91,16 @@ describe("the plan of add-tables", () => {
 
   it("refuses a config with fewer tables than the record", () => {
     expect(() => planAddTables(recordOf(2), { ...config, tables: config.tables.slice(0, 1) }, chainWith(2))).toThrow(/fewer/);
+  });
+});
+
+describe("add-tables and the contract revision", () => {
+  it("is refused for a deployment of revision 2, before anything is read from the chain", async () => {
+    const target: LaunchTarget = { ...targetIn("add-earlier"), mode: "fork" };
+    writeRecord(target, { ...recordOf(1), mode: "fork", revision: 2 });
+    const printed: string[] = [];
+    await expect(addTables(target, config, true, (line) => void printed.push(line))).rejects.toThrow(/contract revision 2.*revision 3's rules/);
+    expect(printed).toEqual([]);
   });
 });
 

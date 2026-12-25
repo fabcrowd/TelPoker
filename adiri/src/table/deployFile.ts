@@ -20,10 +20,12 @@ export interface DeploymentRecord {
 }
 
 /**
- * Revision 2: timeouts in seconds, the per-hand fee, `claimHandFees`. The server of this repo drives revision 2 only,
- * so a run's record without it cannot be resumed or rescued.
+ * Revision 2: timeouts in seconds, the per-hand fee, `claimHandFees`. A run's record of another revision than the
+ * current one cannot be resumed or rescued.
+ * Revision 3: the `removeSeat` guard and the covered short big blind. Its ABI is the one of revision 2, but the
+ * server of this repo now drives revision 3 only.
  */
-export const DEPLOYMENT_REVISION = 2;
+export const DEPLOYMENT_REVISION = 3;
 
 const addressSchema = z.string().refine((v) => isAddress(v), "not an address").transform((v) => getAddress(v));
 const recordSchema = z.object({
@@ -95,7 +97,7 @@ function failureText(path: string): string {
 /** Pure: why this record cannot be resumed or rescued by the current server; null when it can. */
 export function revisionRefusal(record: DeploymentRecord, runId: string): string | null {
   if (record.revision === DEPLOYMENT_REVISION) return null;
-  return `run ${runId} deployed the earlier revision of the contracts (its deployment record has no revision ${DEPLOYMENT_REVISION}): the new server cannot drive them, so it cannot be resumed or rescued here. Its vault ${record.vault} still works: the lobby balances in it stay withdrawable by their owners (PlayerVault.withdraw).`;
+  return `run ${runId} deployed the earlier revision of the contracts (its deployment record has no revision ${DEPLOYMENT_REVISION}): the new server cannot drive them, so it cannot be resumed here, and a run from before revision 2 cannot be rescued here either. Its vault ${record.vault} still works: the lobby balances in it stay withdrawable by their owners (PlayerVault.withdraw).`;
 }
 
 /** The record of a run the current server can drive: throws with the reason for a run of the earlier revision. */
@@ -103,6 +105,16 @@ export function loadCurrentDeploymentRecord(runId: string, mode: Mode, dir: stri
   const record = loadDeploymentRecord(runId, mode, dir, resultsRoot);
   const refusal = revisionRefusal(record, runId);
   if (refusal !== null) throw new Error(refusal);
+  return record;
+}
+
+/** Revisions with the ABI of the current one. The rescue plays no hand: it ends one by the contract's own timeouts and frees the seats. */
+const RESCUE_REVISIONS: readonly number[] = [2, 3];
+
+/** The record of a run the rescue can work on: throws with the reason for a run from before revision 2. */
+export function loadRescueRecord(runId: string, mode: Mode, dir: string = defaultRunDir(), resultsRoot: string = RESULTS_ROOT): DeploymentRecord {
+  const record = loadDeploymentRecord(runId, mode, dir, resultsRoot);
+  if (record.revision === undefined || !RESCUE_REVISIONS.includes(record.revision)) throw new Error(revisionRefusal(record, runId) ?? `run ${runId} has a contract revision the rescue does not know`);
   return record;
 }
 

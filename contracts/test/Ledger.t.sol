@@ -611,6 +611,117 @@ contract LedgerTest is Fixture {
         assertEq(_toAct(1), 0);
     }
 
+    // ------------------------------------------------------------ one seat can bet against a short big blind
+
+    /// @dev Seats `amounts` in seat order on a fresh table (position 0 is the button) and deals hand 1.
+    function _shortHand(uint128[] memory amounts) internal returns (uint32 t) {
+        TableVault.TableConfig memory c = _cfg();
+        c.minBuyIn = 1;
+        t = _table(c);
+        for (uint256 i = 0; i < amounts.length; i++) {
+            _seat(t, i, uint8(i), amounts[i]);
+        }
+        _beginHand(t, 1);
+    }
+
+    function _headsUp(uint128 a, uint128 b) internal returns (uint32) {
+        uint128[] memory amounts = new uint128[](2);
+        (amounts[0], amounts[1]) = (a, b);
+        return _shortHand(amounts);
+    }
+
+    function _threeHanded(uint128 a, uint128 b, uint128 d) internal returns (uint32) {
+        uint128[] memory amounts = new uint128[](3);
+        (amounts[0], amounts[1], amounts[2]) = (a, b, d);
+        return _shortHand(amounts);
+    }
+
+    function _assertAsked(uint8 pos) internal view {
+        assertEq(_phase(1), 4, "betting");
+        assertEq(_toAct(1), pos, "actor");
+    }
+
+    function test_coveredBlindBelowSmallBlindAsksNobodyAndReturnsTheRest() public {
+        uint32 t = _headsUp(1000, 3);
+        assertEq(_phase(1), 3, "no action is asked");
+        vm.expectRevert(HandLedger.BadPhase.selector);
+        ledger.timeout(1);
+        _playOut(1);
+        assertEq(_nextSeq(1), 0);
+        _settle(1);
+        (, uint128 covering,) = ledger.seatOf(t, 0);
+        (, uint128 short_,) = ledger.seatOf(t, 1);
+        // lost, split or won: the 2 chips nobody matched always come back
+        assertTrue(covering == 997 || covering == 1000 || covering == 1003, "covering stack");
+        assertEq(uint256(covering) + short_, 1003);
+        assertEq(address(ledger).balance, _ledgerAccounted(t, 0));
+    }
+
+    function test_coveredBlindEqualToSmallBlindAsksNobody() public {
+        _headsUp(1000, 5);
+        assertEq(_phase(1), 3);
+    }
+
+    function test_bigBlindAboveSmallBlindStillAsksTheSmallBlind() public {
+        uint32 t = _headsUp(1000, 7);
+        _assertAsked(0);
+        _call(1);
+        assertEq(_phase(1), 3);
+        (,,,,,, uint128[] memory committed,,) = ledger.handView(1);
+        assertEq(committed[0], 10);
+        assertEq(committed[1], 7);
+        _playOut(1);
+        _settle(1);
+        (, uint128 covering,) = ledger.seatOf(t, 0);
+        assertGe(covering, 993, "the 3 uncalled chips came back");
+    }
+
+    function test_coveredBlindAfterTheThirdSeatFolds() public {
+        _threeHanded(1000, 1000, 3);
+        _assertAsked(0);
+        assertTrue(_doAct(1, 0, 0));
+        assertEq(_phase(1), 3);
+    }
+
+    function test_coveredBlindThirdSeatCallsSoTheSmallBlindIsAsked() public {
+        _threeHanded(1000, 1000, 3);
+        _call(1);
+        _assertAsked(1);
+        (,,, uint128 bet,,,,,) = ledger.handView(1);
+        assertEq(bet, 10);
+        _call(1);
+        (,,,,,, uint128[] memory committed,,) = ledger.handView(1);
+        assertEq(committed[1], 10);
+    }
+
+    function test_coveredBlindWithTheThirdSeatAllInBelowTheSmallBlind() public {
+        _threeHanded(4, 1000, 3);
+        _call(1);
+        assertEq(_phase(1), 3);
+    }
+
+    function test_thirdSeatAllInAboveTheSmallBlindStillAsksIt() public {
+        _threeHanded(8, 1000, 3);
+        _call(1);
+        _assertAsked(1);
+    }
+
+    function test_laterStreetShortCallEndsTheStreet() public {
+        _headsUp(1000, 30);
+        _call(1);
+        assertTrue(_doAct(1, 1, 0));
+        _deal(1, 1);
+        assertTrue(_doAct(1, 1, 0));
+        assertTrue(_doAct(1, 3, 50));
+        _call(1);
+        assertEq(_phase(1), 3);
+    }
+
+    function test_bigBlindFacingAShortSmallBlindIsNotAsked() public {
+        _headsUp(3, 1000);
+        assertEq(_phase(1), 3);
+    }
+
     function test_dealStreetReverts() public {
         _three();
         _open(table, 1);

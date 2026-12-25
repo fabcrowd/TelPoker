@@ -7,7 +7,7 @@ import { loadAdminPass } from "./adminPass.js";
 import { botSlots } from "./config.js";
 import { botKeyName, loadLaunchKey, loadRecordedKey, writeSecretFile } from "./keys.js";
 import { isInside, REPO_ROOT, type LaunchTarget } from "./paths.js";
-import { loadRecord, type LaunchRecord } from "./record.js";
+import { assertCurrentRevision, loadRecord, type LaunchRecord } from "./record.js";
 
 /** The faucet key and the house bots' addresses, for the server's file. */
 export interface ServerHelpers {
@@ -92,6 +92,7 @@ const writtenLines = (out: string, what: string, settings: Readonly<Record<strin
 export function writeServerEnv(target: LaunchTarget, out: string, relayerLowWei: bigint, claimWei?: bigint): string[] {
   assertSecretOut(out);
   const record = loadRecord(target);
+  assertCurrentRevision(record);
   const adminPass = loadAdminPass(target);
   const helpers: ServerHelpers = {
     ...(adminPass === null ? {} : { adminPass: adminPass.address }),
@@ -138,6 +139,7 @@ export function writeEnvFiles(target: LaunchTarget, outputs: EnvOutputs, relayer
   if (botsOut !== undefined) {
     assertSecretOut(botsOut);
     const record = loadRecord(target);
+    assertCurrentRevision(record);
     bots = botsSettings(record, botKeys(target, record), outputs);
   }
   const lines = out === undefined ? [] : writeServerEnv(target, out, relayerLowWei, claimWei);

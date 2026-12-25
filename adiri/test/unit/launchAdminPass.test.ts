@@ -12,6 +12,7 @@ import { addMissingKeys, createLaunchKeys, LAUNCH_ROLES, loadLaunchKey, type Key
 import { LAUNCH_CONFIG_FILE, type LaunchTarget } from "../../src/launch/paths.js";
 import { writeRecord, type LaunchRecord } from "../../src/launch/record.js";
 import { ADIRI } from "../../src/network.js";
+import { DEPLOYMENT_REVISION } from "../../src/table/deployFile.js";
 import { addressOf } from "../../src/table/keys.js";
 
 const dir = mkdtempSync(join(tmpdir(), "adiri-admin-pass-"));
@@ -193,7 +194,7 @@ describe("the server's env file", () => {
   const config = loadLaunchConfig(LAUNCH_CONFIG_FILE);
   const roles = Object.fromEntries(LAUNCH_ROLES.map((r) => [r, addressOf(loadLaunchKey(keyDir, r))])) as LaunchRecord["roles"];
   const deployment: LaunchRecord = {
-    network: "adiri", mode: "real", chainId: ADIRI.chainId, revision: 2, configHash: configHash(config), deployedAt: "2026-12-22T12:00:00.000Z", deploymentBlock: 1_234n,
+    network: "adiri", mode: "real", chainId: ADIRI.chainId, revision: DEPLOYMENT_REVISION, configHash: configHash(config), deployedAt: "2026-12-22T12:00:00.000Z", deploymentBlock: 1_234n,
     contracts: { registry: addr(1), vault: addr(2), ledger: addr(3) }, roles, tables: config.tables.slice(0, 1).map((t, i) => ({ id: i + 1, config: t })),
     transactions: [{ kind: "createTable", hash: hash(7) }],
   };

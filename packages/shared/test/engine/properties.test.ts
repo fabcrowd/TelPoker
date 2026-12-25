@@ -53,6 +53,11 @@ const paramsArb: fc.Arbitrary<Params> = fc
     scores: r.scores,
   }));
 
+/** Few seats with stacks around the blinds, so that short blinds and short callers are common. */
+const shortBlindArb: fc.Arbitrary<Params> = fc
+  .tuple(paramsArb, fc.array(fc.integer({ min: 1, max: 30 }), { minLength: 2, maxLength: 4 }))
+  .map(([p, stacks]) => ({ ...p, config: { ...p.config, smallBlind: 5n, bigBlind: 10n }, stacks: stacks.map(BigInt) }));
+
 function expectThrows(fn: () => unknown): void {
   expect(fn).toThrow(IllegalActionError);
 }
@@ -153,6 +158,23 @@ describe("engine properties", () => {
         expect(total(final)).toBe(start);
       }),
       { numRuns: 400 },
+    );
+  });
+
+  it("asks nobody when the one seat that can bet has matched every opponent", async () => {
+    await fc.assert(
+      fc.property(shortBlindArb, (p) => {
+        const { final, start } = play(p, (s) => {
+          if (s.phase !== Phase.Betting) return;
+          const bettors = s.stacks.map((_, i) => i).filter((i) => !s.folded[i] && (s.stacks[i] as bigint) > 0n);
+          if (bettors.length !== 1) return;
+          const lone = bettors[0] as number;
+          const others = s.streetCommitted.filter((_, i) => i !== lone && !s.folded[i]);
+          expect(others.some((x) => x > (s.streetCommitted[lone] as bigint))).toBe(true);
+        });
+        expect(total(final)).toBe(start);
+      }),
+      { numRuns: 1000 },
     );
   });
 

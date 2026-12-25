@@ -10,7 +10,7 @@ import {
   type ActionValue,
   type HandState,
 } from "@telcoinpoker/shared";
-import { buildFeeScenarios, buildScenarios } from "./handVectorScenarios.js";
+import { buildCoveredScenarios, buildFeeScenarios, buildScenarios } from "./handVectorScenarios.js";
 import { recordHand, renderHandsFile, seedFor, type Driver, type HandSpec, type Move, type RecordedHand } from "./handVectorRecorder.js";
 
 
@@ -142,6 +142,9 @@ function main(): void {
   // Fee hands come last with ids after the random hands, so every earlier hand keeps its seeds and bytes.
   const feeHands = buildFeeScenarios(BigInt(hands.length + 1));
   hands.push(...feeHands);
+  // Appended after the fee hands for the same reason: no earlier hand's id or seeds move.
+  const coveredHands = buildCoveredScenarios(BigInt(hands.length + 1));
+  hands.push(...coveredHands);
 
   mkdirSync(dirname(OUT_FILE), { recursive: true });
   writeFileSync(OUT_FILE, renderHandsFile(hands));
@@ -149,7 +152,7 @@ function main(): void {
   const steps = hands.flatMap((h) => h.steps);
   const rejected = steps.filter((s) => !s.ok).length;
   process.stdout.write(
-    `hand vectors: ${hands.length} (${scenarios.length} scenarios, ${RANDOM_HANDS} random, ${feeHands.length} with a hand fee)\n` +
+    `hand vectors: ${hands.length} (${scenarios.length} scenarios, ${RANDOM_HANDS} random, ${feeHands.length} with a hand fee, ${coveredHands.length} with a covered blind)\n` +
       `steps: ${steps.length}, ok=false: ${rejected}\n`,
   );
 }
