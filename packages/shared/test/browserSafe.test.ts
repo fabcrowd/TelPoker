@@ -11,7 +11,7 @@ const DIRS = ["engine", "bot"].map((dir) => join(SRC, dir));
 const SPECIFIER = /(?:\bfrom\s+|\bimport\s+|\bimport\s*\(\s*|\brequire\s*\(\s*)["'`]([^"'`]+)["'`]/g;
 /** The only packages this code may use; both run in a browser. Anything else, `crypto` and `fs` included, fails. */
 const PACKAGES = new Set(["viem", "zod"]);
-const NODE_GLOBALS = /\bBuffer\b|\bprocess\s*[.[]|\b__dirname\b|\b__filename\b/;
+const NODE_GLOBALS = /\bBuffer\b|\bprocess\s*(?:\?\.|[.[])|\b__dirname\b|\b__filename\b/;
 
 function specifiersOf(source: string): string[] {
   return [...source.matchAll(SPECIFIER)].map((match) => match[1] as string);
@@ -31,7 +31,7 @@ function sourceOf(importer: string, specifier: string): string | null {
 }
 
 /** Every problem in the files of a folder and in every file of the package they import, however far. */
-function problemsFrom(dir: string): string[] {
+function scan(dir: string): { problems: string[]; visited: string[] } {
   const start = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts")).map((f) => join(dir, f));
   const seen = new Set<string>();
   const queue = [...start];
@@ -50,7 +50,7 @@ function problemsFrom(dir: string): string[] {
     }
   }
   expect(start.length).toBeGreaterThan(0);
-  return problems;
+  return { problems, visited: [...seen].map((file) => relative(SRC, file).replaceAll("\\", "/")) };
 }
 
 describe("browser-safe shared code", () => {
@@ -65,7 +65,13 @@ describe("browser-safe shared code", () => {
   });
 
   it.each(DIRS)("%s and all it imports use nothing of Node", (dir) => {
-    expect(problemsFrom(dir)).toEqual([]);
+    expect(scan(dir).problems).toEqual([]);
+  });
+
+  it("follows relative imports out of the folder it starts in", () => {
+    // The strategy imports the wire types and the ranking; neither is in `bot`, so only following imports reaches them.
+    const visited = scan(join(SRC, "bot")).visited;
+    expect(visited).toEqual(expect.arrayContaining(["bot/strategy.ts", "api/table.ts", "engine/rank7.ts"]));
   });
 
   it("refuses a Node module by its bare name, a Node global by index, and a path that leaves the package", () => {
@@ -74,6 +80,7 @@ describe("browser-safe shared code", () => {
     for (const specifier of ["crypto", "fs", "node:path", "../../../../server/src/config.js"]) expect(refusal(file, specifier)).not.toBeNull();
     for (const specifier of ["viem", "zod", "./personas.js", "../api/table.js"]) expect(refusal(file, specifier)).toBeNull();
     expect(NODE_GLOBALS.test('process["env"].X')).toBe(true);
+    expect(NODE_GLOBALS.test("process?.env")).toBe(true);
     expect(NODE_GLOBALS.test("the dealer process is separate")).toBe(false);
   });
 });
