@@ -6,10 +6,10 @@
 /* One segment per step: filled when done, outlined when not, and the current one is taller with a thicker outline. */
 .rail { display: flex; align-items: center; gap: 4px; margin: 8px 0 4px; }
 .segment { position: relative; flex: 1; height: 6px; overflow: hidden; border: 1px solid var(--line-strong); border-radius: 3px; }
-.segment::after { content: ""; position: absolute; inset: 0; background: var(--brass-500); transform: scaleX(0); transform-origin: left; transition: transform 240ms var(--ease-out); }
-.segment[data-state="done"] { border-color: var(--brass-500); }
+.segment::after { content: ""; position: absolute; inset: 0; background: var(--mint-400); transform: scaleX(0); transform-origin: left; transition: transform 240ms var(--ease-out); }
+.segment[data-state="done"] { border-color: var(--mint-400); }
 .segment[data-state="done"]::after { transform: scaleX(1); }
-.segment[data-state="current"] { height: 10px; border: 2px solid var(--brass-300); border-radius: 5px; }
+.segment[data-state="current"] { height: 10px; border: 2px solid var(--text); border-radius: 5px; }
 @media (prefers-reduced-motion: reduce) { .segment::after { transition: none; } }
 .steps { margin: 0; padding: 0; list-style: none; }
 .step { display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; }
@@ -17,7 +17,7 @@
 /* A finished or a later step is one line; the open one is framed. */
 .step[data-open="false"] { padding: 10px 0; }
 .step[data-open="false"] .stepTitle { justify-content: space-between; font-weight: 600; }
-.step[data-open="true"] { margin: 4px -8px; padding: 12px 8px; border: 1px solid var(--brass-700); border-radius: var(--r-m); }
+.step[data-open="true"] { margin: 4px -8px; padding: 12px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-m); }
 .icon { flex: none; color: var(--text-3); }
 .step[data-state="done"] .icon { color: var(--mint-400); }
 .step[data-state="attention"] .icon { color: var(--amber-400); }

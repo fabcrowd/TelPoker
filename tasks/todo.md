@@ -2,6 +2,25 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Goal (owner, 2026-12-25): align the branding on the website with the branding package
+
+The package is `docs/design/brand/` (guide `README.md`, logo files). Branch `brand-align`. End state: every rule of the guide that the site broke is fixed and pinned by a check, `npm run check` and `npm run e2e` pass, the table's layout run reports `Layout: 0 problems`, and the pull request is merged. Going live is a change of the host's image tags, which needs the owner's order.
+
+Audit by three read-only scouts (logo, color and type, wording). Already as the guide says: every logo use, the icons and share image, the 13 color tokens, the grounds, the font, link color, the one-word name, no forbidden claim, US spelling. Differences found, and a cold review of the plan that added E to H:
+
+- [x] A. Brass outside the table keeps to four jobs (main action, current page or item, focus ring, a drawing of the table or lamp). 39 other uses changed: text, borders, icons, row tints, the rows' "Sit", "Quick seat", "Get chips", the chat's "Send" and the header's "Sign in" are quiet now. Check: `web/src/brandRoles.test.ts`.
+- [x] B. The name on the felt is the horizontal lockup, faint, never under 20 px on screen (was "TELCOINPOKER" in capitals with its own lettering). Check: `web/src/components/table/feltPrint.test.tsx`.
+- [x] C. Trust facts word for word on About, in the common questions, in the table's settings and on the mucked-cards button. Checks in `infoPages.test.tsx`, `Faq.test.tsx`, `SettingsPanel.test.tsx`.
+- [x] D. `/admin`: the current tab carries the brass inlay (was blue), the headings show the outlined lockup, brass has named variables. Check: `server/test/admin/admin.test.ts`.
+- [x] E. Six focus rings outside the table were `--tel-300`; all are `--brass-300` now, and the roles test fails on any other ring.
+- [x] F. The phone titles of the long pages and the status pages use H1's weight (750, was 800).
+- [x] G. The app icons leave the guide's clear space (mark at 76% of the square, was 80%); redrawn. Check in `siteMetadata.test.ts`.
+- [x] H. `web/e2e/brand.spec.ts` measures in a browser: at most one brass button a screen, the header logo's ink and effects, the inlay, the rings, the type scale, the felt print.
+- [x] The guide gained: where brass appears, the felt print, the outlined lockup for pages without the font, and three type rows it had no line for (Label, Reading, H3 and panel titles).
+- [x] Integration: `npm run check` exit 0 (264, 1444, 2022 and 884 tests), `npm run e2e` 174 passed and 6 skipped, `adiri:table:play:fork -- --guest` PASS with `Layout: 0 problems`. The cold review of the diff rejected it for one defect, fixed: the chosen row of the lobby's list had lost its only visible cue and now carries the inlay. It also found the browser test too loose, so that test now names the one brass button of each page.
+
+Left as they are, with the reason: the table itself (it follows `docs/UI-DESIGN.md` 3.1, where brass is also the pot, the bet and the seat to act); copy of 16 to 17 px on the long pages (now a row of the guide, because paragraphs read better at that size); strings that say "TEL" without "test" where one string serves every network; the `/admin` pages' system font for everything but the logo (that process serves no font file).
+
 ## Goal (owner, 2026-12-25): competition-grade polish for a first-time visitor
 
 The owner's words: "use /ui-ux-pro-max:design or any of that suite to review the live website and fine tune. emphasis on a user who has never been there before and doesnt know how the site works. Identify functions that would be useful, and UI/UX improvements. for any functions you want, send subagents to execute and research. be thorough, dont do the work yourself, but plan it and use your subagents to activate it. check their work and retrain them if it doesnt meet your expectations. Treat this like this site will be entered into a website design competition and must be as perfect as possible".

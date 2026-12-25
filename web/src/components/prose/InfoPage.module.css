@@ -20,7 +20,7 @@
 .head .notice {
   margin-top: 28px;
   padding: 16px 20px;
-  border: 1px solid var(--brass-700);
+  border: 1px solid color-mix(in srgb, var(--amber-400) 40%, var(--ink-900));
   border-radius: var(--r-m);
   background: var(--ink-800);
   font-size: 17px;
@@ -38,14 +38,14 @@
 }
 .heading { margin: 0; scroll-margin-top: 36px; text-wrap: balance; }
 .heading a { color: var(--text); text-decoration: none; }
-.heading a:hover { text-decoration: underline; text-decoration-color: var(--brass-500); text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.heading a:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; }
 .body > * + * { margin-top: 18px; }
 
 .contents { position: sticky; top: 36px; align-self: start; padding-top: 12px; font-size: 14px; line-height: 1.4; }
 .contents .contentsTitle { margin-bottom: 8px; color: var(--text-3); font-weight: 600; }
 .contents ul { margin: 0; padding: 0; border-left: 1px solid var(--line); list-style: none; }
 .contents a { display: block; padding: 7px 0 7px 16px; color: var(--text-2); text-decoration: none; }
-.contents a:hover { color: var(--text); box-shadow: inset 2px 0 0 var(--brass-500); }
+.contents a:hover { color: var(--text); box-shadow: inset 2px 0 0 var(--line-strong); }
 
 @media (max-width: 1240px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
@@ -57,7 +57,7 @@
 @media (max-width: 700px) {
   .layout { padding: 8px 0 24px; font-size: 16px; line-height: 1.6; }
   .head { padding-bottom: 36px; }
-  .title { margin-bottom: 14px; font-size: 30px; line-height: 1.15; font-stretch: 112%; }
+  .title { margin-bottom: 14px; font-size: 30px; line-height: 1.15; font-weight: 750; font-stretch: 112%; }
   .lead { font-size: 18px; }
   .head .notice { margin-top: 22px; padding: 14px 16px; font-size: 15px; }
   .section { gap: 10px; padding: 20px 0 32px; }

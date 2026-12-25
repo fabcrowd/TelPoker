@@ -141,6 +141,16 @@ describe("robots, sitemap and manifest", () => {
     }
   });
 
+  it("leave the guide's clear space around the mark in the app icons: a quarter of its height on every side", () => {
+    const script = readFileSync(resolve(process.cwd(), "scripts/og-image.mjs"), "utf8");
+    const scale = Number(/const ICON_SCALE = ([\d.]+);/.exec(script)?.[1]);
+    // The mark is 56 of the icon's 64 units: its margin is (64 - 56 * scale) / 2, and a quarter of its height is 14 * scale.
+    expect((64 - 56 * scale) / 2).toBeGreaterThanOrEqual(14 * scale);
+    expect(script.match(/icon\(\d+, ICON_SCALE\)/g)).toHaveLength(3);
+    // The maskable icon is smaller still, because a mask may cut all outside its middle 80%.
+    expect(Number(/icon\(512, (0\.\d+)\)/.exec(script)?.[1])).toBeLessThan(scale);
+  });
+
   it("take the page's ground as their colour", () => {
     expect(readFileSync(resolve(process.cwd(), "src/app/globals.css"), "utf8")).toContain(`--ink-900: ${GROUND_COLOR};`);
     expect(manifest()).toMatchObject({ background_color: GROUND_COLOR, theme_color: GROUND_COLOR });

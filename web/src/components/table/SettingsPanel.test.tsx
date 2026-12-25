@@ -5,6 +5,11 @@ import { SettingsPanel } from "./SettingsPanel";
 
 afterEach(cleanup);
 
+it("says in the guide's own words that mucked cards do not stay private", () => {
+  render(<SettingsPanel settings={DEFAULT_SETTINGS} onChange={() => undefined} wallets={[]} activeRdns={null} onChooseWallet={() => undefined} />);
+  expect(document.body.textContent).toContain("Mucked cards stay face down here. Every card becomes public after the hand settles.");
+});
+
 it("switches table amounts between TEL and big blinds", () => {
   const onChange = vi.fn();
   render(<SettingsPanel settings={DEFAULT_SETTINGS} onChange={onChange} wallets={[]} activeRdns={null} onChooseWallet={() => undefined} />);

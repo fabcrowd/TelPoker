@@ -1,7 +1,7 @@
 /* The lobby (docs/UI-DESIGN.md section 8, artboards Lobby and PhoneLobby). Colours, radii and type are the tokens of globals.css. */
 .lobby { display: flex; flex-direction: column; gap: 18px; color: var(--text); font-family: var(--font); }
 .lobby p { margin: 0; }
-.lobby :focus-visible { outline: 2px solid var(--tel-300); outline-offset: 2px; }
+.lobby :focus-visible { outline: 2px solid var(--brass-300); outline-offset: 2px; }
 
 /* ---------- Type ---------- */
 .title { margin: 0; font-size: 30px; line-height: 1.15; font-weight: 750; font-stretch: 112%; }
@@ -19,8 +19,6 @@
 .btn:hover { background: var(--ink-600); color: var(--text); }
 .btn.primary { background: var(--brass-500); border-color: var(--brass-300); color: var(--text-on-brass); }
 .btn.primary:hover { background: var(--brass-400); color: var(--text-on-brass); }
-.btn.sit { border-color: var(--brass-700); color: var(--brass-300); }
-.btn.sit:hover { border-color: var(--brass-500); }
 .link { position: relative; display: inline-flex; align-items: center; min-height: 44px; margin: -12px 0; font-size: 13px; font-weight: 650; color: var(--tel-400); }
 .link:hover { color: var(--tel-300); }
 
@@ -55,14 +53,14 @@
 .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-2); }
 .switch input:checked + .track { background: var(--tel-600); border-color: var(--tel-400); }
 .switch input:checked + .track::after { left: 20px; background: var(--text); }
-.switch input:focus-visible + .track { outline: 2px solid var(--tel-300); outline-offset: 2px; }
+.switch input:focus-visible + .track { outline: 2px solid var(--brass-300); outline-offset: 2px; }
 /* Three choices in one row: each radio covers its own words, so the whole segment takes the tap. */
 .kinds { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .choice { position: relative; display: inline-flex; min-width: 44px; min-height: 44px; }
 .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .choice span { display: inline-flex; align-items: center; padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--line-strong); font-size: 14px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
 .choice input:checked + span { background: var(--tel-700); border-color: var(--tel-400); color: var(--text); }
-.choice input:focus-visible + span { outline: 2px solid var(--tel-300); outline-offset: 2px; }
+.choice input:focus-visible + span { outline: 2px solid var(--brass-300); outline-offset: 2px; }
 .search { display: flex; flex-direction: column; gap: 4px; flex: 0 1 320px; }
 .search input { width: 100%; min-height: 44px; padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--line-strong); background: var(--ink-850); color: var(--text); font: inherit; font-size: 16px; }
 .search input::placeholder { color: var(--text-3); }
@@ -76,11 +74,12 @@
 .dashReason { grid-column: 1 / -1; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 12px; line-height: 17px; color: var(--text-3); }
 .row { min-height: 62px; padding: 0 16px; }
 .row + .row { border-top: 1px solid var(--line); }
-.row[data-selected="true"] { background: color-mix(in srgb, var(--brass-500) 7%, transparent); }
+/* The row whose table the preview shows: the current item, so it carries the inlay as well as the tint. */
+.row[data-selected="true"] { background: var(--ink-750); box-shadow: inset var(--inlay) 0 0 var(--brass-500); }
 /* A long name takes a second line; it never pushes the amounts or the action out of the list. */
 .name { min-width: 0; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
 .pick { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.pick:hover { color: var(--brass-300); }
+.pick:hover { color: var(--text); text-decoration: underline; }
 .cell { text-align: right; }
 .cell[data-area="seats"] { text-align: left; }
 .value { font-size: 14px; font-weight: 650; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; color: var(--text-2); white-space: nowrap; }
@@ -88,7 +87,7 @@
 .cellLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .marks { display: inline-flex; gap: 3px; margin-right: 8px; vertical-align: 1px; }
 .marks i { width: 7px; height: 9px; border-radius: 2px; border: 1px solid var(--line-strong); }
-.marks i[data-taken="true"] { background: var(--brass-500); border-color: var(--brass-500); }
+.marks i[data-taken="true"] { background: var(--text-2); border-color: var(--text-2); }
 .action { justify-self: end; }
 .action .btn { min-width: 72px; }
 .off { font-size: 13px; font-weight: 600; color: var(--text-3); white-space: nowrap; }
@@ -122,10 +121,10 @@
 .freeText { color: var(--text-2); }
 .bots { display: block; font-size: 12px; font-weight: 600; color: var(--text-3); }
 .kind { display: block; width: fit-content; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; font-size: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
-.kind.start { border-color: var(--brass-700); color: var(--brass-300); }
+.kind.start { border-color: var(--line-strong); color: var(--text); font-weight: 700; }
 /* One line, wrapping only where the name column is too narrow for both. */
 .tags { display: flex; flex-wrap: wrap; gap: 4px; }
-.stakes { display: inline-flex; margin-right: 6px; vertical-align: -1px; color: var(--brass-500); }
+.stakes { display: inline-flex; margin-right: 6px; vertical-align: -1px; color: var(--text-3); }
 
 /* ---------- Your money, sign in ---------- */
 .money { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
@@ -143,7 +142,7 @@
 .steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 16px; }
 .steps li { display: flex; align-items: flex-start; gap: 14px; }
 .steps .sub { max-width: 64ch; margin-top: 2px; }
-.stepIcon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line-strong); border-radius: var(--r-m); color: var(--brass-500); }
+.stepIcon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line-strong); border-radius: var(--r-m); color: var(--text-2); }
 
 /* Both breakpoints leave the list about 800 px or more while it is a table: 9 seats and six-figure buy-ins need that. */
 /* ---------- Tablets: the side column goes under the list, side by side ---------- */

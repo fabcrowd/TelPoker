@@ -100,6 +100,13 @@ export const textFit = (name: LayoutName, scale: number): number => Math.max(MIN
 /** Under this scale the wide stage's plates drop the "TEL" unit and some padding, so the enlarged stack still fits (`data-tight`). */
 export const TIGHT_FIT = 0.8;
 
+/** The height of the mark in the logo printed on the felt, in the stage's own pixels. */
+export const FELT_MARK_PX = 30;
+/** The smallest the horizontal lockup may be drawn on screen (docs/design/brand/README.md, "Minimum size"). */
+export const LOCKUP_MIN_PX = 20;
+/** The felt print's size at a stage scale: it grows on a small stage, so the lockup never falls under its minimum on screen. */
+export const feltMarkPx = (scale: number): number => Math.max(FELT_MARK_PX, Math.ceil(LOCKUP_MIN_PX / scale));
+
 export interface StageFit {
   s: number;
   x: number;

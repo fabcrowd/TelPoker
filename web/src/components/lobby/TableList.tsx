@@ -129,7 +129,7 @@ function Cell({ area, label, testId, children }: { area: string; label: string; 
 function RowAction({ table, seated }: { table: LobbyTableView; seated: boolean }) {
   if (seated) {
     return (
-      <Link href={`/table/${table.id}`} className={`${styles.btn} ${styles.sit}`} aria-label={`Return to your seat at ${table.name}`}>
+      <Link href={`/table/${table.id}`} className={styles.btn} aria-label={`Return to your seat at ${table.name}`}>
         Return
       </Link>
     );
@@ -138,7 +138,7 @@ function RowAction({ table, seated }: { table: LobbyTableView; seated: boolean }
   const botSeats = botSeatsToTake(table);
   if (isFull(table) && botSeats === 0) return <span className={styles.off}>Table full</span>;
   const sit = (
-    <Link href={`/table/${table.id}`} className={`${styles.btn} ${styles.sit}`} aria-label={`Sit at ${table.name}`}>
+    <Link href={`/table/${table.id}`} className={styles.btn} aria-label={`Sit at ${table.name}`}>
       Sit
     </Link>
   );

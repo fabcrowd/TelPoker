@@ -72,7 +72,7 @@ export function ResultPanel({ result, mySeat = null, onVerify }: { result: HandR
         </tbody>
       </table>
       {hidden ? (
-        <button type="button" className="tp-btn small quiet" aria-pressed={allCards} onClick={() => setAllCards((on) => !on)} data-testid="show-all-cards" title="Every hand is public on the chain once it has settled.">
+        <button type="button" className="tp-btn small quiet" aria-pressed={allCards} onClick={() => setAllCards((on) => !on)} data-testid="show-all-cards" title="Every card becomes public after the hand settles.">
           {allCards ? "Hide mucked cards" : "Show mucked cards"}
         </button>
       ) : null}

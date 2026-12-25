@@ -15,7 +15,7 @@ Status on 2026-12-22: design, `packages/shared`, the off-chain account layer (si
 | `docs/PLAN.md` | Architecture, per-event transaction table, flows, state machines, phases, open facts (§9) |
 | `docs/wireframes/` | Source of the wireframe canvas (`*.dc.html` + `canvas.json`). The live canvas is https://claude.ai/artifact/V8cM9ampBHdiKpc4NrA13Q |
 | `docs/UI-DESIGN.md` | Hi-fi UI/UX spec for the player app: "Lamplight" art direction, screen inventory, table anatomy, motion and sound, trust copy, feature matrix |
-| `docs/design/brand/` | Brand guide (`README.md`) and the logo as SVG files: mark, horizontal and stacked lockup; `telegram/` holds the photos of the Telegram group, its help bot and the admins' group |
+| `docs/design/brand/` | Brand guide (`README.md`) and the logo as SVG files: mark, horizontal and stacked lockup; `telegram/` holds the photos of the Telegram group, its help bot and the admins' group. Two checks hold the site to the guide: `web/src/brandRoles.test.ts` (where brass and the focus ring may appear) and `web/e2e/brand.spec.ts` (measured in a browser), so run both after a change to colors, buttons or the logo |
 | `docs/design/reference/` | The owner's target picture of the live table (2026-12-21). A reference for step-by-step changes to `/table/[id]`, not a rebuild order |
 | `docs/design/` | Design source: `canvas/project/` (artboards `*.dc.html`, shared `tp.css`; live canvas https://claude.ai/artifact/1KCpeHcDEiSUryMoLbYjvx), `prototype/` (playable table, `node docs/design/serve.mjs`; live page https://claude.ai/artifact/KYDq1tRpSeXLtjfCVSGxL9), `check.mjs` and `visual.mjs` (proof scripts), `shots/` (screenshots) |
 | `tasks/todo.md` | Phase checklist; tick items as they land |

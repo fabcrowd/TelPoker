@@ -46,7 +46,7 @@ export function Header({ me }: { me: MyAccount | null }) {
               Finish setup
             </Link>
           ) : (
-            <Link href="/login" className="btn" aria-current={current("/login")} data-testid="header-sign-in">
+            <Link href="/login" className="btn btn-secondary" aria-current={current("/login")} data-testid="header-sign-in">
               Sign in
             </Link>
           )}

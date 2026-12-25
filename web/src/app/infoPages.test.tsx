@@ -42,6 +42,9 @@ describe("/about", () => {
     expect(text()).toMatch(/no value/);
     for (const fact of TRUST_FACTS) expect(text()).toContain(fact);
     expect(text()).toContain("The contracts are not audited.");
+    // The brand guide's Voice: a trust fact is never restated in other words, here about the tables with bots.
+    expect(text()).toContain("The operator can see live cards in v1. That holds at those tables as at any other.");
+    expect(text()).not.toMatch(/operator's server can see/);
   });
 
   it("explains the house bots and links to how to get chips", () => {

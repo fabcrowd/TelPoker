@@ -96,12 +96,12 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
                 {summary(all)}
               </p>
               {quick ? (
-                <Link href={`/table/${quick.id}`} className={`${styles.btn} ${styles.primary}`} data-testid="lobby-quick-seat">
+                <Link href={`/table/${quick.id}`} className={styles.btn} data-testid="lobby-quick-seat">
                   <ZapIcon />
                   Quick seat
                 </Link>
               ) : needsChips ? (
-                <a href="#get-started" className={`${styles.btn} ${styles.primary}`} data-testid="lobby-get-chips">
+                <a href="#get-started" className={styles.btn} data-testid="lobby-get-chips">
                   Get {unitName()} to play
                 </a>
               ) : null}

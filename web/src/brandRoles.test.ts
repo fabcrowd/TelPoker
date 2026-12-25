@@ -1,0 +1,137 @@
+// Brass is the one warm accent (docs/design/brand/README.md, "Color"). Outside the poker table it has four roles only:
+// the page's main action, the inlay that marks the current page or item, the focus ring, and a drawing of a table or
+// the lamp. A new use of brass fails here until it is listed with its role.
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { describe, expect, it } from "vitest";
+
+type Role = "primary" | "current" | "focus" | "drawing";
+
+const SRC = __dirname;
+/**
+ * The table (docs/UI-DESIGN.md) and the drawings of the table and the lamp, which choose their own colors. `components/table/`
+ * also holds the table's pieces that other pages show as they are at the table: cards, portraits, the hand chart.
+ */
+const EXCLUDED = ["app/table/", "components/table/", "components/landing/TableScene.tsx", "components/status/LampDrawing.tsx", "components/account/Portrait.tsx"];
+
+const ALLOWED_RULES: Readonly<Record<string, readonly { selector: string; role: Role }[]>> = {
+  "app/globals.css": [
+    { selector: ":focus-visible", role: "focus" },
+    { selector: ".btn", role: "primary" },
+    { selector: ".btn:hover", role: "primary" },
+    { selector: ".skip-link:focus, .skip-link:focus-visible", role: "primary" },
+  ],
+  "app/Header.module.css": [{ selector: ".link[aria-current]::after, .link[data-current]::after", role: "current" }],
+  "components/account/FeltPanel.module.css": [{ selector: ".table", role: "drawing" }],
+  "components/chat/Chat.module.css": [
+    { selector: ".chat :focus-visible", role: "focus" },
+    { selector: ".glance:focus-visible, .felt:focus-visible, .close:focus-visible, .title:focus-visible", role: "focus" },
+  ],
+  "components/leaderboard/Leaderboard.module.css": [{ selector: ".name a:focus-visible", role: "focus" }],
+  "components/account/PortraitEditor.module.css": [{ selector: ".option input:focus-visible + .face", role: "focus" }],
+  "components/landing/Landing.module.css": [{ selector: ".pulse", role: "drawing" }],
+  "components/learn/Learn.module.css": [{ selector: ".contents a[aria-current]", role: "current" }],
+  "components/lobby/Lobby.module.css": [
+    { selector: ".lobby :focus-visible", role: "focus" },
+    { selector: ".switch input:focus-visible + .track", role: "focus" },
+    { selector: ".choice input:focus-visible + span", role: "focus" },
+    { selector: ".btn.primary", role: "primary" },
+    { selector: ".btn.primary:hover", role: "primary" },
+    { selector: '.row[data-selected="true"]', role: "current" },
+    // The small table of the preview panel.
+    { selector: ".potValue", role: "drawing" },
+    { selector: '.seat[data-mine="true"] .face', role: "drawing" },
+  ],
+  "components/nav/NavMenu.module.css": [{ selector: '.item[aria-current]', role: "current" }],
+};
+
+/** Code files that draw with brass, beyond the excluded drawings. Their only possible role is `drawing`. */
+const DRAWN_IN_CODE: readonly string[] = [];
+
+const BRASS = /var\(\s*--brass-|#(?:e9b44c|f6d48a|efc266|c9963a|8f6a26)|rgba?\(\s*(?:233[\s,]+180[\s,]+76|246[\s,]+212[\s,]+138|239[\s,]+194[\s,]+102|201[\s,]+150[\s,]+58|143[\s,]+106[\s,]+38)(?!\d)/i;
+/** An outline that draws something: not `none` or `0`, and not only an offset or a width. */
+const RING = /^outline(?:-color)?\s*:\s*(?!(?:none|0)\s*(?:!|$))/;
+
+function sources(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sources(path);
+    return /\.(css|tsx?)$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name) ? [path] : [];
+  });
+}
+
+const FILES = sources(SRC)
+  .map((path) => ({ name: relative(SRC, path).replaceAll("\\", "/"), path }))
+  .filter(({ name }) => !EXCLUDED.some((skip) => (skip.endsWith("/") ? name.startsWith(skip) : name === skip)));
+
+interface Use {
+  file: string;
+  selector: string;
+  declaration: string;
+}
+
+const tidy = (text: string): string => text.replace(/\s+/g, " ").trim();
+
+/** Every declaration, under the selector of its own rule, also inside @media and @keyframes. */
+function cssDeclarations(file: string, css: string): Use[] {
+  const declarations: Use[] = [];
+  const open: string[] = [];
+  let chunk = "";
+  const take = (): void => {
+    const declaration = tidy(chunk);
+    const selector = open.at(-1) ?? "";
+    if (declaration) declarations.push({ file, selector, declaration });
+    chunk = "";
+  };
+  for (const char of css.replace(/\/\*[\s\S]*?\*\//g, " ")) {
+    if (char === "{") {
+      open.push(tidy(chunk));
+      chunk = "";
+    } else if (char === "}") {
+      take();
+      open.pop();
+    } else if (char === ";") take();
+    else chunk += char;
+  }
+  return declarations;
+}
+
+/** The tokens' own definitions are not uses. */
+const definesToken = ({ file, selector, declaration }: Use): boolean => file === "app/globals.css" && selector === ":root" && declaration.startsWith("--");
+
+const read = (path: string): string => readFileSync(path, "utf8");
+const cssAll = FILES.filter(({ name }) => name.endsWith(".css")).flatMap(({ name, path }) => cssDeclarations(name, read(path)));
+const cssFound = cssAll.filter((use) => BRASS.test(use.declaration) && !definesToken(use));
+const codeFound = FILES.filter(({ name }) => !name.endsWith(".css") && BRASS.test(read(join(SRC, name)))).map(({ name }) => name);
+
+const listed = (use: Use): boolean => (ALLOWED_RULES[use.file] ?? []).some((rule) => rule.selector === use.selector);
+
+describe("brass keeps to its four roles", () => {
+  it("is used in no rule that is not listed", () => {
+    expect(cssFound.filter((use) => !listed(use)).map((use) => `${use.file} | ${use.selector} | ${use.declaration}`)).toEqual([]);
+  });
+
+  it("lists no rule that has no brass", () => {
+    const stale = Object.entries(ALLOWED_RULES).flatMap(([file, rules]) =>
+      rules.filter((rule) => !cssFound.some((use) => use.file === file && use.selector === rule.selector)).map((rule) => `${file} | ${rule.selector}`),
+    );
+    expect(stale).toEqual([]);
+  });
+
+  it("draws every focus ring in --brass-300", () => {
+    const rings = cssAll.filter((use) => use.selector.includes(":focus") && RING.test(use.declaration));
+    // A scan that finds no ring would guard nothing.
+    expect(rings.length).toBeGreaterThan(0);
+    expect(rings.filter((use) => !use.declaration.includes("var(--brass-300)")).map((use) => `${use.file} | ${use.selector} | ${use.declaration}`)).toEqual([]);
+  });
+
+  it("has no second name: no other token is made of brass", () => {
+    // An alias such as --accent: var(--brass-500) would carry brass past the scan of the uses.
+    const aliases = cssAll.filter((use) => use.declaration.startsWith("--") && !use.declaration.startsWith("--brass-") && BRASS.test(use.declaration));
+    expect(aliases.map((use) => `${use.file} | ${use.selector} | ${use.declaration}`)).toEqual([]);
+  });
+
+  it("is used in no code outside the listed drawings", () => {
+    expect([...codeFound].sort()).toEqual([...DRAWN_IN_CODE].sort());
+  });
+});
