@@ -314,6 +314,41 @@ describe("House bots", () => {
   });
 });
 
+describe("Kind of table", () => {
+  const kind = (id: number) => row(id).getByTestId("lobby-kind").textContent;
+  const listed = () => screen.queryAllByTestId(/^lobby-row-/).map((r) => r.getAttribute("data-testid"));
+  const choose = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+  // Table 2 has bots that were all voted out; table 3 is from a server that sends no botsMax.
+  const tables = [lobbyTable(1, 2, { botsMax: 0 }), lobbyTable(2, 2, { houseBots: 0, botsMax: 5 }), lobbyTable(3, 2, { houseBots: 2 }), lobbyTable(4, 2)];
+
+  it("tags every row from botsMax, and from houseBots when an older server sends none", async () => {
+    await show(tables);
+    expect([1, 2, 3, 4].map(kind)).toEqual(["Players only", "Bots", "Bots", "Players only"]);
+  });
+
+  it("offers exactly three choices, all tables first, and filters the list by them", async () => {
+    await show(tables);
+    const group = within(screen.getByRole("radiogroup", { name: "Kind of table" }));
+    expect(group.getAllByRole("radio").map((r) => r.closest("label")?.textContent)).toEqual(["All tables", "With bots", "Players only"]);
+    expect((group.getByRole("radio", { name: "All tables" }) as HTMLInputElement).checked).toBe(true);
+    choose("With bots");
+    expect(listed()).toEqual(["lobby-row-2", "lobby-row-3"]);
+    choose("Players only");
+    expect(listed()).toEqual(["lobby-row-1", "lobby-row-4"]);
+    choose("All tables");
+    expect(listed()).toHaveLength(4);
+  });
+
+  it("says that no table matches and clears the choice", async () => {
+    await show([lobbyTable(1, 2), lobbyTable(2, 2)]);
+    choose("With bots");
+    expect(screen.getByTestId("lobby-no-match")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(listed()).toHaveLength(2);
+    expect((screen.getByRole("radio", { name: "All tables" }) as HTMLInputElement).checked).toBe(true);
+  });
+});
+
 describe("Your money", () => {
   const money = () => within(screen.getByTestId("lobby-money"));
 

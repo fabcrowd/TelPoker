@@ -1,4 +1,4 @@
-// Step 11, fork run only: the chain-only audit of everything the run did, over all four tables.
+// Step 11, fork run only: the chain-only audit of everything the run did, over all the run's tables.
 import type { Address, Hex } from "viem";
 import { ADIRI } from "../../../network.js";
 import { auditHead, fetchAuditInput, takeSnapshot } from "../../auditFetch.js";

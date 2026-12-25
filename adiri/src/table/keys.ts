@@ -37,9 +37,12 @@ function fileFor(runId: string, dir: string): string {
   return join(dir, `${runId}.json`);
 }
 
+/** The most player keys of one run: the new-player proof's newcomer, twenty house bots, faucet and second wallet. */
+export const MAX_RUN_PLAYERS = 23;
+
 /** Generates fresh keys and writes them (owner-only) before anything is funded. Never prints them. */
 export function generateRunKeys(playerCount: number, dir: string = defaultRunDir(), now: Date = new Date()): RunKeys {
-  if (!Number.isInteger(playerCount) || playerCount < 2 || playerCount > 9) throw new Error("a run needs 2 to 9 players");
+  if (!Number.isInteger(playerCount) || playerCount < 2 || playerCount > MAX_RUN_PLAYERS) throw new Error(`a run needs 2 to ${MAX_RUN_PLAYERS} players`);
   const runId = now.toISOString().replace(/[:.]/g, "-");
   const keys: RunKeys = {
     runId,

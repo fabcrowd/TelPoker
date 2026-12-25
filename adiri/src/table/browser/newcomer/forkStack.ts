@@ -16,17 +16,43 @@ import { addressOf, generateRunKeys, type RunKeys } from "../../keys.js";
 import { together } from "../../together.js";
 import { buildShared, buildWeb, childWatch, startHouseBots, startServer, startWeb, waitForHttp, type Child } from "../children.js";
 import { API_ORIGIN, HAND_GAP_SECONDS, WEB_ORIGIN } from "../env.js";
-import { waitUntil } from "../player.js";
+import { sleep, waitUntil } from "../player.js";
+import { lineSplitter } from "../speed.js";
 import type { TableInfo } from "./context.js";
+import { startBotsOf } from "./expect.js";
 
-/** Test TEL each bot's wallet gets: three buy-ins and its gas, with room. */
-const BOT_WEI = 20_000_000_000_000_000n;
+/** A bot's gas, with room, on top of its buy-ins. */
+const BOT_GAS_WEI = 20_000_000_000_000_000n;
+/** A bot keeps this many buy-ins of the middle of its table's range (server/src/bot/rules.ts). */
+const BOT_BUY_INS = 3n;
 /** The faucet holds this many claims. */
 const FAUCET_CLAIMS = 10n;
 /** The bots leave an empty table after this long (the default is 30 s). */
 const BOT_IDLE_SECONDS = 6;
-const BOTS_READY_MS = 120_000;
+/** The server takes 10 sign-ins a minute from one address (server/src/http/app.ts), so twenty bots of one process take minutes. */
+const BOTS_READY_MS = 360_000;
 const BOT_READY_LINE = "connecting to the table";
+/** The bots and the browser share an address: after the bots have signed in, the newcomer waits for the sign-in window to pass. */
+const AUTH_LIMIT = 10;
+const AUTH_WINDOW_MS = 61_000;
+/** The default is 20 open channels per address; the run has 20 bots, a spectator per table and the players' own pages. */
+const WS_PER_ADDRESS = 200;
+
+/** Test TEL a bot's wallet gets for its own table: its buy-ins and its gas. */
+export const botWei = (table: { minBuyInWei: bigint; maxBuyInWei: bigint }): bigint => (BOT_BUY_INS * (table.minBuyInWei + table.maxBuyInWei)) / 2n + BOT_GAS_WEI;
+
+/** Counts the bots that reached their table, from their log lines: a child's tail is too short for twenty of them. */
+export function connectedBots(): { add: (line: string) => void; count: () => number } {
+  const seen = new Set<string>();
+  return {
+    add: (line) => {
+      if (!line.includes(BOT_READY_LINE)) return;
+      const bot = /"bot":"([^"]+)"/.exec(line)?.[1];
+      if (bot !== undefined) seen.add(bot);
+    },
+    count: () => seen.size,
+  };
+}
 
 export interface Stack {
   anvil?: ChildProcess;
@@ -85,7 +111,7 @@ async function deployTables(operator: Actor, log: RunLog, config: LaunchConfig, 
   return all;
 }
 
-/** Keys, funding and the four tables of the launch config on the running fork. */
+/** Keys, funding and the tables of the launch config on the running fork. */
 async function prepare(print: (line: string) => void): Promise<ForkChain> {
   const config = loadLaunchConfig(LAUNCH_CONFIG_FILE);
   const claimWei = config.funding.faucetClaimWei;
@@ -103,7 +129,8 @@ async function prepare(print: (line: string) => void): Promise<ForkChain> {
   await fund(operator, log, [
     [relayer.signer.address, config.funding.relayerStartWei],
     [addressOf(roles.faucet), claimWei * FAUCET_CLAIMS],
-    ...roles.bots.map((key) => [addressOf(key), BOT_WEI] as const),
+    // Bot n's table is the n-th slot, in table order.
+    ...botSlots(config.tables.map((t, i) => ({ id: i, config: t }))).map((slot) => [addressOf(roles.bots[slot.bot - 1]!), botWei(config.tables[slot.tableId]!)] as const),
   ]);
   const deployments = await deployTables(operator, log, config, relayer.signer.address, treasury);
   writeDeploymentFile(keys.runId, deployments[0] as Deployment);
@@ -125,6 +152,7 @@ function startProcesses(chain: ForkChain, stack: Stack): void {
       HOUSE_BOTS: perTable(slots, roles.bots.map(addressOf)),
       FAUCET_PRIVATE_KEY: roles.faucet,
       FAUCET_CLAIM_WEI: String(chain.claimWei),
+      WS_MAX_CONNECTIONS_PER_IP: String(WS_PER_ADDRESS),
     },
     secrets: [roles.faucet],
   });
@@ -150,11 +178,19 @@ function startBots(chain: ForkChain, stack: Stack): void {
   );
 }
 
+/** Listens from the start of the process: called right after it, before any of its output arrives. */
 async function botsReady(bots: Child, count: number): Promise<void> {
+  const connected = connectedBots();
+  for (const stream of [bots.proc.stdout, bots.proc.stderr]) {
+    if (stream === null) continue;
+    const lines = lineSplitter(connected.add);
+    stream.on("data", (data: Buffer) => lines.push(data.toString("utf8")));
+  }
   await waitUntil(`${count} house bots to connect`, BOTS_READY_MS, async () => {
     if (bots.proc.exitCode !== null) throw new Error(`the house bots exited with code ${bots.proc.exitCode}:\n${bots.tail.join("\n")}`);
-    return bots.tail.filter((line) => line.includes(BOT_READY_LINE)).length >= count ? true : undefined;
+    return connected.count() >= count ? true : undefined;
   }, 500);
+  if (count >= AUTH_LIMIT) await sleep(AUTH_WINDOW_MS);
 }
 
 export async function startForkStack(stack: Stack, print: (line: string) => void): Promise<ForkChain> {
@@ -184,7 +220,7 @@ export function tableInfos(chain: ForkChain): TableInfo[] {
     const t = chain.config.tables[i] as LaunchConfig["tables"][number];
     return {
       id: deployment.table, smallBlind: t.smallBlindWei, bigBlind: t.bigBlindWei, minBuyIn: t.minBuyInWei, maxBuyIn: t.maxBuyInWei,
-      houseBots: t.houseBots ?? 0, maxSeats: t.maxSeats, reader: { client, deployment },
+      houseBots: t.houseBots ?? 0, startBots: startBotsOf(t.houseBots ?? 0), maxSeats: t.maxSeats, reader: { client, deployment },
     };
   });
 }

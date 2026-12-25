@@ -2,7 +2,7 @@ import type { LobbyTableView } from "@telcoinpoker/shared";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { EMPTY_VALUE, formatCount } from "../../lib/format";
-import { avgPotText, botSeatsText, botSeatsToTake, botsJoinText, hasSeatFor, isFull, isOpen, seatsTaken, shortAmount } from "../../lib/lobby/tables";
+import { avgPotText, botSeatsText, botSeatsToTake, botsJoinText, hasBots, hasSeatFor, isFull, isOpen, seatsTaken, shortAmount } from "../../lib/lobby/tables";
 import { unitName } from "../../lib/unit";
 import styles from "./Lobby.module.css";
 import { TablePreview } from "./TablePreview";
@@ -41,6 +41,9 @@ export function TableList({ tables, selected, onSelect, username }: TableListPro
                 ) : (
                   table.name
                 )}
+                <span className={styles.kind} data-testid="lobby-kind">
+                  {hasBots(table) ? "Bots" : "Players only"}
+                </span>
                 {table.houseBots > 0 ? <span className={styles.bots}>{botsJoinText(table.houseBots)}</span> : null}
               </span>
               <Cell area="blinds" label={`Blinds (${unitName()})`} testId="lobby-blinds">

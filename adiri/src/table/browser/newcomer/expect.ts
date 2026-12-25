@@ -33,13 +33,42 @@ export interface TableFigures {
   bigBlind: bigint;
   minBuyIn: bigint;
   maxBuyIn: bigint;
+  maxSeats: number;
+  /** The house bots the table has: 0 at a table for players only. */
   houseBots: number;
+  /** The bots that sit when a person does; votes add and remove the rest. */
+  startBots: number;
 }
 
 export interface RowText {
   name: string;
   blinds: string;
   buyIn: string;
+  seats?: string;
+  /** The row's tags, of `ROW_TAGS`; absent when the site is not asked for them. */
+  tags?: readonly string[];
+}
+
+/** The lobby's tag on every row, with these exact words. */
+export const ROW_TAGS = { bots: "Bots", playersOnly: "Players only" } as const;
+
+/** The bots that sit with a lone person at a table that has `houseBots` of them. */
+const START_BOTS = 2;
+export const startBotsOf = (houseBots: number): number => Math.min(START_BOTS, houseBots);
+
+const LINEUP = { tables: 8, withBots: 4, seats: 6 };
+
+/** The tables of the launch config as the run needs them: eight of six seats, bots on the first four by id only. */
+export function lineupProblems(tables: readonly Pick<TableFigures, "id" | "maxSeats" | "houseBots">[]): string[] {
+  const problems: string[] = [];
+  if (tables.length !== LINEUP.tables) problems.push(`${tables.length} tables, expected ${LINEUP.tables}`);
+  [...tables].sort((a, b) => a.id - b.id).forEach((t, i) => {
+    const at = `table ${t.id}`;
+    if (t.maxSeats !== LINEUP.seats) problems.push(`${at}: ${t.maxSeats} seats, expected ${LINEUP.seats}`);
+    if (i < LINEUP.withBots && t.houseBots === 0) problems.push(`${at}: has no bots, expected a table with bots`);
+    if (i >= LINEUP.withBots && t.houseBots > 0) problems.push(`${at}: has bots, expected a table for players only`);
+  });
+  return problems;
 }
 
 const botText = (bots: number): string => `${bots} ${bots === 1 ? "bot joins" : "bots join"} when you sit`;
@@ -52,8 +81,11 @@ export function lobbyRowProblems(table: TableFigures, row: RowText): string[] {
   const buyIn = `${shown(table.minBuyIn)} – ${shown(table.maxBuyIn)}`;
   if (!row.blinds.includes(blinds)) problems.push(`${at}: blinds read "${row.blinds}", expected ${blinds}`);
   if (!row.buyIn.includes(buyIn)) problems.push(`${at}: buy-in reads "${row.buyIn}", expected ${buyIn}`);
-  if (table.houseBots > 0 && !row.name.includes(botText(table.houseBots))) problems.push(`${at}: "${row.name}" lacks "${botText(table.houseBots)}"`);
+  if (table.startBots > 0 && !row.name.includes(botText(table.startBots))) problems.push(`${at}: "${row.name}" lacks "${botText(table.startBots)}"`);
   if (table.houseBots === 0 && /\bbots?\b/i.test(row.name)) problems.push(`${at}: "${row.name}" speaks of bots, the table has none`);
+  if (row.seats !== undefined && !row.seats.includes(`/${table.maxSeats}`)) problems.push(`${at}: seats read "${row.seats}", expected ${table.maxSeats} seats`);
+  const tag = table.houseBots > 0 ? ROW_TAGS.bots : ROW_TAGS.playersOnly;
+  if (row.tags !== undefined && row.tags.join() !== tag) problems.push(`${at}: the row is tagged [${row.tags.join(", ")}], expected "${tag}"`);
   return problems;
 }
 
