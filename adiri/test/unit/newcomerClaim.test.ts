@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { claimsOnSite, parseNewcomerArgs } from "../../src/table/browser/newcomer/args.js";
+import { claimsOnSite, parseNewcomerArgs, votesOnSite } from "../../src/table/browser/newcomer/args.js";
 import type { Ctx } from "../../src/table/browser/newcomer/context.js";
 import { CAP_REFUSAL, shown } from "../../src/table/browser/newcomer/expect.js";
 import { hostedClaim, hostedFunding } from "../../src/table/browser/newcomer/hosted.js";
 import { claim } from "../../src/table/browser/newcomer/lobbySteps.js";
+import { anotherPerson } from "../../src/table/browser/newcomer/playSteps.js";
 import { send } from "../../src/table/chain.js";
 
 vi.mock("../../src/key.js", async (original) => ({ ...(await original<object>()), loadTestKey: () => "0x01" }));
@@ -96,6 +97,15 @@ describe("--claim", () => {
     expect(parseNewcomerArgs([...hosted, "--claim"])).toMatchObject({ mode: "hosted", claim: true });
     expect(claimsOnSite(parseNewcomerArgs(hosted))).toBe(false);
     expect(claimsOnSite(parseNewcomerArgs([...hosted, "--claim"]))).toBe(true);
+    expect(parseNewcomerArgs(hosted)).toMatchObject({ mode: "hosted", votes: false });
+    expect(votesOnSite(parseNewcomerArgs(hosted))).toBe(false);
+    expect(votesOnSite(parseNewcomerArgs([...hosted, "--votes"]))).toBe(true);
+    expect(votesOnSite(parseNewcomerArgs(["--fork"]))).toBe(true);
+    expect(() => parseNewcomerArgs(["--fork", "--votes"])).toThrow("--votes is for a running site only");
+    expect(() => parseNewcomerArgs(["--recover", "2026-12-22T01-02-03-004Z", "--api", "https://b.example", "--return-to", hosted[5] as string, "--votes"])).toThrow("--votes is for a running site only");
+    const seat = { occupied: true, mine: false, bot: false };
+    expect(anotherPerson([{ ...seat, mine: true }, { ...seat, bot: true }, { ...seat, occupied: false }])).toBe(false);
+    expect(anotherPerson([{ ...seat, mine: true }, { ...seat, bot: true }, seat])).toBe(true);
   });
 
   it("is not needed for the fork run, which claims", () => {

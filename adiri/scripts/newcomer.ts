@@ -2,6 +2,7 @@
 // `--fork` (npm run adiri:newcomer:fork) builds its own site on an anvil fork of Adiri and audits the chain afterwards.
 // `--site <origin> --api <origin> --return-to <address>` drives the same steps against a running site on the real chain.
 // There the newcomer is funded from the test wallet; `--claim` makes the site's claim instead (capped per network per day).
+// `--votes` also makes the votes at the bot table there: the blinds double, bots are voted in and out, a heads-up hand.
 // `--recover <runId> --api <origin> --return-to <address>` gets a crashed run's TEL back; `--fail-after-sit` (fork only)
 // fails a run on purpose to prove that recovery.
 import { join } from "node:path";
@@ -27,7 +28,7 @@ import { HandWatcher } from "../src/table/browser/handWatch.js";
 import { launchChrome, watchPage } from "../src/table/browser/launch.js";
 import type { Player } from "../src/table/browser/player.js";
 import { handNumberOf } from "../src/table/browser/snapshot.js";
-import { claimsOnSite, parseNewcomerArgs, type NewcomerArgs } from "../src/table/browser/newcomer/args.js";
+import { claimsOnSite, parseNewcomerArgs, votesOnSite, type NewcomerArgs } from "../src/table/browser/newcomer/args.js";
 import { openNewcomer, openPage, type Ctx, type TableInfo } from "../src/table/browser/newcomer/context.js";
 import { runSteps } from "../src/table/browser/newcomer/flow.js";
 import { auditFork } from "../src/table/browser/newcomer/forkAudit.js";
@@ -105,7 +106,7 @@ async function realSite(run: Run, args: Extract<NewcomerArgs, { mode: "hosted" }
   return { mode: "real", site: args.site, apiBase: args.api, client, tables, claimWei, newcomerKey: newcomer!.wallet, probeKey: probe!.wallet };
 }
 
-async function context(run: Run, site: Site, headed: boolean, failAfterSit: boolean, makeClaim: boolean): Promise<Ctx> {
+async function context(run: Run, site: Site, headed: boolean, failAfterSit: boolean, makeClaim: boolean, makeVotes: boolean): Promise<Ctx> {
   run.shotsDir = join(RESULTS_ROOT, site.mode, failAfterSit ? "newcomer-recovery-shots" : "newcomer-shots");
   const shot = screenshotter(run.shotsDir, print);
   const browser = await launchChrome(headed);
@@ -126,7 +127,7 @@ async function context(run: Run, site: Site, headed: boolean, failAfterSit: bool
     run.oks.push(line);
     print(`ok: ${line}`);
   };
-  return { ...site, browser, newcomer, chains, layout: run.layout, probe, print, ok, shot, failAfterSit, makeClaim, notChecked: run.notChecked, log: run.log };
+  return { ...site, browser, newcomer, chains, layout: run.layout, probe, print, ok, shot, failAfterSit, makeClaim, makeVotes, notChecked: run.notChecked, log: run.log };
 }
 
 /** One spectator page per table, so every hand of the run is seen by some page. */
@@ -279,7 +280,7 @@ async function main(): Promise<number> {
       // A raced promise does not stop the loser: once a child has died these steps run on beside the close, so each step
       // that starts a browser or sends a transaction checks first.
       childWatch.check();
-      const ctx = await context(run, site, args.headed, failAfterSit, claimsOnSite(args));
+      const ctx = await context(run, site, args.headed, failAfterSit, claimsOnSite(args), votesOnSite(args));
       childWatch.check();
       const seen = args.mode === "fork" ? await watchTables(run, ctx) : new Set<string>();
       try {

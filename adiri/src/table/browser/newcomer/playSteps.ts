@@ -264,6 +264,9 @@ async function vote(ctx: Ctx, table: TableInfo, headsUp: { hands: number; shots:
   ctx.ok(`   table ${table.id} heads-up after votes to remove:hands ${hands.join(", ")} settled with the newcomer acting against one bot`);
 }
 
+/** The votes pass at once only for a person who is alone: with another person seated they wait for that person's ballot. */
+export const anotherPerson = (seats: readonly { occupied: boolean; mine: boolean; bot: boolean }[]): boolean => seats.some((s) => s.occupied && !s.mine && !s.bot);
+
 export interface BotTableOptions {
   number: number;
   measure: boolean;
@@ -278,10 +281,16 @@ export async function botTable(ctx: Ctx, table: TableInfo, hands: number, option
   await sitWithBots(ctx, table);
   const settled = await playHands(ctx, table, hands, options.measure, options.shots);
   const created = await bigBlindOf(table.reader);
-  if (options.votes !== undefined) await vote(ctx, table, options.votes);
+  // On a running site another player may sit here: the votes would then wait for that player and double their blinds.
+  const crowded = options.votes !== undefined && ctx.mode === "real" && anotherPerson((await snapshotOf(ctx.newcomer.page)).seats);
+  const voted = options.votes !== undefined && !crowded;
+  if (crowded) ctx.notChecked.push(`step ${options.number}: the votes at table ${table.id} (another player was seated)`);
+  if (options.votes !== undefined && voted) await vote(ctx, table, options.votes);
   await leave(ctx, table);
   const seconds = await botsGone(ctx, table);
-  if (options.votes !== undefined) await waitUntil(`table ${table.id}: the blinds to go back`, HAND_END_MS, async () => ((await bigBlindOf(table.reader)) === created ? true : undefined), 200);
+  // The blinds go back only once no person is seated, so with a player who stayed there is nothing to wait for.
+  if (voted && seconds === null) ctx.notChecked.push(`step ${options.number}: that the blinds of table ${table.id} go back (another player was seated)`);
+  if (voted && seconds !== null) await waitUntil(`table ${table.id}: the blinds to go back`, HAND_END_MS, async () => ((await bigBlindOf(table.reader)) === created ? true : undefined), 200);
   if (seconds === null) ctx.notChecked.push(`step ${options.number}: that the bots leave table ${table.id} (another player was seated)`);
   ctx.ok(`${options.number}. table ${table.id}: ${table.startBots} bot(s) sat with the BOT tag, the newcomer's seat had none, hands ${settled.join(", ")} settled with the newcomer acting, it left, and ${seconds === null ? "another player was seated, so the bots stayed for that player: their leaving was not checked in this run" : `the bots left ${seconds.toFixed(0)} s later`}`);
 }
