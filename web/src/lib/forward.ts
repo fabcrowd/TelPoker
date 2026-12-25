@@ -57,9 +57,7 @@ export function buildApiHeaders(cookie: string, forwardedFor: string | null): Re
  * that the call comes from this web tier. Empty without the secret, or when the visitor's address is unknown.
  */
 export function buildSsrIdentity(secret: string | undefined, visitor: string | null): Record<string, string> {
-  // The address comes from the proxy, the one place that knows where it can be trusted from: Netlify's request context at
-  // the edge, or on our own host the last x-forwarded-for entry, which our reverse proxy wrote. On Netlify, inside the page
-  // function both x-nf-client-connection-ip and the function's own context hold an internal Netlify address (measured
-  // 2026-12-22), and x-forwarded-for is no substitute there because a visitor can set it.
+  // The address comes from the proxy, the one place that knows where it can be trusted from: on our own host the last
+  // x-forwarded-for entry, which our reverse proxy wrote.
   return secret && visitor ? { "x-tp-ssr-secret": secret, "x-tp-client-ip": visitor } : {};
 }

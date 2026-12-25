@@ -142,7 +142,7 @@ const UNUSED_CLIENT = "203.0.113.77";
 
 /**
  * The API's half of the SSR headers: with the secret, calls are counted for the visitor they name, and a wrong secret must not open
- * another bucket. The web server's half, the address it names, is checked in webProof.ts (behind Caddy; Netlify's own way only on Netlify).
+ * another bucket. The web server's half, the address it names, is checked in webProof.ts (behind Caddy).
  */
 export async function ssrHeaderProblems(secret: string, print: Print): Promise<string[]> {
   const fresh = await bucketLeft(UNUSED_CLIENT, secret);

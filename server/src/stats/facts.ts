@@ -21,6 +21,13 @@ import { assertHandRecord } from "./validate";
 
 const POSTFLOP = new Set(["flop", "turn", "river"]);
 
+/** n / d to the nearest integer, ties away from zero. d must be positive. */
+function divRound(n: bigint, d: bigint): bigint {
+  const rem = n % d;
+  const twiceRem = 2n * (rem < 0n ? -rem : rem);
+  return n / d + (twiceRem >= d ? (n < 0n ? -1n : 1n) : 0n);
+}
+
 export function extractFacts(h: HandRecord): PlayerHandFacts[] {
   assertHandRecord(h);
 
@@ -97,8 +104,8 @@ export function extractFacts(h: HandRecord): PlayerHandFacts[] {
         wonAtShowdown: wentToShowdown && collected > 0n,
         wonWhenSawFlop: sawFlop && collected > 0n,
         netWei,
-        // BigInt division truncates toward zero, so -1.5 centi-BB becomes -1, not -2.
-        netCentiBb: (netWei * 100n) / h.bigBlindWei,
+        // Rounded, not truncated: truncation would bias every summed BB/100 toward zero.
+        netCentiBb: divRound(netWei * 100n, h.bigBlindWei),
       };
     });
 }

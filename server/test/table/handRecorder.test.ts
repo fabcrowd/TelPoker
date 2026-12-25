@@ -152,7 +152,52 @@ describe("recording what the table played", () => {
     expect(await db.query("select 1 from hands")).toHaveLength(0);
   });
 
-  it("hands over a hand only after its result is published, without cards, and never when settle failed", async () => {
+  it("keeps each player's own cards, the board, the settle transaction and the rake", async () => {
+    const { s, result } = await oneHand([{ seat: 0, stack: 500n, strategy: shover }, { seat: 1, stack: 500n, strategy: shover }]);
+    const [row] = await db.query<{ board: string; settle_tx_hash: string; rake_wei: string }>(
+      "select board, settle_tx_hash, rake_wei::text as rake_wei from hands",
+    );
+    expect(result.board).toHaveLength(5);
+    expect(row?.board).toBe(result.board.join(","));
+    expect(row?.settle_tx_hash).toMatch(/^0x[0-9a-f]+$/i);
+    expect(row?.rake_wei).toBe(result.rake);
+    for (const seat of result.seats) {
+      const player = s.players.find((p) => p.spec.seat === seat.seat);
+      const facts = await db.query("select hole_cards from player_hand_facts where address = $1", [player?.address.toLowerCase()]);
+      expect(facts).toEqual([{ hole_cards: seat.hole?.join(",") }]);
+    }
+  });
+
+  it("keeps the cards of a hand that was folded before the flop, with an empty board", async () => {
+    await oneHand([{ seat: 0, stack: 500n, strategy: folder }, { seat: 1, stack: 500n, strategy: folder }]);
+    expect(await db.query("select board from hands")).toEqual([{ board: "" }]);
+    expect(await db.query("select 1 from player_hand_facts where hole_cards ~ '^[0-9]+,[0-9]+$'")).toHaveLength(2);
+  });
+
+  it("logs no cards when a write fails or hangs", async () => {
+    const hand = {
+      ...coveredShove("91"),
+      board: [40, 41, 42, 43, 44],
+      settleTxHash: `0x${"b".repeat(64)}`,
+      holes: new Map<number, readonly [number, number]>([[0, [45, 46]], [1, [47, 48]]]),
+    };
+    const stores: HandStore[] = [
+      { ingestHand: () => Promise.reject(new Error("connection refused")) },
+      { ingestHand: () => new Promise<boolean>(() => undefined) },
+    ];
+    for (const store of stores) {
+      const { lines, log } = memoryLog();
+      const recorder = new HandRecorder({ store, scope: SCOPE, logger: log, retryDelaysMs: [1], attemptLimitMs: 20 });
+      recorder.record(hand);
+      expect(await recorder.flush(2_000)).toBe(true);
+      expect(lines.length).toBeGreaterThan(0);
+      const keys = new Set(lines.flatMap((line) => Object.keys(line.obj)));
+      expect([...keys].filter((key) => !["table", "handId", "attempt", "limitMs", "reason"].includes(key))).toEqual([]);
+      expect(JSON.stringify(lines)).not.toMatch(/4[0-8],4|bbbb/);
+    }
+  });
+
+  it("hands over a hand only after its result is published, with its cards, and never when settle failed", async () => {
     const seen: { published: boolean; hand: SettledHand }[] = [];
     const sink: SettledHandSink = {
       record: (hand) => void seen.push({ hand, published: current?.sink.results().some((r) => r.handId === hand.handId) === true }),
@@ -165,7 +210,7 @@ describe("recording what the table played", () => {
     expect(seen.every((x) => x.published)).toBe(true);
     expect(seen.length).toBeGreaterThanOrEqual(before);
     expect(seen).toHaveLength(s.sink.results().length);
-    expect(Object.keys(seen[0]?.hand ?? {}).sort()).toEqual(["actions", "bigBlind", "boardCount", "endedAt", "handId", "rake", "seats", "table", "uncalled"]);
+    expect(Object.keys(seen[0]?.hand ?? {}).sort()).toEqual(["actions", "bigBlind", "board", "boardCount", "endedAt", "handId", "holes", "rake", "seats", "settleTxHash", "table", "uncalled"]);
     expect(Object.keys(seen[0]?.hand.seats[0] ?? {}).sort()).toEqual(["committed", "folded", "owner", "payout", "seat"]);
   });
 

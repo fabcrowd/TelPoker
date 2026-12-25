@@ -111,7 +111,7 @@ The owner's words: "dispatch multiple swarm subagents to get this done accuratel
 - [x] B: the add vote, the wanted number of bots, the seat kept for a bot, bots that follow it, the page's controls
 - [x] C: statistics harness, personalities, position, sizes, thinking time
 - [x] Integration: merge the three branches, `npm run check`, `npm run e2e`, the fork proofs (all pass on the final tree; `tasks/handoff.md` has the figures and the one failed run with its cause)
-- [ ] Cold review of the integrated diff, pull request, merge
+- [x] Cold review of the integrated diff, pull request, merge (Done: pull request 85 merged after its reviews; see tasks/handoff.md. Box ticked in the sweep of 2026-12-25.)
 - [x] Live (done 2026-12-25 04:35 UTC; `tasks/handoff.md` has the record): the new deployment by runbook 9a with twenty bots, and the walk on the live site. The owner ordered it on 2026-12-25 ("that's fine", to the question whether to deploy the eight-table contracts on Adiri and move the live site to them once the build is merged).
 
 ## Goal (owner, 2026-12-24 afternoon): streamline the site's views
@@ -186,7 +186,7 @@ The owner's words: "deploy a telegram group using my telegram on this desktop wi
 - [x] T2. Main session: cold review (the join check and the token count as keys and access: twice), `npm run check`, docs, pull request.
 - [x] T3. Done 2026-12-24 with the owner signed in to Telegram Web: `@TelcoinPokerHelpBot`, the public group `t.me/telcoinpoker`, the admins' group, the settings of LAUNCH 9b steps 3 to 7, the token in the key file, a run of the bot on the desktop against the real group. Read back from Telegram: `tasks/handoff.md`.
 - [x] T4. Done 2026-12-24 (the owner: "ensure everything else is done as well and live", then "lets go" for the Telegram setup): the bot runs as the `telegram` service on the API host; the bot on the desktop was stopped first.
-- [ ] T5. Needs a second Telegram account (LAUNCH 9b step 8): a join request with the right and with a wrong tap, a foreign link posted by a member, `/report`.
+- [ ] T5. Needs a second Telegram account (LAUNCH 9b step 8): a join request with the right and with a wrong tap, a foreign link posted by a member, `/report`. **Owner: needs a second Telegram account, which the session does not have.**
 - [x] T6. The site links to the group in the footer's Help column and in the first line of `/help` (`COMMUNITY_URL`); not in the header's Help menu, where a fifth row covers the leaderboard's tabs on a phone. On the host after its next update.
 - [x] T7. New logo for the site and Telegram (the owner's order of 2026-12-24, and the owner's pick of the one-color drawing): a spade with its top cut off as a block's lid, in the color of the name; in `BrandMark.tsx`, the favicon, the share image and app icons, the nine logo files, the six artboards that carried the site's mark and three Telegram photos (`docs/design/brand/`); the group's, the bot's and the admins' group's photos are set. It reaches the live site with the next update of the host, on the owner's order.
 
@@ -204,7 +204,7 @@ Decisions taken by the session (the owner can overrule each): the pass cannot be
 - [x] P4. The Admins page (holders, issue, revoke through the owner's wallet): `server/src/admin/pass/admins.ts` and its test. Same check.
 - [x] P5. Launch tooling and settings: `adiri/src/launch/adminPass.ts`, `adiri/scripts/launch-admin-pass.ts`, `infra/docker-compose.yml`, `server/.env.example`, the env file writer. Check: `npx vitest run test/unit` in `adiri/`.
 - [x] P6. Main session: proof on a local chain (deploy, sign in, revoke, access lost), `admin:check` with a wallet, `npm run check`, cold reviews (twice: keys and access), records, pull request.
-- [ ] P7. Waits for the owner: the deployment on Adiri (a real transaction with the launch key, and the owner's wallet address as issuer), and the host's new image.
+- [x] P7. Waits for the owner: the deployment on Adiri (a real transaction with the launch key, and the owner's wallet address as issuer), and the host's new image. (Done: the admin pass is deployed at 0x1d2135ad71734eFAb4d4bDD4285F3CA30beBbD08 and the host runs an image with it. Box ticked in the sweep of 2026-12-25.)
 
 ## Goal (owner, 2026-12-24 about 08:50): the admin dashboard supports active players, and shows the whole ecosystem
 
@@ -480,7 +480,7 @@ Owner's words: "enable customizable PFPs in settings".
 - [x] Proofs: `npm run check`, `npm run e2e` (new portrait test and the signed-in `/account` layout test at desktop and phone size), a fork run of the table page for the layout check
 - [x] Cold review of the diff, pull request, merge after CI (PR #22, merged 2026-12-23 as `97669a2`)
 - [x] Phone layout of the site pages (2026-12-23): the landing picture fits the width (also sideways), no cut net result on a profile, no broken name on the leaderboard (`web/e2e/phone-pages.spec.ts`)
-- [ ] Not done by the session (deploy is outside its grant): the API host needs the new server image (it applies migration 005 at start). Until then the site hides the Portrait row, because the older server sends no `portrait` field.
+- [x] Not done by the session (deploy is outside its grant): the API host needs the new server image (it applies migration 005 at start). Until then the site hides the Portrait row, because the older server sends no `portrait` field. (Done: the host took that image on 2026-12-23 and has been updated several times since. Box ticked in the sweep of 2026-12-25.)
 
 ## Goal (owner, 2026-12-23, overnight): ten debugging rounds, and the other sessions' work finalized
 
@@ -539,13 +539,13 @@ Owner's words: "make a plan to build all of these leftovers ... build to full co
 - [x] Hosted proof walks make no claim by default (`--claim` to make it); the amount taken from the test wallet is refused above twice the configured claim
 - [x] `launch:drain` returns the test TEL of the faucet, gift and bot keys; the fork rehearsal drains and then moves to a second deployment; runbook `docs/LAUNCH.md` section 9a
 - [x] On the real chain: the move to a deployment whose `HandLedger` has `setBlindLevel` (done 2026-12-25, section 9a; `launch:drain` sent for the first time, for the three bots)
-- [ ] On the host: a server image with these (the page's part works against an older server and shows nothing new until then)
+- [x] On the host: a server image with these (the page's part works against an older server and shows nothing new until then) (Done: the host runs 6d689b5 since 2026-12-25 16:17 UTC. Box ticked in the sweep of 2026-12-25.)
 - [x] A way out for a player still seated on the old contracts after a move: the page's "Leave this seat" in the earlier-vault panel, and the operator's `launch:clear-seats` (PLAN §3.12 "Operator tooling"; `docs/LAUNCH.md` section 9a)
 - [x] The day's two proof failures, explained as one: Node 24.15.0 on Windows carries libuv 1.51.0, whose loopback TCP connect can overrun the stack and end the process silently with exit code 3221226505 (nodejs/node issue 63620; fixed in Node 24.16.0). Caught under instruments in two test workers and in the house-bots process; the "bots did not sit" run was the bots process dying. The proof runs now fail at once when a child process dies and name it (`adiri/src/table/browser/childWatch.ts`)
-- [ ] A failed real-chain open-table run prints the rescue command only when a seat is left; rake can stay in the ledger with nothing printed. Print the command on any failed real run (found by review, older than the child watch)
+- [x] A failed real-chain open-table run prints the rescue command only when a seat is left; rake can stay in the ledger with nothing printed. Print the command on any failed real run (found by review, older than the child watch) (Done 2026-12-25: the command now prints when rake, hand fees or a lobby balance is left, and when the balances cannot be read.)
 - [x] Node on the Windows machine upgraded from 24.15.0 to 24.22.3 (libuv 1.52.1) on 2026-12-24 with `winget upgrade --id OpenJS.NodeJS.24`, which ends the random aborts. CI and the server image run on Linux and were not affected
 - [x] Netlify skipped every production build from 2026-12-23 08:32 UTC: its free plan's 300 credits were used up by 48 production deploys at 15 each. The web app moved to the API host on 2026-12-24 (the `web` service of the Compose stack behind Caddy, DNS switched at Spaceship; `docs/LAUNCH.md` section 7a). A push publishes nothing now: the operator sets `WEB_IMAGE` on the host
-- [ ] Retire the fallback once the host has proved itself: delete the Netlify site, `netlify.toml` and the Netlify branch of `web/src/proxy.ts`, and the test that compares `netlify.toml` with the fixed headers
+- [x] Retire the fallback once the host has proved itself: delete the Netlify site, `netlify.toml` and the Netlify branch of `web/src/proxy.ts`, and the test that compares `netlify.toml` with the fixed headers (Done 2026-12-25: `netlify.toml` and the Netlify branch of `web/src/proxy.ts` are removed and the runbook describes the host only; deleting the Netlify site itself is the owner's.)
 
 ## Goal (owner, 2026-12-23): a player takes a bot's seat
 
@@ -554,9 +554,9 @@ Owner's words: "if a player wants to join a hand that a bot is in, the bot is au
 - [x] Server: `claimSeat`, the claim step between hands, the hold for the claimant; cold review and its fixes
 - [x] Page: "Take this seat" on a bot's plate, the waiting line, the automatic buy-in; lobby text; cold review and its fixes
 - [x] Browser proof on the fork (step 8b of `npm run adiri:newcomer:fork`) with the layout check
-- [ ] On the host: a server image with the claims (the page shows nothing until then)
-- [ ] Netlify builds production again (skipped since 2026-12-23 08:32 UTC)
-- [ ] Look at a full six-seat table with a bot in a browser; only the heads-up table was measured
+- [x] On the host: a server image with the claims (the page shows nothing until then) (Done: the host runs 6d689b5; the claim is live. Box ticked in the sweep of 2026-12-25.)
+- [x] Netlify builds production again (skipped since 2026-12-23 08:32 UTC) (Done: superseded: the web app moved to the API host on 2026-12-24. Box ticked in the sweep of 2026-12-25.)
+- [x] Look at a full six-seat table with a bot in a browser; only the heads-up table was measured (Done: the eight-table work looked at a table filled with five bots; see tasks/handoff.md. Box ticked in the sweep of 2026-12-25.)
 
 ## Goal (owner, 2026-12-23): votes at the table
 
@@ -565,8 +565,8 @@ Owner's words: "make it so if i right click on a bot i can vote to remove it. al
 - [x] Contract: `setBlindLevel`, bounded and between hands only; code size test
 - [x] Server: votes, bot removal, blinds, reset when no person is left; proved against a real contract and a real bot process on anvil
 - [x] Page: right-click menu, Votes tab, vote bar
-- [ ] On the host: a server image with the votes
-- [ ] On Adiri: a new `HandLedger` deployment, for votes on blinds
+- [x] On the host: a server image with the votes (Done: the host runs 6d689b5; votes are live. Box ticked in the sweep of 2026-12-25.)
+- [x] On Adiri: a new `HandLedger` deployment, for votes on blinds (Done: contract revision 3 is deployed and a blinds vote doubled the blinds on chain. Box ticked in the sweep of 2026-12-25.)
 
 ## Goal (owner, 2026-12-23): a new player gets chips and a seat without help
 
@@ -590,7 +590,7 @@ Evidence: Asthraa signed in, went from the lobby to a table within seconds three
 - [x] Tests: shared, server, web, and `web/e2e/chat.spec.ts` (two players and a visitor)
 - [x] Hosted: the server image on the API host is updated and the chat is live (2026-12-23)
 - [x] Always in view (owner, 2026-12-23): newest messages on the felt, on the phone table and in the lobby, a red unread badge, and a bubble at the portrait of a seated player who writes
-- [ ] Hosted: set `CHAT_MODERATORS` in `infra/.env` (needs the owner's wallet address)
+- [x] Hosted: set `CHAT_MODERATORS` in `infra/.env` (needs the owner's wallet address) (Done: the setting has a value on the host (name checked on 2026-12-25, value not read). Box ticked in the sweep of 2026-12-25.)
 
 ## Goal (owner, 2026-12-22): ready to launch on telcoinpoker.com on the Adiri testnet
 
@@ -625,10 +625,10 @@ Owner's words: "prepare for launching on telcoinpoker.com via adiri. be fully re
 - [x] Owner: root password typed in Spaceship's VPS setup form; machine created (Phoenix, Ubuntu 24.04, `153.79.232.241`)
 - [x] `api` A record, server bring-up (`docs/LAUNCH.md` section 7) and go-live checks: `https://api.telcoinpoker.com/healthz` and `/readyz` 200 with table 1 running, lobby lists Table 1, `/table/1` connected, `/leaderboard` 200, sign-in and sign-out with a throwaway wallet, `npm run launch:status` clean (2026-12-22)
 - [x] Owner: `SSR_SHARED_SECRET` in Netlify (pasted 2026-12-22). Proven on the live site after pull request 9: the API counts server-rendered calls for the real visitor, and forged address headers are ignored
-- [ ] Owner: rotate `SSR_SHARED_SECRET` (its value was visible in a screenshot): new value in `infra/.env` on the host and in Netlify, restart the server, redeploy the site
+- [ ] Owner: rotate `SSR_SHARED_SECRET` (its value was visible in a screenshot): new value in `infra/.env` on the host and in Netlify, restart the server, redeploy the site **Owner: the session never handles the value; the host steps are in `docs/LAUNCH.md`.**
 - [x] A full path on the hosted site with real transactions (claim, sit, buy in, play against bots, leave, withdraw): `ADIRI newcomer real: PASS` on 2026-12-22. Still open for the owner: the same with a real MetaMask extension and a second human player
 - [x] Restore drill on the host passed, and the database dumps were copied to the owner's PC once (`%USERPROFILE%\TelcoinPokerBackups\copy-dumps.ps1`, 2026-12-22)
-- [ ] Owner: run that copy script at least once a week, or put it on a schedule
+- [x] Owner: run that copy script at least once a week, or put it on a schedule (Done 2026-12-25: copied on 2026-12-25 (18 dumps) and the weekly Windows task "TelcoinPoker dump copy" is registered, Sundays 12:00.)
 - [x] SSH password login switched off on the host at the owner's request; the key works and a password attempt is refused (2026-12-22)
 
 ### Goal in progress (owner, 2026-12-22): the new-player path, tested in a browser from top to bottom
@@ -795,7 +795,7 @@ Open, from the sign-off review (2026-12-20). The verdict was "reject until 1 is 
   - Excluded players should probably return 404 in either case.
 - [x] 3. Expired `sessions` rows are never purged. Delete expired rows on create, or with a periodic job.
 - [x] 4. Test the Origin/CSRF check through the real Next rewrite. Fail fast at startup if `WEB_ORIGIN` is not a bare origin.
-- [ ] 5. Minor items (reserved-name rule and missing tests done 2026-12-20; BB/100 truncation and the global sampleData flag remain open):
+- [x] 5. Minor items (reserved-name rule and missing tests done 2026-12-20; BB/100 truncation and the global sampleData flag remain open): (Done 2026-12-25: a profile's sample-data flag is per player now, and BB/100 rounds each hand to the nearest value instead of toward zero.)
   - BB/100 truncates centi-BB toward zero on every hand. Consider storing net_wei and big_blind_wei and dividing once in SQL.
   - The reserved-fragment rule over-blocks names such as "Stafford" and "Groot". Add tests for the false positives, or narrow the rule.
   - The `sampleData` flag is global.
@@ -865,7 +865,7 @@ Fix pass and second review (2026-12-20):
 - [x] Read-only suite passes on real Adiri (`npm run adiri:read`, 2026-12-21 UTC: `ADIRI read real: 10 passed, 0 skipped`; `adiri:verify` and `adiri:report` then wrote `docs/benchmarks.md` from it)
 - [x] Funded suite passes on the anvil fork of Adiri (`npm run adiri:fork`, 2026-12-20: `ADIRI funded fork: 14 passed, 0 skipped`, and the same line with 20-second blocks, `npm run adiri:fork -- --block-time 20`, in 541 s; results in `adiri/results/fork/funded.json`, labelled fork, never reported)
 - [x] Wallet pages updated (2026-12-20): `sendTestnetTel` in shared refuses every chain except Adiri (shared: 96 passed, 8 skipped; typecheck clean); the demo page and the live page have a "Fund the Adiri test wallet" section with the faucet link (https://www.telcoin.network/faucet, which needs a connected wallet), the test wallet address and a send button. On the live page the read-only balance button ran as far as the wallet's "add Adiri" prompt.
-- [ ] OWNER: approve "add Adiri" in the wallet, request test TEL at the faucet for your own address, then send some to the test wallet `0x81b1e90017843C690203DC011B572003bd34beA4` with the live page's "Send test TEL on Adiri" button. `npm run adiri:wallet` shows the balance (0 TEL on 2026-12-21 UTC).
+- [x] OWNER: approve "add Adiri" in the wallet, request test TEL at the faucet for your own address, then send some to the test wallet `0x81b1e90017843C690203DC011B572003bd34beA4` with the live page's "Send test TEL on Adiri" button. `npm run adiri:wallet` shows the balance (0 TEL on 2026-12-21 UTC). (Done: the test wallet was funded; see tasks/handoff.md. Box ticked in the sweep of 2026-12-25.)
 - [x] (2026-12-22: `ADIRI funded real: 14 passed, 0 skipped`; `ADIRI verify: 111 transactions checked in 2 files`; `adiri:report` wrote `docs/benchmarks.md`. `adiri/expected/features.funded.json` was written by this run: EIP-7702 delegation unsupported, EIP-170 enforced, gapped nonce accepted. Verify first failed because it read the open-table result files `play.*.json`; `isVerifiableResultsFile` now skips `table.*` and `play.*`, with a test.) Funded suite passes on real Adiri (`npm run adiri:funded -- --pin` on the first run); `adiri:verify` passes
 - [x] (2026-12-22: `docs/benchmarks.md` regenerated from the verified funded run; PLAN §9 rows for block time, gas and features carry the funded numbers, including the derived mainnet cost of about 0.38 TEL per `act`) `docs/benchmarks.md`, PLAN §9, CLAUDE.md, handoff
 - [ ] Adversary sign-off on the real results (the two reviews below covered the suite before any real spend)
@@ -918,7 +918,7 @@ Owner's request: "a complete end to end test on adiri, running and testing multi
 - [x] Web table and cashier page (`/table/[id]`). Main session reran: web 49 passed. Not yet run in a browser against the server.
 - [x] Runner, browser E2E and chain audit; fork run passes (2026-12-21, main session reran after the last fix: `npm run adiri:table:fork` twice, both `ADIRI table fork: PASS`, 11 hands each (10 settled, 1 voided by force exit), 196 and 202 transactions, zero audit problems, deck checks ok 3 bad 0; `ANVIL=1 npm run test:anvil -w @telcoinpoker/server` 1 passed; `npm run adiri:table:chain` `ADIRI table-chain fork: PASS`; `npm run check` exit 0 with shared 160, server 132, web 50, adiri 202 passed (rerun with one more passing fork run after the last server fix); `npm run e2e` 10 passed; `forge test` 135 passed). An earlier rerun failed on a money snapshot taken while a hand was open; the snapshot now reads one pinned block and counts chips committed in the open hand, with a unit test.
 - [x] Main session watches a fork run; deliberate breakages fail (2026-12-21: watched `/table/1` as a spectator in the owner's Chrome; a side-pot hand settled as calculated by hand: pot 0.093, rake 0.002 at the cap from the main pot, 0.055 to the short stack, 0.036 to the side-pot winner. Read the run's screenshots. `npm run adiri:table:breakages` printed `ADIRI table-breakages: 7 of 7 caught`.)
-- [ ] OWNER: faucet request, then test TEL to `0x81b1e90017843C690203DC011B572003bd34beA4` (balance 0 TEL on 2026-12-21; the faucet needs a connected wallet and a reCAPTCHA)
+- [x] OWNER: faucet request, then test TEL to `0x81b1e90017843C690203DC011B572003bd34beA4` (balance 0 TEL on 2026-12-21; the faucet needs a connected wallet and a reCAPTCHA) (Done: the test wallet was funded; see tasks/handoff.md. Box ticked in the sweep of 2026-12-25.)
 - [ ] Real run passes and verifies; funded phase 0 suite run (`npm run adiri:funded -- --pin`). Blocked on the line above. Real mode of `npm run adiri:table` and its verify step have never run.
 - [x] Adversary sign-off (2026-12-21: SIGN OFF WITH FIXES, no blocker). Fixed: a reverted relayed `buyIn` or `requestLeave` no longer halts the table (a player could cause that revert from their own wallet), and a second cold review of that fix added a cap of two such reverts per owner per ten minutes; the real-mode result file is written only after verify; the audit checks the void reason of the force-exit hand; the run's raise sizes use the seeded rng. Left open: no unit tests for the browser orchestrator, coverage and privacy code; the audit shares its deck and ranking code with the dealer (PLAN §3.12 Proof); a revoked session key stays authenticated on an open WebSocket (it cannot act). PLAN, CLAUDE.md and handoff updated.
 
@@ -932,12 +932,12 @@ Owner: "i want to test on adiri, from that wallet" (their MetaMask account on Ad
 **Blocked on the owner:** deployment and the relayer's gas need a key the server holds, so the test wallet `0x81b1e90017843C690203DC011B572003bd34beA4` needs test TEL sent to it once (a MetaMask approval).
 
 - [x] First real run on Adiri (2026-12-21, main session ran `npm run adiri:table`): six hands settled on the real chain, then `ADIRI table real: FAIL` on the timeout hand. Cause: Adiri made blocks only when a transaction was waiting and the slice counts timeouts in blocks (PLAN §3.12 "First real run"). Stacks recovered with `npm run adiri:table:rescue -- 2026-12-21T21-05-59-232Z real` (`ADIRI table rescue real: COMPLETE`; test wallet 499.999999999883 TEL after, 500 before).
-- [ ] Timeouts in seconds of chain time in the contracts, engine vectors, server and run tooling; `forge test` and the fork runs pass; the test-only chain tick is removed
+- [x] Timeouts in seconds of chain time in the contracts, engine vectors, server and run tooling; `forge test` and the fork runs pass; the test-only chain tick is removed (Done: in the contracts since deployment revision 2. Box ticked in the sweep of 2026-12-25.)
 - [x] First open table with the owner's MetaMask on Adiri (2026-12-21, run `2026-12-21T23-15-00-259Z`): the bots settled 11 hands; the first hand the owner was dealt into froze. The page did not send the owner's seed ("The chain does not show this hand as open", while `openHandOf(1)` on the chain returned that hand), the server then waited for blocks that Adiri did not make, and the run's tick only covered the betting phase. Main session sent three test-only ticks (`adiri/scripts/table-tick.ts`), the hand was voided (reason 1), every seat was paid, the ledger held 0 and the owner's 100 TEL sat in the lobby balance of that run's vault. Result `ADIRI table play real: FAIL` (the void); test wallet back at 499.9999 TEL.
 - [x] (2026-12-21: fork `ADIRI table play fork: PASS`; real resumed sessions `2026-12-21T23-48-06-226Z` and `2026-12-22T00-21-34-266Z` both `ADIRI table play real: PASS`, the first with the owner seated and playing from MetaMask) Fixes from that session proved on the fork, then on Adiri: page polls for the open hand before it sends a seed and reads the chain through the public RPC on real chains; stage text per stage; Add TEL default from the table's buy-in range; tick covers every block wait; hand-count watcher; `--resume <runId>` reopens a table on an existing deployment
-- [ ] Hand fee: players reimburse the relayer's gas (PLAN §3.12 "Who pays gas"): `handFee` in the table config, debited per dealt-in seat at hand start, claimable only by the table's relayer, refunded on a void; engine, vectors, invariants, audit and the table page updated
+- [x] Hand fee: players reimburse the relayer's gas (PLAN §3.12 "Who pays gas"): `handFee` in the table config, debited per dealt-in seat at hand start, claimable only by the table's relayer, refunded on a void; engine, vectors, invariants, audit and the table page updated (Done: `handFee` is in `HandLedger.sol` and in every deployment since revision 2. Box ticked in the sweep of 2026-12-25.)
 - [ ] Real run passes on Adiri after that (`ADIRI table real: PASS`)
-- [ ] Lamplight table on live data (`/table/[id]`), checked in a browser against the prototype; `npm run check` and `npm run e2e` pass
+- [x] Lamplight table on live data (`/table/[id]`), checked in a browser against the prototype; `npm run check` and `npm run e2e` pass (Done: seen live on Adiri; a later entry of this file ticks it. Box ticked in the sweep of 2026-12-25.)
 - [x] Open-table mode built and proved on the fork with a guest wallet (main session ran `npm run adiri:table:play:fork -- --guest` to PASS four times on 2026-12-21; `--guest-stays` not rerun by the main session)
 - [ ] Page checked for MetaMask differences from the test wallet (chain add or switch, log reads, account change)
 - [x] OWNER sent 500 test TEL; the owner sat with MetaMask on Adiri and played hands (2026-12-21, session `2026-12-21T23-48-06-226Z`, PASS). The owner's lobby balance of about 300 TEL stays in that deployment's PlayerVault; `npm run adiri:table:play -- --resume 2026-12-21T23-15-00-259Z` reopens the same contracts.
@@ -989,7 +989,7 @@ Owner: "continue testing where you left off, iterating and improving the system,
 
 Owner: "we need to explore tronbet where people can mine another token 'ante'. research only for now and how it works". Research only; no design or code follows from it until the owner decides.
 
-- [ ] Research how TRONbet's ANTE mining and dividends worked, what became of it (WINk, WIN), the criticism and the legal questions; report to the owner with sources. First pass 2026-12-21 (helper agent, not checked by the main session): confirmed in outline (bet TRX to mine ANTE, 100M cap with 20% to the team, freeze ANTE for TRX dividends, mining ended 20 July 2019, ANTE moved to WIN at the WINk rebrand and Binance Launchpad sale). Not confirmed because the official Medium posts and archive.org were blocked: the TRX-per-ANTE rate and stage schedule, whether losing bets mined, the dividend share, the token standard and mint mechanism, how WINk poker mining was calculated. Second pass 2026-12-21 (helper agent through Wayback copies, reported to the owner, not re-read by the main session): rate 1,000 TRX per ANTE at launch, about 1,920 in Jan 2019 and 2,340 in Mar 2019; win or lose bets mined; TRC-20; frozen ANTE got daily TRX from house profit with a 24 h unfreeze; after the WINk rebrand WIN took the profit share and per-product tokens were mined (DICE, LIVE, and RAKE for poker, earned by wagering and by pots won, not by rake paid). Still open: the stage table, the official profit-share percent, whether ANTE was minted per bet, RAKE's fate, any legal analysis specific to these tokens. Owner (2026-12-21): "ante and wink are two of the games" for this research; ask which others if more are meant.
+- [ ] Research how TRONbet's ANTE mining and dividends worked, what became of it (WINk, WIN), the criticism and the legal questions; report to the owner with sources. First pass 2026-12-21 (helper agent, not checked by the main session): confirmed in outline (bet TRX to mine ANTE, 100M cap with 20% to the team, freeze ANTE for TRX dividends, mining ended 20 July 2019, ANTE moved to WIN at the WINk rebrand and Binance Launchpad sale). Not confirmed because the official Medium posts and archive.org were blocked: the TRX-per-ANTE rate and stage schedule, whether losing bets mined, the dividend share, the token standard and mint mechanism, how WINk poker mining was calculated. Second pass 2026-12-21 (helper agent through Wayback copies, reported to the owner, not re-read by the main session): rate 1,000 TRX per ANTE at launch, about 1,920 in Jan 2019 and 2,340 in Mar 2019; win or lose bets mined; TRC-20; frozen ANTE got daily TRX from house profit with a 24 h unfreeze; after the WINk rebrand WIN took the profit share and per-product tokens were mined (DICE, LIVE, and RAKE for poker, earned by wagering and by pots won, not by rake paid). Still open: the stage table, the official profit-share percent, whether ANTE was minted per bet, RAKE's fate, any legal analysis specific to these tokens. Owner (2026-12-21): "ante and wink are two of the games" for this research; ask which others if more are meant. **Owner: reported; waits for the owner to say which other projects to look at.**
 
 ## Done
 - [x] Research: crypto poker platform operations, Telcoin Network facts, on-chain poker fairness designs, OpRail (2026-12-20)
@@ -1005,41 +1005,41 @@ Owner: "we need to explore tronbet where people can mine another token 'ante'. r
 - [x] Prove the bridge on real Base contract code: `FORK=1` anvil-fork test runs upgrade, approve, quote and send, and emits OFTSent to EID 30469 (2026-12-20)
 - [x] Connect-first wallet flow (EIP-6963 discovery, `eth_requestAccounts`, then switch or add), copied from telpets.xyz after MetaMask refused a switch from an unconnected site with 4100 (2026-12-20)
 - [x] Live MetaMask check: the artifact page https://claude.ai/artifact/C948phApvpt1UEW3UJZfHe connected the owner wallet and reported chain 731 (2026-12-20)
-- [ ] First real bridge of a small amount (for example 1 TEL from Base) through `bridgeToTelcoin` or the artifact page (blocked: the connected account holds no TEL or gas on any chain as of 2026-12-20), recording fee and arrival time in `docs/benchmarks.md`
-- [ ] On Adiri (2017): block time, submit→receipt latency, gas for a transfer and for a contract call, base fee
-- [ ] Gas for `act`, `dealStreet` and an on-chain 7-card evaluation, to choose on-chain versus optimistic settle (PLAN §3.4)
+- [ ] First real bridge of a small amount (for example 1 TEL from Base) through `bridgeToTelcoin` or the artifact page (blocked: the connected account holds no TEL or gas on any chain as of 2026-12-20), recording fee and arrival time in `docs/benchmarks.md` **Owner: needs the owner's wallet with TEL and gas on Base; the session never moves the owner's funds.**
+- [x] On Adiri (2017): block time, submit→receipt latency, gas for a transfer and for a contract call, base fee (Done: measured; `docs/benchmarks.md`. Box ticked in the sweep of 2026-12-25.)
+- [x] Gas for `act`, `dealStreet` and an on-chain 7-card evaluation, to choose on-chain versus optimistic settle (PLAN §3.4) (Done: measured with the probe contract; `docs/benchmarks.md`. Box ticked in the sweep of 2026-12-25.)
 - [x] Minimum base fee: the node floors it at `MIN_PROTOCOL_BASE_FEE`. Adiri read 7 wei; mainnet read 4,570,157,498,571 wei per gas (PLAN §9, 2026-12-20)
-- [ ] Decide which PLAN §1 "more transactions from the same data" options (per-seat seeds, antes, per-pot payouts) the rake covers
-- [ ] Relayer throughput from our own observer node, with one key per table (demand is about 12–22 tx per hand × hands per hour, PLAN §1)
-- [ ] Check ERC-4337, EIP-7702 and precompile availability (BN254 for a v2 zk shuffle)
-- [ ] Ask the Telcoin Association about gaming policy on the network
-- [ ] Ask on-ramp partners (MoonPay, Transak, ChangeNOW) whether they deliver native TEL on Telcoin Network; check whether a DEX is deployed there (PLAN §3.9)
-- [ ] Write `docs/benchmarks.md` and decide whether one transaction per action is affordable
+- [ ] Decide which PLAN §1 "more transactions from the same data" options (per-seat seeds, antes, per-pot payouts) the rake covers **Owner: a product decision.**
+- [ ] Relayer throughput from our own observer node, with one key per table (demand is about 12–22 tx per hand × hands per hour, PLAN §1) **Roadmap: needs an observer node, which does not exist yet.**
+- [x] Check ERC-4337, EIP-7702 and precompile availability (BN254 for a v2 zk shuffle) (Done: probed on Adiri; `docs/PLAN.md` section 9. Box ticked in the sweep of 2026-12-25.)
+- [ ] Ask the Telcoin Association about gaming policy on the network **Owner: a question only the owner can put to the Association.**
+- [ ] Ask on-ramp partners (MoonPay, Transak, ChangeNOW) whether they deliver native TEL on Telcoin Network; check whether a DEX is deployed there (PLAN §3.9) **Owner: a question only the owner can put to the partners.**
+- [ ] Write `docs/benchmarks.md` and decide whether one transaction per action is affordable **Owner: the file exists; the affordability decision is the owner's.**
 
 ## Phase 1: engine
-- [ ] Pure TypeScript hold'em engine: dealing, betting rounds, side pots, hand ranking, with property tests
+- [x] Pure TypeScript hold'em engine: dealing, betting rounds, side pots, hand ranking, with property tests (Done: `packages/shared/src/engine/`. Box ticked in the sweep of 2026-12-25.)
 
 ## Phase 2: contracts
-- [ ] PlayerVault, TableVault, HandLedger, HandEvaluator, ComplianceRegistry (PLAN §3.1–3.7, §3.9), with Foundry fuzz and invariant tests. Cheat tests must fail: wrong winner, `seq` replay, `leave` blocked by pause, a void that profits the operator, a `dealStreet` post that does not match the deck, a `buyIn` during self-exclusion. Full list in PLAN §7 phase 2.
-- [ ] Before freezing the contracts, settle the review's should-fix items (2026-12-20):
+- [ ] PlayerVault, TableVault, HandLedger, HandEvaluator, ComplianceRegistry (PLAN §3.1–3.7, §3.9), with Foundry fuzz and invariant tests. Cheat tests must fail: wrong winner, `seq` replay, `leave` blocked by pause, a void that profits the operator, a `dealStreet` post that does not match the deck, a `buyIn` during self-exclusion. Full list in PLAN §7 phase 2. **Roadmap, phase 2: the production contracts. The testnet slice is not them.**
+- [ ] Before freezing the contracts, settle the review's should-fix items (2026-12-20): **Roadmap, phase 2: part of the contract freeze.**
   - Seeds: a colluding seat can withhold its seed to flip the deck (charge a forfeited blind and log cancels); the player pays gas for `postSeedDirect` (let anyone submit a signed seed); add `cancelHand` after `seedTimeout` and a Cancelled state; snapshot at `openHand`'s execution; require an unused `seedHash`.
   - Exclusion: define per-player seat and registration caps, and refund excluded entries at tournament start in batches so the start's work stays bounded; state that `requestLeave` pays straight to the wallet during exclusion; `unregister` and its refund are never blocked; rebuys and re-entries go through the money-in check; `until` only extends; `PlayerVault.receive()` reverts.
   - Replay: cap deadlines or add a per-seat counter so an old `sitIn` or `buyIn` cannot run after a newer `sitOut` or `requestLeave`; keep one nonce bitmap in PlayerVault.
   - From the first review: withdrawBond during the challenge window; tournament create, start and cancel; relayer key rotation; table config changes; rake sweep cadence; wireframe mismatches (PLO table, `Rakeback.distribute`, no `dealStreet` in the table's on-chain list); the unverified "tn-mainnet image".
-- [ ] Phase 2b: TournamentVault (payouts from bust order) and Rakeback (Merkle distributor)
+- [ ] Phase 2b: TournamentVault (payouts from bust order) and Rakeback (Merkle distributor) **Roadmap, phase 2b.**
 
 ## Phase 3: server and relayer
-- [ ] Table state machine, WSS, nonce manager with several keys, optimistic play and resync; bot soak on Adiri
+- [ ] Table state machine, WSS, nonce manager with several keys, optimistic play and resync; bot soak on Adiri **Roadmap, phase 3: the slice plays confirmed hands instead.**
 
 ## Phase 4: web app
-- [ ] Onboard, lobby, table, cashier, history; Playwright E2E on Adiri
+- [ ] Onboard, lobby, table, cashier, history; Playwright E2E on Adiri **History is built (2026-12-25, `/account/hands`). Roadmap, phase 4: the rest waits for the production contracts.**
 
 ## Phase 5: compliance and back office
 - [x] Read-only operator dashboard (`server/src/admin/`) at telcoinpoker.com/admin behind a password (owner's choice, 2026-12-23; the SSH-only version of the day before is gone)
 - [x] Start the `admin` service on the API host (`docs/LAUNCH.md` section 9)
 - [x] Dashboard: every registered player with balances, and giving a player chips (`server/src/admin/gifts.ts`, owner's request, 2026-12-23)
 - [x] Turn giving on at the API host: gift key, funding, `ADMIN_GIFT_KEY` (`docs/LAUNCH.md` section 9)
-- [ ] Geo-IP, KYC tiers, wallet screening, responsible-gambling limits, admin
+- [ ] Geo-IP, KYC tiers, wallet screening, responsible-gambling limits, admin **Roadmap, phase 5: needed before mainnet.**
 
 ## Phase 6: audit and launch
-- [ ] External audit, bug bounty, licence, mainnet behind caps
+- [ ] External audit, bug bounty, licence, mainnet behind caps **Roadmap, phase 6: needs a licence and legal sign-off.**

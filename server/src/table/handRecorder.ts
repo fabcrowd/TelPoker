@@ -1,14 +1,14 @@
 // Feeds the table's settled hands into the statistics store (PLAN 3.11). The table never waits for it: record() only
 // queues, the writes run one after the other in the background, and a write that keeps failing is logged and dropped.
 import type { HandActionView } from "@telcoinpoker/shared";
-import type { HandSource } from "../repos/stats";
+import type { HandReveal, HandSource } from "../repos/stats";
 import type { HandAction, HandRecord, Street } from "../stats/types";
 import { HandRecordError } from "../stats/validate";
 import { safeReason, type SettledHand, type SettledHandSink } from "./types";
 
 export interface HandStore {
   /** Stores a hand once: false when its id was already stored. */
-  ingestHand(hand: HandRecord, source: HandSource): Promise<boolean>;
+  ingestHand(hand: HandRecord & HandReveal, source: HandSource): Promise<boolean>;
 }
 
 export interface HandRecorderDeps {
@@ -84,7 +84,7 @@ function withoutUncalled(actions: readonly HandAction[], seat: number, uncalled:
  * The uncalled bet counts neither as committed nor as collected: with it, a seat that shoved, was called for less and lost
  * would count as having won at showdown. Net is the same either way. The hand fee is not part of the record (PLAN 3.11).
  */
-export function toHandRecord(hand: SettledHand, scope: string): HandRecord {
+export function toHandRecord(hand: SettledHand & HandReveal, scope: string): HandRecord & HandReveal {
   const top = hand.seats.reduce((a, b) => (b.committed > a.committed ? b : a)).seat;
   const back = (seat: number): bigint => (seat === top ? hand.uncalled : 0n);
   const live = hand.seats.filter((s) => !s.folded).map((s) => s.seat);
@@ -103,6 +103,9 @@ export function toHandRecord(hand: SettledHand, scope: string): HandRecord {
       collectedWei: s.payout - back(s.seat),
     })),
     rakeWei: hand.rake,
+    board: hand.board,
+    settleTxHash: hand.settleTxHash,
+    holes: hand.holes,
   };
 }
 

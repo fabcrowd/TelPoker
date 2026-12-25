@@ -57,20 +57,36 @@ describe("a seat whose player is offline", () => {
   });
 
   it("starts a new grace when it reconnected in between", async () => {
-    const s = start(seats(3));
+    // The loop's clock moves only when the test moves it, so a late timer cannot end a grace early.
+    let clock = Date.now();
+    const s = start(seats(3), { now: () => clock });
     const bob = player(s, 1);
+    const goOffline = (p: TestPlayer): void => {
+      p.online = false;
+      p.offlineSince = clock;
+    };
+    let reads = 0;
+    const loadTable = s.ledger.loadTable.bind(s.ledger);
+    s.ledger.loadTable = () => {
+      reads += 1;
+      return loadTable();
+    };
     // Carol comes back only once Bob is offline again, so no hand opens in between.
-    bob.online = false;
-    player(s, 2).online = false;
+    goOffline(bob);
+    goOffline(player(s, 2));
     await s.loop.start();
-    await pause(GRACE_MS * 0.6);
+    clock += GRACE_MS * 0.6;
     bob.online = true;
-    bob.online = false;
-    const again = Date.now();
+    goOffline(bob);
+    const again = clock;
     player(s, 2).online = true;
+    clock = again + GRACE_MS - 1; // the first grace is long over, the new one not quite
+    const before = reads;
+    await until(() => reads >= before + 3, "the loop to look at the seats again");
+    expect(removals(s)).toBe(0);
+    clock = again + GRACE_MS;
     let told: string | null = null;
     await until(() => (told = s.loop.takeMissedRemoval(bob.address)) !== null, "bob's removal");
-    expect(s.ledger.core.sentAt[s.ledger.core.sent.indexOf("removeSeat")]).toBeGreaterThanOrEqual(again + GRACE_MS);
     expect(told).toBe(OFFLINE_REASON);
   });
 

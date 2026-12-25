@@ -29,6 +29,7 @@ import {
   type TableErrorCode,
 } from "@telcoinpoker/shared";
 import { bytesToHex, encodeAbiParameters, recoverTypedDataAddress, type Address, type Hex } from "viem";
+import type { HandReveal } from "../repos/stats";
 import { HandDealer, type RandomSource } from "./dealer";
 import { blindAction, describeAction, potViews, publicHand, seatOverlays, type ActiveTurn, type SeatOverlay } from "./handView";
 import { allInRunOut, shownAtShowdown } from "./showdown";
@@ -699,7 +700,10 @@ export class HandPlay {
     const potWinners = new Set(settled.pots.flatMap((pot) => pot.winners.map((w) => w.pos)));
     const shown = shownAtShowdown({ engine, scores, potWinners, actions: this.#actions });
     const result: HandResultView = { ...view, pots, seats: view.seats.map((seat, pos) => ({ ...seat, shown: [shown[pos] === true, shown[pos] === true] })) };
-    const hand: SettledHand = {
+    const hand: SettledHand & HandReveal = {
+      board: this.#board,
+      settleTxHash: done.txHash,
+      holes: new Map(snap.seats.map((seat, pos) => [seat, holes[pos] as [number, number]])),
       handId: this.handId.toString(),
       table: this.ctx.table,
       endedAt: new Date(done.blockTime === null ? settledAtMs : done.blockTime * 1000),

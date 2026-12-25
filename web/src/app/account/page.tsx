@@ -2,6 +2,7 @@ import type { PlayerProfileView } from "@telcoinpoker/shared";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { AccountTabs } from "../../components/account/AccountTabs";
 import { PlayerIdentity } from "../../components/account/PlayerIdentity";
 import { StatsSection } from "../../components/account/StatsSection";
 import { AccountSettings } from "../../components/AccountSettings";
@@ -30,6 +31,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
   const publicPath = `/players/${encodeURIComponent(profile.username)}`;
   return (
     <div className="stack">
+      <AccountTabs current="/account" />
       <PlayerIdentity player={profile} headingTestId="account-heading">
         <div className={styles.wallet}>
           <p className={styles.address}>

@@ -30,9 +30,25 @@ export function closeFailure(seats: readonly number[] | null): string | null {
   return seats.map((n) => `seat ${n} still occupied at close`).join("; ");
 }
 
-/** Pure: `seatsLeft` is the number of occupied seats after the closing attempt, or null when the chain could not be read. */
-export function sweepDecision(seatsLeft: number | null, runId: string, mode: Mode): SweepDecision {
-  if (seatsLeft === 0) return { sweepRelayer: true, skip: [], rescueCommand: null, reason: null };
+/** What the contracts still hold for the run apart from seats, in wei: each is something the rescue tool gets out. */
+export interface Leftover {
+  unsweptRake: bigint;
+  unclaimedFees: bigint;
+  /** The run keys' lobby balances together. */
+  lobby: bigint;
+}
+
+const NOTHING_LEFT: Leftover = { unsweptRake: 0n, unclaimedFees: 0n, lobby: 0n };
+
+/**
+ * Pure: `seatsLeft` is the number of occupied seats after the closing attempt, or null when the chain could not be read.
+ * `leftover` is null when the balances could not be read.
+ */
+export function sweepDecision(seatsLeft: number | null, runId: string, mode: Mode, leftover: Leftover | null = NOTHING_LEFT): SweepDecision {
+  if (seatsLeft === 0) {
+    const empty = leftover !== null && leftover.unsweptRake === 0n && leftover.unclaimedFees === 0n && leftover.lobby === 0n;
+    return { sweepRelayer: true, skip: [], rescueCommand: empty ? null : rescueCommandFor(runId, mode), reason: null };
+  }
   const what = seatsLeft === null ? "the seats could not be read" : `${seatsLeft} seat(s) are still occupied`;
   return {
     sweepRelayer: false,

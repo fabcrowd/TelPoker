@@ -1,6 +1,8 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import { E2E_CHAIN_COOKIE, E2E_HAND_COUNT, E2E_PLAYER_KEY, e2eSettleHash } from "../../server/scripts/lib/e2ePlayer";
 import { lobbyTable, TEL } from "../src/lib/lobby/fixtures";
 import { createProfile, freshName, signIn } from "./account";
+import { roomUnderLimit } from "./limit";
 import { installWallet } from "./wallet";
 
 const SEEDED_NAME = "river_rat";
@@ -131,6 +133,9 @@ function cutInList(list: Element): string[] {
   return cut;
 }
 
+// A page that meets the server's request limit renders as an error, so no test starts with the limit nearly used up.
+test.beforeEach(async ({ request }) => roomUnderLimit(request));
+
 for (const { name, viewport, hasTouch, minHit } of SCREENS) {
   test.describe(`layout rules on a ${name} screen`, () => {
     test.use({ viewport, hasTouch });
@@ -176,7 +181,49 @@ for (const { name, viewport, hasTouch, minHit } of SCREENS) {
       await expect(page.getByTestId("portrait-reset")).toBeVisible();
       await expectLayoutRules(page, minHit);
     });
+    test("/account/hands lists the player's hands", async ({ page, baseURL }) => {
+      await asKnownPlayer(page);
+      await page.context().addCookies([{ name: E2E_CHAIN_COOKIE, value: "1", url: baseURL as string }]);
+      await page.goto("/account");
+      await page.getByRole("navigation", { name: "Account pages" }).getByRole("link", { name: "My hands" }).click();
+      await expect(page.getByRole("heading", { level: 1, name: "My hands" })).toBeVisible();
+      await expect(page.getByTestId("sample-data-banner")).toBeVisible();
+
+      const rows = page.getByRole("list", { name: "Your hands" }).getByRole("listitem");
+      const older = page.getByRole("link", { name: "Show older hands" });
+      const numbers = (from: number, to: number) => Array.from({ length: from - to + 1 }, (_, i) => new RegExp(`Hand ${from - i}(?!\\d)`));
+      // Twenty hands a page, newest first.
+      await expect(rows).toHaveText(numbers(E2E_HAND_COUNT, E2E_HAND_COUNT - 19));
+
+      const withCards = rows.filter({ hasText: /Hand 24(?!\d)/ });
+      // Two hole cards and five on the board.
+      await expect(withCards.locator("[data-card]")).toHaveCount(7);
+      await expect(withCards.locator("[data-card]").first()).toBeVisible();
+      await expect(withCards.getByRole("link", { name: "View on chain" })).toHaveAttribute("href", new RegExp(`/tx/${e2eSettleHash(24)}$`));
+      const without = rows.filter({ hasText: /Hand 25(?!\d)/ });
+      await expect(without).toContainText("Cards not recorded");
+      await expect(without.locator("[data-card]")).toHaveCount(0);
+      await expect(without.getByRole("link")).toHaveCount(0);
+      await expectLayoutRules(page, minHit);
+      await page.screenshot({ path: test.info().outputPath("my-hands.png"), fullPage: true });
+
+      await older.click();
+      await expect(rows).toHaveText(numbers(E2E_HAND_COUNT - 20, 1));
+      await expect(older).toHaveCount(0);
+      await expectLayoutRules(page, minHit);
+    });
   });
+}
+
+/** The known player with the seeded hands, one sign-in for both screens (see `asPlayer`). */
+let knownCookies: Awaited<ReturnType<BrowserContext["cookies"]>> | null = null;
+
+async function asKnownPlayer(page: Page): Promise<void> {
+  if (knownCookies) return page.context().addCookies(knownCookies);
+  await signIn(page, E2E_PLAYER_KEY);
+  // The seed gave this player a profile, so the sign-in ends in the lobby.
+  await page.waitForURL((url) => url.pathname === "/");
+  knownCookies = await page.context().cookies();
 }
 
 /** The header's four items stand in one row inside the window. */

@@ -248,7 +248,11 @@ export interface Identity {
 
 export type IdentityResolver = (owner: Address) => Promise<Identity | null>;
 
-/** A settled hand as the statistics need it. It holds no card and no seed. Seats are in snapshot order. */
+/**
+ * A settled hand as the statistics need it. Seats are in snapshot order. It holds no seed. The table loop passes the final board and
+ * the players' hole cards along with it (`HandReveal`), only after the hand has settled, when every card is public on chain; the
+ * recorder stores them so that each player can see their own.
+ */
 export interface SettledHand {
   handId: string;
   table: number;

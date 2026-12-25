@@ -248,6 +248,25 @@ describe("the failure path: close the table, then withdraw, then sweep", () => {
     expect(unknown.sweepRelayer).toBe(false);
     expect(unknown.reason).toContain("could not be read");
   });
+
+  const none = { unsweptRake: 0n, unclaimedFees: 0n, lobby: 0n };
+  const command = "npm run adiri:table:rescue -- run1 real";
+
+  it("names no command when nothing is left in the contracts", () => {
+    expect(sweepDecision(0, "run1", "real", none).rescueCommand).toBeNull();
+  });
+
+  it.each([
+    ["rake", { ...none, unsweptRake: 1n }],
+    ["hand fees", { ...none, unclaimedFees: 1n }],
+    ["a lobby balance", { ...none, lobby: 1n }],
+  ])("names the command when only %s is left, and still sweeps the relayer", (_what, leftover) => {
+    expect(sweepDecision(0, "run1", "real", leftover)).toEqual({ sweepRelayer: true, skip: [], rescueCommand: command, reason: null });
+  });
+
+  it("names the command when the balances cannot be read", () => {
+    expect(sweepDecision(0, "run1", "real", null).rescueCommand).toBe(command);
+  });
 });
 
 const dep = (owner: string, amount: bigint, i: number): ChainLog => ({ name: "Deposited", blockNumber: 10n, logIndex: i, transactionIndex: 0, timestamp: 0n, txHash: `0x${"ab".repeat(32)}`, args: { owner, amount } });

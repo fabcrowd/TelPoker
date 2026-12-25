@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { lobbyTable } from "../src/lib/lobby/fixtures";
+import { LIMIT_PROBE, RENDER_ADDRESS } from "./limit";
 import { WEB_ORIGIN } from "./ports";
 
 /** Measures how long and how wordy each page is, so that a redesign can be held to budgets. */
@@ -63,7 +64,6 @@ const LOBBY_TABLES = [
 ];
 
 const LIMIT_RETRIES = 4;
-const LIMIT_PROBE = "/api/leaderboard";
 const LIMITED = 429;
 const LIMIT_WAIT_MS = 16_000;
 const STABLE_SAMPLES = 5;
@@ -108,7 +108,7 @@ async function open(page: Page, path: string): Promise<void> {
   // page that fails while the server still answers fails here.
   let response = await page.goto(path);
   for (let tries = 0; response?.status() !== 200 && tries < LIMIT_RETRIES; tries++) {
-    const probe = await page.request.get(LIMIT_PROBE);
+    const probe = await page.request.get(LIMIT_PROBE, { headers: RENDER_ADDRESS });
     if (probe.status() !== LIMITED) break;
     await page.waitForTimeout(LIMIT_WAIT_MS);
     response = await page.goto(path);

@@ -9,12 +9,11 @@ Commands on the host run from the repository folder. `dc` stands for `docker com
 ```
  browser
    |  https://telcoinpoker.com  (www redirects here)
-   +-----------------------------> Netlify: the web app, built from GitHub
-   |
    |  https://api.telcoinpoker.com  and  wss://api.telcoinpoker.com/ws
    +-----------------------------> one Linux host (VPS), Docker Compose
                                      caddy     TLS, reverse proxy; ports 80 and 443
                                        |
+                                     web       the web app (section 7a)
                                      server    API, sign-in, table service (one process)
                                        |  \
                                        |   +--> Telcoin Network RPC (Adiri, chain 2017)
@@ -25,17 +24,14 @@ Commands on the host run from the repository folder. `dc` stands for `docker com
  GitHub Actions: tests every change; builds the server image and puts it in ghcr.io
 ```
 
-The picture shows the web app on Netlify. The host can serve it instead, from the same image (section 7a); Netlify is then the fallback.
-
 - All chips and lobby balances are in the contracts on the chain. None are on the host.
 - The host runs exactly one server process. The table's transactions leave from one key in a fixed order, so a second copy would break the table.
 
 ## 2. Accounts you need
 
 1. **GitHub**: holds the code, runs the tests and stores the server image.
-2. **Netlify**: serves the web app. Connect it to the GitHub repository.
-3. **Spaceship**: you own `telcoinpoker.com` there. You need its Advanced DNS page.
-4. **A VPS provider**: any of these runs the four containers. Take an x86 (Intel or AMD) machine with Ubuntu 24.04, 2 GB of memory and a public IPv4 address. The image is not built for ARM.
+2. **Spaceship**: you own `telcoinpoker.com` there. You need its Advanced DNS page.
+3. **A VPS provider**: any of these runs the six containers that start by default. Take an x86 (Intel or AMD) machine with Ubuntu 24.04, 2 GB of memory and a public IPv4 address. The image is not built for ARM.
 
 | Provider | Price | What its rules say about gambling (read 2026-12-22) |
 |---|---|---|
@@ -122,37 +118,30 @@ A bot without enough gas to leave is not drained: the command prints what it nee
 
 ## 4. DNS records at Spaceship
 
-First do step 1 of section 5, because Netlify gives you the site name. Then, in Spaceship, open the domain's Advanced DNS and remove any parking or forwarding records for `@` and `www`. Add:
+In Spaceship, open the domain's Advanced DNS and remove any parking or forwarding records for `@` and `www`. Add:
 
 | Type | Host | Value | For |
 |---|---|---|---|
-| ALIAS (at Spaceship: CNAME with host `@`) | `@` | `apex-loadbalancer.netlify.com` | the web app |
-| CNAME | `www` | `<your-site>.netlify.app` | the redirect to the web app |
+| A | `@` | the VPS's IPv4 address | the web app |
+| A | `www` | the VPS's IPv4 address | the redirect to the web app |
 | A | `api` | the VPS's IPv4 address | the API host |
 
-- The first two rows follow Netlify's page for an outside DNS provider: https://docs.netlify.com/manage/domains/configure-domains/configure-external-dns/. If Netlify's "Pending DNS verification" panel shows other values for your site, use those.
-- Spaceship turns a CNAME on `@` into an ALIAS: https://www.spaceship.com/knowledgebase/dns-alias-record/. If it refuses, use Netlify's fallback instead: an A record on `@` with the value `75.2.60.5`.
-- **Do not add an AAAA (IPv6) record for `api`.** The host answers on IPv4 only, so that the rate limits see each visitor's own address.
-- If the domain has CAA records, they must allow `letsencrypt.org`. Netlify and Caddy both use it by default.
+- **Do not add an AAAA (IPv6) record for `@`, `www` or `api`.** The host answers on IPv4 only, so that the rate limits see each visitor's own address.
+- If the domain has CAA records, they must allow `letsencrypt.org`. Caddy uses it by default.
 - A change can take up to a day to reach everybody. Check with `nslookup api.telcoinpoker.com`.
 
-## 5. Netlify
+## 5. The web app's settings
 
-1. In Netlify, add a project named `telcoinpoker` from the GitHub repository `fabcrowd/TelPoker`, branch `main`, with the package directory `web`. Every other build setting comes from `netlify.toml` in the repository.
-2. Under Domain management, add `telcoinpoker.com`. Netlify adds `www` by itself. Make `telcoinpoker.com` the primary domain: sign-in works only on that exact address (`WEB_ORIGIN`).
-3. Set the environment values.
+The web app is the `web` service of the Compose stack (section 7a). Sign-in works only on the exact address in `WEB_ORIGIN`, `https://telcoinpoker.com`.
 
-   | Name | Value | When it is missing |
-   |---|---|---|
-   | `NEXT_PUBLIC_API_ORIGIN` | `https://api.telcoinpoker.com` | The build succeeds without a warning, but in same-origin mode: browsers call the web app's own address instead of the API host, and the pages have no Content-Security-Policy |
-   | `API_ORIGIN` | `https://api.telcoinpoker.com` | Calls from the web server go to `http://localhost:4000` and fail |
-   | `NEXT_PUBLIC_SITE_ORIGIN` | `https://telcoinpoker.com` | The site works, but the sitemap is empty and link previews have no fixed site address |
-   | `SSR_SHARED_SECRET` | the same value as in `infra/.env` | The site works, but the API's rate limits count all server-rendered traffic as one client |
+| Name | Value | Where it is set | When it is missing |
+|---|---|---|---|
+| `NEXT_PUBLIC_API_ORIGIN` | `https://api.telcoinpoker.com` | `infra/launch/web.env` | The build succeeds without a warning, but in same-origin mode: browsers call the web app's own address instead of the API host, and the pages have no Content-Security-Policy |
+| `API_ORIGIN` | `http://server:4000` | `infra/docker-compose.yml` | Calls from the web server go to `http://localhost:4000` and fail |
+| `NEXT_PUBLIC_SITE_ORIGIN` | `https://telcoinpoker.com` | `infra/launch/web.env` | The site works, but the sitemap is empty and link previews have no fixed site address |
+| `SSR_SHARED_SECRET` | a random value, never in the image | `infra/.env` | The site works, but the API's rate limits count all server-rendered traffic as one client |
 
-   - Mark `SSR_SHARED_SECRET` as secret, and give it a value in the Production deploy context only. The repository is public, so also keep Netlify's approval for deploy previews from forks on: a fork's code must not run with your settings before you have read it.
-   - A `NEXT_PUBLIC_` value is written into the pages when they are built. Changing one does nothing until a new build.
-4. After the DNS records are visible, Netlify gets the certificate by itself: https://docs.netlify.com/manage/domains/secure-domains-with-https/https-ssl/
-5. Deploy again after every change of an environment value.
+A `NEXT_PUBLIC_` value is written into the pages when they are built. Changing one does nothing until a new image.
 
 ## 6. The server image
 
@@ -164,7 +153,7 @@ On 2026-12-22 the package could be pulled without a login, so the VPS needs no t
 
 ## 7. Set up the VPS
 
-1. Create the machine with your SSH public key and log in. In the provider's own firewall, allow TCP 22, 80 and 443 and nothing else. Use the provider's firewall rather than `ufw`: Docker's published ports go around `ufw`. On Spaceship (the host in use since 2026-12-22) SSH is on port 22022, and a machine created without the key can still get it: VPS Manager, the machine, "Virtual Machine access", "Launch command line" opens a root shell in the browser without a password. Add the `api` DNS record before the first start, and expect Netlify's server-side calls to fail for up to an hour after a new name is added (a cached "no such name" answer; the browser is not affected).
+1. Create the machine with your SSH public key and log in. In the provider's own firewall, allow TCP 22, 80 and 443 and nothing else. Use the provider's firewall rather than `ufw`: Docker's published ports go around `ufw`. On Spaceship (the host in use since 2026-12-22) SSH is on port 22022, and a machine created without the key can still get it: VPS Manager, the machine, "Virtual Machine access", "Launch command line" opens a root shell in the browser without a password. Add the `api` DNS record before the first start.
 2. Install Docker from its apt repository, following https://docs.docker.com/engine/install/ubuntu/. The last command there installs `docker-ce`, `docker-ce-cli`, `containerd.io`, `docker-buildx-plugin` and `docker-compose-plugin`.
 3. Get the repository. A private repository needs a read-only deploy key.
 
@@ -219,7 +208,7 @@ If the certificate does not arrive, read `dc logs caddy`. The usual causes are a
 
 ## 7a. The web app on the API host
 
-The host can serve the web app too, in place of Netlify. The app is in the server image, and the `web` service runs it from there behind Caddy. Netlify stays connected and keeps building from `main`: it is the fallback. Until the DNS records change (below), visitors keep using Netlify.
+The host serves the web app too. The app is in the server image, and the `web` service runs it from there behind Caddy.
 
 **What runs.** Caddy serves `WEB_SITE_ADDRESS`: `/admin` goes to the dashboard and everything else to `web:3000`. It sends `WEB_WWW_ADDRESS` on to `WEB_ORIGIN` with the same path. The `web` service publishes no port and has 512 MB of memory at most. Caddy writes each visitor's address into `X-Forwarded-For`, and `TRUST_EDGE_FORWARDED_FOR=1` tells the web app to pass it on to the API, so that the rate limits count visitors one by one. Do not add the web container to the server's `TRUSTED_PROXIES`.
 
@@ -249,20 +238,11 @@ curl -i -H "Host: web.localhost" http://<VPS address>/admin
 
 The first answers 200 with a `Content-Security-Policy` header, the second 301 to `WEB_ORIGIN`, and the third 401. This connection is not encrypted, so send no password and no session cookie over it. A browser cannot make this test, and sign-in works only on the address in `WEB_ORIGIN`.
 
-**DNS records at Spaceship.** These replace the first two rows of section 4. The `api` record stays.
-
-| Type | Host | Value |
-|---|---|---|
-| A | `@` | the VPS's IPv4 address |
-| A | `www` | the VPS's IPv4 address |
-
-Remove the ALIAS (or CNAME) on `@` and the CNAME on `www` that point to Netlify. Add no AAAA record, for the same reason as for `api` (section 4).
-
 **The switch.** From the DNS change until Caddy holds the certificates, https fails for visitors whose resolver already gives them the new address, and HSTS leaves their browsers no http to fall back to. Keep that time short:
 
-1. Change the DNS records first.
+1. Change the DNS records first (section 4).
 2. Confirm them at the domain's own name servers: `nslookup -type=NS telcoinpoker.com` names them, then `nslookup telcoinpoker.com <name server>` and `nslookup www.telcoinpoker.com <name server>` must show the VPS.
-3. At once, set these in `infra/.env` and run `dc up -d --no-deps caddy`. Other resolvers still give the old address for the record's lifetime (30 minutes today), so most visitors stay on Netlify while Caddy gets the certificates. Recreating Caddy drops the game's WebSockets for a few seconds, so do it between hands.
+3. At once, set these in `infra/.env` and run `dc up -d --no-deps caddy`. Other resolvers still give the old address for the record's lifetime (30 minutes today). Recreating Caddy drops the game's WebSockets for a few seconds, so do it between hands.
 
 ```
 WEB_SITE_ADDRESS=telcoinpoker.com
@@ -273,9 +253,7 @@ Do not set the two names before DNS points here: every failed try counts against
 
 **Update the web app alone**, without a restart of the table server: set `WEB_IMAGE` to the new SHA, then `dc pull web` and `dc up -d --no-deps web`. When the web app needs something new from the server, update the server first (section 9). While `WEB_IMAGE` is left out, the web app follows `SERVER_IMAGE`, and an update of the server replaces both.
 
-**Roll back.** Set `WEB_IMAGE` to the earlier SHA and run `dc up -d --no-deps web`. The first release of the web app on the host has no earlier web image: from it the only way back is Netlify, by DNS (below).
-
-**Go back to Netlify.** At Spaceship, remove the two A records and put back the Netlify records of section 4. In `infra/.env`, remove `WEB_SITE_ADDRESS` and `WEB_WWW_ADDRESS` and run `dc up -d --no-deps caddy`. The API host needs no other change. Netlify keeps its own environment values (section 5), so a change in `infra/launch/web.env` or of `SSR_SHARED_SECRET` must be made there too.
+**Roll back.** Set `WEB_IMAGE` to the earlier SHA and run `dc up -d --no-deps web`.
 
 ## 8. Go-live checklist
 
@@ -295,7 +273,7 @@ Do not set the two names before DNS points here: every failed try counts against
 
 **The admin dashboard.** Open https://telcoinpoker.com/admin. The browser asks for the user name and the password, `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `infra/.env` on the host (an empty user name accepts any). The page shows what needs attention, the tables, every registered player with their chips in the wallet, in the lobby and at the tables, the last 14 days and the test-TEL claims, and refreshes every 15 seconds. Somebody who signed in and never chose a username is not registered and is not listed.
 
-- On Netlify, the web app forwards `/admin` to the API host (`web/next.config.ts`), and Caddy forwards it to the `admin` service. With the web app on the host (section 7a), Caddy forwards it on both names.
+- Caddy forwards `/admin` to the `admin` service on both names, the site's and the API's.
 - **Give chips.** "Give chips" beside a player sends test TEL from the gift wallet to that player's own wallet, at most 10,000,000 chips (1 TEL) at a time. The player then adds the chips to the lobby. Every gift is kept in the database table `admin_gifts` and shown on the page.
 - **Chips cannot be taken away**, and a balance cannot be set to a number. Only the owner of a wallet can move what is in it, and only the owner of a lobby balance can withdraw it. The contracts give the operator no such power, on purpose.
 - To turn giving on: `npm run launch:keygen` adds the key `gifts`, `npm run launch:fund-gifts -- --amount <TEL>` fills the wallet, and the key goes into `infra/.env` as `ADMIN_GIFT_KEY`. Then start the service again with the command below. The key must be this one, never the relayer's or the faucet's: two programs that send from one account get in each other's way. Without the key the page only shows things. It works on the testnet only.
@@ -380,17 +358,16 @@ The script refuses while the server runs. The old database stays under another n
 4. If `infra/Caddyfile` changed: `dc restart caddy`. Open game channels drop and the pages connect again.
 5. Check `/readyz`. It can take a while to answer (section 7, step 9).
 
-With the web app on the host (section 7a), this update moves the server and the web app together, because both run the image that `SERVER_IMAGE` names. To hold the web app on its version, set `WEB_IMAGE` to the SHA it runs before step 2, and remove that line when the web app is to follow the server again. While the site's DNS points to Netlify, visitors get Netlify's copy instead, which it deploys from the same push by itself. When the web app needs something new from the server, update the server first.
+With the web app on the host (section 7a), this update moves the server and the web app together, because both run the image that `SERVER_IMAGE` names. To hold the web app on its version, set `WEB_IMAGE` to the SHA it runs before step 2, and remove that line when the web app is to follow the server again. When the web app needs something new from the server, update the server first.
 
-**Go back to the version before.** Set `SERVER_IMAGE` to the earlier SHA and run `dc up -d`. This takes the web app back too. An image from before the web app joined the image has no web app in it, and `web` would restart in a loop: before you go back further than the first image built after the web app joined the image (the image of the merge commit of that change; the handoff names it), set `WEB_IMAGE` to that image's SHA or a later one. Database changes are not undone: the server only adds migrations. If the newer version changed the database in a way the older one cannot use, restore the backup from step 1 as well. Once the contracts of revision 3 are in use (section 9a), never go back to an image from before the change that carried revision 3: the older server ends a betting round by the old rule, and a hand with a covered short big blind would stall. On Netlify, open Deploys, pick the earlier one and publish it.
-
+**Go back to the version before.** Set `SERVER_IMAGE` to the earlier SHA and run `dc up -d`. This takes the web app back too. An image from before the web app joined the image has no web app in it, and `web` would restart in a loop: before you go back further than the first image built after the web app joined the image (the image of the merge commit of that change; the handoff names it), set `WEB_IMAGE` to that image's SHA or a later one. Database changes are not undone: the server only adds migrations. If the newer version changed the database in a way the older one cannot use, restore the backup from step 1 as well. Once the contracts of revision 3 are in use (section 9a), never go back to an image from before the change that carried revision 3: the older server ends a betting round by the old rule, and a hand with a covered short big blind would stall.
 ## 9a. Moving to a new deployment
 
 Done twice on the real chain, both on 2026-12-25: from contract revision 2 to revision 3, and then to the eight six-seat tables, for which the keys of the day's first deployment were set aside as `adiri-rev3` because `adiri-old` was taken (`tasks/handoff.md` has both records). On the host, `/root/tp-move-stop.sh bots|server` does steps 4 and 7, and `/root/tp-move-start.sh <full commit>` does steps 17 and 18 from two files copied to `/root/tp-move-server.env` and `/root/tp-move-bots.env`.
 
 A contract change needs a new deployment: new contracts, a new relayer and so a new set of keys. Nothing is copied from the old contracts. Money left in the old `PlayerVault` stays there until its owner withdraws it. Votes to double the blinds are one reason to move: the contracts deployed on Adiri before 2026-12-23 have no `setBlindLevel`.
 
-`npm` commands run on your own machine. `dc` commands run on the host. `npm run launch:rehearse:fork` rehearses the drain, the second deployment with `--again`, the clearing of seats still held on the first deployment with a hand open, and the withdrawals from the first vault afterwards. It does not rehearse the host, Netlify or the players' part.
+`npm` commands run on your own machine. `dc` commands run on the host. `npm run launch:rehearse:fork` rehearses the drain, the second deployment with `--again`, the clearing of seats still held on the first deployment with a hand open, and the withdrawals from the first vault afterwards. It does not rehearse the host or the players' part.
 
 **Before the day**
 
@@ -424,7 +401,7 @@ A contract change needs a new deployment: new contracts, a new relayer and so a 
 
 17. On the host, copy the server file's lines over the same names in `infra/.env` and the bots file into `infra/.env.bots`. Set `ADMIN_GIFT_KEY` by hand from the new `gifts.key`. Then delete both files.
 18. `dc up -d`, then `dc --profile bots up -d bots`. Check `/readyz` (section 7, step 9).
-19. In Netlify, set `NEXT_PUBLIC_EARLIER_VAULTS` to the old `PlayerVault` address (several are separated by commas), and deploy again (section 5). For the web app on the host, put the same line into `infra/launch/web.env`, merge it, and update the web app with the new image (section 7a).
+19. Set `NEXT_PUBLIC_EARLIER_VAULTS` in `infra/launch/web.env` to the old `PlayerVault` address (several are separated by commas), merge it, and update the web app with the new image (section 7a).
 20. `npm run launch:status`. Proves: the new contracts, tables, seats, faucet and bots, with no problem found.
 
 **What players see afterwards**
@@ -504,7 +481,7 @@ The new contracts start empty. Balances in the old ones stay there until each pl
 
 **The whole host is lost.** Build a new one with section 7, using the offline copy of the relayer key and your copy of the newest dump. Change the `api` DNS record. Make sure the old host is really off before the new server starts: two servers on one relayer key break the table.
 
-**`SSR_SHARED_SECRET` has leaked.** Make a new one, put it in `infra/.env` and in Netlify, run `dc up -d` and deploy the web app again.
+**`SSR_SHARED_SECRET` has leaked.** Make a new one, put it in `infra/.env` and run `dc up -d`.
 
 ## 11. What is deliberately not there yet
 
