@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { loadBalances, loadTables, type Balances } from "../../lib/lobby/load";
-import { filterTables, heldSeatNeedsChips, mySeat, quickSeat, summary, type LobbyFilter } from "../../lib/lobby/tables";
+import { filterTables, heldSeatNeedsChips, mySeat, quickSeat, summary, type LobbyFilter, type TableKind } from "../../lib/lobby/tables";
 import { usePolled } from "../../lib/lobby/usePolled";
 import { reach } from "../../lib/table/funds";
 import { unitName } from "../../lib/unit";
@@ -23,7 +23,12 @@ const REFRESH_MS = 5_000;
 /** Slower than the table list: these reads go to the chain's public endpoint. */
 const BALANCES_MS = 15_000;
 const ADIRI_CHAIN_ID = Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID);
-const NO_FILTER: LobbyFilter = { hideFull: false, search: "" };
+const NO_FILTER: LobbyFilter = { hideFull: false, search: "", kind: "all" };
+const KINDS: readonly [TableKind, string][] = [
+  ["all", "All tables"],
+  ["bots", "With bots"],
+  ["people", "Players only"],
+];
 /** Only for a page that never saw a table listed: the cashier needs some table page to open on. */
 const FALLBACK_TABLE = 1;
 
@@ -186,6 +191,14 @@ function Filters({ filter, onChange }: { filter: LobbyFilter; onChange: (next: L
         <span className={styles.track} aria-hidden="true" />
         Hide full
       </label>
+      <div className={styles.kinds} role="radiogroup" aria-label="Kind of table">
+        {KINDS.map(([kind, text]) => (
+          <label key={kind} className={styles.choice}>
+            <input type="radio" name="table-kind" checked={(filter.kind ?? "all") === kind} onChange={() => onChange({ ...filter, kind })} />
+            <span>{text}</span>
+          </label>
+        ))}
+      </div>
       <label className={styles.search}>
         <span className={styles.label}>Search</span>
         <input type="search" placeholder="Table name" value={filter.search} onChange={(e) => onChange({ ...filter, search: e.target.value })} />

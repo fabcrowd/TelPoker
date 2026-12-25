@@ -70,7 +70,7 @@ import { TxList } from "./TxList";
 import { useSeatClaim } from "./useSeatClaim";
 import { tableActions } from "./useTableActions";
 import { useTopUp } from "./useTopUp";
-import { BotMenu, VoteBar, VotesPanel, type BotMenuAt } from "./Votes";
+import { allVotes, BotMenu, SeatMenu, VoteBar, VotesPanel, type BotMenuAt, type SeatMenuAt } from "./Votes";
 
 const CLOCK_TICK_MS = 200;
 /** The session key chip counts days, hours and minutes, so it needs no faster clock. */
@@ -327,8 +327,10 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const onVoid = useCallback((openHand: bigint | null) => void actRef.current.voidStalled(openHand), []);
   const onStartVote = useCallback((motion: Motion): void => actRef.current.startVote(motion), []);
   const onCastVote = useCallback((voteId: string, yes: boolean): void => actRef.current.castVote(voteId, yes), []);
-  const [botMenu, setBotMenu] = useState<BotMenuAt | null>(null);
+  // The menu of a right-click: on a bot (it has its name) or on an empty seat.
+  const [botMenu, setBotMenu] = useState<BotMenuAt | SeatMenuAt | null>(null);
   const closeBotMenu = useCallback(() => setBotMenu(null), []);
+  const onSeatMenu = useCallback((seat: number, x: number, y: number): void => setBotMenu({ seat, x, y }), []);
   const seatsRef = useRef(rawState?.seats);
   seatsRef.current = rawState?.seats;
   const onBotMenu = useCallback((seat: number, x: number, y: number): void => {
@@ -336,9 +338,18 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
     if (bot !== undefined) setBotMenu({ seat, username: bot.username, x, y });
   }, []);
   // The menu is about one bot: when that bot has gone, so has the menu.
-  const menuFor = botMenu !== null && rawState?.seats.some((s) => s.seat === botMenu.seat && s.bot && s.username === botMenu.username) ? botMenu : null;
+  const menuFor = botMenu !== null && "username" in botMenu && rawState?.seats.some((s) => s.seat === botMenu.seat && s.bot && s.username === botMenu.username) ? botMenu : null;
   // Votes are never held back with the finished hand: they run on the newest state.
-  const votes = rawState?.votes ?? null;
+  const votes = rawState?.votes ? allVotes(rawState.votes) : null;
+  // The house bots of the table; absent from an older table service. The menu of an empty seat goes when the seat is no longer free.
+  const bots = rawState?.bots;
+  const seatMenuFor =
+    botMenu !== null && !("username" in botMenu) && bots !== undefined && bots.max > 0 && !bots.seats.includes(botMenu.seat) && !rawState?.holds?.some((h) => h.seat === botMenu.seat) && !rawState?.seats.some((s) => s.seat === botMenu.seat) && !rawState?.pending.some((p) => p.kind === "buyIn" && p.seat === botMenu.seat) ? botMenu : null;
+  // A seat that is now kept for a bot can no longer be bought into.
+  const sitSeatKept = sitSeat !== null && bots?.seats.includes(sitSeat) === true;
+  useEffect(() => {
+    if (sitSeatKept) closeSit();
+  }, [sitSeatKept, closeSit]);
   const onForceExit = useCallback((): void => leaveByWallet(actRef.current.forceExit), [leaveByWallet]);
 
   const onShowCards = useCallback((handId: string, cards: [boolean, boolean]): boolean => actRef.current.showCards(handId, cards), []);
@@ -450,7 +461,9 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const missing = mySeat === null && minBuyIn !== undefined ? (missingFor(parseWeiString(minBuyIn), session) ?? 0n) : 0n;
   const botSeats = takeableSeats(rawState, heldForOthers(rawState, username));
   // A bot's seat that can be taken is a seat to pick.
-  const tableFull = state !== null && state.seats.length >= state.rules.maxSeats && botSeats.length === 0;
+  // A seat kept for a bot is as taken as a seat with someone in it.
+  const keptSeats = rawState?.bots?.seats.filter((n) => !rawState.seats.some((s) => s.seat === n)).length ?? 0;
+  const tableFull = state !== null && state.seats.length + keptSeats >= state.rules.maxSeats && botSeats.length === 0;
   const canSit = ready && username !== null && mySeat === null && !myPendingBuyIn && !topUp.busy;
   const takeSeats = canSit && sitting === null && !seatClaim.busy ? botSeats : [];
   const claimFirst = missing > 0n && claim !== null && claimOpen(claim);
@@ -532,7 +545,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const keyPending = ready && username !== null && mySeat === null && !socket.authed;
   const hint = keyPending ? KEY_WAIT_TEXT : session.me && mySeat === null && session.decision === "first-time" ? `Add ${unitName()} to take a seat.` : !session.me
     ? botsWait ? "Sign in to take a seat. Bots join when you sit." : "You are watching. Sign in with your wallet to take a seat."
-    : mySeat !== null ? "Waiting for your turn." : session.decision !== null && needsRenewal(session.decision) ? "Renew your session key to sit." : takeSeats.length > 0 ? "Pick a bot's seat to take." : botsWait ? "Pick an empty seat. Bots join when you sit." : "Pick an empty seat to sit.";
+    : mySeat !== null ? "Waiting for your turn." : session.decision !== null && needsRenewal(session.decision) ? "Renew your session key to sit." : takeSeats.length > 0 ? "Pick a bot's seat to take." : tableFull && keptSeats > 0 ? "No seat is free right now." : botsWait ? "Pick an empty seat. Bots join when you sit." : "Pick an empty seat to sit.";
   // The service says so itself, or its own table list already shows it. A remembered list may be old, so it does not count.
   const unlisted = !remembered && config !== null && config.tables.length > 0 && !config.tables.some((t) => t.table === tableId);
   const noTable = rawState === null && (unlisted || socket.noticeCode === "UNKNOWN_TABLE");
@@ -719,6 +732,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
                   heldSeats={heldForOthers(rawState, username)}
                   onSit={setSitSeat}
                   onBotMenu={votes !== null ? onBotMenu : undefined}
+                  onSeatMenu={votes !== null && (rawState?.bots?.max ?? 0) > 0 ? onSeatMenu : undefined}
                   actions={tracker.tags}
                   pendingAction={pendingAction}
                   tracker={tracker}
@@ -885,7 +899,8 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
           ),
         }}
       />
-      {menuFor !== null && votes !== null ? <BotMenu key={`${menuFor.seat}:${menuFor.x}:${menuFor.y}`} at={menuFor} votes={votes} seated={mySeat !== null} onStart={onStartVote} onClose={closeBotMenu} /> : null}
+      {menuFor !== null && votes !== null ? <BotMenu key={`${menuFor.seat}:${menuFor.x}:${menuFor.y}`} at={menuFor} votes={votes} seated={mySeat !== null} leaving={rawState?.seats.some((s) => s.seat === menuFor.seat && (s.leaving || s.votedOut === true)) === true} onStart={onStartVote} onClose={closeBotMenu} /> : null}
+      {seatMenuFor !== null && votes !== null && bots !== undefined ? <SeatMenu key={`${seatMenuFor.seat}:${seatMenuFor.x}:${seatMenuFor.y}`} at={seatMenuFor} votes={votes} seated={mySeat !== null} full={bots.wanted >= bots.max} onStart={onStartVote} onClose={closeBotMenu} /> : null}
       {state && sitSeat !== null && mySeat === null && !topUp.busy && !topUp.popup ? (
         <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} keyPending={keyPending} onConfirm={onConfirmPanel} onCancel={closeSit} onOpenCashier={sitToCashier} {...(claimingSeat ? { title: `Take seat ${sitSeat + 1}`, confirmLabel: "Take this seat" } : {})}>
           {claimingSeat ? <p className="t-small c-2">The bot leaves when this hand ends, and you join the next one.</p> : null}

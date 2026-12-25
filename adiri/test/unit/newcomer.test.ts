@@ -113,13 +113,15 @@ describe("the newcomer's money", () => {
 });
 
 describe("the lobby's rows", () => {
-  const table = { id: 2, smallBlind: 500_000_000_000n * 10n, bigBlind: 10_000_000_000_000n, minBuyIn: 200_000_000_000_000n, maxBuyIn: 1_000_000_000_000_000n, houseBots: 2 };
+  const table = { id: 2, smallBlind: 500_000_000_000n * 10n, bigBlind: 10_000_000_000_000n, minBuyIn: 200_000_000_000_000n, maxBuyIn: 1_000_000_000_000_000n, maxSeats: 6, houseBots: 2, startBots: 2 };
   const row = { name: "Table 22 bots join when you sit", blinds: "Blinds (chips) 50 / 100", buyIn: "Buy-in (chips) 2,000 – 10,000" };
 
   it("shows the figures that follow from the wei values and the bot label", () => {
     expect(lobbyRowProblems(table, row)).toEqual([]);
     expect(lobbyRowProblems(table, { ...row, name: "Table 2" })).toHaveLength(1);
     expect(lobbyRowProblems({ ...table, houseBots: 0 }, row)).toHaveLength(1);
+    // A live table whose bots were all voted out: none would join, and the lobby says nothing about joining.
+    expect(lobbyRowProblems({ ...table, startBots: 0 }, { ...row, name: "Table 2" })).toEqual([]);
     expect(lobbyRowProblems(table, { ...row, blinds: "5 / 10" })).toHaveLength(1);
   });
 
@@ -133,11 +135,11 @@ describe("the lobby's rows", () => {
 
 describe("which tables the run plays", () => {
   const info = (id: number, houseBots: number, maxSeats: number, minBuyIn: bigint): TableInfo => ({ id, houseBots, maxSeats, minBuyIn }) as TableInfo;
-  const tables = [info(1, 0, 6, 20_000n), info(2, 2, 6, 200n), info(3, 1, 2, 200n), info(4, 0, 6, 200n)];
+  const tables = [info(1, 0, 6, 20_000n), info(2, 5, 6, 200n), info(3, 5, 6, 200n), info(4, 0, 6, 200n)];
 
-  it("takes the cheap table without bots, the one with most bots and the heads-up one", () => {
+  it("takes the cheap table without bots, two cheap bot tables and the dear table without bots", () => {
     const picked = pickTables(tables);
-    expect([picked.quiet.id, picked.bots.id, picked.headsUp.id]).toEqual([4, 2, 3]);
+    expect([picked.quiet.id, picked.bots.id, picked.filled?.id, picked.straight.id]).toEqual([4, 2, 3, 1]);
     expect(depositFor(picked, 5_000n)).toBe(1_600n);
     expect(() => depositFor(picked, 300n)).toThrow(/too small/);
   });

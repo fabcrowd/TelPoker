@@ -71,16 +71,24 @@ Later on, from your own machine:
 
 ## 3a. More tables, the test-TEL claim and house bots
 
-`infra/launch/adiri.json` names four tables. Tables 2 and 3 have `houseBots` (2 and 1): that many house bots sit there. Tables 2, 3 and 4 use a hundredth of table 1's blinds, buy-in range, rake cap and hand fee, so that the test TEL lasts. Table 3 has two seats. A deployment that already has table 1 gets the others without a new deployment. A table that exists cannot be changed or removed, its bot count included.
+`infra/launch/adiri.json` names eight tables of six seats. Tables 1 to 4 have `houseBots: 5`: five bot accounts belong to each, twenty bot keys in all, and one seat always stays for a person. Tables 5 to 8 are for players only. Rake is 5% and the act, seed and settle timeouts are 45, 45 and 60 seconds on every table. One chip is 10^11 wei.
+
+| Tables (with bots, players only) | Blinds (chips) | Buy-in (chips) | Hand fee (chips) | Rake cap (chips) |
+|---|---|---|---|---|
+| 1 and 2, 5 and 6 | 50 / 100 | 2,000 to 10,000 | 1 | 200 |
+| 3, 7 | 500 / 1,000 | 20,000 to 100,000 | 10 | 2,000 |
+| 4, 8 | 5,000 / 10,000 | 200,000 to 1,000,000 | 100 | 20,000 |
+
+A table that exists cannot be changed or removed, its seats and bot count included. `launch:add-tables` adds the config's tables after the recorded ones only when the recorded ones are the config's own. A deployment with the earlier four tables is not, so it needs a new deployment (section 9a); `launch:status`, `launch:pause`, `launch:sweep` and `launch:drain` still work on its record.
 
 Run these on your own machine, in this order:
 
-1. Make the faucet key and the three bot keys: `npm run launch:keygen`. It only adds the files that are missing; the four launch keys are not touched. Copy the new files to offline storage.
+1. Make the faucet key and the twenty bot keys (`bot-1` to `bot-20`): `npm run launch:keygen`. It only adds the files that are missing; the four launch keys are not touched. Copy the new files to offline storage.
 2. See what would be created: `npm run launch:add-tables -- --dry-run`. It sends nothing and reads no key.
 3. Create the tables: `npm run launch:add-tables`. The operator pays the gas. The tool writes `infra/launch/deployment.adiri.json` after each table: commit that file. If it stops half way, run it again; it creates only what is missing.
 4. Give the operator the TEL that the faucet and the bots will get, plus gas: `npm run launch:fund-operator -- --amount <TEL>`
 5. Fill the faucet: `npm run launch:fund-faucet -- --amount <TEL>`
-6. Fill the bots, this much each: `npm run launch:fund-bots -- --amount <TEL>`
+6. Fill the bots, this much each: `npm run launch:fund-bots -- --amount <TEL>`. A bot keeps three buy-ins of the middle of its table's range in the lobby: 0.0018 TEL at tables 1 and 2, 0.018 TEL at table 3 and 0.18 TEL at table 4. The command sends every bot the same amount, so `--amount 0.2` covers table 4 and takes 4 TEL from the operator for the twenty; step 4 has to include it.
 7. Write the two env files, outside the repository:
    `npm run launch:env -- --out <server file> --bots-out <bots file> --api-origin https://api.telcoinpoker.com --web-origin https://telcoinpoker.com`
 8. Check tables, seats, the faucet and the bots: `npm run launch:status`
@@ -89,12 +97,14 @@ The server file now also holds:
 
 | Name | Value |
 |---|---|
-| `TABLE_IDS` | every table of the record, such as `1,2,3,4` |
+| `TABLE_IDS` | every table of the record, such as `1,2,3,4,5,6,7,8` |
 | `FAUCET_PRIVATE_KEY` | secret: the key that pays the test-TEL claim, never the relayer key |
 | `FAUCET_CLAIM_WEI` | what one claim sends, from `funding.faucetClaimWei` in `infra/launch/adiri.json`: `1000000000000000000` (1 TEL, shown as 10,000,000 chips) |
-| `HOUSE_BOTS` | the bots' addresses by table: `2:0xAbc...,0xDef...;3:0x123...` |
+| `HOUSE_BOTS` | the bots' addresses by table: `1:0xAbc...,0xDef...;2:0x123...` (five for each of tables 1 to 4) |
 
 `infra/docker-compose.yml` passes the server only the names it lists. `FAUCET_PRIVATE_KEY`, `FAUCET_CLAIM_WEI` and `HOUSE_BOTS` must be listed there before the hosted server sees them.
+
+The server file also sets `WS_MAX_CONNECTIONS_PER_IP` to 20 plus the number of bots (40 for twenty bots), and it must reach `infra/.env` with the other values. The server allows 20 WebSocket connections per address by default, and the twenty bots connect from one address, so they would use all of it.
 
 The bots file is for the bot process only. It holds `TELCOIN_NETWORK`, `HAND_LEDGER_ADDRESS`, `PLAYER_VAULT_ADDRESS`, `TABLE_RPC_URL`, `BOT_API_ORIGIN`, `BOT_WEB_ORIGIN` and `HOUSE_BOT_KEYS` (secret; the same shape as `HOUSE_BOTS`, with private keys in place of addresses).
 
@@ -376,6 +386,8 @@ With the web app on the host (section 7a), this update moves the server and the 
 
 ## 9a. Moving to a new deployment
 
+Done once on the real chain: on 2026-12-25, from contract revision 2 to revision 3 (`tasks/handoff.md` has the record). On the host, `/root/tp-move-stop.sh bots|server` does steps 4 and 7, and `/root/tp-move-start.sh <full commit>` does steps 17 and 18 from two files copied to `/root/tp-move-server.env` and `/root/tp-move-bots.env`.
+
 A contract change needs a new deployment: new contracts, a new relayer and so a new set of keys. Nothing is copied from the old contracts. Money left in the old `PlayerVault` stays there until its owner withdraws it. Votes to double the blinds are one reason to move: the contracts deployed on Adiri before 2026-12-23 have no `setBlindLevel`.
 
 `npm` commands run on your own machine. `dc` commands run on the host. `npm run launch:rehearse:fork` rehearses the drain, the second deployment with `--again`, the clearing of seats still held on the first deployment with a hand open, and the withdrawals from the first vault afterwards. It does not rehearse the host, Netlify or the players' part.
@@ -397,13 +409,13 @@ A contract change needs a new deployment: new contracts, a new relayer and so a 
 7. `dc stop server admin`. The last lines of `dc logs server` must not say `stopped with the hand still open`; if they do, start the server again, let it end or void the hand, and stop it.
 8. `npm run launch:sweep -- --server-stopped`. Proves: rake is in the treasury and hand fees are in the relayer. It normally finds nothing, because the server sweeps as it stops.
 9. `npm run launch:drain -- --return-to <your address> --server-stopped --bots-stopped --admin-stopped --dry-run`, then the same without `--dry-run`. Proves: the faucet, gift wallet and bots hold dust only. Leave the relayer and the operator out here.
-10. `npm run launch:status`. Note the old `PlayerVault` address (also `contracts.vault` in `infra/launch/deployment.adiri.json`). If a table does not say `every seat is empty`, run `npm run launch:clear-seats -- --server-stopped --dry-run`, then the same without `--dry-run`, and check the status again. It ends an open hand by the contract's own timeouts and frees every seat; each stack goes to its owner's lobby balance in the old vault. It signs with the relayer key, sends no TEL to anyone, and names `launch:fund-relayer` if the relayer cannot pay the gas. If it stops at `--max-wait-minutes` (default 20), run it again. Then decide whether the old server will ever be started again, for example for a seat somebody still holds. If yes, start it with `dc start server` now, because it removes an offline player after 60 s, then repeat steps 7 and 8. Only if no, take the old relayer's and operator's test TEL: `npm run launch:drain -- --return-to <your address> --server-stopped --bots-stopped --keys relayer,operator`. Do it before step 11: after step 14 the command cannot reach the old keys. A server started later has no gas to remove anyone until `npm run launch:fund-operator` and `npm run launch:fund-relayer -- --amount <TEL>` have paid it, with the old keys and the old record still in place. The old compliance signer's gas and the treasury's rake stay in the kept keys; no command returns them.
+10. `npm run launch:status`. Note the old `PlayerVault` address (also `contracts.vault` in `infra/launch/deployment.adiri.json`). If a table does not say `every seat is empty`, run `npm run launch:clear-seats -- --server-stopped --dry-run`, then the same without `--dry-run`, and check the status again. It ends an open hand by the contract's own timeouts and frees every seat; each stack goes to its owner's lobby balance in the old vault. It signs with the relayer key, sends no TEL to anyone, and names `launch:fund-relayer` if the relayer cannot pay the gas. If it stops at `--max-wait-minutes` (default 20), run it again. Then decide whether the old server will ever be started again, for example for a seat somebody still holds. If yes, start it with `dc start server` now, because it removes an offline player after 60 s, then repeat steps 7 and 8. Only if no, take the old relayer's and operator's test TEL, or leave it where it is until the new deployment has played its first hands, so that the old one can still be brought back: `npm run launch:drain -- --return-to <your address> --server-stopped --bots-stopped --keys relayer,operator`. Do it before step 11: after step 14 the command cannot reach the old keys. A server started later has no gas to remove anyone until `npm run launch:fund-operator` and `npm run launch:fund-relayer -- --amount <TEL>` have paid it, with the old keys and the old record still in place. The old compliance signer's gas and the treasury's rake stay in the kept keys; no command returns them.
 
 **Deploy**
 
 11. Move the old keys aside: rename `.telcoinpoker/launch/adiri` in your home folder to `adiri-old`. Keep it: these are the only keys that can unpause or flag on the old contracts. Do not unpause them.
-12. `npm run launch:keygen`, then copy the new files to offline storage.
-13. `npm run launch:fund-operator`, with `-- --amount <TEL>` to add what the faucet, bots and gift wallet will get.
+12. `npm run launch:keygen`, then copy the new files to offline storage. To keep the faucet, the gift wallet and the house bots as they are (their balances, and the bots' accounts, names and bot label on the site), copy `faucet.key`, `gifts.key` and every `bot-N.key` from `adiri-old` into a new `adiri` folder before this command: it then makes the four role keys only. In that case drain only the bots in step 9 (`--keys bots`, without `--admin-stopped`), fund only the bots in step 15, and leave `ADMIN_GIFT_KEY` as it is in step 17. The move of 2026-12-25 was done this way.
+13. `npm run launch:fund-operator`. Without `--amount` it sends what a deployment needs (the relayer's start, the compliance signer's gas and a reserve: 0.072 test TEL with the config of 2026-12-25). `-- --amount <TEL>` replaces that figure and does not add to it, so name the whole sum: the deployment's need plus what the faucet, bots and gift wallet will get.
 14. `npm run launch:deploy -- --again`. It creates every table of `infra/launch/adiri.json` and writes the new record. The old record is kept beside it as `deployment.adiri.<block>.json`. Commit both.
 15. `npm run launch:fund-faucet -- --amount <TEL>`, `npm run launch:fund-bots -- --amount <TEL>` and, when the dashboard gives chips, `npm run launch:fund-gifts -- --amount <TEL>`.
 16. `npm run launch:env -- --out <server file> --bots-out <bots file> --api-origin https://api.telcoinpoker.com --web-origin https://telcoinpoker.com`

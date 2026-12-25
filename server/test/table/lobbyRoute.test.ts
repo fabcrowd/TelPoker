@@ -116,6 +116,7 @@ describe("GET /api/tables", () => {
         handFee: "1",
         maxSeats: config.maxSeats,
         houseBots: 0,
+        botsMax: 0,
         seats: [{ seat: 2, username: "alice", country: "US", stack: "1000", bot: false, portrait: null }],
         status: "idle",
         handInPlay: false,
@@ -126,6 +127,14 @@ describe("GET /api/tables", () => {
       },
     ]);
     expect(raw).not.toMatch(/0x/);
+  });
+
+  it("tells the table's house bots apart from the bots that join when a person sits", async () => {
+    const { s, read } = await start([{ seat: 2, stack: 1_000n }]);
+    const state = s.loop.state.bind(s.loop);
+    s.loop.state = () => ({ ...state(), houseBots: 2, bots: { max: 5, wanted: 2, seats: [] } });
+    const { tables } = await read();
+    expect(tables[0]).toMatchObject({ houseBots: 2, botsMax: 5 });
   });
 
   it("names the seats that are held or being bought, never a seated one, and no address", async () => {
@@ -146,6 +155,14 @@ describe("GET /api/tables", () => {
       { seat: 1, username: "erin" },
     ]);
     expect(raw).not.toMatch(/0x/);
+  });
+
+  it("counts a seat kept for a bot as held, with no name, and never a seat that is taken", async () => {
+    const { s, read } = await start([{ seat: 2, stack: 1_000n }]);
+    const state = s.loop.state.bind(s.loop);
+    s.loop.state = () => ({ ...state(), houseBots: 2, bots: { max: 5, wanted: 2, seats: [5, 2] } });
+    const { tables } = await read();
+    expect(tables[0]?.held).toEqual([{ seat: 5, username: "" }]);
   });
 
   it("names the claimed seats by their number only", async () => {

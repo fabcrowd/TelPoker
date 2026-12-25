@@ -16,7 +16,7 @@ export interface Voter {
 /** What a motion is about, in the words the page needs. */
 export interface MotionFacts {
   motion: Motion;
-  /** The bot to remove; null for the blinds. */
+  /** The bot to remove; null for the blinds and for bringing a bot in. */
   bot: Voter | null;
 }
 
@@ -33,7 +33,8 @@ export interface TableVotesDeps {
   now: () => number;
   /** Something the page shows changed. */
   changed: () => void;
-  passed: (facts: MotionFacts) => void;
+  /** False when the table could not carry the motion out any more: the vote is then shown as not passed. */
+  passed: (facts: MotionFacts) => boolean | void;
 }
 
 const lower = (a: string): string => a.toLowerCase();
@@ -133,9 +134,10 @@ export class TableVotes {
     if (vote === null) return;
     this.cancel();
     const { motion, bot } = vote;
-    this.#last = { id: vote.id, motion, bot: bot?.username ?? null, passed, endedAtMs: this.deps.now() };
-    if (passed) this.deps.passed({ motion, bot });
-    else this.#failedAt.set(vote.starter, this.deps.now());
+    const done = passed && this.deps.passed({ motion, bot }) !== false;
+    this.#last = { id: vote.id, motion, bot: bot?.username ?? null, passed: done, endedAtMs: this.deps.now() };
+    // The wait is for a vote the players turned down, not for one that came too late.
+    if (!passed) this.#failedAt.set(vote.starter, this.deps.now());
     this.deps.changed();
   }
 

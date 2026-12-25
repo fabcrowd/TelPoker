@@ -1,13 +1,15 @@
 // How a house bot plays its cards. Pure: its own two cards, the public table state and a random source in, one move out.
-// Before the flop it plays a hand chart; everywhere it weighs a call by its share of the pot, estimated by dealing out
-// the unknown cards, against the price. What opponents have done narrows the hands they are dealt in that estimate.
-import { rank7, rankOf, suitOf, type HandActionView, type PublicHandView, type PublicSeatView, type PublicTableState } from "@telcoinpoker/shared";
+// Before the flop it plays a hand chart by position (preflop.ts); after it, what it holds and its share of the pot,
+// estimated by dealing out the unknown cards, against the price (postflop.ts). What opponents have done narrows the
+// hands they are dealt in that estimate. Each bot has a personality (persona.ts).
+import { rank7, rankOf, suitOf, type HandActionView, type PublicTableState } from "@telcoinpoker/shared";
+import { PERSONAS, type Persona } from "./persona.js";
+import { afterFlop } from "./postflop.js";
+import { beforeFlop } from "./preflop.js";
+import { CHECK, FOLD, least, type Move, type Spot, type StreetAction } from "./spot.js";
+import type { TurnInfo } from "./timing.js";
 
-export interface Move {
-  /** 0 fold, 1 check, 2 call, 3 raise-to. */
-  action: 0 | 1 | 2 | 3;
-  amount: bigint;
-}
+export type { Move } from "./spot.js";
 
 /** What the bot assumes of an opponent's cards. */
 export interface OpponentRead {
@@ -24,12 +26,6 @@ const TRIALS = 500;
 /** Draws from an opponent's range before any two cards are taken. */
 const MAX_REDRAWS = 60;
 
-/** Share of starting hands opened, by opponents still in the hand (one, two, ...); the last entry holds for more. */
-const OPEN_RANGE = [0.6, 0.42, 0.34, 0.27, 0.2] as const;
-/** Share of starting hands that raise again, by the raises already made (one, two, more). */
-const RERAISE_RANGE = [0.07, 0.03, 0.015] as const;
-/** A raise over a raise before the flop goes to this many times the price. */
-const RERAISE_FACTOR = 3n;
 const RANGE_LIMP = 0.8;
 const RANGE_CALLED_RAISE = 0.5;
 const RANGE_RAISED = 0.4;
@@ -39,20 +35,7 @@ const RANGE_BIG_COMMITMENT = 0.2;
 const BIG_COMMITMENT_BB = 12n;
 const MAX_STRENGTH = 4;
 
-/** Share of the pot needed above the price of a call while more bets can follow; none when the call ends the betting. */
-const CALL_MARGIN = 0.04;
-/** A value bet needs a fair share of the pot plus this part of the rest; a raise over a bet needs more. */
-const BET_EDGE = 0.3;
-const RAISE_EDGE = 0.55;
-const BLUFF_ODDS = 0.12;
-/** Bet sizes in percent of the pot. */
-const VALUE_BET_PERCENT = 66n;
-const BLUFF_BET_PERCENT = 50n;
-/** A raise that would commit this percentage of what the bot has left is made all-in. */
-const COMMIT_PERCENT = 70n;
-
 const sum = (values: readonly bigint[]): bigint => values.reduce((a, b) => a + b, 0n);
-const least = (a: bigint, b: bigint): bigint => (a < b ? a : b);
 
 /** Chen's score of a starting hand; higher is better. */
 export function chenScore(a: number, b: number): number {
@@ -155,13 +138,6 @@ export function equity(hole: readonly [number, number], board: readonly number[]
   return won / trials;
 }
 
-interface StreetAction extends HandActionView {
-  /** It set a higher price for the others, whatever its label: an all-in may be a call. */
-  raised: boolean;
-  /** It put in at least as much as the pot held before it. */
-  potSize: boolean;
-}
-
 function readActions(actions: readonly HandActionView[], bigBlind: bigint): StreetAction[] {
   // The price before the flop is the big blind, even when a short stack posted less.
   const price = new Map<number, bigint>([[0, bigBlind]]);
@@ -196,97 +172,53 @@ export function readOpponent(seat: number, actions: readonly HandActionView[], b
   return { range, strength: Math.min(1 + bets.length + bets.filter((a) => a.potSize).length, MAX_STRENGTH) };
 }
 
-interface Spot {
-  state: PublicTableState;
-  hand: PublicHandView;
-  me: PublicSeatView;
-  opponents: PublicSeatView[];
-  bigBlind: bigint;
-  /** What a call costs; 0 when a check is free. */
-  owed: bigint;
-  /** The chips the bot can win with a call, without what others bet beyond its stack. */
-  pot: bigint;
-  legal: NonNullable<PublicHandView["turn"]>["legal"];
-}
-
-const FOLD: Move = { action: 0, amount: 0n };
-const CHECK: Move = { action: 1, amount: 0n };
-const CALL: Move = { action: 2, amount: 0n };
-
-/** A raise to `target`, kept inside the legal bounds; null when raising is not allowed or nobody is left to answer it. */
-function raiseTo(s: Spot, target: bigint): Move | null {
-  const { raiseMin, raiseMax } = s.legal;
-  if (raiseMin === null || raiseMax === null || s.opponents.every((o) => o.allIn)) return null;
-  const min = BigInt(raiseMin);
-  const max = BigInt(raiseMax);
-  // Whole small blinds, as a player would bet.
-  const unit = BigInt(s.state.rules.smallBlind);
-  let to = target - (target % unit);
-  if (to < min) to = min;
-  const street = BigInt(s.me.streetBet);
-  if ((to - street) * 100n >= (max - street) * COMMIT_PERCENT) to = max;
-  return { action: 3, amount: least(to, max) };
-}
-
-/** A bet or raise of `percent` of the pot as it stands after a call. */
-const potSized = (s: Spot, percent: bigint): Move | null => raiseTo(s, BigInt(s.hand.betToMatch) + ((s.pot + s.owed) * percent) / 100n);
-
-/** The share of the final pot the bot pays with a call: what it must win on average to break even. */
-const priceOf = (s: Spot): number => Number((s.owed * 1_000_000n) / (s.pot + s.owed)) / 1_000_000;
-
-function callOrFold(s: Spot, share: number): Move {
-  if (s.legal.check) return CHECK;
-  const closesBetting = s.owed >= BigInt(s.me.stack) || s.opponents.every((o) => o.allIn);
-  return share >= priceOf(s) + (closesBetting ? 0 : CALL_MARGIN) ? CALL : FOLD;
-}
-
-function beforeFlop(s: Spot, hole: readonly [number, number], share: () => number): Move {
-  const place = handPercentile(...hole);
-  const actions = readActions(s.hand.actions ?? [], s.bigBlind);
-  const raises = actions.filter((a) => a.raised).length;
-  if (raises === 0) {
-    const open = OPEN_RANGE[Math.min(s.opponents.length, OPEN_RANGE.length) - 1] as number;
-    const limpers = BigInt(actions.filter((a) => a.kind === "call").length);
-    // The big blind is already in for free, so it raises only its better hands.
-    const wanted = s.legal.check ? open / 2 : open;
-    const opened = place < wanted ? raiseTo(s, (s.bigBlind * 5n) / 2n + limpers * s.bigBlind) : null;
-    return opened ?? callOrFold(s, share());
-  }
-  const again = raiseTo(s, BigInt(s.hand.betToMatch) * RERAISE_FACTOR);
-  // A raise that is all-in, or big, plays for the whole stack: it takes the hands of one raise more.
-  const committing = again !== null && (again.amount === BigInt(s.legal.raiseMax as string) || again.amount >= 2n * BIG_COMMITMENT_BB * s.bigBlind);
-  const range = RERAISE_RANGE[Math.min(raises + (committing ? 1 : 0), RERAISE_RANGE.length) - 1] as number;
-  return again !== null && place < range ? again : callOrFold(s, share());
-}
-
-function afterFlop(s: Spot, share: number, rng: () => number): Move {
-  const fair = 1 / (s.opponents.length + 1);
-  const edge = fair + (1 - fair) * (s.legal.check ? BET_EDGE : RAISE_EDGE);
-  if (share >= edge) return potSized(s, VALUE_BET_PERCENT) ?? callOrFold(s, share);
-  const mayBluff = s.legal.check && s.opponents.length === 1 && share < fair;
-  if (mayBluff && rng() < BLUFF_ODDS) {
-    const bluff = potSized(s, BLUFF_BET_PERCENT);
-    // Never all its chips on a bluff.
-    return bluff !== null && bluff.amount < BigInt(s.legal.raiseMax as string) ? bluff : CHECK;
-  }
-  return callOrFold(s, share);
-}
-
-/** The bot's move at its turn. Without its cards (they never arrived) it risks nothing: a check when free, else a fold. */
-export function chooseMove(state: PublicTableState, seat: number, hole: readonly [number, number] | null, rng: () => number, trials = TRIALS): Move {
+/**
+ * The bot's move at its turn and how hard it was, for the wait before it. Without its cards (they never arrived) it
+ * risks nothing: a check when free, else a fold.
+ */
+export function chooseTurn(
+  state: PublicTableState,
+  seat: number,
+  hole: readonly [number, number] | null,
+  rng: () => number,
+  trials = TRIALS,
+  persona: Persona = PERSONAS.tag,
+): { move: Move; turn: TurnInfo } {
   const { hand } = state;
   const me = state.seats.find((s) => s.seat === seat);
   if (!hand?.turn || hand.turn.seat !== seat || me === undefined) throw new Error("it is not this seat's turn");
   const { legal } = hand.turn;
-  if (hole === null) return legal.check ? CHECK : FOLD;
 
   const bigBlind = BigInt(state.rules.bigBlind);
   const opponents = state.seats.filter((s) => s.seat !== seat && s.inHand && !s.folded);
   const owed = BigInt(legal.call ?? "0");
   const reach = BigInt(me.committed) + owed;
   const pot = sum(state.seats.map((s) => least(BigInt(s.committed), reach)));
-  const spot: Spot = { state, hand, me, opponents, bigBlind, owed, pot, legal };
+  const stack = BigInt(me.stack);
+  const ofStack = (chips: bigint): number => (stack > 0n ? Math.min(1, Number((chips * 1_000_000n) / stack) / 1_000_000) : 1);
+  const street = (hand.board.length === 0 ? 0 : hand.board.length - 2) as TurnInfo["street"];
+  const turn = (move: Move, closeness: number): { move: Move; turn: TurnInfo } => {
+    const paid = move.action === 3 ? move.amount - BigInt(me.streetBet) : move.action === 1 ? 0n : owed;
+    return { move, turn: { action: move.action, street, closeness, atRisk: ofStack(paid), potShare: ofStack(pot) } };
+  };
+  if (hole === null) return turn(legal.check ? CHECK : FOLD, 0);
+
+  const actions = readActions(hand.actions ?? [], bigBlind);
+  const spot: Spot = { state, hand, me, opponents, actions, bigBlind, owed, pot, legal, persona, rng };
   const reads = opponents.map((o) => readOpponent(o.seat, hand.actions ?? [], bigBlind));
   const share = (): number => equity(hole, hand.board, reads, rng, trials);
-  return hand.board.length === 0 ? beforeFlop(spot, hole, share) : afterFlop(spot, share(), rng);
+  const { move, closeness } = street === 0 ? beforeFlop(spot, hole, share) : afterFlop(spot, hole, share());
+  return turn(move, closeness);
+}
+
+/** The bot's move at its turn. */
+export function chooseMove(
+  state: PublicTableState,
+  seat: number,
+  hole: readonly [number, number] | null,
+  rng: () => number,
+  trials = TRIALS,
+  persona: Persona = PERSONAS.tag,
+): Move {
+  return chooseTurn(state, seat, hole, rng, trials, persona).move;
 }

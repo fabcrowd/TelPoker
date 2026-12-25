@@ -7,7 +7,7 @@ import { addNetwork, claim, listTables, noWallet, signIn, signInAddsNetwork } fr
 import { straightToTable, type StraightProof } from "./straightSteps.js";
 import { botTable, cashOut, quietTable, shootResult, type TableShots } from "./playSteps.js";
 
-/** Hands that must settle with the newcomer acting at the table with several bots, and heads-up. */
+/** Hands that must settle with the newcomer acting at the first bot table, and heads-up after the votes there. */
 const FULL_HANDS = 3;
 const HEADS_UP_HANDS = 1;
 /** The newcomer deposits this many buy-ins, but never more than 3/5 of the claim: the rest pays its gas. */
@@ -16,22 +16,28 @@ const DEPOSIT_BUY_INS = 8n;
 export interface PickedTables {
   /** No bots, the smallest buy-in. */
   quiet: TableInfo;
-  /** The table with the most bots. */
+  /** The bot table with the smallest buy-in, the first of them by id. */
   bots: TableInfo;
-  /** A two-seat table with a bot. */
-  headsUp: TableInfo;
+  /** The next bot table that keeps one seat for a person: votes fill it. Null when a running site has none. */
+  filled: TableInfo | null;
+  /** No bots, the dearest buy-in: the second newcomer goes straight to it. */
+  straight: TableInfo;
 }
 
+const byBuyIn = (a: TableInfo, b: TableInfo): number => (a.minBuyIn < b.minBuyIn ? -1 : a.minBuyIn > b.minBuyIn ? 1 : a.id - b.id);
+
 export function pickTables(tables: readonly TableInfo[]): PickedTables {
-  const quiet = [...tables].filter((t) => t.houseBots === 0).sort((a, b) => (a.minBuyIn < b.minBuyIn ? -1 : a.minBuyIn > b.minBuyIn ? 1 : 0))[0];
-  const headsUp = tables.find((t) => t.maxSeats === 2 && t.houseBots > 0);
-  const bots = [...tables].filter((t) => t !== headsUp && t.houseBots > 0).sort((a, b) => b.houseBots - a.houseBots)[0];
-  if (quiet === undefined || headsUp === undefined || bots === undefined) throw new Error("the run needs a table without bots, a two-seat table with a bot and another table with bots");
-  return { quiet, bots, headsUp };
+  const without = tables.filter((t) => t.houseBots === 0).sort(byBuyIn);
+  const withBots = tables.filter((t) => t.houseBots > 0).sort(byBuyIn);
+  const [quiet, straight, bots] = [without[0], without[without.length - 1], withBots[0]];
+  if (quiet === undefined || straight === undefined || bots === undefined) throw new Error("the run needs a table without bots and a table with bots");
+  const filled = withBots.find((t) => t !== bots && t.houseBots === t.maxSeats - 1) ?? null;
+  return { quiet, bots, filled, straight };
 }
 
 export function depositFor(picked: PickedTables, claimWei: bigint): bigint {
-  const largest = [picked.quiet, picked.bots, picked.headsUp].reduce((max, t) => (t.minBuyIn > max ? t.minBuyIn : max), 0n);
+  const played = [picked.quiet, picked.bots, ...(picked.filled === null ? [] : [picked.filled])];
+  const largest = played.reduce((max, t) => (t.minBuyIn > max ? t.minBuyIn : max), 0n);
   const wanted = largest * DEPOSIT_BUY_INS;
   const cap = (claimWei * 3n) / 5n;
   const deposit = wanted < cap ? wanted : cap;
@@ -39,7 +45,7 @@ export function depositFor(picked: PickedTables, claimWei: bigint): bigint {
   return deposit;
 }
 
-/** A desktop page and a phone page that watch the table with bots: they are measured with the newcomer's own page. */
+/** A desktop page and a phone page that watch the first table with bots: they are measured with the newcomer's own page. */
 async function openWatchers(ctx: Ctx, table: TableInfo): Promise<void> {
   const spectator = await openPage(ctx.browser, ctx.mode, { viewport: { width: 1280, height: 1100 } });
   const phone = await openPage(ctx.browser, ctx.mode, PHONE_CONTEXT, true);
@@ -49,13 +55,13 @@ async function openWatchers(ctx: Ctx, table: TableInfo): Promise<void> {
 
 const BOTS_SHOTS: TableShots = {
   turn: async (ctx) => {
-    await ctx.shot("09-table2-bots-hand-desktop", ctx.newcomer.page);
+    await ctx.shot("09-bots-hand-desktop", ctx.newcomer.page);
     const phone = ctx.layout.tablePages.find((p) => p.name.startsWith("phone"));
-    if (phone !== undefined) await ctx.shot("09-table2-bots-hand-phone", phone.page);
+    if (phone !== undefined) await ctx.shot("09-bots-hand-phone", phone.page);
   },
-  result: (ctx) => shootResult(ctx, "10-table2-hand-result"),
+  result: (ctx) => shootResult(ctx, "10-hand-result"),
 };
-const HEADS_UP_SHOTS: TableShots = { turn: (ctx) => ctx.shot("11-table3-heads-up", ctx.newcomer.page) };
+const HEADS_UP_SHOTS: TableShots = { turn: (ctx) => ctx.shot("11-heads-up", ctx.newcomer.page) };
 
 const NEEDED = ["lobby desktop", "lobby phone", "table newcomer-1440x900", "table spectator-1280x1100", "table phone-390x844"];
 
@@ -68,15 +74,18 @@ export async function runSteps(ctx: Ctx): Promise<{ faucet: Address; claimHash: 
   await signIn(ctx);
   const claimed = await claim(ctx);
   await listTables(ctx);
-  // The dearest table: the claim has to be enough for it. Not on a running site, where a second claim would use up the network's cap.
-  const dearest = ctx.tables.reduce((a, t) => (t.minBuyIn > a.minBuyIn ? t : a));
-  const straight = ctx.mode === "fork" && !ctx.failAfterSit ? await straightToTable(ctx, dearest) : null;
+  // The dearest players-only table: the claim has to be enough for it, and no bot starts a hand the second newcomer would
+  // have to sit through. Not on a running site, where a second claim would use up the network's cap.
+  const straight = ctx.mode === "fork" && !ctx.failAfterSit ? await straightToTable(ctx, picked.straight) : null;
   await quietTable(ctx, picked.quiet, depositFor(picked, ctx.claimWei));
   await openWatchers(ctx, picked.bots);
-  await botTable(ctx, picked.bots, FULL_HANDS, { number: 7, measure: true, shots: BOTS_SHOTS, votes: ctx.mode === "fork" });
-  await botTable(ctx, picked.headsUp, HEADS_UP_HANDS, { number: 8, measure: false, shots: HEADS_UP_SHOTS });
+  const votes = ctx.mode === "fork" ? { votes: { hands: HEADS_UP_HANDS, shots: HEADS_UP_SHOTS } } : {};
+  await botTable(ctx, picked.bots, FULL_HANDS, { number: 7, measure: true, shots: BOTS_SHOTS, ...votes });
   // It needs the second wallet's lobby balance from step 5b.
-  if (straight !== null) await claimSeatStep(ctx, picked.headsUp);
+  if (straight !== null) {
+    if (picked.filled === null) throw new Error("the run needs a second bot table for the votes to fill");
+    await claimSeatStep(ctx, picked.filled);
+  }
   await cashOut(ctx, picked.bots);
   for (const line of ctx.layout.report()) ctx.print(line);
   const needed = straight === null ? NEEDED : [...NEEDED, "table straight-phone-390x844", ...CLAIM_PAGES.map((name) => `table ${name}`), ...CLAIM_PAGES.map((name) => `lobby ${name}`)];

@@ -7,7 +7,7 @@ import type { PublicTableState, SeatClaimView, SeatHoldView } from "@telcoinpoke
 export function takeableSeats(state: PublicTableState | null, heldForOthers: readonly number[]): number[] {
   const claims = state?.claims;
   if (state === null || claims === undefined) return [];
-  const free = (i: number): boolean => !state.seats.some((s) => s.seat === i) && !state.pending.some((p) => p.kind === "buyIn" && p.seat === i) && !heldForOthers.includes(i);
+  const free = (i: number): boolean => !state.seats.some((s) => s.seat === i) && !state.pending.some((p) => p.kind === "buyIn" && p.seat === i) && !heldForOthers.includes(i) && !state.bots?.seats.includes(i);
   if (Array.from({ length: state.rules.maxSeats }, (_, i) => i).some(free)) return [];
   return state.seats.filter((s) => s.bot && !claims.some((c) => c.seat === s.seat)).map((s) => s.seat);
 }

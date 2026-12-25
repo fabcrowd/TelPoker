@@ -2,6 +2,48 @@
   "network": "adiri",
   "tables": [
     {
+      "smallBlindWei": "5000000000000",
+      "bigBlindWei": "10000000000000",
+      "minBuyInWei": "200000000000000",
+      "maxBuyInWei": "1000000000000000",
+      "maxSeats": 6,
+      "rakeBps": 500,
+      "rakeCapWei": "20000000000000",
+      "actTimeoutSeconds": 45,
+      "seedTimeoutSeconds": 45,
+      "settleTimeoutSeconds": 60,
+      "handFeeWei": "100000000000",
+      "houseBots": 5
+    },
+    {
+      "smallBlindWei": "5000000000000",
+      "bigBlindWei": "10000000000000",
+      "minBuyInWei": "200000000000000",
+      "maxBuyInWei": "1000000000000000",
+      "maxSeats": 6,
+      "rakeBps": 500,
+      "rakeCapWei": "20000000000000",
+      "actTimeoutSeconds": 45,
+      "seedTimeoutSeconds": 45,
+      "settleTimeoutSeconds": 60,
+      "handFeeWei": "100000000000",
+      "houseBots": 5
+    },
+    {
+      "smallBlindWei": "50000000000000",
+      "bigBlindWei": "100000000000000",
+      "minBuyInWei": "2000000000000000",
+      "maxBuyInWei": "10000000000000000",
+      "maxSeats": 6,
+      "rakeBps": 500,
+      "rakeCapWei": "200000000000000",
+      "actTimeoutSeconds": 45,
+      "seedTimeoutSeconds": 45,
+      "settleTimeoutSeconds": 60,
+      "handFeeWei": "1000000000000",
+      "houseBots": 5
+    },
+    {
       "smallBlindWei": "500000000000000",
       "bigBlindWei": "1000000000000000",
       "minBuyInWei": "20000000000000000",
@@ -12,35 +54,8 @@
       "actTimeoutSeconds": 45,
       "seedTimeoutSeconds": 45,
       "settleTimeoutSeconds": 60,
-      "handFeeWei": "10000000000000"
-    },
-    {
-      "smallBlindWei": "5000000000000",
-      "bigBlindWei": "10000000000000",
-      "minBuyInWei": "200000000000000",
-      "maxBuyInWei": "1000000000000000",
-      "maxSeats": 6,
-      "rakeBps": 500,
-      "rakeCapWei": "20000000000000",
-      "actTimeoutSeconds": 45,
-      "seedTimeoutSeconds": 45,
-      "settleTimeoutSeconds": 60,
-      "handFeeWei": "100000000000",
-      "houseBots": 2
-    },
-    {
-      "smallBlindWei": "5000000000000",
-      "bigBlindWei": "10000000000000",
-      "minBuyInWei": "200000000000000",
-      "maxBuyInWei": "1000000000000000",
-      "maxSeats": 2,
-      "rakeBps": 500,
-      "rakeCapWei": "20000000000000",
-      "actTimeoutSeconds": 45,
-      "seedTimeoutSeconds": 45,
-      "settleTimeoutSeconds": 60,
-      "handFeeWei": "100000000000",
-      "houseBots": 1
+      "handFeeWei": "10000000000000",
+      "houseBots": 5
     },
     {
       "smallBlindWei": "5000000000000",
@@ -54,6 +69,45 @@
       "seedTimeoutSeconds": 45,
       "settleTimeoutSeconds": 60,
       "handFeeWei": "100000000000"
+    },
+    {
+      "smallBlindWei": "5000000000000",
+      "bigBlindWei": "10000000000000",
+      "minBuyInWei": "200000000000000",
+      "maxBuyInWei": "1000000000000000",
+      "maxSeats": 6,
+      "rakeBps": 500,
+      "rakeCapWei": "20000000000000",
+      "actTimeoutSeconds": 45,
+      "seedTimeoutSeconds": 45,
+      "settleTimeoutSeconds": 60,
+      "handFeeWei": "100000000000"
+    },
+    {
+      "smallBlindWei": "50000000000000",
+      "bigBlindWei": "100000000000000",
+      "minBuyInWei": "2000000000000000",
+      "maxBuyInWei": "10000000000000000",
+      "maxSeats": 6,
+      "rakeBps": 500,
+      "rakeCapWei": "200000000000000",
+      "actTimeoutSeconds": 45,
+      "seedTimeoutSeconds": 45,
+      "settleTimeoutSeconds": 60,
+      "handFeeWei": "1000000000000"
+    },
+    {
+      "smallBlindWei": "500000000000000",
+      "bigBlindWei": "1000000000000000",
+      "minBuyInWei": "20000000000000000",
+      "maxBuyInWei": "100000000000000000",
+      "maxSeats": 6,
+      "rakeBps": 500,
+      "rakeCapWei": "2000000000000000",
+      "actTimeoutSeconds": 45,
+      "seedTimeoutSeconds": 45,
+      "settleTimeoutSeconds": 60,
+      "handFeeWei": "10000000000000"
     }
   ],
   "funding": {

@@ -33,7 +33,7 @@ describe("the web app in the stack", () => {
   it("builds with public values only, which the workflow reads from one file", () => {
     expect(file("infra/Dockerfile.server")).not.toMatch(/^(ARG|ENV) .*(SECRET|KEY|PASSWORD)/m);
     const values = file("infra/launch/web.env").split("\n").filter((line) => line !== "" && !line.startsWith("#"));
-    expect(values).toEqual(["NEXT_PUBLIC_API_ORIGIN=https://api.telcoinpoker.com", "NEXT_PUBLIC_SITE_ORIGIN=https://telcoinpoker.com", "NEXT_PUBLIC_EARLIER_VAULTS=0xD1180bD22f568175314C30c41d8dCb9EF0AEA6F2"]);
+    expect(values).toEqual(["NEXT_PUBLIC_API_ORIGIN=https://api.telcoinpoker.com", "NEXT_PUBLIC_SITE_ORIGIN=https://telcoinpoker.com", "NEXT_PUBLIC_EARLIER_VAULTS=0xD1180bD22f568175314C30c41d8dCb9EF0AEA6F2,0x83b673507CFB60cE5C10FC4C812b12707a3d9225"]);
     const workflow = file(".github/workflows/server-image.yml");
     expect(workflow).toContain("grep '^NEXT_PUBLIC_' infra/launch/web.env");
     expect(workflow).toContain("- web/**\n");

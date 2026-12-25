@@ -3,10 +3,17 @@ import { EMPTY_VALUE } from "../format";
 import { exactText, telText } from "../table/amounts";
 import { displayUnit, showsChips } from "../unit";
 
+export type TableKind = "all" | "bots" | "people";
+
 export interface LobbyFilter {
   hideFull: boolean;
   search: string;
+  /** Absent means all tables. */
+  kind?: TableKind;
 }
+
+/** The table supports house bots. A server that sends no `botsMax` only says how many join. */
+export const hasBots = (table: LobbyTableView): boolean => (table.botsMax ?? table.houseBots) > 0;
 
 /** A halted or stopped table takes no buy-in. */
 export const isOpen = (table: LobbyTableView): boolean => table.status !== "halted" && table.status !== "stopped";
@@ -27,9 +34,11 @@ export function botSeatsToTake(table: LobbyTableView): number {
 
 export const botSeatsText = (n: number): string => `Full · ${n} bot ${n === 1 ? "seat" : "seats"} you can take`;
 
-export function filterTables(tables: readonly LobbyTableView[], { hideFull, search }: LobbyFilter, username: string | null = null): LobbyTableView[] {
+export function filterTables(tables: readonly LobbyTableView[], { hideFull, search, kind = "all" }: LobbyFilter, username: string | null = null): LobbyTableView[] {
   const wanted = search.trim().toLowerCase();
-  return tables.filter((t) => !(hideFull && isFull(t) && botSeatsToTake(t) === 0 && !hasSeatFor(t, username)) && t.name.toLowerCase().includes(wanted));
+  return tables.filter(
+    (t) => !(hideFull && isFull(t) && botSeatsToTake(t) === 0 && !hasSeatFor(t, username)) && (kind === "all" || hasBots(t) === (kind === "bots")) && t.name.toLowerCase().includes(wanted),
+  );
 }
 
 export function mySeat(table: LobbyTableView, username: string | null): LobbySeatView | null {

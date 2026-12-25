@@ -1,14 +1,23 @@
 // The bot process plays the cards the server sent it: everything outside the bot is replaced, the strategy is real.
-import type { ServerMessage } from "@telcoinpoker/shared";
-import { generatePrivateKey } from "viem/accounts";
+import { mulberry, type PublicTableState, type ServerMessage } from "@telcoinpoker/shared";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChannelConfig } from "../../src/bot/channel";
-import { createHouseBot } from "../../src/bot/bot";
+import { createHouseBot, type Roster } from "../../src/bot/bot";
 import { parseBotEnv, type BotSpec } from "../../src/bot/env";
 import { createLogger } from "../../src/bot/log";
+import { PERSONAS, personaFor } from "../../src/bot/persona";
+import { chooseTurn } from "../../src/bot/strategy";
+import { thinkTime } from "../../src/bot/timing";
 import { Table } from "./handTable";
 
-const wire = vi.hoisted(() => ({ receive: null as null | ((m: unknown) => void), sent: [] as { type: string; action?: number }[], end: () => undefined as void }));
+const wire = vi.hoisted(() => ({
+  receive: null as null | ((m: unknown) => void),
+  sent: [] as { type: string; action?: number; seat?: number }[],
+  end: () => undefined as void,
+  /** The receiver of each connection, in the order they were opened. */
+  all: [] as ((m: unknown) => void)[],
+}));
 
 /** The bot's wallet, and the order of what it does with it and with the channel. */
 const purse = vi.hoisted(() => {
@@ -19,6 +28,10 @@ const purse = vi.hoisted(() => {
     expiry: 0n,
     calls: [] as string[],
     deposit: async (): Promise<void> => undefined,
+    /** Stands before every read of the lobby balance. */
+    read: async (): Promise<void> => undefined,
+    /** Usernames handed out in the order the bots sign in; "p0" after that. */
+    names: [] as string[],
   });
   return { ...fresh(), session: "", reset() { Object.assign(this, fresh()); } };
 });
@@ -26,6 +39,7 @@ const purse = vi.hoisted(() => {
 vi.mock("../../src/bot/channel", () => ({
   openChannel: (config: ChannelConfig) => {
     wire.receive = config.onMessage as (m: unknown) => void;
+    wire.all.push(wire.receive);
     purse.calls.push("open");
     const send = (m: { type: string }): void => {
       purse.calls.push(m.type);
@@ -47,7 +61,7 @@ vi.mock("../../src/bot/signer", async (importOriginal) => {
 });
 vi.mock("../../src/bot/api", () => ({
   BotApi: class {
-    ensureProfile = async () => "p0";
+    ensureProfile = async () => purse.names.shift() ?? "p0";
     table = async () => ({ minBuyIn: "2000", maxBuyIn: "10000" });
   },
 }));
@@ -64,7 +78,10 @@ vi.mock("../../src/bot/wallet", () => {
   };
   return {
     createBotWallet: () => ({
-      lobbyBalance: async () => purse.lobby, balance: async () => purse.balance, gasReserve: async () => 0n,
+      lobbyBalance: async () => {
+        await purse.read();
+        return purse.lobby;
+      }, balance: async () => purse.balance, gasReserve: async () => 0n,
       sessionKey: async () => ({ key: purse.key, expiry: purse.expiry }),
       authorize: async (key: string, expiry: bigint) => {
         purse.calls.push("authorize");
@@ -354,6 +371,173 @@ describe("a bot that connects with a low lobby balance", () => {
   });
 });
 
+const botEnv = (count: number) =>
+  parseBotEnv({
+    HOUSE_BOT_KEYS: `1:${Array.from({ length: count }, () => generatePrivateKey()).join(",")}`,
+    TELCOIN_NETWORK: "adiri", BOT_API_ORIGIN: "http://127.0.0.1:1", BOT_WEB_ORIGIN: "http://127.0.0.1:2",
+    HAND_LEDGER_ADDRESS: "0x00000000000000000000000000000000000000a1", PLAYER_VAULT_ADDRESS: "0x00000000000000000000000000000000000000a2",
+  });
+
+describe("the bots of one table", () => {
+  const names = ["bot_ada", "bot_lin"];
+
+  /** Two bots of one process, both connected. `send[i]` delivers a state to bot i alone. */
+  async function pair() {
+    wire.receive = null;
+    wire.sent.length = 0;
+    wire.all.length = 0;
+    purse.names = [...names];
+    const env = botEnv(2);
+    const botNames = new Set<string>();
+    const roster: Roster = new Set();
+    const logs: string[] = [];
+    const bots = env.bots.map((spec, index) =>
+      createHouseBot({ env, spec, index, botNames, roster, log: createLogger((l) => logs.push(l)), options: { tickMs: 20 } }),
+    );
+    // One after the other, so that the names and the receivers are in the bots' order.
+    for (const [i, bot] of bots.entries()) {
+      bot.start();
+      await vi.waitFor(() => expect(wire.all).toHaveLength(i + 1));
+    }
+    const base = new Table([6_000n, 6_000n], [0, 1, 2, 3, 4]).view();
+    const visitor = { ...base.seats[0]!, seat: 0, username: "alice", bot: false, inHand: false };
+    const table: PublicTableState = { ...base, hand: null, rules: { ...base.rules, maxSeats: 6 }, houseBots: 2, seats: [visitor], pending: [] };
+    const send = bots.map((_, i) => (state: PublicTableState) => wire.all[i]!({ type: "state", state }));
+    stop = async () => {
+      for (const [i] of bots.entries()) send[i]!({ ...table, seats: [] });
+      await Promise.all(bots.map((b) => b.stop()));
+    };
+    /** Holds every funding until released. */
+    const hold = (): (() => void) => {
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      purse.read = () => gate;
+      return release;
+    };
+    const funding = (): number => logs.filter((l) => l.includes("funding before sitting")).length;
+    const buyIns = () => wire.sent.filter((m) => m.type === "buyIn");
+    return { bots, table, send, hold, funding, buyIns, logs };
+  }
+  const wanted = (n: number, seats: number[] = []) => ({ max: 5, wanted: n, seats });
+  const pendingBuyIn = (username: string, seat: number) => ({ id: username, kind: "buyIn" as const, username, seat, amount: "6000", bot: true });
+
+  it("sit one at a time, the lowest first, although both have a free seat", async () => {
+    const { table, send, hold, funding, buyIns } = await pair();
+    const release = hold();
+    const state = { ...table, bots: wanted(2) };
+    send[0]!({ ...state, seats: [] });
+    send[1]!({ ...state, seats: [] });
+    // The higher bot hears of the visitor first and still waits for the lower one.
+    send[1]!(state);
+    await quiet();
+    expect(funding()).toBe(0);
+    send[0]!(state);
+    await quiet();
+    expect(funding()).toBe(1);
+    release();
+    await vi.waitFor(() => expect(buyIns()).toHaveLength(1));
+    const first = { ...state, pending: [pendingBuyIn("bot_ada", buyIns()[0]!.seat!)] };
+    send[0]!(first);
+    send[1]!(first);
+    await vi.waitFor(() => expect(buyIns()).toHaveLength(2));
+    expect(funding()).toBe(2);
+  });
+
+  it("do not exceed the number wanted", async () => {
+    const { table, send, buyIns } = await pair();
+    const state = { ...table, bots: wanted(1) };
+    send[0]!(state);
+    await vi.waitFor(() => expect(buyIns()).toHaveLength(1));
+    send[1]!({ ...state, pending: [pendingBuyIn("bot_ada", 1)] });
+    await quiet();
+    expect(buyIns()).toHaveLength(1);
+  });
+
+  it("do not wait for a lower one that is not connected to the table yet", async () => {
+    const { table, send, buyIns } = await pair();
+    send[1]!({ ...table, bots: wanted(2) });
+    await vi.waitFor(() => expect(buyIns()).toHaveLength(1));
+  });
+
+  it("do not wait for a lower one that was voted out", async () => {
+    const { table, send, buyIns } = await pair();
+    const votes = { open: null, last: null, blinds: "open" as const, nextBlinds: null, botsOut: ["bot_ada"] };
+    const state = { ...table, bots: wanted(2), votes };
+    send[0]!(state);
+    send[1]!(state);
+    await vi.waitFor(() => expect(buyIns()).toHaveLength(1));
+  });
+
+  it.each([
+    ["funding failed", async (): Promise<void> => {
+      throw new Error("the node did not answer");
+    }],
+    ["wallet cannot pay a buy-in", async (): Promise<void> => {
+      purse.lobby = 0n;
+    }],
+  ])("do not wait for a lower one whose %s", async (_name, broken) => {
+    const { table, send, buyIns, funding } = await pair();
+    let first = true;
+    purse.read = async () => {
+      if (!first) {
+        purse.lobby = 100_000n;
+        return;
+      }
+      first = false;
+      await broken();
+    };
+    const state = { ...table, bots: wanted(2) };
+    send[0]!(state);
+    await vi.waitFor(() => expect(funding()).toBe(1));
+    send[1]!(state);
+    await vi.waitFor(() => expect(buyIns()).toHaveLength(1));
+    expect(funding()).toBe(2);
+  });
+
+  it("do not wait for a lower one the server refused", async () => {
+    const { table, send, buyIns } = await pair();
+    const state = { ...table, bots: wanted(2) };
+    send[0]!(state);
+    await vi.waitFor(() => expect(buyIns()).toHaveLength(1));
+    wire.all[0]!(refusal());
+    send[1]!(state);
+    await vi.waitFor(() => expect(buyIns()).toHaveLength(2));
+  });
+
+  it("wait for one whose funding hangs only for a while", async () => {
+    const { table, send, hold, funding } = await pair();
+    hold();
+    const state = { ...table, bots: wanted(2) };
+    send[0]!(state);
+    await vi.waitFor(() => expect(funding()).toBe(1));
+    send[1]!(state);
+    await quiet();
+    expect(funding()).toBe(1);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now + 31_000);
+    send[1]!(state);
+    await vi.waitFor(() => expect(funding()).toBe(2));
+    clock.mockRestore();
+    purse.read = async () => undefined;
+  });
+
+  it("take a kept seat first", async () => {
+    const { table, send, buyIns } = await pair();
+    send[0]!({ ...table, bots: wanted(2, [4]) });
+    await vi.waitFor(() => expect(buyIns()).toHaveLength(1));
+    expect(buyIns()[0]!.seat).toBe(4);
+  });
+
+  it("each sit for itself against a server that states no number wanted", async () => {
+    const { table, send, hold, funding } = await pair();
+    hold();
+    send[1]!(table);
+    send[0]!(table);
+    await vi.waitFor(() => expect(funding()).toBe(2));
+    purse.read = async () => undefined;
+  });
+});
+
 describe("the cards of the bot process", () => {
   it("raises the aces the server sent it, and logs no card", async () => {
     const { action, logs } = await answer(hole("1"));
@@ -367,6 +551,55 @@ describe("the cards of the bot process", () => {
       expect(action).toBe(0);
       expect(logs).toContain("has not received its cards");
       await stop();
+    }
+  });
+});
+
+// The statistics of botStats.test.ts hold for the running bots only if a bot made as the process makes it uses both.
+describe("a house bot's own personality and pace", () => {
+  it("plays through its address's strategy and waits its thinking time, with no option set", async () => {
+    // The first fixed key whose bot is not the default tight-aggressive type, so that a bot playing the default shows.
+    let key = "0x" as `0x${string}`;
+    for (let i = 1; key === "0x"; i++) {
+      const candidate = `0x${i.toString(16).padStart(64, "0")}` as const;
+      if (personaFor(privateKeyToAccount(candidate).address).name === "station") key = candidate;
+    }
+    const persona = personaFor(privateKeyToAccount(key).address);
+    const state = new Table([6_000n, 6_000n], [0, 1, 2, 3, 4]).view();
+    const turn = state.hand!.turn!;
+    const SEED = 5;
+    const rng = mulberry(SEED);
+    const expected = chooseTurn(state, turn.seat, ACES, rng, undefined, persona);
+    const waitMs = thinkTime(expected.turn, rng, persona.tempo);
+    expect(expected.move).not.toEqual(chooseTurn(state, turn.seat, ACES, mulberry(SEED), undefined, PERSONAS.tag).move);
+
+    wire.receive = null;
+    wire.sent.length = 0;
+    const env = parseBotEnv({
+      HOUSE_BOT_KEYS: `1:${key}`, TELCOIN_NETWORK: "adiri", BOT_API_ORIGIN: "http://127.0.0.1:1", BOT_WEB_ORIGIN: "http://127.0.0.1:2",
+      HAND_LEDGER_ADDRESS: "0x00000000000000000000000000000000000000a1", PLAYER_VAULT_ADDRESS: "0x00000000000000000000000000000000000000a2",
+    });
+    const bot = createHouseBot({ env, spec: env.bots[0] as BotSpec, index: 0, botNames: new Set(), log: createLogger(() => undefined), options: { tickMs: 60_000 } });
+    const random = vi.spyOn(Math, "random").mockImplementation(mulberry(SEED));
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    try {
+      bot.start();
+      await vi.waitFor(() => expect(wire.receive).not.toBeNull());
+      deliver(hole("1"));
+      const from = Date.now();
+      deliver({ type: "state", state });
+      stop = async () => {
+        deliver({ type: "state", state: { ...state, hand: null, seats: [] } });
+        await bot.stop();
+      };
+      await vi.waitFor(() => expect(actions()).toHaveLength(1), 15_000);
+      expect(actions()[0]).toMatchObject({ action: expected.move.action, amount: String(expected.move.amount) });
+      expect(timers.mock.calls.map((call) => call[1])).toContain(waitMs);
+      // A timer may fire a few milliseconds early.
+      expect(Date.now() - from).toBeGreaterThanOrEqual(waitMs - 50);
+    } finally {
+      random.mockRestore();
+      timers.mockRestore();
     }
   });
 });

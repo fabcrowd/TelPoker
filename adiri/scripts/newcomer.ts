@@ -233,7 +233,7 @@ async function proveRecovery(run: Run, ctx: Ctx): Promise<void> {
 function record(run: Run, mode: Mode, suite: string, failure: string | undefined): string | null {
   const { keys } = run;
   if (keys === undefined) return null;
-  const conditions = mode === "fork" ? "ANVIL FORK of the Adiri RPC (not the real chain), block time 1 s; real Chrome pages; four launch tables" : `public RPC ${rpcUrlFor(mode)}; a running site`;
+  const conditions = mode === "fork" ? "ANVIL FORK of the Adiri RPC (not the real chain), block time 1 s; real Chrome pages; the launch config's tables" : `public RPC ${rpcUrlFor(mode)}; a running site`;
   const date = new Date().toISOString();
   const entry = (id: string, label: string, value: string, sampleSize: number, method: string, txs?: TxRecord[]): Entry => ({
     id, label, value, unit: "text", sampleSize: Math.max(sampleSize, 1), method, conditions, date, ...(txs !== undefined ? { txs } : {}),

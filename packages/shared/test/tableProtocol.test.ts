@@ -58,6 +58,17 @@ describe("client message schemas", () => {
     }
   });
 
+  it("takes a vote to add a bot, with or without a seat, and refuses a bad seat", () => {
+    const vote = { type: "startVote", table: 1, motion: { kind: "addBot" } };
+    expect(clientMessageSchema.parse(vote)).toEqual(vote);
+    const named = { ...vote, motion: { kind: "addBot", seat: 4 } };
+    expect(clientMessageSchema.parse(named)).toEqual(named);
+    for (const seat of [-1, 9, 1.5, "2", null]) {
+      const bad = { ...vote, motion: { kind: "addBot", seat } };
+      expect(clientMessageSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
   it("binds the sign-in text to the chain, the contract and the nonce", () => {
     const base = { chainId: 2017, handLedger: "0x00000000000000000000000000000000000000A1" as const, nonce: "n1" };
     const text = tableAuthMessage(base);

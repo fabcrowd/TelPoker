@@ -36,6 +36,8 @@ export interface LobbyTableView {
   maxSeats: number;
   /** House bots that serve this table: they sit down when a visitor does and leave when no visitor is seated. 0 for a table without bots. */
   houseBots: number;
+  /** The table's house bots, 0 at a players-only table: unlike `houseBots`, a vote does not change it. Absent from an older server. */
+  botsMax?: number;
   /** The taken seats only, by seat number. */
   seats: LobbySeatView[];
   status: TableStatus;

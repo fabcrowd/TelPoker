@@ -46,6 +46,8 @@ export interface SeatViewProps {
   take?: boolean;
   /** The free seat is kept for another player. */
   held?: boolean;
+  /** The free seat is kept for a house bot the players voted in. */
+  kept?: boolean;
   keyPending?: boolean;
   minBuyIn: string;
   /** What the seat won in the hand just settled, as wei text, or null. */
@@ -57,6 +59,8 @@ export interface SeatViewProps {
   onSit: (seatNo: number) => void;
   /** A right-click on a bot's seat, at these window coordinates. Absent when the table has no votes. */
   onBotMenu?: (seatNo: number, x: number, y: number) => void;
+  /** A right-click on a free seat, at these window coordinates. Absent at a table without house bots. */
+  onSeatMenu?: (seatNo: number, x: number, y: number) => void;
   /** Shift (stage px) that keeps the revealed cards inside the stage; see `revealShift`. */
   revealShift?: readonly [number, number];
   /** The seat's last action on this street (derived from consecutive states); stays until the next street. */
@@ -148,6 +152,7 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
   const leaving = seat !== undefined && (seat.leaving || p.pendingLeave);
   // The top seat has the pot under its one row of tags, so there the leave gives way to what the seat did.
   const leavingHidden = p.side === "t" && seat !== undefined && (seat.folded || action !== null || seat.allIn || outcome !== null);
+  const menu = seat ? (seat.bot ? p.onBotMenu : undefined) : !p.sitting && !p.pendingBuyIn && !p.kept && !p.held ? p.onSeatMenu : undefined;
   const classes = ["tp-seat", p.isHero ? "is-hero" : "", seat ? "" : "is-empty", seat?.folded ? "is-folded" : "", p.won ? "is-winner" : "", p.isTurn ? "is-acting a-turn" : ""];
   return (
     <div
@@ -158,10 +163,10 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
       data-mine={p.isHero ? "true" : "false"}
       data-turn={p.isTurn ? "true" : "false"}
       onContextMenu={
-        seat?.bot && p.onBotMenu
+        menu
           ? (e) => {
               e.preventDefault();
-              p.onBotMenu?.(p.seatNo, e.clientX, e.clientY);
+              menu(p.seatNo, e.clientX, e.clientY);
             }
           : undefined
       }
@@ -248,7 +253,7 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
             {leaving ? <span className={leavingHidden ? "sr-only" : "tp-act a-rise"}>Leaving<span className="sr-only"> after this hand</span></span> : null}
           </div>
         </>
-      ) : !p.sitting && !p.pendingBuyIn && !p.canSit ? (
+      ) : !p.sitting && !p.pendingBuyIn && !p.kept && !p.canSit ? (
         // Nothing to do here, so the seat is only a faint ring; it stands in for the plate in the layout check.
         <div className="tp-avatar is-ring" role="img" aria-label={`Seat ${p.seatNo + 1}, empty`} data-testid={`seat-${p.seatNo}-plate`} />
       ) : (
@@ -262,6 +267,10 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
             ) : p.pendingBuyIn ? (
               <div className="name" data-testid={`seat-${p.seatNo}-pending`}>
                 <span className="tp-spinner" aria-hidden="true" /> Joining…
+              </div>
+            ) : p.kept ? (
+              <div className={`name ${styles.keptText}`} data-testid={`seat-${p.seatNo}-kept`}>
+                Kept for a bot<span className="sr-only">, seat {p.seatNo + 1}</span>
               </div>
             ) : p.held ? (
               <div className="name" data-testid={`seat-${p.seatNo}-held`}>

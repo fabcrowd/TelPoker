@@ -44,12 +44,15 @@ const targetIn = (name: string): LaunchTarget => ({ mode: "real", keyDir: join(d
 
 describe("the launch config", () => {
   it("in the repo holds the parameters the real runs proved", () => {
-    const [first] = loadLaunchConfig(LAUNCH_CONFIG_FILE).tables;
-    expect(tableInput(first as NonNullable<typeof first>, addr(13))).toEqual({
-      smallBlind: proven.SMALL_BLIND_WEI, bigBlind: proven.BIG_BLIND_WEI, minBuyIn: proven.MIN_BUY_IN_WEI, maxBuyIn: proven.MAX_BUY_IN_WEI, maxSeats: proven.MAX_SEATS,
-      rakeBps: proven.RAKE_BPS, rakeCap: proven.RAKE_CAP_WEI, actTimeout: proven.ACT_TIMEOUT_SECONDS.real, seedTimeout: proven.SEED_TIMEOUT_SECONDS.real,
-      settleTimeout: proven.SETTLE_TIMEOUT_SECONDS.real, relayer: addr(13), handFee: proven.HAND_FEE_WEI,
-    });
+    // Tables 4 and 8 are the 5,000/10,000 chip tables, the parameters of the proven runs.
+    const tables = loadLaunchConfig(LAUNCH_CONFIG_FILE).tables;
+    for (const high of [tables[3], tables[7]]) {
+      expect(tableInput(high as NonNullable<typeof high>, addr(13))).toEqual({
+        smallBlind: proven.SMALL_BLIND_WEI, bigBlind: proven.BIG_BLIND_WEI, minBuyIn: proven.MIN_BUY_IN_WEI, maxBuyIn: proven.MAX_BUY_IN_WEI, maxSeats: proven.MAX_SEATS,
+        rakeBps: proven.RAKE_BPS, rakeCap: proven.RAKE_CAP_WEI, actTimeout: proven.ACT_TIMEOUT_SECONDS.real, seedTimeout: proven.SEED_TIMEOUT_SECONDS.real,
+        settleTimeout: proven.SETTLE_TIMEOUT_SECONDS.real, relayer: addr(13), handFee: proven.HAND_FEE_WEI,
+      });
+    }
   });
 
   it("refuses unknown keys on every level", () => {
@@ -225,7 +228,7 @@ describe("the deployment record", () => {
   it("gives the table helpers their deployment", () => {
     const d = deploymentOf(recordOf(roles), 1);
     expect(d).toMatchObject({ registry: addr(1), vault: addr(2), ledger: addr(3), relayer: roles.relayer, table: 1, deploymentBlock: 1_234n });
-    expect(d.config.handFee).toBe(proven.HAND_FEE_WEI);
+    expect(d.config.handFee).toBe(config.tables[0]!.handFeeWei);
     expect(() => deploymentOf(recordOf(roles), 2)).toThrow(/no table 2/);
   });
 });
@@ -267,7 +270,8 @@ describe("the read-back of a deployment", () => {
 
 describe("the server's env file", () => {
   const target = targetIn("env");
-  const { core } = addMissingKeys(target.keyDir, 0);
+  // Table 1 has five house bots.
+  const { core } = addMissingKeys(target.keyDir, 5);
   const addresses = core as NonNullable<typeof core>;
   writeRecord(target, recordOf(addresses));
   const key = loadLaunchKey(target.keyDir, "relayer");
@@ -279,6 +283,8 @@ describe("the server's env file", () => {
       TELCOIN_NETWORK: "adiri", TABLE_IDS: "1", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), COMPLIANCE_REGISTRY_ADDRESS: addr(1),
       RELAYER_PRIVATE_KEY: key, TABLE_RPC_URL: rpcUrlFor("real"), RELAYER_MIN_BALANCE_WEI: String(config.funding.relayerLowWei),
       FAUCET_PRIVATE_KEY: loadLaunchKey(target.keyDir, "faucet"), FAUCET_CLAIM_WEI: "1000000000000000000",
+      HOUSE_BOTS: `1:${[1, 2, 3, 4, 5].map((n) => addressOf(loadLaunchKey(target.keyDir, `bot-${n}`))).join(",")}`,
+      WS_MAX_CONNECTIONS_PER_IP: "25",
     });
     expect(lines.join("\n")).not.toContain(key.slice(2));
     expect(() => writeServerEnv(target, out, 1n)).toThrow(/refusing to overwrite/);

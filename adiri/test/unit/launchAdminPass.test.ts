@@ -25,8 +25,8 @@ const PASS = addr(77);
 
 const keyDir = join(dir, "keys");
 createLaunchKeys(keyDir);
-addMissingKeys(keyDir, 2);
-const KEY_NAMES: KeyName[] = [...LAUNCH_ROLES, "faucet", "gifts", "bot-1", "bot-2"];
+addMissingKeys(keyDir, 5);
+const KEY_NAMES: KeyName[] = [...LAUNCH_ROLES, "faucet", "gifts", "bot-1", "bot-2", "bot-3", "bot-4", "bot-5"];
 
 const targetIn = (name: string): LaunchTarget => ({ mode: "real", keyDir, recordFile: join(dir, name, "deployment.adiri.json"), resultsDir: join(dir, name, "results") });
 

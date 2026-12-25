@@ -250,6 +250,7 @@ const LONG_NAME = "Wednesday Night Big Game";
 const BUSY_HOUR = { handsSettled: 90, handsPerHour: 120, avgPotBb: 12.5 };
 const LOBBY_TABLES = [
   lobbyTable(1, 8, {
+    botsMax: 5,
     name: LONG_NAME,
     maxSeats: 9,
     smallBlind: (1_000n * TEL).toString(),
@@ -258,8 +259,8 @@ const LOBBY_TABLES = [
     maxBuyIn: (200_000n * TEL).toString(),
     stats: BUSY_HOUR,
   }),
-  lobbyTable(2, 6, { stats: BUSY_HOUR }),
-  lobbyTable(3, 0, { houseBots: 2, stats: BUSY_HOUR }),
+  lobbyTable(2, 6, { botsMax: 0, stats: BUSY_HOUR }),
+  lobbyTable(3, 0, { houseBots: 2, botsMax: 5, stats: BUSY_HOUR }),
 ];
 const [longTable] = LOBBY_TABLES;
 if (longTable) {

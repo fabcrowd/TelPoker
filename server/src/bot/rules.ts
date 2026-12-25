@@ -20,6 +20,10 @@ export interface TableView {
   open: boolean;
   /** The server labels bots at this table. */
   labels: boolean;
+  /** The bots seated and buying in are already as many as the server wants. Never with a server that states no number. */
+  enoughBots: boolean;
+  /** Seats the server is keeping for a bot. */
+  keptSeats: number[];
   /** The players voted this bot out. */
   votedOut: boolean;
   /** My stack is above zero and cannot pay the hand fee: the table deals me no more hands. */
@@ -35,6 +39,11 @@ export function viewTable(state: PublicTableState, me: string, botNames: Readonl
   for (const h of holds) taken.add(h.seat);
   const mySeat = state.seats.find((s) => s.username === me) ?? null;
   const stack = BigInt(mySeat?.stack ?? "0");
+  const atTable = new Set([
+    // The server no longer counts a voted-out bot, which keeps its seat until the hand is over.
+    ...state.seats.filter((s) => (s.bot || isBot(s.username)) && !s.votedOut).map((s) => s.username),
+    ...state.pending.filter((p) => p.kind === "buyIn" && (p.bot || isBot(p.username))).map((p) => p.username),
+  ]);
   return {
     visitorPresent:
       state.seats.some((s) => !s.bot && !isBot(s.username)) ||
@@ -44,7 +53,10 @@ export function viewTable(state: PublicTableState, me: string, botNames: Readonl
     myPending: state.pending.some((p) => p.username === me),
     freeSeats: Array.from({ length: state.rules.maxSeats }, (_, i) => i).filter((i) => !taken.has(i)),
     open: state.status === "idle" || state.status === "running",
-    labels: state.houseBots > 0,
+    // With a number wanted, houseBots is that number and can be 0 at a table that has bots.
+    labels: (state.bots?.max ?? state.houseBots) > 0,
+    enoughBots: state.bots !== undefined && atTable.size >= state.bots.wanted,
+    keptSeats: state.bots?.seats ?? [],
     votedOut: state.votes?.botsOut.includes(me) ?? false,
     shortStack: stack > 0n && stack <= BigInt(state.rules.handFee ?? "0"),
   };
@@ -52,7 +64,12 @@ export function viewTable(state: PublicTableState, me: string, botNames: Readonl
 
 /** A bot never sits where it would not be labeled as one, or where the players voted it out. */
 export function shouldSit(v: TableView): boolean {
-  return v.open && v.labels && !v.votedOut && v.visitorPresent && v.mySeat === null && !v.myPending && v.freeSeats.length > 0;
+  return v.open && v.labels && !v.votedOut && !v.enoughBots && v.visitorPresent && v.mySeat === null && !v.myPending && v.freeSeats.length > 0;
+}
+
+/** The seat bot number `index` asks for: a free seat kept for a bot first. Only for a view with a free seat. */
+export function botSeat(v: TableView, index: number): number {
+  return v.freeSeats.find((s) => v.keptSeats.includes(s)) ?? (v.freeSeats[index % v.freeSeats.length] as number);
 }
 
 /** Since when no visitor has been there; null while one is. */
@@ -115,4 +132,13 @@ export function nameCandidates(index: number): string[] {
 
 export function retryDelayMs(attempt: number): number {
   return Math.min(RETRY_MIN_MS * 2 ** Math.min(attempt, 30), RETRY_MAX_MS);
+}
+
+/** The bots of one process start this far apart: the server takes 10 sign-ins a minute from one address, and this makes 9 at most. */
+export const START_STAGGER_MS = 7_000;
+
+/** Starts bot number `i` after `i` gaps. The returned function drops the starts still waiting. */
+export function startStaggered(bots: readonly { start(): void }[]): () => void {
+  const timers = bots.map((bot, i) => setTimeout(() => bot.start(), i * START_STAGGER_MS));
+  return () => timers.forEach((timer) => clearTimeout(timer));
 }

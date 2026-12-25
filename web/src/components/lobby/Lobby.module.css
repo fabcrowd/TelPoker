@@ -56,6 +56,13 @@
 .switch input:checked + .track { background: var(--tel-600); border-color: var(--tel-400); }
 .switch input:checked + .track::after { left: 20px; background: var(--text); }
 .switch input:focus-visible + .track { outline: 2px solid var(--tel-300); outline-offset: 2px; }
+/* Three choices in one row: each radio covers its own words, so the whole segment takes the tap. */
+.kinds { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.choice { position: relative; display: inline-flex; min-width: 44px; min-height: 44px; }
+.choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.choice span { display: inline-flex; align-items: center; padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--line-strong); font-size: 14px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.choice input:checked + span { background: var(--tel-600); border-color: var(--tel-400); color: var(--text); }
+.choice input:focus-visible + span { outline: 2px solid var(--tel-300); outline-offset: 2px; }
 .search { display: flex; flex-direction: column; gap: 4px; flex: 0 1 320px; }
 .search input { width: 100%; min-height: 44px; padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--line-strong); background: var(--ink-850); color: var(--text); font: inherit; font-size: 16px; }
 .search input::placeholder { color: var(--text-3); }
@@ -113,6 +120,7 @@
 .stack { font-weight: 700; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; color: var(--text-2); white-space: nowrap; }
 .freeText { color: var(--text-2); }
 .bots { display: block; font-size: 12px; font-weight: 600; color: var(--text-3); }
+.kind { display: block; width: fit-content; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 4px; font-size: 12px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
 
 /* ---------- Your money, sign in ---------- */
 .money { display: flex; flex-direction: column; gap: 10px; padding: 16px; }

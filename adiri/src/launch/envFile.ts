@@ -24,6 +24,9 @@ export function byTable(entries: readonly { tableId: number; value: string }[]):
   return tables.map((id) => `${id}:${entries.filter((e) => e.tableId === id).map((e) => e.value).join(",")}`).join(";");
 }
 
+/** WebSocket connections the server allows one address when no bot runs (the server's own default). */
+const WS_PER_ADDRESS_WITHOUT_BOTS = 20;
+
 /** Pure: the hosted table service's settings that come from the deployment, and the launch config's low-balance mark, so that the server warns where `launch:status` does. */
 export function serverSettings(record: LaunchRecord, relayerKey: Hex, relayerLowWei: bigint, helpers: ServerHelpers): Record<string, string> {
   return {
@@ -38,6 +41,8 @@ export function serverSettings(record: LaunchRecord, relayerKey: Hex, relayerLow
     FAUCET_PRIVATE_KEY: helpers.faucetKey,
     ...(helpers.claimWei === undefined ? {} : { FAUCET_CLAIM_WEI: helpers.claimWei.toString() }),
     ...(helpers.bots.length === 0 ? {} : { HOUSE_BOTS: byTable(helpers.bots) }),
+    // The bots of one process connect from one address: without this they would use up what that address is allowed.
+    ...(helpers.bots.length === 0 ? {} : { WS_MAX_CONNECTIONS_PER_IP: String(WS_PER_ADDRESS_WITHOUT_BOTS + helpers.bots.length) }),
     ...(helpers.adminPass === undefined ? {} : { ADMIN_PASS_ADDRESS: helpers.adminPass }),
   };
 }
