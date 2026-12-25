@@ -63,7 +63,7 @@ The owner's words: "use /ui-ux-pro-max:design or any of that suite to review the
   - Phone hero: the "D" disc of the drawing renders at 6.4 px. Left: it is a drawing with a text alternative.
   - The deck drawing crosses the rail on a portrait phone. Left: moving it broke a pinned seat-layout test (`seatLayout.test.ts`, "deck over tags").
 - [x] W (after both branches are merged together): links to `/learn` and `/practice` from the Help menu, footer, hero, wallet step and FAQ; sitemap and route lists; structured data.
-- [ ] Integration, proofs, cold reviews, PLAN and handoff, pull requests.
+- [x] Integration, proofs, cold reviews, PLAN and handoff, pull requests.
 
 ## Goal (owner, 2026-12-25): eight six-seat tables, votes that add and remove bots, bots that play like people
 
