@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import styles from "./Chat.module.css";
 import { ChatGlance } from "./ChatGlance";
 import { ChatPanel } from "./ChatPanel";
-import { connectedText } from "./connectedText";
+import { connectedText, hereText } from "./connectedText";
 import { useChatRoom } from "./useChatRoom";
 
 /** The chat at the bottom edge of the lobby: the newest message and the badge, always on the screen, and the whole chat over the page when pressed. */
@@ -51,7 +51,7 @@ export function LobbyChat({ me }: { me: MyAccount | null }) {
           <ChatPanel chat={chat} me={username} hidden={hidden} onHide={hide} onShowAll={showAll} returnTo="/" />
         </div>
       ) : (
-        <ChatGlance messages={shown} unread={unread} onOpen={() => setOpen(true)} testId="lobby-chat-open" />
+        <ChatGlance messages={shown} unread={unread} here={hereText(chat)} onOpen={() => setOpen(true)} testId="lobby-chat-open" />
       )}
     </section>
   );

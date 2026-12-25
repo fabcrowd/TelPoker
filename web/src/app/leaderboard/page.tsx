@@ -10,9 +10,10 @@ import { loadDisplayUnit } from "../../lib/network";
 import { parseMetric, parsePeriod } from "../../lib/params";
 import { unitName } from "../../lib/unit";
 import { getMe, serverApi } from "../../lib/server-api";
+import { PAGE_DESCRIPTIONS } from "../../lib/site";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Leaderboard" };
+export const metadata: Metadata = { title: "Leaderboard", description: PAGE_DESCRIPTIONS.leaderboard };
 
 const metricLabels = (): Record<LeaderboardMetric, string> => ({ net: `Winnings in ${unitName()}`, bb100: "Big blinds per 100 hands", hands: "Hands played" });
 const METRICS: LeaderboardMetric[] = ["net", "bb100", "hands"];

@@ -54,6 +54,8 @@ async function write(text: string): Promise<void> {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // A minute after the messages were sent, so the bar still shows them.
+  vi.setSystemTime("2026-12-22T12:01:00.000Z");
   vi.stubGlobal("WebSocket", FakeSocket);
   FakeSocket.all = [];
   localStorage.clear();
@@ -85,6 +87,14 @@ describe("LobbyChat", () => {
     fireEvent.click(screen.getByTestId("lobby-chat-close"));
     expect(screen.queryByTestId("chat-unread")).toBeNull();
     expect(document.activeElement).toBe(screen.getByTestId("lobby-chat-open"));
+  });
+
+  it("says how many are here instead of an old message, and keeps the badge", async () => {
+    localStorage.setItem("tp-chat-seen", "0");
+    await open(me, false);
+    await settle(10 * 60_000);
+    expect(screen.getByTestId("chat-newest").textContent).toBe("Player chat · 2 here");
+    expect(screen.getByTestId("chat-unread").textContent).toBe("1");
   });
 
   describe("when the browser blocks storage", () => {

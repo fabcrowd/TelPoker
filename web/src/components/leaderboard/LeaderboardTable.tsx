@@ -21,24 +21,30 @@ function valueText(metric: LeaderboardMetric, entry: LeaderboardEntry): string {
   return formatCount(entry.hands);
 }
 
-/** The phone's second line: the two values that are not ranked, since their columns are hidden there. */
-function otherValues(ranked: LeaderboardMetric, entry: LeaderboardEntry): string {
+type Columns = ReturnType<typeof columns>;
+
+/** A column of dashes says nothing, so a column none of the rows has a value for is left out. */
+const columnsFor = (rows: readonly LeaderboardEntry[]): Columns => columns().filter((c) => rows.some((entry) => valueText(c.metric, entry) !== EMPTY_VALUE));
+
+/** The phone's second line: the values that are not ranked, since their columns are hidden there. */
+function otherValues(shown: Columns, ranked: LeaderboardMetric, entry: LeaderboardEntry): string {
   const parts: Record<LeaderboardMetric, string> = {
     hands: `${valueText("hands", entry)} ${entry.hands === 1 ? "hand" : "hands"}`,
     net: `${valueText("net", entry)} ${unitName()}`,
     bb100: `BB/100 ${valueText("bb100", entry)}`,
   };
-  return columns().filter((c) => c.metric !== ranked).map((c) => parts[c.metric]).join(" · ");
+  return shown.filter((c) => c.metric !== ranked).map((c) => parts[c.metric]).join(" · ");
 }
 
 interface RowProps {
+  shown: Columns;
   entry: LeaderboardEntry;
   metric: LeaderboardMetric;
   isYou: boolean;
   pinned?: boolean;
 }
 
-function PlayerRow({ entry, metric, isYou, pinned = false }: RowProps) {
+function PlayerRow({ shown, entry, metric, isYou, pinned = false }: RowProps) {
   return (
     <tr
       className={`${styles.row} ${pinned ? styles.pinned : ""}`}
@@ -62,10 +68,10 @@ function PlayerRow({ entry, metric, isYou, pinned = false }: RowProps) {
             {entry.bot ? <BotTag /> : null}
             {isYou && !pinned ? <span className={styles.youTag}>You</span> : null}
           </span>
-          <span className={styles.others}>{otherValues(metric, entry)}</span>
+          <span className={styles.others}>{otherValues(shown, metric, entry)}</span>
         </div>
       </th>
-      {columns().map((column) => {
+      {shown.map((column) => {
         const ranked = column.metric === metric;
         return (
           <td
@@ -98,6 +104,7 @@ export function LeaderboardTable({ entries, metric, caption, total, you }: Leade
   const youAreListed = you !== null && entries.some((entry) => entry.username === you.username);
   const pinned = you !== null && !youAreListed ? you : null;
   const more = total - entries.length - (pinned ? 1 : 0);
+  const shown = columnsFor(pinned ? [...entries, pinned] : entries);
   return (
     <div className={styles.panel}>
       <table className={styles.table} data-testid="leaderboard-table">
@@ -106,7 +113,7 @@ export function LeaderboardTable({ entries, metric, caption, total, you }: Leade
           <tr>
             <th scope="col" className={styles.rank}>Rank</th>
             <th scope="col">Player</th>
-            {columns().map((column) => {
+            {shown.map((column) => {
               const ranked = column.metric === metric;
               return (
                 <th
@@ -130,7 +137,7 @@ export function LeaderboardTable({ entries, metric, caption, total, you }: Leade
         </thead>
         <tbody>
           {entries.map((entry) => (
-            <PlayerRow key={entry.username} entry={entry} metric={metric} isYou={entry.username === you?.username} />
+            <PlayerRow key={entry.username} shown={shown} entry={entry} metric={metric} isYou={entry.username === you?.username} />
           ))}
         </tbody>
         {more > 0 || pinned ? (
@@ -142,10 +149,10 @@ export function LeaderboardTable({ entries, metric, caption, total, you }: Leade
                 <td colSpan={2} className={styles.more}>
                   {`${formatCount(more)} more ${more === 1 ? "player" : "players"}`}
                 </td>
-                <td colSpan={columns().length - 1} className={`${styles.more} ${styles.moreRest}`} />
+                <td colSpan={shown.length - 1} className={`${styles.more} ${styles.moreRest}`} />
               </tr>
             ) : null}
-            {pinned ? <PlayerRow entry={pinned} metric={metric} isYou pinned /> : null}
+            {pinned ? <PlayerRow shown={shown} entry={pinned} metric={metric} isYou pinned /> : null}
           </tbody>
         ) : null}
       </table>

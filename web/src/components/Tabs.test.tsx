@@ -1,4 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PeriodTabs } from "./Tabs";
 
@@ -14,5 +16,13 @@ describe("PeriodTabs", () => {
       ["30 days", "/x?period=30d", "page"],
       ["All time", "/x?period=all", null],
     ]);
+  });
+
+  it("draws 44 px tabs on a phone and takes the height from the group's padding", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/components/Tabs.module.css"), "utf8");
+    const phone = /@media \(max-width: 699px\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? "";
+    expect(phone).toContain(".tabs { padding: 0; }");
+    expect(phone).toContain(".tab { min-height: 44px; }");
+    expect(phone).toContain(".tab::after { inset: 0; }");
   });
 });

@@ -10,6 +10,9 @@
 .empty { padding: 12px 0; font-size: 14px; color: var(--text-3); }
 .message { padding: 4px 0 8px; }
 .message + .message { border-top: 1px solid var(--line); }
+/* The day the messages below were sent, quiet between two rules. */
+.day { display: flex; align-items: center; gap: 8px; padding: 8px 0 4px; font-size: 12px; font-weight: 600; color: var(--text-3); }
+.day::before, .day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .head { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 13px; font-weight: 650; color: var(--text-2); }
 .message[data-mine="true"] .head { color: var(--brass-300); }
 .head time { font-size: 12px; font-weight: 500; color: var(--text-3); white-space: nowrap; }
