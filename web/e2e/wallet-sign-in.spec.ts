@@ -130,7 +130,19 @@ test("the page opened from the MetaMask link signs in without a press", async ({
     if (frame === page.mainFrame()) addresses.push(new URL(frame.url()).pathname + new URL(frame.url()).search);
   });
   await installWallet(page);
-  await page.goto("/login?signin=metamask");
-  await page.waitForURL("**/welcome");
+  // The server takes 10 sign-in requests a minute, and the specs before this one use them: a refused page is opened again.
+  test.setTimeout(test.info().timeout + 90_000);
+  // Only the rate limit is waited out: any other refusal fails at once.
+  const deadline = Date.now() + 90_000;
+  const refused = page.getByTestId("login-error");
+  const signedIn = () => new URL(page.url()).pathname === "/welcome";
+  for (;;) {
+    await page.goto("/login?signin=metamask");
+    await expect.poll(async () => signedIn() || (await refused.isVisible())).toBe(true);
+    if (signedIn()) break;
+    await expect(refused).toContainText("Too many requests", { timeout: 1_000 });
+    expect(Date.now(), "still rate limited").toBeLessThan(deadline);
+    await page.waitForTimeout(15_000);
+  }
   expect(addresses).toContain("/login");
 });

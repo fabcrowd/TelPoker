@@ -1,12 +1,12 @@
 # Adiri benchmarks
 
-Generated 2026-12-22 from verified real runs of the Adiri live suites. Every number below carries its own date, sample size and conditions.
+Generated 2026-12-25 from verified real runs of the Adiri live suites. Every number below carries its own date, sample size and conditions.
 
 - These numbers were measured through the public RPC https://rpc.adiri.tel, not through our own observer node. Public RPC load and rate limits affect them.
 - Contract measurements use the bench probe contract, not the production contracts.
 - The harness sent at most 10 requests per second.
 - Chain ID 2017. Client version reported by the RPC: 0.18.0 (55e0c10ad2147d3e7da40f58e092b47bebfc5485).
-- Results files were checked by adiri:verify against the chain; fork runs never reach this page.
+- Every transaction in the results files on this page (111, in 1 file) was re-read from the chain by adiri:verify; a results file with no transactions is recorded by its hash only; fork runs never reach this page.
 
 ## Source funded.json
 
@@ -110,6 +110,30 @@ Suite funded, run from 2026-12-22T02:29:48.002Z to 2026-12-22T02:32:09.053Z.
 | eip7702.delegation | unsupported |
 | limit.eip170Enforced | present |
 | nonce.gapAccepted | present |
+
+## Source newcomer.json
+
+Suite newcomer, run from 2026-12-25T04:55:22.769Z to 2026-12-25T05:04:37.772Z.
+
+### newcomer
+
+| Measurement | Value | Unit | Sample size | Method | Conditions | Date |
+|---|---|---|---|---|---|---|
+| Passed check | 1. no wallet: the steps say none was found, Install MetaMask points to metamask.io/download, and at phone size Open this page in MetaMask shows | text | 1 | browser run | public RPC https://rpc.adiri.tel; a running site | 2026-12-25T05:04:37.772Z |
+| Passed check | 2. wallet found, Adiri unknown: the button added chain 2017 with the preset's name, TEL (18 decimals), RPC and explorer; the step is done | text | 1 | browser run | public RPC https://rpc.adiri.tel; a running site | 2026-12-25T05:04:37.772Z |
+| Passed check | 2b. sign-in path: a second wallet that did not know Adiri got it added by Log in, with the same values | text | 1 | browser run | public RPC https://rpc.adiri.tel; a running site | 2026-12-25T05:04:37.772Z |
+| Passed check | 3. signed in through the page; the sign-in step is done | text | 1 | browser run | public RPC https://rpc.adiri.tel; a running site | 2026-12-25T05:04:37.772Z |
+| Passed check | 4. no claim made: the newcomer was funded from the test wallet with 1000000000000000000 wei (10,000,000 chips) and the step is done; pass --claim to make the site's claim | text | 1 | browser run | public RPC https://rpc.adiri.tel; a running site | 2026-12-25T05:04:37.772Z |
+| Passed check | 5. the lobby lists 8 tables with blinds and buy-ins in chips and their seats; bot labels on tables 1, 2, 3, 4 only | text | 1 | browser run | public RPC https://rpc.adiri.tel; a running site | 2026-12-25T05:04:37.772Z |
+| Passed check | 6. table 5 (no bots): deposited 16,000 chips, sat with 2,000, no bot and no hand for 20 s, left and the stack is back in the lobby balance | text | 1 | browser run | public RPC https://rpc.adiri.tel; a running site | 2026-12-25T05:04:37.772Z |
+| Passed check |    votes at table 1: the blinds doubled on chain, a bot came by the Votes tab and another into seat 2, the bot at seat 1 left after a right-click and stayed away until a vote added a bot again, and hand 1798174863176 settled | text | 1 | browser run | public RPC https://rpc.adiri.tel; a running site | 2026-12-25T05:04:37.772Z |
+| Passed check |    table 1 heads-up after votes to remove:hands 1798174987329 settled with the newcomer acting against one bot | text | 1 | browser run | public RPC https://rpc.adiri.tel; a running site | 2026-12-25T05:04:37.772Z |
+| Passed check | 7. table 1: 2 bot(s) sat with the BOT tag, the newcomer's seat had none, hands 1798174580216, 1798174652398, 1798174720596 settled with the newcomer acting, it left, and the bots left 34 s later | text | 1 | browser run | public RPC https://rpc.adiri.tel; a running site | 2026-12-25T05:04:37.772Z |
+| Passed check | 9. cash out: withdrew 1269500000000000 wei; PlayerVault holds 0 for the newcomer; wallet 999669499999228208 wei = funding 1000000000000000000 - gas 771792 + hands -330500000000000 (2 wallet transactions) | text | 1 | browser run | public RPC https://rpc.adiri.tel; a running site | 2026-12-25T05:04:37.772Z |
+| Passed check | 10. layout: lobby with the steps at 1440x900 and 390x844, table with chip figures and bot tags at 1440x900, 1280x1100 and 390x844 (touch): 0 problems | text | 1 | browser run | public RPC https://rpc.adiri.tel; a running site | 2026-12-25T05:04:37.772Z |
+| Layout problems | 0 | text | 5 | [] | public RPC https://rpc.adiri.tel; a running site | 2026-12-25T05:04:37.772Z |
+| Checks not made | 1 | text | 1 | ["step 4: the claim (not made: a hosted walk does not spend the site's claims; pass --claim to make it)"] | public RPC https://rpc.adiri.tel; a running site | 2026-12-25T05:04:37.772Z |
+| Transactions of the run | 0 | text | 1 | every transaction found on the chain | public RPC https://rpc.adiri.tel; a running site | 2026-12-25T05:04:37.772Z |
 
 ## Source read.json
 

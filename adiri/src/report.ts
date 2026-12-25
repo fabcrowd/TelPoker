@@ -16,6 +16,21 @@ function groupOf(entry: Entry): string {
   return entry.id.split(".")[0] ?? entry.id;
 }
 
+function txCount(file: ResultsFile): number {
+  return file.entries.reduce((total, e) => total + (e.txs?.length ?? 0), 0);
+}
+
+/**
+ * Says what adiri:verify re-read. Only transactions are re-read from the chain; a file without any is covered by its hash.
+ * The counts come from the same files the report loads, so they match what verify checked.
+ */
+function verificationLine(files: readonly ResultsFile[]): string {
+  const total = files.reduce((n, file) => n + txCount(file), 0);
+  const withTxs = files.filter((file) => txCount(file) > 0).length;
+  const scope = total > 0 ? `(${total}, in ${withTxs} ${withTxs === 1 ? "file" : "files"}) ` : "";
+  return `- Every transaction in the results files on this page ${scope}was re-read from the chain by adiri:verify; a results file with no transactions is recorded by its hash only; fork runs never reach this page.`;
+}
+
 function entryTable(entries: readonly Entry[]): string[] {
   const rows = [
     "| Measurement | Value | Unit | Sample size | Method | Conditions | Date |",
@@ -67,7 +82,7 @@ export function buildReport(inputs: readonly ReportInput[], verified: Verified, 
     "- Contract measurements use the bench probe contract, not the production contracts.",
     `- The harness sent at most ${first.rateLimitPerSecond} requests per second.`,
     `- Chain ID ${first.chainId}. Client version reported by the RPC: ${first.clientVersion}.`,
-    "- Results files were checked by adiri:verify against the chain; fork runs never reach this page.",
+    verificationLine(files.map(({ file }) => file)),
     "",
   ];
   for (const { name, file } of files) {

@@ -1,0 +1,16 @@
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+  /* Above any positioned art of the page below. */
+  position: relative;
+  z-index: 1;
+}
+
+/* A page may start with a negative top margin to meet the header, as the lobby's landing does: under the notice it must not. */
+div.notice + * {
+  margin-top: 0;
+}

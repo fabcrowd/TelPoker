@@ -1,6 +1,18 @@
 import type { Page } from "@playwright/test";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 
+/** `window.__testWallet`: the controls of `installWallet`'s wallet. Its state is per page load. */
+export interface TestWallet {
+  /** Every method asked of the wallet, with its params, in order. */
+  requests: { method: string; params: unknown[] }[];
+  /** The wallet is now on this chain, and says so (chainChanged). Until the first call it does not serve the chain methods at all. */
+  setChain(chainId: string): void;
+  /** The wallet now shares these accounts, and says so (accountsChanged). An empty list is a locked wallet. */
+  setAccounts(accounts: string[]): void;
+  /** The next request of `method` is refused with `error`, as a wallet refuses: a plain `{ code, message }` object. */
+  refuseNext(method: string, error: { code: number; message: string }): void;
+}
+
 /** Installs a fake EIP-1193 wallet backed by a key held in Node, a fresh one unless given. Call before the first navigation. */
 export async function installWallet(page: Page, privateKey?: `0x${string}`): Promise<{ address: string }> {
   const account = privateKeyToAccount(privateKey ?? generatePrivateKey());
@@ -15,11 +27,45 @@ export async function installWallet(page: Page, privateKey?: `0x${string}`): Pro
       const bytes = new Uint8Array(value.slice(2).match(/../g)!.map((b) => parseInt(b, 16)));
       return new TextDecoder().decode(bytes);
     };
+    let accounts = [address];
+    let chain: string | null = null;
+    const refusals: Record<string, { code: number; message: string }[]> = {};
+    const listeners: Record<string, ((value: unknown) => void)[]> = {};
+    const emit = (event: string, value: unknown): void => (listeners[event] ?? []).forEach((listener) => listener(value));
+    const setChain = (chainId: string): void => {
+      chain = chainId;
+      emit("chainChanged", chainId);
+    };
+    const control: TestWallet = {
+      requests: [],
+      setChain,
+      setAccounts: (next) => {
+        accounts = next;
+        emit("accountsChanged", next);
+      },
+      refuseNext: (method, error) => void (refusals[method] ??= []).push(error),
+    };
+    (window as unknown as { __testWallet: TestWallet }).__testWallet = control;
     w.ethereum = {
       async request({ method, params }: { method: string; params?: unknown[] }) {
-        if (method === "eth_requestAccounts" || method === "eth_accounts") return [address];
+        control.requests.push({ method, params: params ?? [] });
+        const refusal = refusals[method]?.shift();
+        if (refusal) throw refusal;
+        if (method === "eth_requestAccounts" || method === "eth_accounts") return accounts;
         if (method === "personal_sign") return w.__e2eSign(decode(String((params ?? [])[0])));
+        if (chain !== null) {
+          if (method === "eth_chainId") return chain;
+          if (method === "wallet_switchEthereumChain") {
+            setChain((params?.[0] as { chainId: string }).chainId);
+            return null;
+          }
+          if (method === "wallet_addEthereumChain") return null;
+        }
         throw new Error(`e2e wallet: unsupported method ${method}`);
+      },
+      on: (event: string, listener: (value: unknown) => void) => void (listeners[event] ??= []).push(listener),
+      removeListener: (event: string, listener: (value: unknown) => void) => {
+        listeners[event] = (listeners[event] ?? []).filter((l) => l !== listener);
       },
     };
   }, account.address);
