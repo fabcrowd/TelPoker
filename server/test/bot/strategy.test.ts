@@ -1,6 +1,7 @@
 // How a house bot plays its cards: single spots with a known right answer. Whole hands are in strategyHands.test.ts.
 import { ActionKind, mulberry, type HandActionKind, type HandActionView } from "@telcoinpoker/shared";
 import { describe, expect, it } from "vitest";
+import { PERSONAS } from "../../src/bot/persona";
 import { chooseMove, dealer, equity, handPercentile, readOpponent, type Move } from "../../src/bot/strategy";
 import { BB, Table, call, check, fold, raise } from "./handTable";
 
@@ -118,7 +119,8 @@ describe("spots", () => {
   it("folds a poor hand first to act at a full table, and opens a good one to a normal size", () => {
     const t = new Table(Array<bigint>(6).fill(6_000n), BOARD);
     expect(kinds(answers(t, "9s 4h"))).toEqual([ActionKind.Fold]);
-    expect(answers(t, "As Kh").every((m) => m.action === ActionKind.RaiseTo && m.amount === 250n)).toBe(true);
+    // 2.5 to 4 big blinds, on a whole or half big blind.
+    expect(answers(t, "As Kh").every((m) => m.action === ActionKind.RaiseTo && m.amount >= 250n && m.amount <= 400n && m.amount % 50n === 0n)).toBe(true);
   });
 
   it("never folds when a check is free", () => {
@@ -137,7 +139,11 @@ describe("spots", () => {
 
   it("bets a set for value; facing a big bet it folds nothing-hands and raises the set", () => {
     const t = flop();
-    expect(answers(t, "8c 8h").every((m) => m.action === ActionKind.RaiseTo && m.amount >= 300n && m.amount <= 600n)).toBe(true);
+    // Out of position the caller checks to the raiser, who bets the set unless it traps.
+    t.play(check);
+    const bets = answers(t, "8c 8h").filter((m) => m.action === ActionKind.RaiseTo);
+    expect(bets.length).toBeGreaterThanOrEqual(6);
+    expect(bets.every((m) => m.amount >= 150n && m.amount <= 900n)).toBe(true);
     t.play(raise(600n));
     expect(kinds(answers(t, "6s 5h"))).toEqual([ActionKind.Fold]);
     expect(kinds(answers(t, "8c 8h"))).toEqual([ActionKind.RaiseTo]);
@@ -151,7 +157,10 @@ describe("spots", () => {
       t.play(raise(bet));
       return t;
     };
-    expect(kinds(answers(at(100n), "7h 5h"))).toEqual([ActionKind.Call]);
+    // At the small price it calls, or raises as a semi-bluff; it never gives the draw up.
+    const small = answers(at(100n), "7h 5h");
+    expect(kinds(small)).not.toContain(ActionKind.Fold);
+    expect(small.filter((m) => m.action === ActionKind.Call).length).toBeGreaterThanOrEqual(5);
     expect(kinds(answers(at(5_700n), "7h 5h"))).toEqual([ActionKind.Fold]);
   });
 
@@ -171,6 +180,50 @@ describe("spots", () => {
     for (const h of ["9s 9h", "Ks 2h", "6s 5h"]) expect(answers(t, h), h).toEqual(answers(small, h));
     expect(kinds(answers(t, "Ks 2h"))).toEqual([ActionKind.Call]);
   });
+
+  /** The moves of every personality in this spot, over several seeds. */
+  const everyone = (t: Table, cardsHeld: string): Move[] =>
+    Object.values(PERSONAS).flatMap((persona) => Array.from({ length: 10 }, (_, i) => chooseMove(t.view(), t.turn as number, hole(cardsHeld), mulberry(i + 1), 100, persona)));
+
+  /** Heads-up, limped, checked to the river, where the first to act bets `bet`. */
+  const river = (board: string, bet: bigint, stacks = 10_000n): Table => {
+    const t = new Table([stacks, stacks], cards(board));
+    t.play(call);
+    t.play(check);
+    for (let i = 0; i < 4; i++) t.play(check);
+    t.play(raise(bet));
+    return t;
+  };
+
+  it.each([200n, 9_900n])("never folds a hand that cannot lose: the board plays the nuts against a river bet of %s", (bet) => {
+    expect(kinds(everyone(river("As Ks Qs Js Ts", bet), "2c 3d"))).not.toContain(ActionKind.Fold);
+  });
+
+  it("weighs the price of a short all-in over its own open", () => {
+    const t = new Table([10_000n, 10_000n, 300n, 10_000n, 10_000n, 10_000n], BOARD);
+    t.play(raise(250n));
+    while (t.turn !== 2) t.play(fold);
+    t.play(raise(300n));
+    while ((t.turn as number) !== 3) t.play(fold);
+    // 50 to call into 600.
+    for (const h of ["Kc Jd", "Th 9h", "5c 5d"]) expect(kinds(everyone(t, h)), h).toEqual([ActionKind.Call]);
+  });
+
+  it("weighs the price when its own stack is short: a big blind with 30 left calls", () => {
+    const t = new Table([10_000n, 130n], BOARD);
+    t.play(raise(250n));
+    expect(kinds(everyone(t, "8c 4d"))).toEqual([ActionKind.Call]);
+  });
+
+  it("does not raise a low one-card flush, nor call a big raise with it; the nut flush raises", () => {
+    const t = river("Ah Kh 9h 4h 2c", 200n, 100_000n);
+    expect(kinds(everyone(t, "3h 8c"))).not.toContain(ActionKind.RaiseTo);
+    expect(kinds(everyone(t, "Qh 8c"))).toContain(ActionKind.RaiseTo);
+    t.play(raise(800n));
+    t.play(raise(3_000n));
+    expect(kinds(everyone(t, "3h 8c"))).toEqual([ActionKind.Fold]);
+    // Many estimates on the engine's ranking: past the default limit when the whole suite loads the machine.
+  }, 60_000);
 
   it("without its cards it checks when free and folds otherwise", () => {
     const t = new Table([6_000n, 6_000n], BOARD);

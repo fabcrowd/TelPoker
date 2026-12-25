@@ -30,7 +30,7 @@ function publicState(s: HandState, board: readonly number[], actions: HandAction
   return {
     table: 1, status: "running", haltReason: null, rules: RULES, houseBots: 1, seats, pending: [], lastResult: null, handsPlayed: 0,
     hand: {
-      handId: "1", stage: "betting", buttonSeat: 0, street: s.street, board: [...board], pot: String(s.committed.reduce((a, b) => a + b, 0n)),
+      handId: "1", stage: "betting", buttonSeat: s.seatNumbers[s.buttonPos] as number,street: s.street, board: [...board], pot: String(s.committed.reduce((a, b) => a + b, 0n)),
       betToMatch: String(s.betToMatch), actions,
       turn: {
         seat: s.toAct as number, seq: s.nextSeq, deadlineMs: 0,
@@ -47,8 +47,8 @@ function publicState(s: HandState, board: readonly number[], actions: HandAction
 export class Table {
   state: HandState;
   readonly actions: HandActionView[] = [];
-  constructor(stacks: readonly bigint[], readonly board: readonly number[], prevButton: number | null = null) {
-    const config = { smallBlind: SB, bigBlind: BB, rakeBps: 500, rakeCap: 200n };
+  constructor(stacks: readonly bigint[], readonly board: readonly number[], prevButton: number | null = null, handFee = 0n) {
+    const config = { smallBlind: SB, bigBlind: BB, rakeBps: 500, rakeCap: 200n, handFee };
     const small = postBlind(openHand(config, stacks.map((stack, seat) => ({ seat, stack })), prevButton));
     const big = postBlind(small.state);
     this.#note(-2, small.posted.pos, "smallBlind", small.posted.amount, small.posted.amount, 0);
