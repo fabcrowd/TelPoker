@@ -131,6 +131,8 @@ const IDEAS: readonly Idea[] = [
       "app/players/[username]/page.tsx",
       // Said at the seat controls, where a player decides to sit: what sitting does with the bots.
       "components/table/TablePage.tsx",
+      // The result of a vote to add a bot, said where the vote is cast: "A bot joins the table."
+      "components/table/Votes.tsx",
     ],
   },
 ];

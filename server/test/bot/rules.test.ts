@@ -1,8 +1,9 @@
 // The pure decisions of a house bot: when to sit and leave, what to deposit and buy in, which names to try.
 import { validateUsername, type PublicSeatView, type PublicTableState } from "@telcoinpoker/shared";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   absentSince,
+  botSeat,
   buyInAmount,
   fundingPlan,
   IDLE_LEAVE_MS,
@@ -10,6 +11,8 @@ import {
   retryDelayMs,
   shouldLeave,
   shouldSit,
+  START_STAGGER_MS,
+  startStaggered,
   stopStep,
   viewTable,
 } from "../../src/bot/rules";
@@ -182,6 +185,79 @@ describe("names and retries", () => {
 
   it("waits longer after each failure, never under a second and never over thirty", () => {
     expect([0, 1, 2, 10, 1_000].map(retryDelayMs)).toEqual([1_000, 2_000, 4_000, 30_000, 30_000]);
+  });
+});
+
+describe("the number of bots the players want", () => {
+  const visitor = seat(0, "alice");
+  const bots = (wanted: number, seats: number[] = [], max = 5) => ({ max, wanted, seats });
+  const buyIn = (username: string, n: number) => ({ id: username, kind: "buyIn" as const, username, seat: n, amount: "80", bot: true });
+  const six = { ...state().rules, maxSeats: 6 };
+
+  it("sits while the bots seated and buying in are fewer than that", () => {
+    const table = { rules: six, houseBots: 2, bots: bots(2) };
+    expect(shouldSit(view({ ...table, seats: [visitor] }))).toBe(true);
+    expect(shouldSit(view({ ...table, seats: [visitor, seat(2, "bot_lin", { bot: true })] }))).toBe(true);
+  });
+
+  it.each([
+    ["two are seated", { seats: [visitor, seat(2, "bot_lin", { bot: true }), seat(3, "carl", { bot: true })] }],
+    ["one is seated and one is buying in", { seats: [visitor, seat(2, "bot_lin", { bot: true })], pending: [buyIn("carl", 3)] }],
+    ["two are buying in", { seats: [visitor], pending: [buyIn("bot_lin", 2), buyIn("carl", 3)] }],
+  ])("does not sit once %s of the two wanted", (_name, over) => {
+    expect(shouldSit(view({ rules: six, houseBots: 2, bots: bots(2), ...over }))).toBe(false);
+  });
+
+  it("still labels bots when none is wanted, and does not sit", () => {
+    const v = view({ seats: [visitor], houseBots: 0, bots: bots(0) });
+    expect(v.labels).toBe(true);
+    expect(shouldSit(v)).toBe(false);
+  });
+
+  it("labels no bot at a players-only table", () => {
+    expect(view({ seats: [visitor], houseBots: 0, bots: bots(0, [], 0) }).labels).toBe(false);
+  });
+
+  it("takes a free kept seat first, and otherwise chooses by its number", () => {
+    const table = { rules: six, houseBots: 2, seats: [visitor] };
+    expect([0, 1, 7].map((i) => botSeat(view({ ...table, bots: bots(2, [4]) }), i))).toEqual([4, 4, 4]);
+    expect([0, 1, 7].map((i) => botSeat(view({ ...table, bots: bots(2) }), i))).toEqual([1, 2, 3]);
+    // A kept seat that is taken is passed over.
+    expect(botSeat(view({ ...table, bots: bots(2, [0]) }), 1)).toBe(2);
+  });
+
+  it("behaves as before against a server that states no number", () => {
+    const v = view({ rules: six, houseBots: 1, seats: [visitor, seat(2, "bot_lin", { bot: true }), seat(3, "carl", { bot: true })] });
+    expect(shouldSit(v)).toBe(true);
+    expect(botSeat(v, 1)).toBe(4);
+  });
+});
+
+describe("the start of many bots", () => {
+  afterEach(() => vi.useRealTimers());
+
+  const bots = (starts: number[], count: number) => {
+    const began = Date.now();
+    return Array.from({ length: count }, () => ({ start: () => void starts.push(Date.now() - began) }));
+  };
+
+  it("starts twenty so that no minute has more than 9 sign-ins, the last after 133 s", () => {
+    vi.useFakeTimers();
+    const at: number[] = [];
+    startStaggered(bots(at, 20));
+    vi.advanceTimersByTime(19 * START_STAGGER_MS);
+    expect(at).toEqual(Array.from({ length: 20 }, (_, i) => i * 7_000));
+    for (const t of at) expect(at.filter((u) => u >= t && u < t + 60_000).length).toBeLessThanOrEqual(9);
+  });
+
+  it("starts none of those still waiting once it is cancelled", () => {
+    vi.useFakeTimers();
+    const at: number[] = [];
+    const cancel = startStaggered(bots(at, 20));
+    vi.advanceTimersByTime(START_STAGGER_MS);
+    cancel();
+    vi.advanceTimersByTime(19 * START_STAGGER_MS);
+    expect(at).toEqual([0, 7_000]);
   });
 });
 

@@ -7,6 +7,7 @@ import type { BotEnv, BotSpec } from "./env";
 import { reason, type Logger } from "./log";
 import {
   absentSince,
+  botSeat,
   buyInAmount,
   fundingPlan,
   IDLE_LEAVE_MS,
@@ -38,6 +39,8 @@ const REFUSED_PAUSE_MS = 10_000;
 const UNFUNDED_PAUSE_MS = 60_000;
 const STOP_WAIT_MS = 45_000;
 const STOP_POLL_MS = 100;
+/** How long the other bots of a table wait for one that is sitting down. */
+const SIT_WAIT_MS = 30_000;
 
 export interface BotOptions {
   /** The pause before an action. */
@@ -59,7 +62,21 @@ export interface HouseBotDeps {
   botNames: Set<string>;
   log: Logger;
   options?: BotOptions;
+  /** All of this process's bots, so that those of one table sit one at a time. */
+  roster?: Roster;
 }
+
+/** What a bot shows the other bots of its table. */
+export interface RosterMember {
+  readonly table: number;
+  readonly index: number;
+  /** A sit of its own is under way and has not taken too long for the others to wait. */
+  readonly sitting: boolean;
+  /** It would sit at the table as `state` shows it. */
+  wouldSit(state: PublicTableState): boolean;
+}
+
+export type Roster = Set<RosterMember>;
 
 export interface HouseBot {
   start(): void;
@@ -91,11 +108,14 @@ class Bot implements HouseBot {
   #state: PublicTableState | null = null;
   #absentSince: number | null = null;
   #sitting = false;
+  #sitSinceMs = 0;
   /** The background top-up while it is in flight. It never rejects. */
   #topUp: Promise<void> | null = null;
   /** Set once the server showed this bot's seat without the label: it then never sits again. */
   #unlabeled = false;
   #notBeforeMs = 0;
+  /** The pause after a failure or a refusal, while which the other bots of the table do not wait for this one. */
+  #failedUntilMs = 0;
   #stopping = false;
   #stopped = false;
   #wake: () => void = () => undefined;
@@ -116,6 +136,43 @@ class Bot implements HouseBot {
     this.#signer = createSigner({ chainId, handLedger: env.handLedger, table: spec.table, owner: this.#owner.address, session: this.#session });
     this.#api = new BotApi({ apiOrigin: env.apiOrigin, webOrigin: env.webOrigin, chainId, account: this.#owner });
     this.#wallet = createBotWallet({ network: env.network, rpcUrl: env.rpcUrl, account: this.#owner, playerVault: env.playerVault });
+    deps.roster?.add(this);
+  }
+
+  get table(): number {
+    return this.#deps.spec.table;
+  }
+
+  get index(): number {
+    return this.#deps.index;
+  }
+
+  get sitting(): boolean {
+    return this.#sitting && !this.#stalled();
+  }
+
+  /** A funding transaction can hang for minutes: the other bots of the table do not wait that long. */
+  #stalled(): boolean {
+    return this.#sitting && Date.now() - this.#sitSinceMs >= SIT_WAIT_MS;
+  }
+
+  wouldSit(state: PublicTableState): boolean {
+    if (this.#state === null || this.#username === null || this.#stopping || this.#unlabeled || this.#stalled() || Date.now() < this.#failedUntilMs) return false;
+    return shouldSit(viewTable(state, this.#username, this.#deps.botNames));
+  }
+
+  /** Whether no other bot of the table is sitting down and none before this one would. A server that states no number gets no queue. */
+  #myTurn(): boolean {
+    const state = this.#state;
+    if (state?.bots === undefined) return true;
+    return ![...(this.#deps.roster ?? [])].some(
+      (other) => other !== this && other.table === this.table && (other.sitting || (other.index < this.index && other.wouldSit(state))),
+    );
+  }
+
+  #pauseAfterFailure(ms: number): void {
+    this.#notBeforeMs = Date.now() + ms;
+    this.#failedUntilMs = this.#notBeforeMs;
   }
 
   get ready(): boolean {
@@ -259,8 +316,9 @@ class Bot implements HouseBot {
         this.#send(await this.#signer.leave());
         this.#log.info({}, "leaving the table");
       });
-    } else if (!this.#stopping && !this.#unlabeled && shouldSit(view)) {
+    } else if (!this.#stopping && !this.#unlabeled && shouldSit(view) && this.#myTurn()) {
       this.#sitting = true;
+      this.#sitSinceMs = now;
       this.#guard("sit", () => this.#sit().finally(() => (this.#sitting = false)));
     }
   }
@@ -276,13 +334,13 @@ class Bot implements HouseBot {
     await this.#topUp;
     const amount = buyInAmount(await this.#fund(range, { deposit: "always" }), range.minBuyIn, range.maxBuyIn);
     if (amount === null) {
-      this.#notBeforeMs = Date.now() + UNFUNDED_PAUSE_MS;
+      this.#pauseAfterFailure(UNFUNDED_PAUSE_MS);
       return;
     }
     // The table may have changed while the wallet's transactions were under way.
     const view = this.#view();
     if (view === null || this.#stopping || !shouldSit(view)) return;
-    const seat = view.freeSeats[this.#deps.index % view.freeSeats.length] as number;
+    const seat = botSeat(view, this.#deps.index);
     this.#send(await this.#signer.buyIn(seat, amount));
     this.#log.info({ seat, amountWei: amount.toString() }, "sitting down");
   }
@@ -317,7 +375,7 @@ class Bot implements HouseBot {
     // The table moved on before the answer arrived; nothing to do.
     if (code === "STALE") return this.#endRetries();
     this.#log.warn({ code, detail }, "the server refused a message");
-    this.#notBeforeMs = Date.now() + REFUSED_PAUSE_MS;
+    this.#pauseAfterFailure(REFUSED_PAUSE_MS);
     if (code === "AUTH_FAILED") this.#channel?.close();
     else this.#retry();
   }
@@ -376,7 +434,7 @@ class Bot implements HouseBot {
 
   #guard(what: string, work: () => Promise<unknown>): void {
     void work().catch((error: unknown) => {
-      this.#notBeforeMs = Date.now() + REFUSED_PAUSE_MS;
+      this.#pauseAfterFailure(REFUSED_PAUSE_MS);
       this.#log.error({ what, reason: reason(error) }, "the bot could not do that; it will try again");
     });
   }
