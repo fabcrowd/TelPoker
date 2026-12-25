@@ -136,6 +136,17 @@ async function passiveUntil(ctx: Ctx, table: TableInfo, what: string, done: () =
 
 const botsSeated = (ctx: Ctx): Promise<number> => ctx.newcomer.page.locator(BOT_TAGS).count();
 
+/**
+ * Only a seated person can start a vote, and the hand played at the doubled blinds can take the newcomer's whole stack: then it
+ * sits down again, as `playHands` does, and says so.
+ */
+async function seatedAgain(ctx: Ctx, table: TableInfo): Promise<void> {
+  const p = ctx.newcomer;
+  if ((await seatedAt(table.reader, p.address)).seated) return;
+  ctx.print(`   table ${table.id}: the newcomer had lost its seat (out of chips) and sits down again before the next vote`);
+  await sitDown(p, table.minBuyIn, 0, table.reader);
+}
+
 export async function waitBots(ctx: Ctx, table: TableInfo, count: number): Promise<void> {
   await passiveUntil(ctx, table, `${count} bot(s) at the table`, async () => (await botsSeated(ctx)) === count);
 }
@@ -245,6 +256,7 @@ async function vote(ctx: Ctx, table: TableInfo, headsUp: { hands: number; shots:
   const after = await playHands(ctx, doubled, 1, false, { turn: async () => undefined });
   ctx.ok(`   votes at table ${table.id}: the blinds doubled on chain, a bot came by the Votes tab and another into seat ${empty}, the bot at seat ${removed} left after a right-click and stayed away until a vote added a bot again, and hand ${after.join(", ")} settled`);
   for (let bots = await botsSeated(ctx); bots > 1; bots -= 1) {
+    await seatedAgain(ctx, table);
     await startBotVoteByRightClick(page);
     await waitBots(ctx, table, bots - 1);
   }
