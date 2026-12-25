@@ -2,6 +2,34 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Goal (owner, 2026-12-25): eight six-seat tables, votes that add and remove bots, bots that play like people
+
+The owner's words: "dispatch multiple swarm subagents to get this done accurately and quickly. all tables to be the same number of seats wise. 8 total tables, half with bot support and half without. players can vote to add or remove bots to fill any seat. test the bot skills and ensure they are as realistic as possible." And, while it ran: "ensure you are finishing all tasks, just run subsets in parallel of subsets who command subagents below them. you are the project manager".
+
+**End state (each line has its proof).**
+
+1. `infra/launch/adiri.json` holds eight tables, each with 6 seats; tables 1 to 4 have five house bots each, tables 5 to 8 none. Proof: the unit test of the real config in `adiri/test/unit/`.
+2. At a bot table the seated people can vote a bot into any free seat and vote a bot out; the number of seated bots follows the votes; at a players-only table no bot sits and the vote is refused. Proof: server tests of the vote and of the table loop, page tests of the controls, a case in `server/test/anvil/bots.anvil.test.ts` that adds and removes a bot by vote on a local chain (`ANVIL=1 npm run test:anvil -w @telcoinpoker/server`), and `npm run adiri:newcomer:fork`, which does it in a browser on a fork (add, add into a named seat, remove and add again, a table filled to five bots by votes, a players-only table).
+3. A statistics test plays seeded hands through the engine and holds every bot personality inside stated bands for how it plays and how long it takes. Proof: `npx vitest run test/bot` in `server/`, with the table of figures before and after, and a test that a house bot made with its default options plays and waits through its personality.
+4. Nothing else regressed. Proof: `npm run check` exit 0; `npm run e2e` with every test passed; `npm run adiri:table:play:fork -- --guest` ending `ADIRI table play fork: PASS` with `Layout: 0 problems`; `npm run launch:rehearse:fork` ending `LAUNCH rehearsal fork: PASS`.
+5. Merged to `main` through a pull request whose check passes, after cold reviews.
+
+**Constraints that must not change.** No contract change. Bots stay labeled as bots and do not chat. No claim cap is raised. Every new wire field is optional and each side works against the other's older version. Nothing reaches the live site or a real chain without the owner's order: going live needs a new deployment from the new config, because a table's seats are fixed on the chain (runbook 9a).
+
+**Bound.** Stop and report if the same proof fails three times for the same reason after two different fixes.
+
+**Decisions made for the owner (reversible in the config before the deployment):** the stakes of the eight tables (two at 50/100, one at 500/1,000 and one at 5,000/10,000 chips in each half), two bots join when a person sits and votes move that number between none and five, an add vote may name the seat, a lone player's vote passes at once.
+
+**How it is run.** Three leads, each commanding its own subagents in its own working copy: A (config, launch tools, lobby, proofs), B (votes: protocol, server, the bots' seating, the table page), C (how the bots play and how that is measured). The main session wrote the specification and the protocol contract between them, integrates, runs the proofs that need ports, and signs off.
+
+- [x] Scouts: votes, bot process, table layout assumptions, published figures on how people play
+- [ ] A: eight tables in the config, launch tools and tests for twenty bots, lobby label and filter, new-player proof and rehearsal for the new layout
+- [ ] B: the add vote, the wanted number of bots, the seat kept for a bot, bots that follow it, the page's controls
+- [ ] C: statistics harness, personalities, position, sizes, thinking time
+- [ ] Integration: merge the three branches, `npm run check`, `npm run e2e`, the fork proofs
+- [ ] Cold review of the integrated diff, pull request, merge
+- [ ] Live: the new deployment by runbook 9a with twenty bots, and the walk on the live site. The owner ordered it on 2026-12-25 ("that's fine", to the question whether to deploy the eight-table contracts on Adiri and move the live site to them once the build is merged).
+
 ## Goal (owner, 2026-12-24 afternoon): streamline the site's views
 
 The owner's words: "take a holistic view of the UI and look at how to streamline views. focus on more collapsible sections and submenus/subdomains, as well as cutting out redundant explainer texts. focus the wireframe like a professional website. be thorough with your ui/ux skills and designer and do deep research as well".
@@ -40,7 +68,7 @@ The owner's words: "take a holistic view of the UI and look at how to streamline
 - [x] U3. Other pages: `/login`, leaderboard side panels, account and profile statistics. Files: `web/src/app/login/`, `web/src/components/{leaderboard,account}/`, `StatsGrid*`; a spec file of its own.
 - [x] U4. Table drawer: Help and cashier folds. Files: `web/src/components/table/{Drawer,Cashier,Exits,HandRanks,InviteFriend,Banners}*`; a spec file of its own.
 - [x] U5. Wireframe artboards and the rules in `docs/UI-DESIGN.md`. Files: `docs/design/`, `docs/UI-DESIGN.md`.
-- [ ] U6. Main session: budgets tightened to the goal, all proofs, cold review, records, pull request.
+- [x] U6. Main session: budgets tightened to the goal, all proofs, cold review, records, pull request. Merged as pull request 80 and live since 2026-12-24 19:18 UTC; checked again on 2026-12-25 (the header's four items, `/help` with the setup check and 21 folds), and the six artboards that show the logo were brought up to date on the owner's design canvas.
 
 U1 runs first and alone in `web/`; then U2, U3 and U4 run together (their files do not overlap); U5 runs beside all of them.
 
