@@ -32,6 +32,10 @@ import { useTableConfig } from "../../lib/table/useTableConfig";
 import { useTableSocket } from "../../lib/table/useTableSocket";
 import { useTxList } from "../../lib/table/useTxList";
 import { useWalletSession } from "../../lib/table/useWalletSession";
+import { useAutoSignIn } from "../../lib/useAutoSignIn";
+import { useAppLink, useWalletHandoff } from "../../lib/useWalletHandoff";
+import { resolveWallet } from "../../lib/wallet";
+import { WalletHandoff } from "../WalletHandoff";
 import { useSilentWallet, WAITING_LABEL, WALLET_SILENT_TEXT } from "../../lib/walletWait";
 import { verifyDeckOnChain } from "../../lib/table/verifyDeck";
 import chatStyles from "../chat/Chat.module.css";
@@ -363,7 +367,19 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const [dismissedSeq, setDismissedSeq] = useState<number | null>(null);
   const socketNotice = authResolved || removalResolved || socket.noticeSeq === dismissedSeq ? null : socket.notice;
   const socketShown = useExpiringNotice(socketNotice, socketNotice !== null && isStickyNotice(socketNotice, socket.noticeCode), noticeHand, NOTICE_MS, socket.noticeSeq);
-  const sessionShown = useExpiringNotice(session.error, session.error !== null && isStickyNotice(session.error, null), noticeHand);
+  // Numbers the finished sign-in and network presses: a second press that ends in the same words as the first shows them again.
+  const [walletPresses, setWalletPresses] = useState(0);
+  const walletHandoff = useWalletHandoff();
+  const { appLink, takeLateWallet } = useAppLink();
+  const askToSignIn = async (onWallet: (waiting: boolean) => void): Promise<void> => {
+    walletHandoff.clear();
+    if (!session.provider && !(await resolveWallet()).provider) return walletHandoff.handOff();
+    await session.signIn(onWallet);
+    setWalletPresses((n) => n + 1);
+  };
+  // Opened from the MetaMask link. Who is signed in must be known first, and the table's network too.
+  useAutoSignIn(() => signingIn.run(askToSignIn), { ready: config !== null && (meKnown || session.me !== null), signedIn: session.me !== null, giveUp: !meKnown && session.me === null });
+  const sessionShown = useExpiringNotice(session.error, session.error !== null && isStickyNotice(session.error, null), noticeHand, NOTICE_MS, walletPresses);
   const notice = localShown ?? socketShown ?? sessionShown;
   const phase = connectionPhase({ connected: socket.connected, attempts: socket.attempts, hasState: rawState !== null, configError });
   const halted = state?.status === "halted";
@@ -407,7 +423,12 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
     setDrawerTab(tab);
     setTimeout(() => {
       drawerPart(focusOn)?.focus();
-      if (scrollTo !== null) drawerPart(scrollTo)?.scrollIntoView?.({ block: "start" });
+      if (scrollTo === null) return;
+      const part = drawerPart(scrollTo);
+      // A part that keeps its content in a fold shows it when a control leads to it.
+      const fold = part?.querySelector("details");
+      if (fold) fold.open = true;
+      part?.scrollIntoView?.({ block: "start" });
     }, 50);
   }, []);
   const closeDrawer = useCallback((): void => {
@@ -531,8 +552,33 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
       ) : null}
     </>
   );
-  const signInButton = (idle: string) => walletButton(signingIn, session.signIn, "connect-button", "tp-btn primary", idle);
-  const switchButton = () => walletButton(switching, () => session.switchChain(switching.done), "switch-network", "tp-btn chain", "Switch network");
+  const signInButton = (idle: string) => (
+    <>
+      {appLink !== null && !session.provider ? (
+        <a
+          className="tp-btn primary"
+          href={appLink}
+          onClick={(event) => {
+            if (!takeLateWallet()) return walletHandoff.tapped(appLink);
+            // Inside a wallet's browser the link would only load this page again.
+            event.preventDefault();
+            void signingIn.run(askToSignIn);
+          }}
+          data-testid="connect-button"
+        >
+          {idle}
+        </a>
+      ) : (
+        walletButton(signingIn, askToSignIn, "connect-button", "tp-btn primary", idle)
+      )}
+      <WalletHandoff handoff={walletHandoff.handoff} />
+    </>
+  );
+  const askToSwitch = async (): Promise<void> => {
+    await session.switchChain(switching.done);
+    setWalletPresses((n) => n + 1);
+  };
+  const switchButton = () => walletButton(switching, askToSwitch, "switch-network", "tp-btn chain", "Switch network");
   const stepPrompt = !session.me ? (
     <span className={styles.pickBar}>
       {signInButton("Sign in with your wallet")}
@@ -829,10 +875,10 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
           settings: <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} autoTopUpOffered={rawState?.holds !== undefined} />,
           help: (
             <>
-              <InviteFriend table={tableId} />
               {mySeat !== null || (chain !== null && account !== null) ? (
                 <LiveExits chain={chain} tableId={tableId} serverSeated={state === null ? null : mySeat !== null} seedTimeout={state?.rules.seedTimeout ?? null} settleTimeout={state?.rules.settleTimeout ?? null} activity={rawState} onLeaveDirect={onLeaveDirect} onVoid={onVoid} onForceExit={onForceExit} />
               ) : null}
+              <InviteFriend table={tableId} />
               <HandRanks current={state?.seats.some((s) => s.seat === mySeat && s.inHand) ? ownHandName : null} />
               <TrustFacts />
             </>

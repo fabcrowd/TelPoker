@@ -1,3 +1,4 @@
+import { Fold } from "../Fold";
 import { CardText } from "./CardFace";
 import styles from "./Table.module.css";
 
@@ -31,9 +32,8 @@ interface HandRanksProps {
 }
 
 export function HandRanks({ current = null, plain = false }: HandRanksProps) {
-  return (
-    <section className={plain ? styles.ranks : `tp-panel ${styles.ranks} ${styles.ranksPanel}`} data-testid="hand-ranks" aria-label="Which hand wins">
-      {plain ? null : <h2 className="t-h3">Which hand wins</h2>}
+  const body = (
+    <>
       <p className={`t-small c-2 ${styles.rankText}`}>Your best five cards count: any mix of your two and the five on the table.</p>
       <ol className={styles.rankList}>
         {HAND_RANKS.map(({ name, cards, text }) => (
@@ -57,6 +57,17 @@ export function HandRanks({ current = null, plain = false }: HandRanksProps) {
       </ol>
       <p className={`t-small c-2 ${styles.rankText}`}>Two hands of the same kind: the cards that make the hand decide first (three kings beat three nines), then the other cards. Exactly equal hands split the pot. Suits never break a tie.</p>
       <p className={`t-small c-2 ${styles.rankText}`}>An ace can also be the low end of a straight: A 2 3 4 5, the lowest straight.</p>
+    </>
+  );
+  return (
+    <section className={plain ? styles.ranks : `tp-panel ${styles.ranks} ${styles.ranksPanel}`} data-testid="hand-ranks" aria-label="Which hand wins">
+      {plain ? (
+        body
+      ) : (
+        <Fold summary={<h2 className="t-h3">Which hand wins</h2>}>
+          <div className={styles.ranks}>{body}</div>
+        </Fold>
+      )}
     </section>
   );
 }

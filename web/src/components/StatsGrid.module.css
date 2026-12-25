@@ -45,14 +45,19 @@
   overflow-x: auto;
 }
 .stat .value { margin-top: 6px; }
-.definition {
+.meanings {
+  display: grid;
+  gap: 10px;
   margin: 0;
   font-size: 13px;
   line-height: 18px;
-  color: var(--text-2);
   text-wrap: pretty;
 }
-.stat .definition { margin-top: 6px; }
+.meanings dt { font-weight: 700; }
+.meanings dd {
+  margin: 0;
+  color: var(--text-2);
+}
 .positive {
   color: var(--mint-400);
 }
@@ -88,7 +93,6 @@
 }
 .row + .row { border-top: 1px solid var(--line); }
 .row .value { font-size: 22px; }
-.row .definition { grid-column: 1 / -1; max-width: 44ch; }
 
 @media (max-width: 900px) {
   .groups { grid-template-columns: minmax(0, 1fr); }

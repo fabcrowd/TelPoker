@@ -1,4 +1,5 @@
 import { unitName } from "../../lib/unit";
+import { Fold } from "../Fold";
 import { KeyIcon, LeaveIcon, SeatIcon } from "./icons";
 import styles from "./Lobby.module.css";
 
@@ -24,18 +25,19 @@ const steps = (unit: string) => [
 export function HowASeatWorks() {
   return (
     <section className={`${styles.panel} ${styles.how}`} aria-label="How a seat works">
-      <h2 className={styles.h2}>How a seat works</h2>
-      <ul className={styles.steps}>
-        {steps(unitName()).map(({ icon, title, text }) => (
-          <li key={title}>
-            <span className={styles.stepIcon}>{icon}</span>
-            <div>
-              <h3 className={styles.h3}>{title}</h3>
-              <p className={styles.sub}>{text}</p>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <Fold summary={<h2 className={styles.h2}>How a seat works</h2>}>
+        <ul className={styles.steps}>
+          {steps(unitName()).map(({ icon, title, text }) => (
+            <li key={title}>
+              <span className={styles.stepIcon}>{icon}</span>
+              <div>
+                <h3 className={styles.h3}>{title}</h3>
+                <p className={styles.sub}>{text}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Fold>
     </section>
   );
 }

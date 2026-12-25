@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { InfoPage, type InfoSection } from "../../components/prose/InfoPage";
 import { TRUST_FACTS } from "../../components/table/Banners";
 import { PROJECT_URL } from "../../lib/site";
@@ -59,7 +60,7 @@ const SECTIONS: readonly InfoSection[] = [
         <div className={styles.aside}>
           <h3>If the server stops during a hand</h3>
           <p>
-            A player can void the hand after any open turns are timed out and a waiting time has passed. Every chip bet in it then goes back.
+            Read <Link href="/help#q-table-stops">how to get your chips back</Link>.
           </p>
         </div>
       </>
@@ -71,10 +72,12 @@ const SECTIONS: readonly InfoSection[] = [
     body: (
       <>
         <p>
-          On the testnet the site counts in chips, a display unit of test TEL: 10,000,000 chips = 1 test TEL. Chips have no value and are not a
+          On the testnet the site counts in chips, a display unit of test TEL: 10,000,000 chips = 1 test TEL. Chips are free, have no value and are not a
           currency. Your wallet shows the same amounts in TEL.
         </p>
-        <p>Where the server offers it, a signed-in account can claim test TEL once. It is test TEL and has no value.</p>
+        <p>
+          Read <Link href="/help#q-get-chips">how to get chips</Link>.
+        </p>
       </>
     ),
   },

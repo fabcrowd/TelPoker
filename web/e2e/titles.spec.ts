@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 const SEEDED_NAME = "river_rat";
 const TITLES: [path: string, title: string][] = [
+  ["/help", "Help | TelcoinPoker"],
   ["/leaderboard", "Leaderboard | TelcoinPoker"],
   ["/login", "Sign in | TelcoinPoker"],
   [`/players/${SEEDED_NAME}`, `${SEEDED_NAME} | TelcoinPoker`],

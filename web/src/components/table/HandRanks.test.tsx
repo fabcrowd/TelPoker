@@ -42,8 +42,17 @@ describe("which hand wins", () => {
     expect(screen.getByTestId("hand-ranks").querySelector("[data-card]")).toBeNull();
   });
 
+  it("is a closed fold under its heading in the panel", () => {
+    render(<HandRanks />);
+    const details = screen.getByTestId("hand-ranks").querySelector("details")!;
+    expect(details.open).toBe(false);
+    expect(details.querySelector("summary")?.contains(screen.getByRole("heading", { name: "Which hand wins" }))).toBe(true);
+    for (const row of rows()) expect(details.contains(row)).toBe(true);
+  });
+
   it("draws no panel where it stands inside another block", () => {
     render(<HandRanks plain />);
+    expect(screen.getByTestId("hand-ranks").querySelector("details")).toBeNull();
     expect(screen.getByTestId("hand-ranks").classList.contains("tp-panel")).toBe(false);
     expect(screen.queryByRole("heading")).toBeNull();
     expect(rows()).toHaveLength(10);

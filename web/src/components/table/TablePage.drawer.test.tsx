@@ -1,11 +1,16 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import type { HandResultView, PublicTableState } from "@telcoinpoker/shared";
+import { playerVaultAbi, type HandResultView, type PublicTableState } from "@telcoinpoker/shared";
+import { encodeFunctionResult } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIG, tableState } from "../../lib/table/fixtures";
 import type { TableSocket } from "../../lib/table/useTableSocket";
 import type { WalletSession } from "../../lib/table/useWalletSession";
 
-const mocks = vi.hoisted(() => ({ session: null as unknown, socket: null as unknown }));
+const mocks = vi.hoisted(() => {
+  // An earlier vault, so that the cashier has its row to show to a session with a chain.
+  process.env.NEXT_PUBLIC_EARLIER_VAULTS = "0x00000000000000000000000000000000000000e5";
+  return { session: null as unknown, socket: null as unknown };
+});
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => undefined }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: unknown }) => <a href={href} {...rest}>{children as never}</a> }));
@@ -167,9 +172,12 @@ describe("the hand kinds in the Help tab", () => {
     await show();
     const scrolled = vi.fn();
     byId("hand-ranks").scrollIntoView = scrolled;
+    const fold = byId("hand-ranks").querySelector("details")!;
+    expect(fold.open).toBe(false);
     press("own-hand-name");
     expect(openTab()).toBe("Help");
     expect(scrolled).toHaveBeenCalled();
+    expect(fold.open).toBe(true);
     expect(byId("hand-ranks").closest<HTMLElement>("[role=tabpanel]")?.dataset.testid).toBe("drawer-panel-help");
     expect(marked()).toEqual(["Two pair"]);
     // The ways out stay first, and the trust facts stay last.
@@ -209,7 +217,7 @@ describe("the hand kinds in the Help tab", () => {
 describe("the invite in the Help tab", () => {
   afterEach(() => void Reflect.deleteProperty(navigator, "share"));
 
-  it("comes first, and shares the link to this page's table", async () => {
+  it("follows the exits, and shares the link to this page's table", async () => {
     const share = vi.fn(async (_data: ShareData) => undefined);
     Object.defineProperty(navigator, "share", { configurable: true, value: share });
     await act(async () => {
@@ -218,9 +226,44 @@ describe("the invite in the Help tab", () => {
     });
     press("how-it-works");
     expect(byId("invite-friend").closest<HTMLElement>("[role=tabpanel]")?.dataset.testid).toBe("drawer-panel-help");
-    expect(byId("invite-friend").compareDocumentPosition(byId("exits")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(byId("exits").compareDocumentPosition(byId("invite-friend")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await act(async () => void fireEvent.click(byId("invite-friend")));
     expect(share.mock.calls[0]?.[0].url).toBe(`${window.location.origin}/table/3`);
+  });
+});
+
+describe("the folds of the drawer", () => {
+  const panel = (tab: string): HTMLElement => byId(`drawer-panel-${tab}`);
+
+  it("the Help tab has the exits first and open, and the trust facts open and last", async () => {
+    await show();
+    const order = ["exits", "invite-friend", "hand-ranks", "trust-note"].map(byId);
+    order.slice(1).forEach((el, i) => expect(order[i]!.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+    expect(panel("help").firstElementChild).toBe(byId("exits"));
+    for (const id of ["exits", "trust-note"]) expect(byId(id).querySelector("details")).toBeNull();
+    const folds = [...panel("help").querySelectorAll("details")];
+    expect(folds.map((d) => [d.querySelector("summary")?.textContent, d.open])).toEqual([["Play with a friend", false], ["Which hand wins", false]]);
+  });
+
+  it("How this table works opens no fold, for its facts are not in one", async () => {
+    await show();
+    press("how-it-works");
+    expect(byId("trust-note").closest("details")).toBeNull();
+    expect(panel("help").querySelectorAll("details[open]")).toHaveLength(0);
+  });
+
+  it("keeps every control, balance, warning and banner out of every fold", async () => {
+    const reader = { request: async () => encodeFunctionResult({ abi: playerVaultAbi, functionName: "lobbyBalance", result: 5n * 10n ** 18n }) };
+    mocks.session = { ...seated, chain: { provider, reader, config: CONFIG, owner: ADDRESS } } as unknown as WalletSession;
+    const state = tableState();
+    mocks.socket = socketOf({ ...state, status: "halted", rules: { ...state.rules, handFee: "1000" } });
+    await show();
+    const ids = [
+      "leave-table", "withdraw-button", "withdraw-amount", "add-tel-button", "add-tel-amount", "wallet-balance", "lobby-balance", "at-table-balance",
+      "hand-fee-drawer", "buy-in-range", "exits", "leave-direct", "time-out-turn", "void-hand", "force-exit", "invite-friend",
+      "trust-note", "testnet-banner", "table-halted", "earlier-vault-balance-0", "earlier-vault-withdraw-0",
+    ];
+    for (const id of ids) expect(byId(id).closest("details"), id).toBeNull();
   });
 });
 

@@ -1,0 +1,184 @@
+// The join check, by button taps inside Telegram. It works on join requests only, so the group needs "Approve new members"
+// switched on: a person who is not approved is not in the group, and the bot never restricts, lifts, bans or unbans anybody
+// because of a join. The question is asked in private. A right tap approves; a wrong tap or 4 minutes without one declines,
+// and three such failures within 24 hours decline the next requests at once. When the question cannot be delivered the
+// request is left for the admins.
+//
+// Restarts: questions, timers and failures live in memory. A request that is pending when the process restarts gets no
+// automatic decline any more. Its buttons still work: a right tap in time approves, a late tap declines. Without a tap it
+// waits in the group's "Join requests" list for an admin.
+//
+// Without approval there is NO check: whoever joins is in. The bot only says so, once per run, in its log and to the admins.
+import { GrammyError, InlineKeyboard, type Api, type Composer, type Context } from "grammy";
+import type { Logger } from "../bot/log";
+import type { Directory } from "./admins";
+import { JOIN_TEXT, TIME_LIMIT_SECONDS, type Challenge } from "./challenge";
+import type { Clock } from "./clock";
+import { attempt, describeError } from "./errors";
+import { createStrikes } from "./strikes";
+
+const REMEMBER_MS = 24 * 3_600_000;
+const MAX_REMEMBERED = 5_000;
+const APPROVAL_OFF = 'The group does not ask for approval, so the join check is off. Switch on "Approve new members".';
+
+export interface JoinDeps {
+  groupId: number;
+  /** Told when the group lets people in without approval. */
+  adminChatId: number | null;
+  api: Api;
+  challenge: Challenge;
+  directory: Directory;
+  clock: Clock;
+  log: Logger;
+}
+
+interface Question {
+  userId: number;
+  expiry: number;
+  /** The question's message, in the private chat. */
+  prompt: { chatId: number; messageId: number };
+}
+
+/** A question not yet answered. `cancel` stops its timer. */
+type Waiting = Question & { cancel: () => void };
+
+type Outcome = "pass" | "wrong" | "late";
+
+type MemberState = NonNullable<Context["chatMember"]>["new_chat_member"];
+
+const inChat = (m: MemberState): boolean => m.status === "member" || m.status === "administrator" || m.status === "creator" || (m.status === "restricted" && m.is_member);
+
+export function registerJoin(bot: Composer<Context>, { groupId, adminChatId, api, challenge, directory, clock, log }: JoinDeps): void {
+  const pending = new Map<number, Waiting>();
+  /** Each person's latest question, so that no other one of theirs can be answered. Unknown after a restart. */
+  const latest = new Map<number, { expiry: number; open: boolean; at: number }>();
+  const strikes = createStrikes(clock);
+  let toldApprovalOff = false;
+
+  const remember = (q: Question, open: boolean): void => {
+    const now = clock.now();
+    latest.delete(q.userId);
+    for (const [userId, entry] of latest) {
+      if (now - entry.at < REMEMBER_MS && latest.size < MAX_REMEMBERED) break;
+      latest.delete(userId);
+    }
+    latest.set(q.userId, { expiry: q.expiry, open, at: now });
+  };
+
+  /** Takes a person's question out of play: no timer fires for it and no button of it works. */
+  const close = (userId: number): Waiting | undefined => {
+    const waiting = pending.get(userId);
+    waiting?.cancel();
+    pending.delete(userId);
+    if (waiting) remember(waiting, false);
+    return waiting;
+  };
+
+  const closePrompt = async ({ prompt }: Question, text: string): Promise<void> => {
+    await attempt(log, "a question could not be closed", () => api.editMessageText(prompt.chatId, prompt.messageId, text));
+  };
+
+  /** Marks the question answered. Done before the first await, so that a timer cannot act on it meanwhile. */
+  const claim = (q: Question): void => {
+    if (pending.get(q.userId)?.expiry === q.expiry) close(q.userId);
+    remember(q, false);
+  };
+
+  const finish = async (q: Question, outcome: Outcome): Promise<void> => {
+    claim(q);
+    if (outcome === "pass") {
+      const approved = await attempt(log, "a join request could not be approved", () => api.approveChatJoinRequest(groupId, q.userId));
+      await closePrompt(q, approved ? JOIN_TEXT.welcome : JOIN_TEXT.gone);
+      return;
+    }
+    let gone = false;
+    try {
+      await api.declineChatJoinRequest(groupId, q.userId);
+    } catch (error) {
+      // An admin has already dealt with the request: nobody failed anything.
+      gone = outcome === "late" && error instanceof GrammyError && error.error_code === 400;
+      log.warn(describeError(error), "a join request could not be declined");
+    }
+    if (!gone) strikes.add(q.userId);
+    await closePrompt(q, gone ? JOIN_TEXT.gone : JOIN_TEXT[outcome]);
+  };
+
+  const hold = (q: Question): void => {
+    close(q.userId);
+    const cancel = clock.setTimeout(
+      () => finish(q, "late").catch((error: unknown) => log.error(describeError(error), "a join timer failed")),
+      q.expiry * 1000 - clock.now(),
+    );
+    pending.set(q.userId, { ...q, cancel });
+    remember(q, true);
+  };
+
+  const keyboard = (buttons: { label: string; data: string }[]): InlineKeyboard => {
+    const rows = new InlineKeyboard();
+    buttons.forEach((b, i) => {
+      if (i === buttons.length / 2) rows.row();
+      rows.text(b.label, b.data);
+    });
+    return rows;
+  };
+
+  bot.on("chat_join_request", async (ctx) => {
+    const request = ctx.chatJoinRequest;
+    const userId = request.from.id;
+    if (request.chat.id !== groupId) return;
+    close(userId);
+    if (strikes.blocked(userId)) {
+      await attempt(log, "a join request could not be declined", () => api.declineChatJoinRequest(groupId, userId));
+      return;
+    }
+    const expiry = Math.floor(clock.now() / 1000) + TIME_LIMIT_SECONDS;
+    const { target, buttons } = challenge.question(groupId, userId, expiry);
+    // When the question cannot be delivered the request is left for the admins.
+    let messageId: number | null = null;
+    await attempt(log, "a join question could not be sent", async () => {
+      messageId = (await api.sendMessage(request.user_chat_id, JOIN_TEXT.request(target.name), { reply_markup: keyboard(buttons) })).message_id;
+    });
+    if (messageId === null) return;
+    hold({ userId, expiry, prompt: { chatId: request.user_chat_id, messageId } });
+  });
+
+  bot.on("chat_member", async (ctx) => {
+    const { old_chat_member: before, new_chat_member: after, from, via_join_request, invite_link } = ctx.chatMember;
+    if (ctx.chatMember.chat.id !== groupId || inChat(before) || !inChat(after)) return;
+    const user = after.user;
+
+    // Let in while their request's question was still open: an admin did it.
+    const request = close(user.id);
+    if (request) return closePrompt(request, JOIN_TEXT.gone);
+
+    // A plain join shows that approval is off. Not one: an approved request, an admin's or a bot's addition, a bot.
+    if (toldApprovalOff || user.is_bot || via_join_request || invite_link?.creates_join_request) return;
+    if (after.status === "administrator" || after.status === "creator") return;
+    // Among those who add others as a bot: this one, and an anonymous admin.
+    if (from.id !== user.id && (from.is_bot || (await directory.admins(groupId))?.has(from.id))) return;
+    if (toldApprovalOff) return;
+    toldApprovalOff = true;
+    log.warn({}, APPROVAL_OFF);
+    if (adminChatId !== null) await attempt(log, "the admins could not be told", () => api.sendMessage(adminChatId, APPROVAL_OFF));
+  });
+
+  bot.callbackQuery(/^j\./, async (ctx) => {
+    const userId = ctx.from.id;
+    const tap = challenge.read(ctx.callbackQuery.data, userId);
+    const message = ctx.callbackQuery.message;
+    if (tap === null || tap.chatId !== groupId || message === undefined) {
+      await ctx.answerCallbackQuery({ text: JOIN_TEXT.notYours, show_alert: true });
+      return;
+    }
+    const last = latest.get(userId);
+    if (last !== undefined && (!last.open || last.expiry !== tap.expiry)) {
+      await ctx.answerCallbackQuery({ text: JOIN_TEXT.gone });
+      return;
+    }
+    const question: Question = { userId, expiry: tap.expiry, prompt: { chatId: message.chat.id, messageId: message.message_id } };
+    const outcome: Outcome = clock.now() >= tap.expiry * 1000 ? "late" : tap.right ? "pass" : "wrong";
+    claim(question);
+    await attempt(log, "a tap could not be answered", () => ctx.answerCallbackQuery({ text: outcome === "pass" ? JOIN_TEXT.welcome : JOIN_TEXT[outcome] }));
+    await finish(question, outcome);
+  });
+}

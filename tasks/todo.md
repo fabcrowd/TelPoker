@@ -2,6 +2,139 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Goal (owner, 2026-12-24 afternoon): streamline the site's views
+
+The owner's words: "take a holistic view of the UI and look at how to streamline views. focus on more collapsible sections and submenus/subdomains, as well as cutting out redundant explainer texts. focus the wireframe like a professional website. be thorough with your ui/ux skills and designer and do deep research as well".
+
+**What was found (scouts and research of 2026-12-24).** `/` for a signed-out visitor stacks about fourteen sections. The same idea is explained in many places: "chips have no value" in nine, the claim in seven, cash-out in five, a wallet in five. Only the common questions fold, and there is no menu. Research (Nielsen Norman Group, GOV.UK Design System, W3C, web.dev, EIP-4361; links in the pull request): show what everyone needs and fold only what some need; a sub-page often beats a stack of folds; keep navigation visible, at most four links on a phone; one home for each explanation and links to it; keep trust and legal notices visible; sub-paths, not subdomains, because a wallet's permission and the sign-in message are bound to the exact site address.
+
+**The new structure.**
+
+- Header: Cash games (`/`), Leaderboard, a Help menu (Common questions, Check my setup, How it works, Terms, and the community group when its address is set), and at the right the account menu (Account, public profile, Sign out) or Sign in. The same four items stay visible on a phone, down to 360 px.
+- `/`: for a signed-out visitor a short hero (headline, one line, two buttons, the picture of the table as today) and one row of three facts, never folded, that link to their home ("Test chips are free and have no value.", "The operator can see live cards in v1.", "The contracts are not audited."); then the lobby. The landing's three explaining sections go, because `/about` already holds them. The get-started steps show the open step in full and each finished step as one ticked line. "How a seat works" folds. The common questions and the setup check leave `/` for `/help`; one row of two links stays.
+- `/help` (new): the setup check on top, then the common questions in their three groups, folded, with "Open all". A link to one question opens it. Old links to the questions and the setup check on `/` lead to `/help`. The answers lose what another page already says: about 950 words in all, from about 1,240.
+- `/about` is the one home of "how it works": the header calls it "How it works".
+- `/login`, `/leaderboard`, `/account`, a profile: side explanations fold ("What signing in does", "How it is computed", "Privacy", "What these numbers mean").
+- The table's drawer: in Help, "If the table stops" and "How this table works" (the four trust facts) stay open and the other two sections fold; in the cashier the explaining paragraphs fold under "How the cashier works", while balances, fee and buy-in range stay visible. Leave table, Withdraw, the exits of "If the table stops", their warnings and the balances are never inside a fold.
+- Footer: link columns (Play, Help, Project); its three trust facts and the testnet line stay as today (the fourth fact, on the session key, stays at the table and on `/about`).
+- No subdomain now. A status page on its own host is the one case the research supports; it is recorded as an option, not built.
+
+**End state, each point checkable.**
+
+1. The measuring spec `web/e2e/site-shape.spec.ts` passes. For every page at 1440x900 and 390x844 it reads the height in screens, the visible words of the main area with every fold closed and with every fold open, and writes a picture. Its budgets are the goal. `/` signed out: at most 415 words and 3.8 screens on a desktop (today 829 and 6.3), 410 and 5.4 on a phone (today 820 and 9.0). `/login` 130 words, `/leaderboard` 250 (desktop) and 310 (phone), `/about` at most 460, `/terms` unchanged, `/help` at most 380 with folds closed. All pages together with every fold open: at most 2,940 words on a desktop (today 3,456), so that folding alone cannot meet the goal.
+2. One home per idea: a unit test (`web/src/copyHomes.test.ts`) lists the ideas that were repeated (chips have no value, the claim, getting a wallet, adding the network, one signature and no gas, how a hand goes on the chain, the session key, cash-out, what happens if the server stops, bots) with the files that may state each, and fails when a sentence of that idea appears in another file.
+3. Every fold of content is a native `details` element (so that the browser's find-in-page opens it); it opens by keyboard; a link to a folded answer opens it. A menu is a button with `aria-expanded`. Check: the spec's fold test and unit tests.
+4. The header shows its four items at 360, 390 and 1440 px without sideways scroll, with 44 px tap areas on a phone; the Help menu and the account menu open by click and by keyboard and close on Escape. Check: `web/e2e/site-layout.spec.ts` (extended to `/help` and the open menus) and unit tests.
+5. The trust facts stay word for word where they are today (footer, table, `/about`) and on `/` in the facts row; none of the forbidden words appears (`docs/UI-DESIGN.md` 11.1). Check: the existing tests and the facts row's test.
+6. `npm run check` exits 0, `npm run e2e` passes, `npm run adiri:newcomer:fork` ends `ADIRI newcomer fork: PASS`, and, for the table's drawer, `npm run adiri:table:play:fork -- --guest` ends with `Layout: 0 problems`; a browser test opens the drawer's Help and Cashier at 360 and 390 px and finds the exits and Withdraw visible without opening a fold.
+7. Wireframes of the new structure exist as artboards in `docs/design/canvas/project/` (site map, home signed out and signed in, help, at desktop and phone size), are listed in `canvas.json` and in the inventory of `docs/UI-DESIGN.md` section 4, and pass `node docs/design/check.mjs` and `node docs/design/visual.mjs --artboards-only`. Before and after pictures of the real pages are in the pull request.
+8. `docs/UI-DESIGN.md` has the rules that keep it this way (one home per explanation, when to fold, word budgets, the menu), and `docs/PLAN.md`, `CLAUDE.md` and `tasks/handoff.md` are updated (`grep` finds `/help` in each).
+
+**Must not change.** Nothing is deployed. Test ids and button names that the new-player run and the table runs use (`step-*`, `lobby-row-*`, `get-started`, `login-button`, `setup-check`, the claim and seat buttons); the Lamplight tokens and type sizes; money-out controls; the answers' button names stay equal to the real buttons.
+
+**Slices.**
+
+- [x] U0. Measuring spec and today's numbers (sole writer). Check: it passes on unchanged pages with budgets equal to today's numbers.
+- [x] U1. Shell and help: shared fold style, menu component, header, footer, `/help` with the questions and the setup check moved from `/`, the row of links on `/`, the shorter answers. Files: `web/src/app/{Header,Footer,layout,globals.css}*`, `web/src/components/{nav,faq}/`, `web/src/app/help/`, the FAQ lines of `web/src/components/lobby/Lobby.tsx`, their tests; it owns `web/e2e/site-layout.spec.ts`, `onboarding.spec.ts` and `titles.spec.ts` in this round.
+- [x] U2. Home: hero and facts row, get-started steps, "How a seat works", `/about` taking in what the landing loses, the test of one home per idea. Files: `web/src/components/{landing,onboarding}/`, `lobby/HowASeatWorks*`, `Lobby.tsx` after U1, `web/src/app/about/`, their tests; after U1 it owns `web/e2e/site-layout.spec.ts` and `phone-pages.spec.ts`; `adiri/src/table/browser/newcomer/` only if a selector must follow.
+- [x] U3. Other pages: `/login`, leaderboard side panels, account and profile statistics. Files: `web/src/app/login/`, `web/src/components/{leaderboard,account}/`, `StatsGrid*`; a spec file of its own.
+- [x] U4. Table drawer: Help and cashier folds. Files: `web/src/components/table/{Drawer,Cashier,Exits,HandRanks,InviteFriend,Banners}*`; a spec file of its own.
+- [x] U5. Wireframe artboards and the rules in `docs/UI-DESIGN.md`. Files: `docs/design/`, `docs/UI-DESIGN.md`.
+- [ ] U6. Main session: budgets tightened to the goal, all proofs, cold review, records, pull request.
+
+U1 runs first and alone in `web/`; then U2, U3 and U4 run together (their files do not overlap); U5 runs beside all of them.
+
+**Bound.** Three build rounds per slice at most; then report what is open.
+
+## Goal (owner, 2026-12-24 afternoon): a Telegram group with spam verification and a help bot
+
+The owner's words: "deploy a telegram group using my telegram on this desktop with the appropriate helper bots for the website including spam verification and a custom bot to help users with the website. add all the customization you feel is best, and make it helpful for users".
+
+**End state, each point checkable.**
+
+1. A help bot exists as one more process of the server image (`server/src/telegram/`, `npm run telegram -w @telcoinpoker/server`, Compose service `telegram` behind the profile `telegram`). Check: `npx vitest run test/telegram` in `server/` passes, and an import test shows that it imports nothing of the dealer, relayer, faucet, admin, database or config.
+2. The bot answers the site's common questions in a private chat and in the group (commands, buttons, and free text in a private chat), shows live facts read from the public API (tables, status, the claim, the leaderboard top), and gives the network values from `packages/shared`. Check: handler tests that feed updates and read the calls the bot would send.
+3. (Changed on 2026-12-24 after three reviews: join requests only; the path for a group without approval was removed, see PLAN §3.16.) The bot does the join check itself: a person who asks to join gets a question with six shuffled buttons inside Telegram and is approved on the right tap, declined on a wrong tap or after 4 minutes; a button works only for that person, that group and that time, and three failures in a day mean no question for a day. It never sends a link, a web app, a code, a QR picture, or a request for a phone number, a wallet or a seed phrase. Check: tests for each branch, and a test that no text of the join check contains a link.
+4. In the group the bot removes, from people who are not admins, messages (new or edited) with links to other sites, forwarded messages, shared contacts, and messages sent through another bot or in a channel's name; it slows a person who floods, and has `/rules`, `/report` and a scam warning. It stores no message and logs neither message text nor its token. Check: tests.
+4a. Every text the bot can send is tested: none of the forbidden phrases, the no-value statement with chips, the operator-sees-cards sentence in the fairness answer, and "admins never message you first" in the rules, the scam warning and the start text. Links go only to pages the live site has.
+5. The group exists on the owner's Telegram account: public, joining by request on every link, members cannot add people, description, slow mode, pinned rules (no topics at the start: a small group is easier to follow as one chat), and the bot as admin with three rights only (delete messages, ban users, invite users; read back with `getChatAdministrators`), with its commands and description set. The bot process runs against it, shown by: a second account is approved after the right tap and declined after a wrong one, and a link to another site posted by a member is removed. This point needs the owner signed in to Telegram Web and a second Telegram account for the test; the steps are in `docs/LAUNCH.md` so that they can also be done by hand.
+6. `npm run check` exits 0; `docs/PLAN.md`, `docs/LAUNCH.md`, `CLAUDE.md` and `tasks/handoff.md` describe it.
+
+**Decisions taken by the session (the owner can overrule each).**
+
+- One self-written bot, no third-party bot with admin rights. Reason (research of 2026-12-24, sources in the pull request): the established moderation bots ask for all admin rights and are each run by one person or company, and copies of "verification" bots are the usual way accounts are stolen in crypto groups. Rose (@MissRose_bot) is the fallback if the owner wants one.
+- grammY with long polling: no inbound port and no public address for the bot.
+- No Mini App. Telegram's Bot Developer Terms (section 7) allow only TON-based crypto in Mini Apps and their bots; a plain bot is not covered by that section. Section 5.2(h) forbids bots that link to "regulated or questionable goods and services", which Telegram could apply to a card game at its discretion: the owner is told.
+- The bot has its own short answers (`server/src/telegram/answers.ts`), because the site's answers are page markup. Each answer points to the site.
+- The bot serves one group (`TELEGRAM_GROUP_ID`) and leaves any other group it is added to.
+
+**Slices.**
+
+- [x] T1. Builder: the bot (`server/src/telegram/`, tests, `package.json` script and dependency, Compose service, `infra/telegram.env.example`). Check: point 1 to 4.
+- [x] T2. Main session: cold review (the join check and the token count as keys and access: twice), `npm run check`, docs, pull request.
+- [x] T3. Done 2026-12-24 with the owner signed in to Telegram Web: `@TelcoinPokerHelpBot`, the public group `t.me/telcoinpoker`, the admins' group, the settings of LAUNCH 9b steps 3 to 7, the token in the key file, a run of the bot on the desktop against the real group. Read back from Telegram: `tasks/handoff.md`.
+- [x] T4. Done 2026-12-24 (the owner: "ensure everything else is done as well and live", then "lets go" for the Telegram setup): the bot runs as the `telegram` service on the API host; the bot on the desktop was stopped first.
+- [ ] T5. Needs a second Telegram account (LAUNCH 9b step 8): a join request with the right and with a wrong tap, a foreign link posted by a member, `/report`.
+- [x] T6. The site links to the group in the footer's Help column and in the first line of `/help` (`COMMUNITY_URL`); not in the header's Help menu, where a fifth row covers the leaderboard's tabs on a phone. On the host after its next update.
+- [x] T7. New logo for the site and Telegram (the owner's order of 2026-12-24, and the owner's pick of the one-color drawing): a spade with its top cut off as a block's lid, in the color of the name; in `BrandMark.tsx`, the favicon, the share image and app icons, the nine logo files, the six artboards that carried the site's mark and three Telegram photos (`docs/design/brand/`); the group's, the bot's and the admins' group's photos are set. It reaches the live site with the next update of the host, on the owner's order.
+
+**Bound.** Three build rounds at most; then report what is open.
+
+## Admin pass (owner, 2026-12-24 about 10:40): an NFT in the wallet opens the admin dashboard
+
+The owner's words: "i want to be able to mint an "admin nft" that gives access to the admin dashboard if found in the wallet. i need to have the ability to issue and revoke. similar to tel95.con", and "or you can look on the telcoin.org forums for how members can claim their issuanxe". The model is the Telcoin Association's council NFT (public audit copy of `CouncilMember.sol`): an ERC-721 that only a governance role mints, burns or moves, and holding it is what authorizes the holder. Design in PLAN 3.15.
+
+Decisions taken by the session (the owner can overrule each): the pass cannot be transferred by its holder; one pass per wallet; the issuer is the contract's owner, a wallet of the owner's own, and the dashboard holds no key for it (issue and revoke are transactions that wallet signs in the browser); a revoked wallet loses the dashboard within 30 seconds; the password stays as the way in when the chain cannot be read, and may be left empty once a pass contract is set.
+
+- [x] P1. Contract `contracts/src/AdminPass.sol` and `contracts/test/AdminPass.t.sol` (sole writer in `contracts/`). Check: `forge test --match-path test/AdminPass.t.sol`.
+- [x] P2. Main session: `npm run gen-abi -w @telcoinpoker/shared` with `AdminPass` added to the list, shared build.
+- [x] P3. Wallet sign-in of the dashboard: `server/src/admin/pass/*`, the sign-in page and its script, sessions, `server/test/admin/pass*.test.ts`. Check: `npx vitest run test/admin`.
+- [x] P4. The Admins page (holders, issue, revoke through the owner's wallet): `server/src/admin/pass/admins.ts` and its test. Same check.
+- [x] P5. Launch tooling and settings: `adiri/src/launch/adminPass.ts`, `adiri/scripts/launch-admin-pass.ts`, `infra/docker-compose.yml`, `server/.env.example`, the env file writer. Check: `npx vitest run test/unit` in `adiri/`.
+- [x] P6. Main session: proof on a local chain (deploy, sign in, revoke, access lost), `admin:check` with a wallet, `npm run check`, cold reviews (twice: keys and access), records, pull request.
+- [ ] P7. Waits for the owner: the deployment on Adiri (a real transaction with the launch key, and the owner's wallet address as issuer), and the host's new image.
+
+## Goal (owner, 2026-12-24 about 08:50): the admin dashboard supports active players, and shows the whole ecosystem
+
+The owner's words: "review and improve the admin dashboard with all actions needed to support active players. plan out deep analytics on this page too, focused around the chain activity generated, overall fees, etc etc. i want ecosystem wide views and the ability to view user profiles/user profile lists".
+
+**End state, each point checkable by a command.**
+
+1. The dashboard has a navigation and these pages: the overview (`/admin`, as today), a player list (`/admin/players`), a player profile (`/admin/players/<address>`), an ecosystem page (`/admin/ecosystem`) and a chat page (`/admin/chat`).
+2. The player list searches, filters (seated now, played in 24 hours, played in 7 days, new in 7 days, never played, claim stuck, claim failed, excluded, muted, house bots), sorts (newest, last hand, hands, net result, name), pages, and exports the filtered list as CSV. A claim is stuck when it is neither confirmed nor failed and older than 10 minutes, as on the overview.
+3. The profile shows: identity (username, wallet address, country, joined, leaderboard visibility, exclusion, house-bot mark, links to the public profile and to the wallet on the explorer); chips in the wallet, in the lobby and at tables; the seat now (table, seat, stack); the session key and when it expires, the compliance flags and the pause state, read from the vault and its registry (no new env value); statistics for 7 days, 30 days and all time (hands, net result, BB/100, VPIP, PFR, 3-bet, c-bet, WTSD, W$SD, WWSF, AF, by the same maths as the public profile); the last 25 hands (time, table, net result, saw the flop, went to showdown); claims; gifts; the last 25 chat messages and the mute state; the number of live sign-ins; the operator's earlier actions on this player.
+4. Support actions, each a form on the profile or the chat page: give chips (exists), mute in chat for 24 hours, unmute, remove a chat message, sign the player out everywhere, set or clear an exclusion (`staff`, `self_excluded`, `compliance`), and let a failed test-TEL claim be made again. Each action: is refused from another origin, is done once when its form is sent twice, and is written to an action log that the dashboard shows (gifts keep their own table, shown beside it). Each form says what the action does and does not do: a mute also removes the player's messages, as the server's own mute does, and unmuting restores none; a removal or a mute reaches open pages at their next load of the chat; signing out ends the web session and never table play; an exclusion hides the player from the leaderboard, the public profile and the chat and stops gifts, and does not stop play, buy-ins or claims; clearing `self_excluded` or `compliance` needs a typed reason and the typed username; a claim made again is a new transfer (the failed one was a mined revert) and its old transaction hash is logged. Steps that need the operator, compliance or relayer key (pause, flag, fund) stay commands; the profile shows the command with the player's address in it.
+5. The ecosystem page shows, never counting sample hands and never counting a house bot as a person: people dealt into a hand per day, per week and per month; new players per day; retention (of the players who signed up in a week, the share dealt into a hand in each later week); the steps registered, claimed, played a first hand, played on a second day; hands per day for 90 days and per table; players by country; chips in the system (the vault's balance, which is the sum of the lobby balances, and the ledger's balance, which is stacks, pots, unswept rake and held hand fees); test TEL given out by claims and by gifts.
+6. `docs/PLAN.md` holds the plan for the chain analytics under the heading "Chain analytics in the dashboard", with these six parts by name: "Measures" (transactions per day, per hand and by kind; gas and network fees; rake; hand fees; deposits, withdrawals, buy-ins; wallets that sent a transaction), "Sources", "The event reader" (tables, backfill, what a slow or failing node does to it), "Measured size" (the numbers read from Adiri on 2026-12-24), "Limits", "Order of building".
+7. The chain analytics are built as their own pull request: the event reader in the admin process and a page `/admin/chain` that shows, per day and in all: transactions that carry one of our events, by kind; hands opened, settled and voided; events and transactions per hand; rake taken and swept; hand fees charged, refunded and claimed; deposits, withdrawals and buy-ins with their amounts; wallets that sent a transaction; and gas used and network fee paid, read from each transaction's receipt (measured on 2026-12-24: 11,975 transactions in 1.72 days, 0.05 s a receipt).
+
+**Proof.**
+- `npm run check` exits 0, and `npx vitest run test/admin` in `server/` passes with a test for every point of 2 to 5 and every action of 4.
+- `npm run admin:check -w @telcoinpoker/server` (new; no network, no chain): starts the dashboard on seeded data, loads every page at 1440x900 and 390x844 in a headless browser, fails on a console error, a failed request, a sideways scroll or a text under 11 px, performs every action of point 4 and reads its effect back from the page, and ends with `ADMIN CHECK: PASS`.
+- The existing separation test still passes: the admin imports nothing of the dealer, the relayer, the claim service, the bots or the server's config (one addition to its list: the pure `../stats/ratios`).
+- Point 6: `grep -c` finds the heading and its six parts in `docs/PLAN.md`. Point 7: `npx vitest run test/admin/chain` passes on fixed logs and receipts, `/admin/chain` is among the pages of `admin:check`, and `gh pr view <n> --json mergedAt` shows each pull request merged.
+- A test scans the admin's SQL and fails on a write to a table outside the list under "Constraints".
+- A cold review of each pull request; a second one after fixes to anything that writes.
+
+**Constraints that do not change.**
+- The admin process holds no key but the gift key and sends no transaction but a gift. No contract changes.
+- Reads use the read-only connection. Writes use the writer connection and touch only: `admin_gifts`, `admin_actions` (new), `chat_mutes`, `chat_messages.removed_at` and `removed_by`, `sessions` (delete), `players.excluded_reason`, `faucet_claims` (delete of a failed row), and the event reader's own tables. Session tokens, client addresses, seeds and hole cards are never read. The writer connection opens when `WEB_ORIGIN` is set, with or without a gift key.
+- The page's security headers stay: no inline script or style, nothing loaded from another host. Charts are drawn on the server as SVG.
+- Nothing is deployed: the host's images change only on the owner's order. No new env value is required for points 1 to 5 (`WEB_ORIGIN` already reaches the admin service).
+
+**Bound.** Stop when the pull requests of points 1 to 6 and of point 7's first step are merged with their proofs, or after 10 hours of work, whichever is first. A slice that fails twice on the same error goes to a reviewer for the root cause before a third try.
+
+**Slices (rules: CLAUDE.md "Subagents and workflows"). All under `server/` unless a path says otherwise.**
+
+- [x] F. Foundation (done 2026-12-24: admin tests 72 passed, typecheck clean, `ADMIN CHECK: PASS` at both sizes), one builder alone: `src/admin/layout.ts` (page shell with navigation, the shared view helpers), `src/admin/actions.ts` (the action log and the once-only runner), `src/admin/context.ts`, `app.ts`, `page.ts`, `env.ts`, `main.ts`, `assets.ts`, `scripts/admin-preview.ts`, `scripts/admin-check.ts`, `package.json` scripts, `test/admin/admin.test.ts`, `test/admin/actions.test.ts`. Check: the admin tests pass and `admin:check` loads the overview at both sizes.
+- [x] W1-a. Player list: `src/admin/players/list.ts`, `test/admin/playerList.test.ts`.
+- [x] W1-b. Player profile, read side: `src/admin/players/profile.ts`, `src/admin/players/chainState.ts`, `test/admin/playerProfile.test.ts`.
+- [x] W1-c. Ecosystem page: `src/admin/ecosystem.ts`, `src/admin/charts.ts`, `test/admin/ecosystem.test.ts`.
+- [x] W1-d. Support actions and the chat page: `src/admin/players/support.ts`, `src/admin/chat.ts`, `test/admin/support.test.ts`.
+- [x] I1. Integration (2026-12-24: `npm run check` exit 0 with shared 246, server 968, web 1,655, adiri 827; `ADMIN CHECK: PASS` over 13 pages at two sizes and 8 actions; two cold reviews signed off with fixes: a session-key expiry no date can hold no longer breaks the profile, house bots are counted apart under every filter, the CSV refuses instead of cutting at 10,000 rows, the day filters compare the raw time column, and the 7-day and 30-day edges are tested; one finding written down instead of fixed: a chat message sent in the moment of a dashboard mute can stay visible) by the main session: routes and navigation wired, `admin:check` extended to every page and action, full suites, cold review, `docs/PLAN.md` §3.11 and `docs/LAUNCH.md` section 9, the file map in `CLAUDE.md`, pull request.
+- [x] P. The chain analytics plan in `docs/PLAN.md` §3.13 (main session, from a scout's facts on the contract addresses and the deployment block the admin can learn without a new env value).
+- [x] W2. (2026-12-24: reader and page built, PLAN 3.13 "Built"; admin tests 267 passed; `ADMIN CHECK: PASS` with `/admin/chain` at both sizes; read-only run on the real chain stored 13,434 events of 11,979 transactions in one round with no failure; cold review signed off with six minor fixes, all taken, and the page got tables by kind and by table and per-hand fee tiles) The event reader and `/admin/chain`: `src/admin/chain/*`, `test/admin/chain*.test.ts`; its own pull request.
+
 ## Goal (owner, 2026-12-23 23:49, overnight until 08:00 on 2026-12-24): debugging and enhancement rounds
 
 Owner's words: "review the readme and this repo. then, run deep debugging and enhancements on a loop overnight tonight. do not overhandle fixes you already addressed ... being innovative with end user experience and ease of use in mind. do not overhandle or overcomplicate processes ... do not stop the looping until 8am. Stay on a steady pace that isnt overkill. dont start a new loop until the previous is completed, and dont repeat what you already fixed. you are fully in charge. give me a full debrief in the morning".

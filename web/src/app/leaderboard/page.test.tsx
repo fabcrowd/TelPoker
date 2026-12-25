@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ serverApi: vi.fn(), getMe: vi.fn() }));
 vi.mock("../../lib/server-api", () => mocks);
 
+import { visibleText } from "../../components/account/visibleText.testing";
 import LeaderboardPage from "./page";
 
 afterEach(() => {
@@ -121,6 +122,36 @@ describe("leaderboard page", () => {
     cleanup();
     await show(ROWS, { total: 4, sampleData: false });
     expect(screen.queryByTestId("sample-data-banner")).toBeNull();
+  });
+
+  const fold = (name: string) => screen.getByText(name).closest("details") as HTMLDetailsElement;
+
+  it("shows the controls and the list, and folds how it is computed and what is private", async () => {
+    const { container } = await show(ROWS, { total: 4 });
+    for (const name of ["How it is computed", "Privacy"]) expect(fold(name).open, name).toBe(false);
+    expect(fold("How it is computed").textContent).toContain("after rake");
+    expect(fold("How it is computed").textContent).toContain("A hand counts only once it has settled.");
+    expect(fold("Privacy").textContent).toContain("Players can hide themselves from leaderboards");
+    expect(screen.getByRole("table").closest("details")).toBeNull();
+    const shown = visibleText(container);
+    expect(shown).not.toContain("after rake");
+    expect(shown).not.toContain("hide themselves");
+    // The fold says that only settled hands count, so the page does not say it twice.
+    expect(screen.queryByText("Rankings come from settled hands.")).toBeNull();
+  });
+
+  it("keeps a hidden player's status and the settings button outside the folds", async () => {
+    await show(ROWS, { total: 4, you: null }, account("ghost", false));
+    expect(screen.getByText(/You are hidden now/).closest("details")).toBeNull();
+    expect(screen.getByRole("link", { name: "Open settings" }).closest("details")).toBeNull();
+  });
+
+  it("shows the minimum for BB/100 unfolded on the BB/100 ranking, where it decides who is listed", async () => {
+    const { container } = await show(ROWS, { total: 4 }, null, { metric: "bb100" });
+    const line = screen.getByText(new RegExp(`at least ${MIN_HANDS_FOR_WINRATE} hands`));
+    expect(line.closest("details")).toBeNull();
+    expect(screen.getAllByText(new RegExp(`at least ${MIN_HANDS_FOR_WINRATE} hands`))).toHaveLength(1);
+    expect(visibleText(container)).toContain(`at least ${MIN_HANDS_FOR_WINRATE} hands`);
   });
 
   it("keeps the pinned row sticky: its panel clips without becoming a scroll box", () => {

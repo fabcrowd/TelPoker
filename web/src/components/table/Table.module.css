@@ -176,6 +176,11 @@
 .inviteByHand { display: flex; flex-direction: column; gap: 4px; align-self: stretch; }
 .inviteByHand > input { width: 100%; min-width: 0; }
 
+/* Folds in the drawer (components/Fold.tsx). Inside a panel of their own they need no rule under them. */
+.invite > details, .ranksPanel > details { align-self: stretch; border-bottom: 0; }
+.section > details p { margin: 0 0 8px; }
+.foldLink { display: inline-flex; align-items: center; min-height: 44px; }
+
 /* ---------- Drawer and its sections ---------- */
 .drawer { width: 380px; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--ink-800); border-left: 1px solid var(--line); outline: none; }
 .drawerClosed { display: none; }
@@ -368,7 +373,7 @@
   .actionArea:not([data-seated]) .actionHint { justify-content: center; text-align: center; }
   .actionArea:not([data-seated]) .pickBar { justify-content: center; }
   .signInBar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; width: 100%; }
-  .signInBar > button { flex: 1 0 100%; min-height: 44px; }
+  .signInBar > button, .signInBar > a[data-testid="connect-button"] { flex: 1 0 100%; min-height: 44px; }
   /* A step the player must take stands on its own row above the queue, not beside it. */
   .actionHint { flex-wrap: wrap; align-content: flex-end; }
   .actionHint:has(> .preRow) > .pickBar { flex: 1 0 100%; flex-wrap: nowrap; gap: 8px; margin-bottom: 2px; font-size: 13px; line-height: 16px; }

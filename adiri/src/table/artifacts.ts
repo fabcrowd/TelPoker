@@ -4,6 +4,8 @@ import { z } from "zod";
 import type { Abi, Hex } from "viem";
 
 const OUT_DIR = fileURLToPath(new URL("../../../contracts/out/", import.meta.url));
+/** The admin pass is built apart from the table contracts (contracts/foundry.toml, profile `pass`). */
+export const PASS_OUT_DIR = fileURLToPath(new URL("../../../contracts/pass/out/", import.meta.url));
 
 const hex = z.string().regex(/^0x[0-9a-fA-F]*$/);
 const artifactSchema = z.object({

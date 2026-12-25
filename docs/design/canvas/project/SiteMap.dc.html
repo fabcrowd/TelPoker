@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Site map</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+.map{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.box{padding:14px 16px;display:flex;flex-direction:column;gap:8px}
+.box p{font-size:13px;color:var(--text-2)}
+.box b{color:var(--text)}
+</style>
+</helmet>
+<div class="tp wf-board" data-screen="site-map" style="width: 1760px; min-height: 1000px">
+<div class="wf-page" style="width: 1440px; padding: 24px; gap: 16px">
+
+<div>
+<h1 class="t-h1">Site map</h1>
+<p class="t-small c-2">Every page is a path of the one site. No subdomain: a wallet's permission and the sign-in message are bound to the exact site address.</p>
+</div>
+
+<section class="tp-panel box" aria-label="Header links">
+<span class="t-micro">Header, on every page. Four items in one row, on a phone too</span>
+<p><b>Cash games</b> /  &middot;  <b>Leaderboard</b> /leaderboard  &middot;  <b>Help</b> (menu): Common questions /help, Check my setup /help, How it works /about, Terms /terms</p>
+<p><b>Sign in</b> /login, or the <b>account menu</b>: Account /account, My public profile /players/[username], Sign out</p>
+</section>
+
+<div class="map">
+<section class="tp-panel box" aria-label="Home">
+<h2 class="t-h3">Cash games <span class="c-3">/</span></h2>
+<p><b>Visible:</b> hero (signed out), row of three facts, filters, get-started steps (signed out), table list, preview, money panel (signed in), links to Common questions and Check my setup.</p>
+<p><b>Folded:</b> How a seat works.</p>
+</section>
+<section class="tp-panel box" aria-label="Help">
+<h2 class="t-h3">Help <span class="c-3">/help</span></h2>
+<p><b>Visible:</b> setup check with one fix button, three group headings, every question, Open all.</p>
+<p><b>Folded:</b> every answer. A link to one question opens it.</p>
+</section>
+<section class="tp-panel box" aria-label="How it works">
+<h2 class="t-h3">How it works <span class="c-3">/about</span></h2>
+<p><b>Visible:</b> what you should know before you trust it, how a hand works, chips and test TEL, house bots, the code.</p>
+<p><b>Folded:</b> nothing. This is the one home of the explanation.</p>
+</section>
+<section class="tp-panel box" aria-label="Terms">
+<h2 class="t-h3">Terms <span class="c-3">/terms</span></h2>
+<p><b>Visible:</b> the whole legal text, unchanged.</p>
+<p><b>Folded:</b> nothing.</p>
+</section>
+<section class="tp-panel box" aria-label="Sign in">
+<h2 class="t-h3">Sign in <span class="c-3">/login</span></h2>
+<p><b>Visible:</b> the sign-in button, the get-started steps.</p>
+<p><b>Folded:</b> What signing in does.</p>
+</section>
+<section class="tp-panel box" aria-label="Leaderboard">
+<h2 class="t-h3">Leaderboard <span class="c-3">/leaderboard</span></h2>
+<p><b>Visible:</b> period and measure controls, ranked players.</p>
+<p><b>Folded:</b> How it is computed, Privacy.</p>
+</section>
+<section class="tp-panel box" aria-label="Account and profile">
+<h2 class="t-h3">Account and profile</h2>
+<p><b>/account</b> and <b>/players/[username]</b></p>
+<p><b>Visible:</b> settings (account only), statistics numbers.</p>
+<p><b>Folded:</b> What these numbers mean.</p>
+</section>
+<section class="tp-panel box" aria-label="Table">
+<h2 class="t-h3">Table <span class="c-3">/table/[id]</span></h2>
+<p><b>Visible:</b> the table; in the drawer: balances, fee, buy-in range, Add chips, Withdraw, Leave table, If the table stops, How this table works (the four trust facts).</p>
+<p><b>Folded:</b> How the cashier works, Play with a friend, Which hand wins.</p>
+</section>
+</div>
+
+<section class="tp-panel box" aria-label="Footer links">
+<span class="t-micro">Footer, on every page</span>
+<p><b>Play:</b> Cash games, Leaderboard  &middot;  <b>Help:</b> Common questions, Check my setup, How it works  &middot;  <b>Project:</b> Terms, GitHub</p>
+<p>Under the columns: the three trust facts and the testnet line.</p>
+</section>
+
+</div>
+<aside class="wf-notes" aria-label="What changed">
+<p class="wf-note"><b>Help menu</b> is new: the answers and the setup check had no way in from the header.</p>
+<p class="wf-note"><b>/help</b> is new: the questions leave the home page, which stacked about fourteen sections.</p>
+<p class="wf-note"><b>How it works</b> is the header's name for /about, so the explanation has one home.</p>
+<p class="wf-note"><b>Old links</b> to the questions and the setup check on / lead to /help, so nothing breaks.</p>
+<p class="wf-note"><b>Folds</b> hold what only some people need, so each page shows its job first.</p>
+<p class="t-small c-3">Wireframe. Sample data.</p>
+</aside>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

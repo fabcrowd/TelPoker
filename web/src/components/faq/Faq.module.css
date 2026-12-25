@@ -1,29 +1,23 @@
-/* The common questions under the lobby. Colours, radii and type are the tokens of globals.css. */
-.faq { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px 48px; margin-top: 40px; padding: 56px 0 24px; border-top: 1px solid var(--line); scroll-margin-top: 16px; font-size: 16px; line-height: 1.55; color: var(--text-2); }
-.faq p { margin: 0; }
+/* The help page: the setup check and the common questions. Colours, radii and type are the tokens of globals.css. */
+.help { display: grid; gap: 40px; max-width: 760px; margin: 0 auto; font-size: 16px; line-height: 1.55; color: var(--text-2); }
+.help p { margin: 0; }
+.help h1 { margin: 0 0 8px; color: var(--text); }
+.faq { display: grid; gap: 40px; min-width: 0; scroll-margin-top: 16px; }
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: -16px; }
 .title { margin: 0; font-size: 30px; line-height: 1.15; font-weight: 750; font-stretch: 112%; color: var(--text); }
-.body { display: grid; gap: 40px; min-width: 0; }
 .groupTitle { margin: 0 0 6px; font-size: 18px; line-height: 1.3; font-weight: 700; color: var(--text); }
 
 /* ---------- The setup check ---------- */
-.check { padding: 20px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--ink-800); }
+.check { padding: 20px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--ink-800); scroll-margin-top: 16px; }
 .facts { display: grid; margin: 0 0 16px; font-size: 14px; line-height: 20px; }
 .facts > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .facts dd { min-width: 0; margin: 0; text-align: right; overflow-wrap: anywhere; color: var(--text); font-variant-numeric: tabular-nums; }
 .finding { font-weight: 600; color: var(--text); }
 
-/* ---------- The questions ---------- */
-.question { border-bottom: 1px solid var(--line); }
-.question summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 8px 0; font-size: 17px; line-height: 1.35; font-weight: 600; color: var(--text); cursor: pointer; list-style: none; }
-.question summary::-webkit-details-marker { display: none; }
-.question summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: -4px 6px 0 0; border: solid var(--brass-500); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.question[open] summary::after { margin-top: 6px; transform: rotate(225deg); }
-.question summary:hover { color: var(--brass-300); }
-.reply { max-width: 62ch; padding: 2px 0 20px; }
-.reply ul, .reply ol { display: grid; gap: 8px; margin: 0; padding-left: 22px; }
-.reply p + ul { margin-top: 10px; }
-.reply strong { font-weight: 650; color: var(--text); }
+/* ---------- The answers (the rows are .fold of globals.css) ---------- */
+.faq ul, .faq ol { display: grid; gap: 8px; margin: 0; padding-left: 22px; }
+.faq p + ul { margin-top: 10px; }
+.faq strong { font-weight: 650; color: var(--text); }
 .key { padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; font: inherit; font-size: 13px; color: var(--text); }
 
-@media (max-width: 1100px) { .faq { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 700px) { .faq { padding-top: 40px; } .title { font-size: 26px; } .check { padding: 16px; } }
+@media (max-width: 700px) { .title { font-size: 26px; } .check { padding: 16px; } }

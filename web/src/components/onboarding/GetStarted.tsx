@@ -41,17 +41,19 @@ function Steps({ chainId, me, pickHref, signInHere, network, onboarding }: GetSt
   // Signing in took a wallet, so for a signed-in player its two steps show only when one of them needs something.
   const showWallet = me === null || (settled && states.wallet !== "done");
   const showNetwork = me === null || (settled && states.network !== "done");
+  const shown = [showWallet ? "wallet" : null, showNetwork ? "network" : null, "signIn", "tel", "play"] as const;
+  const open = shown.find((id) => id !== null && states[id] !== "done");
   return (
     <section id="get-started" className={styles.box} aria-labelledby="get-started-title" data-testid="get-started">
       <h2 id="get-started-title" className={styles.title}>
         New here? Get to a seat
       </h2>
       <ol className={styles.steps}>
-        {showWallet ? <WalletStep state={states.wallet} wallet={wallet} /> : null}
-        {showNetwork ? <NetworkStep onboarding={onboarding} chainName={network.chainName} /> : null}
-        <SignInStep state={states.signIn} wallet={wallet} me={me} chainId={chainId} signInHere={signInHere} />
-        <TelStep onboarding={onboarding} signedIn={me !== null} network={network} />
-        <PlayStep state={states.play} seatedAt={seatedAt} seatHeld={seatHeld} pickHref={pickHref} ready={states.signIn === "done" && states.tel === "done"} />
+        {showWallet ? <WalletStep state={states.wallet} wallet={wallet} open={open === "wallet"} /> : null}
+        {showNetwork ? <NetworkStep onboarding={onboarding} chainName={network.chainName} open={open === "network"} /> : null}
+        <SignInStep state={states.signIn} wallet={wallet} me={me} chainId={chainId} signInHere={signInHere} open={open === "signIn"} />
+        <TelStep onboarding={onboarding} signedIn={me !== null} network={network} open={open === "tel"} />
+        <PlayStep state={states.play} seatedAt={seatedAt} seatHeld={seatHeld} pickHref={pickHref} ready={states.signIn === "done" && states.tel === "done"} open={open === "play"} />
       </ol>
     </section>
   );

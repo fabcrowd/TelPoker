@@ -19,14 +19,15 @@
   gap: var(--space-6);
 }
 .brand p { max-width: 44ch; margin-top: var(--space-3); color: var(--text-2); font-size: 14px; }
-/* 44 px to tap. The row is pulled up so its text sits level with the wordmark, and out so its last letter ends with the column. */
-.links { display: flex; gap: var(--space-2); margin: -8px calc(-1 * var(--space-3)) 0 0; }
+/* Three columns side by side. A link is lower for a pointer than for a finger, which keeps the footer short on a desktop. */
+.links { display: flex; gap: var(--space-7); margin-top: calc(-1 * var(--space-1)); }
+.links ul { margin: 0; padding: 0; list-style: none; }
+.column { font-weight: 700; color: var(--text-3); }
 .links a {
   display: inline-flex;
   align-items: center;
   min-width: 44px;
-  height: 44px;
-  padding: 0 var(--space-3);
+  height: 28px;
   color: var(--text-2);
   font-size: 14px;
   font-weight: 600;
@@ -47,7 +48,9 @@
 @media (max-width: 700px) {
   .inner { padding: var(--space-6) var(--space-4); }
   .top { flex-direction: column; gap: var(--space-4); }
-  .links { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--space-4); margin: 0; }
-  .links a { padding: 0; }
+  /* On a phone the columns need the room, so the line under the name goes. */
+  .brand p { display: none; }
+  .links { justify-content: space-between; gap: var(--space-3); margin-top: 0; }
+  .links a { height: 44px; }
   .facts { margin-top: var(--space-4); }
 }

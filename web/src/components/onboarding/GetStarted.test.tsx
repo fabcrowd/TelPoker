@@ -46,6 +46,12 @@ async function show(me: MyAccount | null = ME, tables: LobbyTableView[] = [lobby
 
 const step = (id: string) => within(screen.getByTestId(`step-${id}`));
 const stateOf = (id: string): string | null => screen.getByTestId(`step-${id}`).getAttribute("data-state");
+/** What a reader sees of a step: everything outside a hidden box, without the icon. */
+const seen = (id: string): string => {
+  const copy = screen.getByTestId(`step-${id}`).cloneNode(true) as HTMLElement;
+  copy.querySelectorAll("[hidden], svg").forEach((gone) => gone.remove());
+  return (copy.textContent ?? "").replace(/\s+/g, " ").trim();
+};
 const claimButton = () => screen.queryByRole("button", { name: `Claim ${AMOUNT}` });
 
 beforeEach(() => {
@@ -161,6 +167,76 @@ describe("GetStarted network and sign-in", () => {
   });
 });
 
+describe("GetStarted shows one step in full", () => {
+  const ORDER = ["wallet", "network", "signIn", "tel", "play"] as const;
+  const open = (): string[] => ORDER.filter((id) => screen.queryByTestId(`step-${id}`)?.getAttribute("data-open") === "true");
+
+  it("ticks a finished step, shows the first one not done, and names the later ones", async () => {
+    await show(null);
+    expect(open()).toEqual(["signIn"]);
+    expect(seen("wallet")).toBe("Wallet Done");
+    expect(seen("network")).toBe("Network Done");
+    expect(seen("signIn")).toContain("One signature. No gas and no transaction.");
+    expect(seen("tel")).toBe("Get free TEL To do");
+    expect(seen("play")).toBe("Play To do");
+    expect(screen.queryByRole("link", { name: "Pick a table" })).toBeNull();
+    // The hidden words are still in the page, for the browser proof that reads them.
+    expect(screen.getByTestId("step-wallet").textContent).toContain("MetaMask found.");
+    expect(screen.getByTestId("step-wallet").querySelector("svg")).not.toBeNull();
+    expect(screen.getByTestId("step-play").querySelector("svg")).toBeNull();
+  });
+
+  it("keeps the sign-in button while the network step is open, since signing in adds the network", async () => {
+    chainId = "0x1";
+    await show(null);
+    expect(open()).toEqual(["network"]);
+    expect(screen.getByTestId("login-button")).toBeTruthy();
+    expect(seen("signIn")).not.toContain("One signature");
+    expect(seen("network")).toContain("Your wallet still needs");
+  });
+
+  it("opens the wallet step first", async () => {
+    vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] });
+    await show(null);
+    expect(open()).toEqual(["wallet"]);
+    expect(seen("network")).toBe("Network To do");
+  });
+
+  it("keeps the visible words of a visitor without a wallet few", async () => {
+    vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] });
+    await show(null);
+    const copy = screen.getByTestId("get-started").cloneNode(true) as HTMLElement;
+    copy.querySelectorAll("[hidden], svg").forEach((gone) => gone.remove());
+    copy.querySelectorAll("*").forEach((element) => element.append(" "));
+    const words = (copy.textContent ?? "").split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word));
+    expect(words.length).toBeLessThanOrEqual(50);
+  });
+
+  it("offers the claim to a signed-in player while the network step is the open one", async () => {
+    chainId = "0x1";
+    await show();
+    expect(open()).toEqual(["network"]);
+    expect(claimButton()).not.toBeNull();
+    expect(seen("tel")).not.toContain("Test TEL has no value");
+  });
+
+  // A balance is never hidden, whichever step is open.
+  it("shows a signed-in player the balance while the network step is the open one", async () => {
+    chainId = "0x1";
+    await show();
+    expect(open()).toEqual(["network"]);
+    expect(seen("tel")).toMatch(/Your wallet holds|lobby balance|cannot be read|Checking your balance/);
+  });
+
+  it("offers an unused claim to a player whose wallet already holds enough", async () => {
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: TEL });
+    await show();
+    expect(stateOf("tel")).toBe("done");
+    expect(screen.getByTestId("step-tel").getAttribute("data-open")).toBe("false");
+    expect(claimButton()).not.toBeNull();
+  });
+});
+
 describe("GetStarted test TEL", () => {
   const SENDS = "This site sends them to your wallet. You do not need a faucet.";
 
@@ -204,8 +280,11 @@ describe("GetStarted test TEL", () => {
     await settle();
     expect(stateOf("tel")).toBe("done");
     expect(step("tel").getByText(`Your wallet holds ${amountLabel(TEL)}.`)).toBeTruthy();
+    // Done, so the step is one line now; what it said stays in the page.
+    expect(screen.getByTestId("step-tel").getAttribute("data-open")).toBe("false");
+    expect(step("tel").getByRole("status").textContent).toBe(`Sent ${AMOUNT}.`);
     expect(step("tel").getByRole("link", { name: "See the transaction" }).getAttribute("href")).toBe(EXPLORER_TX);
-    expect(claimButton()).toBeNull();
+    expect(screen.queryByRole("button", { name: `Claim ${AMOUNT}`, hidden: true })).toBeNull();
     expect(step("tel").getByText(/has no value/)).toBeTruthy();
   });
 
@@ -301,8 +380,9 @@ describe("GetStarted test TEL", () => {
     for (let load = 0; load < 2; load++) {
       cleanup();
       await show();
+      // What became of the claim shows also once the step is done.
       expect(step("tel").getByRole("status").textContent).toBe(FAILED_LINE);
-      expect(screen.queryByRole("button", { name: /Claim/ })).toBeNull();
+      expect(screen.queryByRole("button", { name: /Claim/, hidden: true })).toBeNull();
       expect(step("tel").queryByText(/out of test TEL/)).toBeNull();
       expect(step("tel").queryByText(SENDS)).toBeNull();
       secondSource();
@@ -385,9 +465,11 @@ describe("GetStarted when finished", () => {
   it.each([["sits", lobbyTable(1, 2), "You are seated."]])("tells the player who %s just that, in the chips and the play step", async (_name, table, words) => {
     chainId = "0x1";
     await show(ME, [table]);
-    expect(step("tel").getByText(words)).toBeTruthy();
-    expect(step("play").getByText(words)).toBeTruthy();
+    // What a player's seat is now is told whichever step is open.
+    expect(seen("tel")).toContain(words);
+    expect(seen("play")).toContain(words);
     expect(step("play").getByRole("link", { name: "Return to your seat" }).getAttribute("href")).toBe("/table/1");
+    expect(screen.getByTestId("step-play").getAttribute("data-open")).toBe("false");
     expect(stateOf("play")).toBe("done");
   });
 
@@ -405,7 +487,8 @@ describe("GetStarted when finished", () => {
   const heldTable = () => lobbyTable(1, 1, { held: [{ seat: 1, username: "bob" }] });
 
   function seatIsHeld(): void {
-    expect(step("play").getByText("A seat is held for you.")).toBeTruthy();
+    expect(seen("play")).toContain("A seat is held for you.");
+    // The way back shows whether or not this step is the open one.
     expect(step("play").getByRole("link", { name: "Return to your seat" }).getAttribute("href")).toBe("/table/1");
     expect(stateOf("play")).toBe("todo");
   }

@@ -123,7 +123,10 @@
 .balances dd { margin: 0; font-weight: 700; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; }
 
 /* ---------- How a seat works ---------- */
-.how { display: flex; flex-direction: column; gap: 16px; padding: 20px; }
+/* The panel is the fold's box, so the fold's own rule under it goes, and its body takes the panel's width. */
+.how { padding: 0 20px; }
+.how > details { border-bottom: 0; }
+.how > details > div { max-width: none; }
 .steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 16px; }
 .steps li { display: flex; align-items: flex-start; gap: 14px; }
 .steps .sub { max-width: 64ch; margin-top: 2px; }
@@ -166,5 +169,5 @@
   .rowPreview .preview { padding: 0; border: 0; background: none; }
   /* The card already says the name, seats and blinds. The section keeps its aria-label. */
   .rowPreview .previewHead { display: none; }
-  .how { padding: 16px; }
+  .how { padding: 0 16px; }
 }

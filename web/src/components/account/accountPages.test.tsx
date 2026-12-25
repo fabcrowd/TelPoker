@@ -5,6 +5,7 @@ import LoginPage from "../../app/login/page";
 import PlayerPage from "../../app/players/[username]/page";
 import TableRoute from "../../app/table/[id]/page";
 import { getMe, getMeIfKnown, serverApi } from "../../lib/server-api";
+import { visibleText } from "./visibleText.testing";
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
@@ -31,15 +32,30 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("the sign-in page", () => {
-  it("says what signing in costs, then the action, then the steps for a newcomer", async () => {
-    render(await LoginPage());
+  it("shows the action, then the steps for a newcomer, then what signing in does, folded", async () => {
+    const { container } = render(await LoginPage());
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sign in");
-    const lead = screen.getByText("One signature. No gas and no transaction.");
     const button = screen.getByTestId("login-button");
     const steps = screen.getByTestId("get-started");
+    const fold = screen.getByText("What signing in does").closest("details") as HTMLDetailsElement;
     // The steps tell a visitor to "use the sign-in button above", so the button comes first.
-    expect(lead.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(button.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(steps.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(fold.open).toBe(false);
+    expect(button.closest("details")).toBeNull();
+    expect(visibleText(container)).toBe("Sign in Sign in with your wallet What signing in does");
+  });
+
+  it("keeps the whole explanation in the fold: one signature, no gas, and what others see", async () => {
+    render(await LoginPage());
+    const fold = screen.getByText("What signing in does").closest("details") as HTMLDetailsElement;
+    for (const line of [
+      "Your wallet shows a short message and you sign it once. There is no password, no gas and no transaction.",
+      "The signature only opens your account on this site.",
+      "A username and a country, which other players see. Your profile page does not show your wallet address.",
+    ]) {
+      expect(fold.contains(screen.getByText(line))).toBe(true);
+    }
   });
 });
 
@@ -68,6 +84,17 @@ describe("a player's profile", () => {
     const page = PlayerPage({ params: Promise.resolve({ username: "x".repeat(17) }), searchParams: Promise.resolve({}) });
     await expect(page).rejects.toThrow("NEXT_NOT_FOUND");
     expect(serverApi).not.toHaveBeenCalled();
+  });
+
+  it("shows the numbers and folds what they mean", async () => {
+    await renderPlayer(true);
+    const fold = screen.getByText("What these numbers mean").closest("details") as HTMLDetailsElement;
+    expect(document.querySelectorAll("details")).toHaveLength(1);
+    expect(fold.open).toBe(false);
+    expect(screen.getByTestId("stat-netWei").closest("details")).toBeNull();
+    expect(screen.getByText(BOT_LINE).closest("details")).toBeNull();
+    expect(visibleText(document.body)).not.toContain("Share of hands");
+    expect(fold.textContent).toContain("Share of showdowns the player won.");
   });
 
   it("keeps a house bot's tag and its line", async () => {

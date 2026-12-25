@@ -135,6 +135,14 @@ Every row is one artboard in the canvas. Sizes are CSS pixels.
 | table-phone-win | `PhoneTableWin.dc.html` | 390×844 | Portrait showdown result with the hand receipt sheet |
 | lobby-phone | `PhoneLobby.dc.html` | 390×844 | Lobby on a phone |
 | cashier-phone | `PhoneCashier.dc.html` | 390×844 | Cashier on a phone |
+| site-map | `SiteMap.dc.html` | 1760×1000 | Site structure: the pages, the header and footer links, what each page shows and what it folds |
+| home-out | `HomeOut.dc.html` | 1760×1660 | Home, signed out: hero, facts row, lobby. The page is 1440 wide, with notes beside it |
+| home-out-phone | `PhoneHomeOut.dc.html` | 710×2000 | The same on a phone. The page is 390 wide, with notes beside it |
+| home-in | `HomeIn.dc.html` | 1760×1240 | Home, signed in with chips: lobby first, money panel beside it |
+| help | `Help.dc.html` | 1760×2280 | Help page: setup check, the questions in three groups, one answer open |
+| help-phone | `PhoneHelp.dc.html` | 710×2100 | Help page on a phone |
+| header-states | `HeaderStates.dc.html` | 1760×1060 | Header with the Help menu and the account menu open, desktop and phone |
+| page-folds | `Folds.dc.html` | 1760×1820 | The folds of sign-in, leaderboard, statistics and the table drawer, closed and open |
 
 The back office is out of scope here. Its wireframe stays in `docs/wireframes/`.
 
@@ -520,6 +528,40 @@ Notes on the list. Third-party trackers cannot be barred, because every hand is 
 - Pages (lobby, cashier, account) are fluid from 360 px to 1,440 px and beyond. Side columns stack under the main column on a phone. Data tables scroll sideways inside their own box.
 - The table has its own layouts and does not reflow: Seat or Classic view from 900 px wide, Portrait view below. In landscape on a phone (below 1000 px wide and at most 500 px high) a low, wide version of the Portrait view takes the screen, with the action bar in a column on the right (presets in two rows; no slider under 400 px high). Fold, Call and Raise never leave that column's screen, and the vote bar stays over the felt; the smallest phones also drop the top bar's "How this table works" link (under 620 px wide) and the pot odds (under 340 px high). Without a seat, and unless a seat is held for the viewer, the phone's action area is only as tall as its one line and the sign-in or network button, which stand there instead of on a card over the felt.
 - The phone action area keeps Fold, Call and Raise as three full-width-thirds buttons, 56 px tall, with the presets in one scrolling row above and the slider above that.
+
+## Page structure and copy budgets
+
+Rules for the site's pages, so that they do not grow back. The picture of them is the "Site structure, 2026-12-24" group of the canvas (section 4). The table itself follows section 5.
+
+**One home per explanation.** An idea is explained in one place. Everywhere else says it in a line at most, or links to it.
+
+| Idea | Home |
+|---|---|
+| How a hand goes on the chain | `/about` ("How it works") |
+| Chips have no value | The facts row on `/` and `/terms` |
+| Getting chips, the wallet and the network | The get-started steps and the answers on `/help` |
+| The session key | `/about` and the cashier |
+| Cash-out, and what happens if the server stops | The table's drawer and one answer on `/help` |
+| Bots | `/about` and one answer on `/help` |
+
+The footer's trust facts and testnet line, and the facts of 11.1 where 11.1 puts them, are notices, not explanations. They stay word for word.
+
+**When to fold.**
+- Fold what only some people need.
+- Never fold what everyone needs, a trust fact, a warning, a balance, or a control that moves money out. There is no exception: "How this table works" in the table's drawer holds the four facts of 11.1 and stays open, like "If the table stops".
+- A fold is a native `details` element, so the browser's find-in-page can open it. It opens by keyboard. A link to a folded answer opens it.
+
+**Navigation stays visible.**
+- The header has four items on every page: Cash games, Leaderboard, Help, and Sign in or the account menu. All four show on a phone, down to 360 px. None hides behind an icon.
+- A menu is a button with `aria-expanded`. It closes on Escape.
+
+**Paths, not subdomains.** Every page is a path of the one site. A wallet's permission and the sign-in message are bound to the exact site address, so a second host would ask the player to connect and sign again.
+
+**Budgets.** The word and height budgets of each page are kept in `web/e2e/site-shape.spec.ts`. A budget is raised only with a reason written there.
+
+**Button names.** An answer quotes the real name of a button. Change the answer and the button together.
+
+**Sources (read 2026-12-24).** Folding and menus: https://www.nngroup.com/articles/accordions-on-desktop/, https://design-system.service.gov.uk/components/accordion/, https://design-system.service.gov.uk/components/details/, https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/, https://www.nngroup.com/articles/hamburger-menus/, https://www.nngroup.com/articles/utility-navigation/, https://www.nngroup.com/articles/footers/. How much people read, and the home page: https://www.nngroup.com/articles/how-little-do-users-read/, https://www.nngroup.com/articles/scrolling-and-attention/, https://www.nngroup.com/articles/homepage-design-principles/, https://www.nngroup.com/articles/duplicate-links/. Steps and questions: https://design-system.service.gov.uk/components/task-list/, https://www.nngroup.com/articles/onboarding-tutorials/, https://www.nngroup.com/articles/faqs-deliver-value/, https://www.nngroup.com/articles/faq-ux-deconstructed/. Paths, not subdomains: https://web.dev/articles/same-site-same-origin, https://eips.ethereum.org/EIPS/eip-4361, https://eips.ethereum.org/EIPS/eip-2255, https://developer.mozilla.org/en-US/docs/Web/Security/Attacks/Subdomain_takeover.
 
 ## 15. Notes for the build
 

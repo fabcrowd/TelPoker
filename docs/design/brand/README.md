@@ -1,6 +1,8 @@
 # TelcoinPoker brand guide
 
-**The idea.** A private card room at night, with one lamp over the felt. The mark is a spade that is also that lamp: its body is the brass shade, its stem is the light.
+**The idea.** A private card room at night, with one lamp over the felt, where every hand is written to a chain of blocks. The mark is a spade whose top is cut off as a lid, the way the top face of a block is drawn. It reads as cards first and as a block second, and the cut gives it a face: a player in shades.
+
+The mark is one color. A gap of ground sets the lid apart from the body, and a second gap sets the stem apart, which is still the lamp's light on the felt. On the site the mark has the color of the name next to it (`--text`), so the two read as one logo, and brass stays the color of the one button and of the current page.
 
 ## Logo
 
@@ -9,16 +11,18 @@
 | Mark | `mark-*.svg` | Icons and small spaces, next to or under the name |
 | Horizontal lockup | `lockup-horizontal-*.svg` | The default: header, footer, documents |
 | Stacked lockup | `lockup-stacked-*.svg` | Centered or narrow spaces |
+| Telegram photos | `telegram/group.png`, `telegram/help-bot.png`, `telegram/admins.png` | The group, its help bot and the admins' group (`docs/LAUNCH.md` 9b) |
 
-Each form comes in three colorings: `brass-on-ink` (the first choice, on `--ink-900`, `--ink-850`, `--ink-800` or `--ink-950`), `one-color-light` (on any other dark ground) and `one-color-dark` (on a light ground or in print).
+Each form comes in three colorings: `one-color-light` (the first choice: the header, the footer, icons, any dark ground), `one-color-dark` (on a light ground or in print) and `brass-on-ink` (only where the mark is drawn as the lit lamp, as in the share image `web/public/og.png`: the body in `--brass-500`, the lid and the stem in `--brass-300`).
 
 - **Clear space:** at least a quarter of the mark's height on every side.
 - **Minimum size:** mark 16 px (use `web/public/favicon.svg` there, which has its own ink ground), horizontal lockup 20 px high, stacked lockup 56 px high.
+- **Round frames:** Telegram and some phones show a square picture in a circle. The Telegram photos are 640 px squares with the mark at 62% in the middle: `--text` on `--ink-900` for the group, `--ink-900` on `--brass-500` for the help bot and `--ink-900` on `--text` for the admins' group, so the three differ in a chat list. The bot's photo is set with BotFather's `/setuserpic`.
 - **Wordmark:** one word, "TelcoinPoker", in one color. Archivo at 116% width, "Telcoin" at weight 560 and "Poker" at 820, letter-spacing -0.012em. In the lockup files it is drawn as outlines.
 
 In the web app use the components in `web/src/app/BrandMark.tsx`: `<BrandMark size={28} />` and `<BrandLockup form="horizontal" | "stacked" size={28} />`, where `size` is the height of the mark. The wordmark there is real text.
 
-The paths of the mark live in that file and in `favicon.svg`, and a test keeps the three brass-on-ink logo files equal to them (the one-color files are not checked by a test: redraw them together). After a change to the mark, run `node scripts/og-image.mjs` in `web/` to redraw the share image and the app icons. The logo files here have to be redrawn too.
+The two paths of the mark (`MARK_SHADE`, the body; `MARK_LIGHT`, the lid and the stem) live in that file and in `favicon.svg`, and a test keeps the nine logo files equal to them, each in the fills of its coloring (the Telegram photos, the share image and the app icons are not checked by a test: redraw them together). After a change to the mark, run `node scripts/og-image.mjs` in `web/` to redraw the share image and the app icons. The logo files here and the mark in the artboards of `docs/design/canvas/project/` have to be redrawn too (the six of the group "Site structure, 2026-12-24"; the older artboards draw their header with an earlier picture, a brass card with a dark spade).
 
 ## Color
 
@@ -31,16 +35,16 @@ The tokens live in `web/src/app/globals.css`. `docs/UI-DESIGN.md` 3.1 has the fu
 | `--ink-850` | `#0f1518` | Header ground |
 | `--ink-800` | `#12181c` | Panels |
 | `--line` | `#2a363d` | Borders and rules |
-| `--text` | `#f2f5f7` | Headings, the wordmark |
+| `--text` | `#f2f5f7` | Headings, the logo |
 | `--text-2` | `#b9c5cc` | Copy |
 | `--text-3` | `#8d9ca6` | Labels and fine print |
-| `--brass-500` | `#e9b44c` | The shade of the mark, the primary action, the current page |
-| `--brass-300` | `#f6d48a` | The light of the mark, the focus ring |
+| `--brass-500` | `#e9b44c` | The primary action, the current page, the body of the mark as a lamp |
+| `--brass-300` | `#f6d48a` | The focus ring, the lid and the stem of the mark as a lamp |
 | `--tel-400` | `#4cc2ff` | Links in text, anything on chain |
 | `--felt-mid` | `#17636c` | The felt, only where a table is drawn |
 | `--amber-400` | `#f2c14e` | The testnet note, warnings |
 
-Brass is the one warm accent. On most screens it appears in the logo, one button and the inlay under the current page.
+Brass is the one warm accent. On most screens it appears in one button and the inlay under the current page.
 
 ## Type
 
@@ -71,6 +75,6 @@ Plain words, short sentences, US spelling. Say what the product does and what it
 
 - Do not recolor the mark outside the three colorings, or put brass on a light ground.
 - Do not add a glow, a gradient, a bevel or a shadow to the logo.
-- Do not close the gap between the shade and the light, turn the mark, or stretch it.
+- Do not give the two halves of the body different colors, close the gap under the lid or the gap above the stem, turn the mark, or stretch it.
 - Do not split the name into two words, or set "Telcoin" alone or in another color.
 - Do not use or imitate Telcoin's logo or brand colors.

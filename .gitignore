@@ -22,3 +22,5 @@ adiri/results/real/newcomer-recovery-shots/
 adiri/results/*.report.json
 contracts/out/
 contracts/cache/
+contracts/pass/out/
+contracts/pass/cache/

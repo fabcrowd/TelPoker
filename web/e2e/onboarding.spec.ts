@@ -15,7 +15,9 @@ for (const path of ["/", "/login"]) {
     await expect(install).toHaveAttribute("href", "https://metamask.io/download/");
     await expect(install).toHaveAttribute("rel", "noopener noreferrer");
     await expect(step(page, "wallet").getByRole("link", { name: "Open this page in MetaMask" })).toBeHidden();
-    await expect(faucetLink(page)).toHaveAttribute("href", ADIRI_FAUCET_URL);
+    // A later step is one line until it is the open one.
+    await expect(step(page, "tel")).toHaveAttribute("data-state", "todo");
+    await expect(faucetLink(page)).toBeHidden();
   });
 }
 
@@ -33,23 +35,25 @@ test("with a wallet, the lobby names it, signs the visitor in and keeps the unfi
   await expect(step(page, "wallet")).toHaveAttribute("data-state", "done");
   await expect(step(page, "network").getByRole("button", { name: "Add Adiri to my wallet" })).toBeVisible();
   await expect(step(page, "signIn")).toHaveAttribute("data-state", "todo");
-  await expect(faucetLink(page)).toBeVisible();
+  await expect(faucetLink(page)).toBeHidden();
 
   await page.getByTestId("get-started").getByTestId("login-button").click();
   await page.waitForURL("**/welcome");
   await page.goto("/");
   await expect(step(page, "signIn")).toHaveAttribute("data-state", "done");
-  await expect(step(page, "play").getByRole("link", { name: "Pick a table" })).toHaveAttribute("href", "#table-list");
-  await expect(faucetLink(page)).toBeVisible();
+  // Signed in without TEL: getting it is the open step, and playing waits as one line.
+  await expect(faucetLink(page)).toHaveAttribute("href", ADIRI_FAUCET_URL);
+  await expect(step(page, "play")).toHaveAttribute("data-state", "todo");
+  await expect(step(page, "play").getByRole("link", { name: "Pick a table" })).toBeHidden();
 });
 
-test("the setup check in the common questions finds what is missing", async ({ page }) => {
+test("the setup check on the help page finds what is missing", async ({ page }) => {
   const check = page.getByTestId("setup-check");
-  await page.goto("/");
+  await page.goto("/help");
   await expect(check.getByRole("link", { name: "Get MetaMask" })).toBeVisible();
 
   await installWallet(page);
-  await page.goto("/");
+  await page.goto("/help");
   // This wallet does not say which network it is on.
   await expect(check.getByRole("button", { name: "Switch to Adiri" })).toBeVisible();
 });
