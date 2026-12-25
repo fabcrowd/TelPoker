@@ -28,7 +28,7 @@ The owner's words: "dispatch multiple swarm subagents to get this done accuratel
 - [x] C: statistics harness, personalities, position, sizes, thinking time
 - [x] Integration: merge the three branches, `npm run check`, `npm run e2e`, the fork proofs (all pass on the final tree; `tasks/handoff.md` has the figures and the one failed run with its cause)
 - [ ] Cold review of the integrated diff, pull request, merge
-- [ ] Live: the new deployment by runbook 9a with twenty bots, and the walk on the live site. The owner ordered it on 2026-12-25 ("that's fine", to the question whether to deploy the eight-table contracts on Adiri and move the live site to them once the build is merged).
+- [x] Live (done 2026-12-25 04:35 UTC; `tasks/handoff.md` has the record): the new deployment by runbook 9a with twenty bots, and the walk on the live site. The owner ordered it on 2026-12-25 ("that's fine", to the question whether to deploy the eight-table contracts on Adiri and move the live site to them once the build is merged).
 
 ## Goal (owner, 2026-12-24 afternoon): streamline the site's views
 

@@ -386,7 +386,7 @@ With the web app on the host (section 7a), this update moves the server and the 
 
 ## 9a. Moving to a new deployment
 
-Done once on the real chain: on 2026-12-25, from contract revision 2 to revision 3 (`tasks/handoff.md` has the record). On the host, `/root/tp-move-stop.sh bots|server` does steps 4 and 7, and `/root/tp-move-start.sh <full commit>` does steps 17 and 18 from two files copied to `/root/tp-move-server.env` and `/root/tp-move-bots.env`.
+Done twice on the real chain, both on 2026-12-25: from contract revision 2 to revision 3, and then to the eight six-seat tables, for which the keys of the day's first deployment were set aside as `adiri-rev3` because `adiri-old` was taken (`tasks/handoff.md` has both records). On the host, `/root/tp-move-stop.sh bots|server` does steps 4 and 7, and `/root/tp-move-start.sh <full commit>` does steps 17 and 18 from two files copied to `/root/tp-move-server.env` and `/root/tp-move-bots.env`.
 
 A contract change needs a new deployment: new contracts, a new relayer and so a new set of keys. Nothing is copied from the old contracts. Money left in the old `PlayerVault` stays there until its owner withdraws it. Votes to double the blinds are one reason to move: the contracts deployed on Adiri before 2026-12-23 have no `setBlindLevel`.
 
