@@ -208,7 +208,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
         q: "Can the operator see my cards?",
         a: (
           <p>
-            Yes, in this version the operator&apos;s server can see live cards. It cannot choose who wins: the contract ranks the hands. <Link href="/about#trust">Read what you have to trust</Link>.
+            Yes. The operator can see live cards in v1. It cannot choose who wins: the contract ranks the hands. <Link href="/about#trust">Read what you have to trust</Link>.
           </p>
         ),
       },

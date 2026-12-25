@@ -59,11 +59,13 @@ const shareImage = `<!doctype html><style>
 const icon = (px, scale) => `<!doctype html><style>* { margin: 0; } svg { display: block; background: #0b0f12; }</style>
 <svg width="${px}" height="${px}" viewBox="0 0 64 64"><g transform="translate(32 32) scale(${scale}) translate(-32 -32)">${mark}</g></svg>`;
 
+// The mark is 56 of the 64 units. At 0.76 it leaves a quarter of its own height clear on every side, the clear space of the brand guide.
+const ICON_SCALE = 0.76;
 const FILES = [
   { path: "og.png", width: WIDTH, height: HEIGHT, html: shareImage },
-  { path: "icons/apple-touch-icon.png", width: 180, height: 180, html: icon(180, 0.8) },
-  { path: "icons/icon-192.png", width: 192, height: 192, html: icon(192, 0.8) },
-  { path: "icons/icon-512.png", width: 512, height: 512, html: icon(512, 0.8) },
+  { path: "icons/apple-touch-icon.png", width: 180, height: 180, html: icon(180, ICON_SCALE) },
+  { path: "icons/icon-192.png", width: 192, height: 192, html: icon(192, ICON_SCALE) },
+  { path: "icons/icon-512.png", width: 512, height: 512, html: icon(512, ICON_SCALE) },
   { path: "icons/icon-maskable-512.png", width: 512, height: 512, html: icon(512, 0.64) },
 ];
 

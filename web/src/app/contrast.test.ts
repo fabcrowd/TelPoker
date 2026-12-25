@@ -11,6 +11,7 @@ const sheets = {
   tabs: read("src/components/Tabs.module.css"),
   stats: read("src/components/StatsGrid.module.css"),
   lobby: read("src/components/lobby/Lobby.module.css"),
+  leaderboard: read("src/components/leaderboard/Leaderboard.module.css"),
 };
 
 /** The value of one property in the rule that starts a line with exactly this selector. */
@@ -72,6 +73,8 @@ describe("contrast on the dark site", () => {
     ["stats", ".label", "stats", ".stat"],
     ["stats", ".positive", "stats", ".stat"],
     ["stats", ".negative", "stats", ".stat"],
+    ["lobby", ".off", "lobby", '.row[data-selected="true"]'],
+    ["leaderboard", ".table .more", "leaderboard", ".row[data-you] > *, .row[data-you]:hover > *"],
   ] as const)("%s %s is readable on %s %s", (sheet, selector, behindSheet, behind) => {
     expect(contrast(declared(sheets[sheet], selector, "color"), declared(sheets[behindSheet], behind, "background"))).toBeGreaterThanOrEqual(TEXT_MIN);
   });

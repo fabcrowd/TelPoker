@@ -15,10 +15,12 @@ The mark is one color. A gap of ground sets the lid apart from the body, and a s
 
 Each form comes in three colorings: `one-color-light` (the first choice: the header, the footer, icons, any dark ground), `one-color-dark` (on a light ground or in print) and `brass-on-ink` (only where the mark is drawn as the lit lamp, as in the share image `web/public/og.png`: the body in `--brass-500`, the lid and the stem in `--brass-300`).
 
-- **Clear space:** at least a quarter of the mark's height on every side.
+- **Clear space:** at least a quarter of the mark's height on every side. The app icons keep it inside their own square: the mark is drawn at 76% of it (`ICON_SCALE` in `web/scripts/og-image.mjs`).
 - **Minimum size:** mark 16 px (use `web/public/favicon.svg` there, which has its own ink ground), horizontal lockup 20 px high, stacked lockup 56 px high.
 - **Round frames:** Telegram and some phones show a square picture in a circle. The Telegram photos are 640 px squares with the mark at 62% in the middle: `--text` on `--ink-900` for the group, `--ink-900` on `--brass-500` for the help bot and `--ink-900` on `--text` for the admins' group, so the three differ in a chat list. The bot's photo is set with BotFather's `/setuserpic`.
 - **Wordmark:** one word, "TelcoinPoker", in one color. Archivo at 116% width, "Telcoin" at weight 560 and "Poker" at 820, letter-spacing -0.012em. In the lockup files it is drawn as outlines.
+- **Felt print:** on the felt of a table, and only there, the horizontal lockup is printed faint: the light coloring at 7% opacity, 30 px high in the table's own pixels, and larger on a table drawn small, so that it is never under 20 px on screen. Fading is not a fourth coloring: the ink stays `--text`.
+- **Without the font:** a page that does not serve Archivo draws the outlined lockup file, never the name in another typeface. The operator's dashboard at `/admin` does this.
 
 In the web app use the components in `web/src/app/BrandMark.tsx`: `<BrandMark size={28} />` and `<BrandLockup form="horizontal" | "stacked" size={28} />`, where `size` is the height of the mark. The wordmark there is real text.
 
@@ -46,6 +48,15 @@ The tokens live in `web/src/app/globals.css`. `docs/UI-DESIGN.md` 3.1 has the fu
 
 Brass is the one warm accent. On most screens it appears in one button and the inlay under the current page.
 
+Outside the table, brass has four jobs and no other:
+
+- **The main action:** the one filled brass button of a screen. Every other button is quiet (`--ink-700` with a `--line-strong` edge): the header's "Sign in", a row's "Sit", "Quick seat", the chat's "Send".
+- **The current page or item:** the inlay (`--inlay`, 2 px, `--brass-500`) under a header link, beside a menu item, under an entry of a contents list, beside the chosen row of the lobby's table list. The words stay `--text`.
+- **The focus ring:** `--brass-300`, on every control.
+- **A drawing of the table or the lamp:** the landing scene, the lamp of the error pages, the rail of the account head, the small table of the lobby's preview.
+
+Text, borders, icons and row tints are never brass. A caution or the testnet note is `--amber-400`, a finished step `--mint-400`, a link `--tel-400`, and a highlight that needs no color is `--text` on `--ink-750`. Two checks hold the site to this: `web/src/brandRoles.test.ts` reads every style file outside the table, and `web/e2e/brand.spec.ts` counts the brass buttons of each page in a browser. The table itself follows `docs/UI-DESIGN.md` 3.1, where brass is also the pot, the bet and the seat whose turn it is.
+
 ## Type
 
 One family, Archivo, served from this site.
@@ -58,6 +69,11 @@ One family, Archivo, served from this site.
 | Body | 100% | 400 | 15 px |
 | Navigation | 100% | 600 | 14 to 15 px |
 | Small | 100% | 400 | 13 px |
+| Label | 100% | 600 | 12 px |
+| Reading | 100% | 400 | 16 to 17 px |
+| H3 and panel titles | 100% | 650 to 700 | 16 to 18 px |
+
+Display is the title of a page that stands alone (About, Terms, How to play, Sign in, a player's profile, an error page) and H1 the title of a screen. On a phone a Display title shrinks: to H1 on the long pages and the error pages, and to Display at 28 to 34 px on the sign-in pages and a profile. Reading is the copy of those long pages and of the common questions, where a visitor reads paragraphs; everywhere else copy is Body. Label is for column heads, tags and field labels, and nothing on a page is smaller than 11 px.
 
 Spacing comes from one scale: `--space-1` to `--space-7` (4, 8, 12, 16, 20, 32, 48 px). The brass inlay (`--inlay`, 2 px) marks the current page.
 
@@ -73,7 +89,7 @@ Plain words, short sentences, US spelling. Say what the product does and what it
 
 ## Do not
 
-- Do not recolor the mark outside the three colorings, or put brass on a light ground.
+- Do not recolor the mark outside the three colorings, or put brass on a light ground. Do not fade the logo anywhere but on the felt.
 - Do not add a glow, a gradient, a bevel or a shadow to the logo.
 - Do not give the two halves of the body different colors, close the gap under the lid or the gap above the stem, turn the mark, or stretch it.
 - Do not split the name into two words, or set "Telcoin" alone or in another color.

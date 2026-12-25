@@ -1,4 +1,5 @@
 // The dashboard page, drawn on the server from one snapshot.
+import { LOCKUP } from "./assets";
 import type { Held } from "./balances";
 import { GIFTS_SHOWN, MAX_GIFT_WEI, type GiftRow, type GiftState } from "./gifts";
 import { html, type Html } from "./html";
@@ -183,7 +184,7 @@ const claimsView = (claims: readonly ClaimRow[]): Html =>
 
 export function dashboard(s: Snapshot): string {
   return shell({ title: "TelcoinPoker admin", active: "overview", nav: NAV, body: html`
-<header><h1>TelcoinPoker admin</h1><p class="muted" id="updated" data-live>Updated ${s.at.toISOString().slice(0, 19).replace("T", " ")} UTC, refreshes every 15 seconds.</p>
+<header><h1>${LOCKUP} admin</h1><p class="muted" id="updated" data-live>Updated ${s.at.toISOString().slice(0, 19).replace("T", " ")} UTC, refreshes every 15 seconds.</p>
 <p class="bad" id="refresh" role="status"></p></header>
 <section id="alerts" data-live>${alertList(s)}</section>
 <section id="tiles" data-live>${tiles(s)}</section>

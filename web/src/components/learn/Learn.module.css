@@ -7,7 +7,7 @@
 .contents .contentsTitle { color: var(--text-3); font-size: 14px; font-weight: 600; }
 .contents ul { display: flex; flex-wrap: wrap; column-gap: 24px; margin: 0; padding: 0; list-style: none; }
 .contents a, .more { display: flex; align-items: center; width: fit-content; min-width: 44px; min-height: 44px; }
-.contents a[aria-current] { color: var(--brass-300); }
+.contents a[aria-current] { color: var(--text); box-shadow: inset 0 calc(-1 * var(--inlay)) 0 var(--brass-500); }
 
 .section { padding: 32px 0; border-top: 1px solid var(--line); }
 .section > h2 { margin-bottom: 20px; color: var(--text); }

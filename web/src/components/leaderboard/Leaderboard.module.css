@@ -34,8 +34,8 @@
 .table .rank { width: 72px; text-align: right; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; }
 .row .rank { color: var(--text); font-weight: 650; }
 .rankMark { display: inline-block; min-width: 28px; line-height: 26px; text-align: center; border: 1px solid transparent; border-radius: var(--r-s); }
-/* The brass inlay: the top three get a thin frame, nothing louder. */
-.row[data-top] .rankMark { border-color: var(--brass-700); color: var(--brass-300); font-weight: 800; }
+/* The top three get a thin frame, nothing louder. */
+.row[data-top] .rankMark { border-color: var(--line-strong); color: var(--text); font-weight: 800; }
 
 .playerCell { text-align: left; font-weight: 650; }
 /* The link's hit area covers this whole box. */
@@ -54,9 +54,9 @@
 .name a { color: var(--text); text-decoration: none; overflow-wrap: anywhere; scroll-margin-bottom: 72px; }
 .name a::after { content: ""; position: absolute; inset: 0; }
 .name a:hover { color: var(--tel-300); text-decoration: underline; text-underline-offset: 3px; }
-.name a:focus-visible { outline: 2px solid var(--tel-300); outline-offset: 2px; border-radius: 2px; }
+.name a:focus-visible { outline: 2px solid var(--brass-300); outline-offset: 2px; border-radius: 2px; }
 .row[data-top] .name a { font-weight: 750; }
-.youTag { flex: none; padding: 0 6px; border: 1px solid var(--brass-700); border-radius: var(--r-s); color: var(--brass-300); font-size: 12px; line-height: 18px; font-weight: 700; }
+.youTag { flex: none; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: var(--r-s); color: var(--text); font-size: 12px; line-height: 18px; font-weight: 700; }
 .others { display: none; }
 
 .table .value { text-align: right; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
@@ -67,10 +67,10 @@
 
 .table .more { height: 36px; padding: 0 14px; color: var(--text-3); font-size: 13px; border-bottom: 0; }
 
-.row[data-you] > *, .row[data-you]:hover > * { background: color-mix(in srgb, var(--brass-500) 7%, var(--ink-800)); }
+.row[data-you] > *, .row[data-you]:hover > * { background: var(--ink-750); }
 /* Opaque and above the link hit areas, because other rows scroll under it. */
-.pinned { position: sticky; bottom: 0; z-index: 1; outline: 1px solid var(--brass-700); outline-offset: -1px; }
-.pinned .rankMark { color: var(--brass-300); }
+.pinned { position: sticky; bottom: 0; z-index: 1; outline: 1px solid var(--line-strong); outline-offset: -1px; }
+.pinned .rankMark { color: var(--text); }
 
 .side { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
 .side p { margin: 0 0 10px; color: var(--text-2); font-size: 13px; line-height: 19px; }

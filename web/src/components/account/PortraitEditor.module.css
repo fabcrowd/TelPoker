@@ -60,8 +60,8 @@ div.row { grid-template-columns: minmax(0, 1fr); }
   pointer-events: none;
 }
 .words .face { background: var(--ink-700); }
-/* Selected: a heavier brass edge and a check mark, so it does not rest on color alone. */
-.option input:checked + .face { border: 3px solid var(--brass-300); }
+/* Selected: a heavier edge and a check mark, so it does not rest on color alone. */
+.option input:checked + .face { border: 3px solid var(--text); }
 .option input:checked + .face::before {
   content: "";
   position: absolute;
@@ -70,7 +70,7 @@ div.row { grid-template-columns: minmax(0, 1fr); }
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: var(--brass-300);
+  background: var(--text);
 }
 .option input:checked + .face::after {
   content: "";
@@ -79,7 +79,7 @@ div.row { grid-template-columns: minmax(0, 1fr); }
   right: 0;
   width: 4px;
   height: 8px;
-  border: solid var(--text-on-brass);
+  border: solid var(--ink-900);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }

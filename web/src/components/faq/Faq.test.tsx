@@ -281,7 +281,7 @@ describe("the common questions", () => {
   it("say plainly that the operator can see live cards, and claim no more than v1 does", async () => {
     await show(null);
     const text = document.querySelector("#questions")?.textContent ?? "";
-    expect(text).toContain("Yes, in this version the operator's server can see live cards.");
+    expect(text).toContain("Yes. The operator can see live cards in v1.");
     expect(text).not.toMatch(/provably|trustless|gasless|instant|cannot see|real money|licen[cs]ed/i);
   });
 

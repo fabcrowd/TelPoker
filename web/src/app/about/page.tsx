@@ -87,7 +87,7 @@ const SECTIONS: readonly InfoSection[] = [
           Some tables have house bots. They are programs, not people. The operator runs them, and they are labeled wherever their seat is shown. They
           sit down when a visitor sits and leave when no visitor is seated.
         </p>
-        <p>The operator&apos;s server can see live cards, at those tables as at any other.</p>
+        <p>The operator can see live cards in v1. That holds at those tables as at any other.</p>
       </>
     ),
   },

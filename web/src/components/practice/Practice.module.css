@@ -15,7 +15,7 @@
 
 /* Its line is kept for it, so nothing moves when it speaks; a second line lies over the felt's margin. */
 .refillSlot { position: relative; height: 24px; }
-.refill { position: absolute; z-index: 6; left: 0; right: 0; top: 0; text-align: center; font-size: 13px; line-height: 24px; color: var(--brass-300); }
+.refill { position: absolute; z-index: 6; left: 0; right: 0; top: 0; text-align: center; font-size: 13px; line-height: 24px; color: var(--text-2); }
 
 /* Focus lands here after Next hand. The outline is drawn inside, where nothing cuts it. */
 .root section[aria-label="Table"]:focus-visible { outline-offset: -3px; }

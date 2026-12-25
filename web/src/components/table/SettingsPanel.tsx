@@ -66,7 +66,7 @@ export function SettingsPanel({ settings, onChange, wallets, activeRdns, onChoos
       {practice ? null : (
         <>
           <Seg label="My cards after a hand" value={settings.afterHand} options={[{ id: "ask", label: "Ask me" }, { id: "muck", label: "Always muck" }, { id: "show", label: "Always show" }]} onPick={(afterHand) => onChange({ afterHand })} />
-          <span className="t-small c-3">All-in hands and the best hand at a showdown are always shown. &quot;Always show&quot; leaves out hands you folded. Mucked cards stay face down here, but every hand is public on the chain once it has settled.</span>
+          <span className="t-small c-3">All-in hands and the best hand at a showdown are always shown. &quot;Always show&quot; leaves out hands you folded. Mucked cards stay face down here. Every card becomes public after the hand settles.</span>
         </>
       )}
       {!practice && (autoTopUpOffered || settings.autoTopUp) ? (

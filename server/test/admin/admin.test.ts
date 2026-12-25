@@ -6,11 +6,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { AdminActions } from "../../src/admin/actions";
 import { buildAdminApp, postAction } from "../../src/admin/app";
+import { LOCKUP, STYLE } from "../../src/admin/assets";
 import type { AdminContext, PageModule } from "../../src/admin/context";
 import { loadAdminEnv } from "../../src/admin/env";
 import { html, render } from "../../src/admin/html";
 import { link, NAV, shell } from "../../src/admin/layout";
 import { alertsOf } from "../../src/admin/page";
+import { loginPage, unreadablePage } from "../../src/admin/pass/pages";
 import { adminQueries, DAYS_SHOWN } from "../../src/admin/queries";
 import { readServerStatus, type LiveTable, type Ready, type ServerStatus } from "../../src/admin/serverStatus";
 import type { Db } from "../../src/db/types";
@@ -262,6 +264,41 @@ describe("layout", () => {
 
   it("escapes a link", () => {
     expect(render(link("/a?x=1&y=2", "<x>"))).toBe('<a href="/a?x=1&amp;y=2">&lt;x&gt;</a>');
+  });
+});
+
+describe("branding", () => {
+  // The guide's outlined lockup: the body of the mark, the lid and the stem, then the wordmark as outlines.
+  const svg = readFileSync(fileURLToPath(new URL("../../../docs/design/brand/lockup-horizontal-one-color-light.svg", import.meta.url)), "utf8");
+  const paths = [...svg.matchAll(/ d="([^"]*)"/g)].map((match) => match[1] as string);
+
+  it("draws the lockup exactly as the brand file does, in the color of the text", () => {
+    const lockup = render(LOCKUP);
+    expect(paths).toHaveLength(3);
+    expect([...lockup.matchAll(/ d="([^"]*)"/g)].map((match) => match[1])).toEqual(paths);
+    expect(lockup).toContain('<svg class="lockup" viewBox="0 0 373.93 56" width="160" height="24" role="img" aria-label="TelcoinPoker" fill="currentColor">');
+    expect(lockup).toContain('<g transform="translate(-4 -4)">');
+    expect(lockup).not.toContain('fill="#');
+  });
+
+  it("heads the dashboard and the sign-in pages with the lockup, and keeps the title plain", async () => {
+    const app = buildAdminApp({ db, password: PASSWORD, serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => healthy });
+    const pages = [(await app.inject({ url: "/admin", headers: { authorization } })).body, loginPage(false), unreadablePage(false)];
+    for (const page of pages) {
+      const header = /<h1>.*?<\/h1>/s.exec(page)?.[0] ?? "";
+      expect(header).toContain(`<h1>${render(LOCKUP)} admin</h1>`);
+      expect(header).toContain('aria-label="TelcoinPoker"');
+      expect(/<title>[^<]*TelcoinPoker admin<\/title>/.test(page)).toBe(true);
+    }
+  });
+
+  it("marks the current page in brass, and names each brass value once", () => {
+    expect(STYLE).toContain('nav a[aria-current="page"] { background: var(--panel); color: var(--text); box-shadow: inset 0 -2px var(--brass); }');
+    expect(STYLE).not.toContain("inset 0 -2px var(--blue)");
+    expect(STYLE.match(/#e9b44c/g)).toHaveLength(1);
+    expect(STYLE).toContain("--brass: #e9b44c;");
+    expect(STYLE.match(/#f6d48a/g)).toHaveLength(1);
+    expect(STYLE).toContain("--brass-light: #f6d48a;");
   });
 });
 

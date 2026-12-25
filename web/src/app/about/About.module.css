@@ -30,10 +30,10 @@
   box-sizing: border-box;
   width: 11px;
   height: 11px;
-  border: 2px solid var(--brass-500);
+  border: 2px solid var(--text-3);
   border-radius: 50%;
 }
-.steps li:last-child::before { background: var(--brass-500); }
+.steps li:last-child::before { background: var(--text-3); }
 .steps li:not(:last-child)::after {
   content: "";
   position: absolute;

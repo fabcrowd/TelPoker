@@ -14,9 +14,10 @@ import { resultLines, resultSeatOf, takenSince } from "../../lib/table/resultLin
 import { readPots } from "../../lib/table/serverFields";
 import { motionMult } from "../../lib/table/motion";
 import { ChipStack } from "./ChipStack";
+import { BrandLockup } from "../../app/BrandMark";
 import type { CommitmentCheck } from "../../lib/table/commitment";
 import { turnDeadlineMs } from "../../lib/table/fee";
-import { boardBox, bubbleOverRevealed,CHAT_DOCK_MAX_SEATS, chatDockBox, compactLogBox, remainingPotsBox, resultRowPlan, revealShift, fitStage, LAYOUTS, seatSlots, slotOf, tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
+import { boardBox, bubbleOverRevealed,CHAT_DOCK_MAX_SEATS, chatDockBox, compactLogBox, feltMarkPx, remainingPotsBox, resultRowPlan, revealShift, fitStage, LAYOUTS, seatSlots, slotOf, tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
 import type { TableSettings } from "../../lib/table/settings";
 import type { OwnHole } from "../../lib/table/useTableSocket";
 import { CompactLog } from "./ActionLog";
@@ -216,7 +217,9 @@ export function Stage(props: StageProps) {
             <div className={`tp-inlay ${settled ? "is-final" : ""}`} />
             <div className="tp-felt">
               <div className="tp-betline" />
-              <div className="tp-felt-mark">TELCOINPOKER</div>
+              <div className="tp-felt-mark" aria-hidden="true">
+                <BrandLockup size={feltMarkPx(fit.s)} />
+              </div>
             </div>
           </div>
         </div>
