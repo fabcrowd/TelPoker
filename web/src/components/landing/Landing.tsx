@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { CoinIcon, EyeIcon, ShieldOffIcon } from "../lobby/icons";
 import { TRUST_FACTS } from "../table/Banners";
 import styles from "./Landing.module.css";
 import { TableScene } from "./TableScene";
@@ -8,9 +9,9 @@ const START_HREF = "#tables";
 
 // Never folded. Each fact links to the place on /about that says it in full.
 const FACTS = [
-  { fact: "Test chips are free and have no value.", href: "/about#chips" },
-  { fact: TRUST_FACTS[0], href: "/about#trust" },
-  { fact: "The contracts are not audited.", href: "/about#trust" },
+  { fact: "Test chips are free and have no value.", href: "/about#chips", Icon: CoinIcon },
+  { fact: TRUST_FACTS[0], href: "/about#trust", Icon: EyeIcon },
+  { fact: "The contracts are not audited.", href: "/about#trust", Icon: ShieldOffIcon },
 ];
 
 /** What a visitor with no session sees above the lobby. Its headline is the page's h1, so the lobby below takes titleLevel 2. */
@@ -25,12 +26,15 @@ export function Landing() {
           <h1 id="landing-title" className={styles.headline}>
             Poker where every bet is on a public chain
           </h1>
-          <p className={styles.support}>The contract, not the operator, decides who wins each hand.</p>
+          <p className={styles.support}>Free no-limit hold&apos;em, played with test chips. The contract, not the operator, decides who wins each hand.</p>
           <div className={styles.actions}>
             <a href={START_HREF} className="btn">
               Take a seat
             </a>
-            <Link href="/about" className="btn btn-secondary">
+            <Link href="/practice" className="btn btn-secondary">
+              Try a practice hand
+            </Link>
+            <Link href="/about" className={styles.how}>
               How it works
             </Link>
           </div>
@@ -38,9 +42,14 @@ export function Landing() {
       </section>
 
       <ul className={styles.facts} aria-label="Before you play">
-        {FACTS.map(({ fact, href }) => (
+        {FACTS.map(({ fact, href, Icon }) => (
           <li key={fact}>
-            <Link href={href}>{fact}</Link>
+            <Link href={href}>
+              <span className={styles.fact}>
+                <Icon />
+                {fact}
+              </span>
+            </Link>
           </li>
         ))}
       </ul>

@@ -15,6 +15,41 @@ export const ZapIcon = () => (
   </Icon>
 );
 
+const CHIP_STEP = 6;
+
+/** One, two or three chips in a row, for a table's stakes. */
+export const ChipsIcon = ({ count }: { count: number }) => (
+  <svg width={12 + CHIP_STEP * (count - 1)} height="12" viewBox={`0 0 ${12 + CHIP_STEP * (count - 1)} 12`} fill="var(--ink-800)" stroke="currentColor" strokeWidth="1.5" aria-hidden="true" focusable="false">
+    {Array.from({ length: count }, (_, i) => (
+      <g key={i}>
+        <circle data-chip cx={6 + CHIP_STEP * i} cy="6" r="5" />
+        <circle cx={6 + CHIP_STEP * i} cy="6" r="1.5" />
+      </g>
+    ))}
+  </svg>
+);
+
+export const CoinIcon = () => (
+  <Icon size={16}>
+    <circle cx="12" cy="12" r="9" />
+    <circle cx="12" cy="12" r="3.5" />
+  </Icon>
+);
+
+export const EyeIcon = () => (
+  <Icon size={16}>
+    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+    <circle cx="12" cy="12" r="3" />
+  </Icon>
+);
+
+export const ShieldOffIcon = () => (
+  <Icon size={16}>
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    <path d="m3 3 18 18" />
+  </Icon>
+);
+
 export const SeatIcon = () => (
   <Icon>
     <path d="M19 9V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v3" />

@@ -255,6 +255,73 @@ describe("Get started", () => {
   });
 });
 
+describe("Helping a newcomer read the lobby", () => {
+  const COVERS = "Average pot and the hand count cover the last hour and show a dash under ten settled hands.";
+  const described = (element: Element): string => document.getElementById(element.getAttribute("aria-describedby") ?? "")?.textContent ?? "";
+
+  it("puts the steps above the filters", async () => {
+    await show([lobbyTable(1, 2), lobbyTable(2, 0)]);
+    expect(screen.getByTestId("get-started").compareDocumentPosition(screen.getByTestId("lobby-filters")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("says one sentence under the title, and tells the columns' meaning where they are", async () => {
+    await show([lobbyTable(1, 2)]);
+    expect(screen.getByText("No-limit hold'em on Telcoin Adiri Testnet.")).toBeTruthy();
+    for (const name of ["Avg pot", "Hands, last hour"]) {
+      const head = [...document.querySelectorAll('[aria-hidden="true"] > span')].find((span) => span.textContent === name)!;
+      expect(head.getAttribute("title")).toBe(COVERS);
+      expect(described(head)).toBe(COVERS);
+    }
+    for (const cell of ["lobby-avg-pot", "lobby-hands-per-hour"]) {
+      const dash = row(1).getByTestId(cell).querySelector('[role="img"]')!;
+      expect(dash.textContent).toBe("–");
+      expect(dash.getAttribute("aria-label")).toBe("not enough hands yet");
+      expect(dash.getAttribute("title")).toBe(COVERS);
+      expect(described(dash)).toBe(COVERS);
+    }
+  });
+
+  const staked = (id: number, bigBlind: bigint) => lobbyTable(id, 0, { bigBlind: (bigBlind * TEL).toString() });
+
+  it("draws one, two or three chips for low, middle and high stakes", async () => {
+    await show([staked(1, 1n), staked(2, 5n), staked(3, 10n)]);
+    for (const [id, name, chips] of [[1, "Low stakes", 1], [2, "Middle stakes", 2], [3, "High stakes", 3]] as const) {
+      const glyph = row(id).getByRole("img", { name });
+      expect(glyph.getAttribute("title")).toBe(name);
+      expect(glyph.querySelectorAll("circle[data-chip]")).toHaveLength(chips);
+    }
+  });
+
+  it("draws no chips when every table has the same stakes", async () => {
+    await show([staked(1, 1n), staked(2, 1n)]);
+    expect(screen.queryByRole("img", { name: /stakes$/ })).toBeNull();
+  });
+
+  const startRows = () => screen.queryAllByText("Start here").map((tag) => tag.closest("li")?.getAttribute("data-testid"));
+
+  it("marks the row Quick seat picks for a visitor with the steps", async () => {
+    await show([lobbyTable(1, 0), lobbyTable(2, 3), lobbyTable(3, 6)]);
+    expect(screen.getByTestId("lobby-quick-seat").getAttribute("href")).toBe("/table/2");
+    expect(startRows()).toEqual(["lobby-row-2"]);
+  });
+
+  it("keeps the kind of table and Start here in one row of tags", async () => {
+    await show([lobbyTable(1, 0, { houseBots: 2 }), lobbyTable(2, 0)]);
+    const tags = row(1).getByTestId("lobby-kind").parentElement!;
+    expect([...tags.children].map((tag) => tag.textContent)).toEqual(["Bots", "Start here"]);
+  });
+
+  it("marks no row where the steps are not shown", async () => {
+    const tables = [lobbyTable(1, 0), lobbyTable(2, 3)];
+    vi.mocked(loadTables).mockResolvedValue(tables);
+    render(<Lobby initialTables={tables} me={null} networkName={null} chainId={2018} />);
+    await settle();
+    expect(screen.queryByTestId("get-started")).toBeNull();
+    expect(screen.getByTestId("lobby-quick-seat")).toBeTruthy();
+    expect(startRows()).toEqual([]);
+  });
+});
+
 describe("How a seat works", () => {
   it("is folded, with its three parts inside, under the table list", async () => {
     await show([lobbyTable(1, 0)]);

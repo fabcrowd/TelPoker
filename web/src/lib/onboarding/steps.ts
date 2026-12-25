@@ -58,3 +58,22 @@ export function stepStates(f: OnboardingFacts): Record<StepId, StepState> {
 }
 
 export const allDone = (states: Record<StepId, StepState>): boolean => Object.values(states).every((s) => s === "done");
+
+/** A seated player has most likely finished, and must not see the steps flash by while the facts come in. Anyone else sees them at once. */
+export const stepsShown = ({ states, seatedAt, settled }: { states: Record<StepId, StepState>; seatedAt: number | null; settled: boolean }): boolean =>
+  !allDone(states) && !(seatedAt !== null && !settled);
+
+const PATH: readonly StepId[] = ["wallet", "network", "signIn", "tel", "play"];
+
+export interface PathStep {
+  id: StepId;
+  done: boolean;
+  /** The first step on the page that is not done. */
+  current: boolean;
+}
+
+/** The whole path, whatever is on the page: a step is only left out once it is finished, so a hidden one counts as done. */
+export function progress(states: Record<StepId, StepState>, shown: readonly (StepId | null)[]): PathStep[] {
+  const current = PATH.find((id) => shown.includes(id) && states[id] !== "done");
+  return PATH.map((id) => ({ id, done: !shown.includes(id) || states[id] === "done", current: id === current }));
+}

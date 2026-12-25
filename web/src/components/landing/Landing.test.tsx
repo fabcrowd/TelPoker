@@ -86,12 +86,18 @@ describe("the landing on /", () => {
 });
 
 describe("what the landing says", () => {
-  it("has a headline, one line, two buttons and the row of facts, in this order", () => {
+  it("has a headline, one line, two buttons, a text link and the row of facts, in this order", () => {
     render(<Landing />);
     expect(screen.getByRole("heading", { name: HEADLINE })).toBeTruthy();
-    const line = screen.getByText("The contract, not the operator, decides who wins each hand.");
+    const line = screen.getByText("Free no-limit hold'em, played with test chips. The contract, not the operator, decides who wins each hand.");
+    const seat = screen.getByRole("link", { name: "Take a seat" });
+    const practice = screen.getByRole("link", { name: "Try a practice hand" });
     const how = screen.getByRole("link", { name: "How it works" });
-    expect(how.getAttribute("href")).toBe("/about");
+    expect([seat, practice, how].map((a) => a.getAttribute("href"))).toEqual(["#tables", "/practice", "/about"]);
+    expect(seat.classList.contains("btn")).toBe(true);
+    expect(seat.classList.contains("btn-secondary")).toBe(false);
+    expect(practice.classList.contains("btn-secondary")).toBe(true);
+    expect(how.classList.contains("btn")).toBe(false);
     const facts = screen.getByRole("list", { name: "Before you play" });
     for (const [before, after] of [
       [screen.getByRole("heading", { name: HEADLINE }), line],
@@ -111,6 +117,16 @@ describe("what the landing says", () => {
       ["The contracts are not audited.", "/about#trust"],
     ]);
     expect(screen.getByTestId("landing").querySelector("details")).toBeNull();
+  });
+
+  it("draws an icon beside each fact, hidden from assistive technology, so the link names stay the sentences", () => {
+    render(<Landing />);
+    const list = within(screen.getByRole("list", { name: "Before you play" }));
+    for (const name of ["Test chips are free and have no value.", "The operator can see live cards in v1.", "The contracts are not audited."]) {
+      const icons = list.getByRole("link", { name }).querySelectorAll("svg");
+      expect(icons).toHaveLength(1);
+      expect(icons[0]?.getAttribute("aria-hidden")).toBe("true");
+    }
   });
 
   it("has no explaining section any more", () => {

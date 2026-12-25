@@ -1,28 +1,53 @@
 import type { LobbyTableView } from "@telcoinpoker/shared";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { EMPTY_VALUE, formatCount } from "../../lib/format";
-import { avgPotText, botSeatsText, botSeatsToTake, botsJoinText, hasBots, hasSeatFor, isFull, isOpen, seatsTaken, shortAmount } from "../../lib/lobby/tables";
+import { avgPotText, botSeatsText, botSeatsToTake, botsJoinText, hasBots, hasSeatFor, isFull, isOpen, seatsTaken, shortAmount, stakeTier, type StakeTier } from "../../lib/lobby/tables";
+import { stepsShown } from "../../lib/onboarding/steps";
 import { unitName } from "../../lib/unit";
+import { useSharedOnboarding } from "../onboarding/OnboardingScope";
+import { ChipsIcon } from "./icons";
 import styles from "./Lobby.module.css";
 import { TablePreview } from "./TablePreview";
 
 export interface TableListProps {
   tables: LobbyTableView[];
+  /** Every listed table, filtered out or not: stakes are ranked among them. */
+  listed: readonly LobbyTableView[];
   selected: LobbyTableView | null;
   onSelect: (id: number) => void;
   username: string | null;
+  /** The table Quick seat leads to, or null when there is none. */
+  quickId: number | null;
 }
 
 const columns = (): string[] => ["Table", `Blinds (${unitName()})`, `Buy-in (${unitName()})`, "Seats", "Avg pot", "Hands, last hour"];
 
+/** What the two statistics columns mean, told at their heads and at a dash. */
+const COVERS = "Average pot and the hand count cover the last hour and show a dash under ten settled hands.";
+const COVERED = new Set(["Avg pot", "Hands, last hour"]);
+
+const STAKES: Record<StakeTier, string> = { 1: "Low stakes", 2: "Middle stakes", 3: "High stakes" };
+
 /** The tables: a row each on a wide screen, a card each on a phone with the selected table's preview inside its card. */
-export function TableList({ tables, selected, onSelect, username }: TableListProps) {
+export function TableList({ tables, listed, selected, onSelect, username, quickId }: TableListProps) {
+  const coversId = useId();
+  const shared = useSharedOnboarding();
+  const startId = shared !== null && stepsShown(shared.onboarding) ? quickId : null;
+  const dash = (
+    <span role="img" aria-label="not enough hands yet" aria-describedby={coversId} title={COVERS}>
+      {EMPTY_VALUE}
+    </span>
+  );
   return (
     <section className={`${styles.panel} ${styles.list}`} aria-label="Cash game tables">
+      {/* Hidden, so that it adds no words to the page and still describes what points to it. */}
+      <span id={coversId} hidden>
+        {COVERS}
+      </span>
       <div className={styles.head} aria-hidden="true">
         {columns().map((name) => (
-          <span key={name} className={styles.label}>
+          <span key={name} className={styles.label} title={COVERED.has(name) ? COVERS : undefined} aria-describedby={COVERED.has(name) ? coversId : undefined}>
             {name}
           </span>
         ))}
@@ -30,7 +55,8 @@ export function TableList({ tables, selected, onSelect, username }: TableListPro
       <ul className={styles.rows}>
         {tables.map((table) => {
           const on = table.id === selected?.id;
-          const { handsPerHour } = table.stats;
+          const { handsPerHour, avgPotBb } = table.stats;
+          const tier = stakeTier(listed, table);
           return (
             <li key={table.id} className={styles.row} data-selected={on} data-testid={`lobby-row-${table.id}`} onClick={() => onSelect(table.id)}>
               <span className={styles.name}>
@@ -41,12 +67,20 @@ export function TableList({ tables, selected, onSelect, username }: TableListPro
                 ) : (
                   table.name
                 )}
-                <span className={styles.kind} data-testid="lobby-kind">
-                  {hasBots(table) ? "Bots" : "Players only"}
+                <span className={styles.tags}>
+                  <span className={styles.kind} data-testid="lobby-kind">
+                    {hasBots(table) ? "Bots" : "Players only"}
+                  </span>
+                  {table.id === startId ? <span className={`${styles.kind} ${styles.start}`}>Start here</span> : null}
                 </span>
                 {table.houseBots > 0 ? <span className={styles.bots}>{botsJoinText(table.houseBots)}</span> : null}
               </span>
               <Cell area="blinds" label={`Blinds (${unitName()})`} testId="lobby-blinds">
+                {tier === null ? null : (
+                  <span className={styles.stakes} role="img" aria-label={STAKES[tier]} title={STAKES[tier]}>
+                    <ChipsIcon count={tier} />
+                  </span>
+                )}
                 {shortAmount(table.smallBlind)} / {shortAmount(table.bigBlind)}
               </Cell>
               <Cell area="buyin" label={`Buy-in (${unitName()})`} testId="lobby-buyin">
@@ -60,11 +94,11 @@ export function TableList({ tables, selected, onSelect, username }: TableListPro
                 </span>
                 {seatsTaken(table)}/{table.maxSeats}
               </Cell>
-              <Cell area="pot" label="Avg pot" testId="lobby-avg-pot">
-                {avgPotText(table.stats)}
+              <Cell area="pot" label="Avg pot" testId="lobby-avg-pot" describedBy={coversId}>
+                {avgPotBb === null ? dash : avgPotText(table.stats)}
               </Cell>
-              <Cell area="hands" label="Hands, last hour" testId="lobby-hands-per-hour">
-                {handsPerHour === null ? EMPTY_VALUE : formatCount(handsPerHour)}
+              <Cell area="hands" label="Hands, last hour" testId="lobby-hands-per-hour" describedBy={coversId}>
+                {handsPerHour === null ? dash : formatCount(handsPerHour)}
               </Cell>
               <span className={styles.action}>
                 <RowAction table={table} seated={hasSeatFor(table, username)} />
@@ -82,9 +116,9 @@ export function TableList({ tables, selected, onSelect, username }: TableListPro
   );
 }
 
-function Cell({ area, label, testId, children }: { area: string; label: string; testId: string; children: ReactNode }) {
+function Cell({ area, label, testId, describedBy, children }: { area: string; label: string; testId: string; describedBy?: string; children: ReactNode }) {
   return (
-    <span className={styles.cell} data-area={area} data-testid={testId}>
+    <span className={styles.cell} data-area={area} data-testid={testId} aria-describedby={describedBy}>
       <span className={`${styles.label} ${styles.cellLabel}`}>{label} </span>
       <span className={styles.value}>{children}</span>
     </span>
