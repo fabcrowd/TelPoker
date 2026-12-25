@@ -128,7 +128,7 @@ describe("robots, sitemap and manifest", () => {
     const logo = (name: string): string => resolve(process.cwd(), "../docs/design/brand", name);
     const mark = (body: string, light: string): string => `<path fill="${body}" d="${MARK_SHADE}"/><path fill="${light}" d="${MARK_LIGHT}"/>`;
     const colorings = { "brass-on-ink": mark("#e9b44c", "#f6d48a"), "one-color-light": mark("#f2f5f7", "#f2f5f7"), "one-color-dark": mark("#0b0f12", "#0b0f12") };
-    const files: [string, string, number][] = [[publicFile("/favicon.svg"), colorings["one-color-light"], 2]];
+    const files: [string, string, number][] = [[publicFile("/favicon.svg"), colorings["brass-on-ink"], 2]];
     for (const [coloring, drawing] of Object.entries(colorings)) {
       files.push([logo(`mark-${coloring}.svg`), drawing, 2]);
       // A lockup adds one path: the name, drawn as outlines.

@@ -14,12 +14,12 @@ describe("BrandMark", () => {
     expect(svg()?.getAttribute("width")).toBe("96");
   });
 
-  it("draws the body, then the lid and the stem, in the ink of the text around it, so the mark and the name are one color", () => {
+  it("draws the body in one brass, both halves alike, then the lid and the stem in the lighter brass", () => {
     const { container } = render(<BrandMark />);
     const parts = [...container.querySelectorAll("path")].map((path) => [path.getAttribute("fill"), path.getAttribute("d")]);
     expect(parts).toEqual([
-      ["currentColor", MARK_SHADE],
-      ["currentColor", MARK_LIGHT],
+      ["var(--brass-500)", MARK_SHADE],
+      ["var(--brass-300)", MARK_LIGHT],
     ]);
   });
 });
