@@ -269,16 +269,16 @@ describe("layout", () => {
 
 describe("branding", () => {
   // The guide's outlined lockup: the body of the mark, the lid and the stem, then the wordmark as outlines.
-  const svg = readFileSync(fileURLToPath(new URL("../../../docs/design/brand/lockup-horizontal-one-color-light.svg", import.meta.url)), "utf8");
+  const svg = readFileSync(fileURLToPath(new URL("../../../docs/design/brand/lockup-horizontal-brass-on-ink.svg", import.meta.url)), "utf8");
   const paths = [...svg.matchAll(/ d="([^"]*)"/g)].map((match) => match[1] as string);
 
-  it("draws the lockup exactly as the brand file does, in the color of the text", () => {
+  it("draws the lockup exactly as the brand file does: the mark in brass, the name in the color of the text", () => {
     const lockup = render(LOCKUP);
     expect(paths).toHaveLength(3);
     expect([...lockup.matchAll(/ d="([^"]*)"/g)].map((match) => match[1])).toEqual(paths);
     expect(lockup).toContain('<svg class="lockup" viewBox="0 0 373.93 56" width="160" height="24" role="img" aria-label="TelcoinPoker" fill="currentColor">');
     expect(lockup).toContain('<g transform="translate(-4 -4)">');
-    expect(lockup).not.toContain('fill="#');
+    expect([...lockup.matchAll(/<path fill="([^"]*)"/g)].map((match) => match[1])).toEqual(["#e9b44c", "#f6d48a"]);
   });
 
   it("heads the dashboard and the sign-in pages with the lockup, and keeps the title plain", async () => {

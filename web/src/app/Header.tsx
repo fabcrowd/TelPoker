@@ -19,6 +19,18 @@ const HELP_LINKS = [
   { href: "/terms", label: "Terms" },
 ];
 const HELP_PAGES = ["/help", "/about", "/terms", "/learn", "/practice"];
+/** The bar's two links, repeated in the Help menu of a narrow window, where the bar gives their room to the name and the button reads Menu. */
+const NARROW_LINKS = [
+  { href: "/", label: "Cash games", narrowOnly: true },
+  { href: "/leaderboard", label: "Leaderboard", narrowOnly: true },
+];
+/** Both names are rendered and the stylesheet shows one, so the server's page needs no knowledge of the window. */
+const HELP_LABEL = (
+  <>
+    <span className={styles.narrowLabel}>Menu</span>
+    <span className={styles.wideLabel}>Help</span>
+  </>
+);
 
 export function Header({ me }: { me: MyAccount | null }) {
   const path = usePathname();
@@ -36,7 +48,7 @@ export function Header({ me }: { me: MyAccount | null }) {
           <Link href="/leaderboard" className={styles.link} aria-current={current("/leaderboard")}>
             Leaderboard
           </Link>
-          <NavMenu label="Help" buttonClassName={styles.link} current={HELP_PAGES.includes(path ?? "")} links={HELP_LINKS.map((link) => ({ ...link, current: path === link.href }))} />
+          <NavMenu label={HELP_LABEL} buttonClassName={styles.link} current={HELP_PAGES.includes(path ?? "")} currentNarrow={NARROW_LINKS.some((link) => link.href === path)} links={[...NARROW_LINKS, ...HELP_LINKS].map((link) => ({ ...link, current: path === link.href }))} />
         </nav>
         <div className={styles.account}>
           {me?.profile ? (

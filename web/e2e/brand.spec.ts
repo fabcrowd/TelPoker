@@ -91,7 +91,7 @@ test.describe("brass is one button a screen", () => {
 
 test.describe("the logo in the header", () => {
   for (const [name, viewport] of [["desktop", DESKTOP], ["phone", PHONE]] as const) {
-    test(`is one ink with no effect on it, ${name}`, async ({ page }) => {
+    test(`is a brass mark beside the name in the text's ink, with no effect on it, ${name}`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await settle(page, "/leaderboard");
       const logo = await page.locator("header a[href='/']").first().evaluate((link) => {
@@ -110,13 +110,11 @@ test.describe("the logo in the header", () => {
           }),
         };
       });
-      expect(logo.fills).toEqual([TEXT, TEXT]);
-      // The horizontal lockup is never under 20 px high; a phone shows the mark alone, which may go down to 16 px.
-      expect(logo.markPx).toBeGreaterThanOrEqual(logo.wordText === null ? 16 : LOCKUP_MIN_PX);
-      if (logo.wordText !== null) {
-        expect(logo.wordText).toBe("TelcoinPoker");
-        expect(logo.wordInk).toBe(TEXT);
-      }
+      expect(logo.fills).toEqual([BRASS, RING]);
+      // The horizontal lockup is never under 20 px high, and a phone shows the name too.
+      expect(logo.markPx).toBeGreaterThanOrEqual(LOCKUP_MIN_PX);
+      expect(logo.wordText).toBe("TelcoinPoker");
+      expect(logo.wordInk).toBe(TEXT);
       for (const effect of logo.effects) expect(effect).toBe("none none none none 1 none");
     });
   }
@@ -125,7 +123,7 @@ test.describe("the logo in the header", () => {
 test("the current page carries the brass inlay, and nothing else in the header is brass", async ({ page }) => {
   await page.setViewportSize(DESKTOP);
   await settle(page, "/leaderboard");
-  const inlay = await page.locator("header nav a[aria-current]").evaluate((link) => {
+  const inlay = await page.locator("header nav > a[aria-current]").evaluate((link) => {
     const after = getComputedStyle(link, "::after");
     return { color: after.backgroundColor, height: after.height, ink: getComputedStyle(link).color };
   });
