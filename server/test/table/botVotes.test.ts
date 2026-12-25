@@ -1,6 +1,7 @@
 // Players vote house bots in and out: how many bots are wanted, seats kept for a bot, and what the server refuses.
 import type { Address } from "viem";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { VOTE_MS } from "../../src/table/votes";
 import { setup, TestPlayer, until, type PlayerSpec, type Scenario, type SetupOptions } from "./harness";
 
 const open: Scenario[] = [];
@@ -304,6 +305,34 @@ describe("a bot's buy-in", () => {
     await until(() => sits(s, 2), "the bot");
   });
 
+  it("is refused after the read that follows its inclusion failed, until the seat is read", async () => {
+    // The loop polls only when poked, so the read that fails is the one after the inclusion.
+    const s = await table({ seated: 1, idlePollMs: 60_000 });
+    const release = s.ledger.holdWrites();
+    expect(await buyIn(s, s.spare[0] as TestPlayer, 2)).toEqual({ ok: true });
+    const real = s.ledger.loadTable.bind(s.ledger);
+    let answer = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    const read = vi
+      .spyOn(s.ledger, "loadTable")
+      .mockImplementation(async () => {
+        await gate;
+        return real();
+      })
+      .mockImplementationOnce(() => Promise.reject(new Error("the node is away")));
+    release();
+    await until(() => read.mock.calls.length > 0, "the failed read");
+    await new Promise((r) => setTimeout(r, 30));
+    expect(sits(s, 2)).toBe(false);
+    expect(await buyIn(s, s.spare[1] as TestPlayer, 3)).toEqual(rejected(NOT_WANTED));
+    answer();
+    await until(() => sits(s, 2), "the bot");
+    expect(bots(s)?.wanted).toBe(2);
+    expect(await buyIn(s, s.spare[1] as TestPlayer, 3)).toEqual(rejected(NOT_WANTED));
+  });
+
   it("is accepted again after one was refused by the chain", async () => {
     const s = await table({ seated: 1 });
     s.ledger.core.failNext.add("buyIn");
@@ -328,6 +357,69 @@ describe("an add vote the table changed under", () => {
     for (const seat of [3, 4]) s.ledger.externalLeave(seat);
     await until(() => !sits(s, 3) && !sits(s, 4), "the late ones to go");
     expect(bots(s)).toEqual({ max: 5, wanted: 2, seats: [] });
+    expect(add(s, 3)).toEqual({ ok: true });
+  });
+});
+
+describe("the stored number and the number in effect", () => {
+  /** A further person in a seat, online and so on the roll of the next vote. */
+  async function join(s: Table, seat: number): Promise<TestPlayer> {
+    const p = s.newcomer(`late${seat}`);
+    s.ledger.seatPlayer(seat, p.address, 5_000n, p.session.address);
+    await until(() => sits(s, seat), "a further person");
+    return p;
+  }
+
+  it("after a remove vote is one under the number in effect", async () => {
+    const s = await table({ seated: 2 });
+    for (let i = 0; i < 3; i++) expect(add(s)).toEqual({ ok: true });
+    expect(bots(s)?.wanted).toBe(5);
+    const eve = await join(s, 5);
+    expect(bots(s)?.wanted).toBe(4);
+    expect(remove(s, 1)).toEqual({ ok: true });
+    const voteId = s.loop.state().votes?.open?.id as string;
+    expect(s.loop.castVote(eve.address, { type: "castVote", table: 1, voteId, yes: true })).toEqual({ ok: true });
+    await until(() => !sits(s, 1), "the bot to go");
+    s.ledger.externalLeave(5);
+    await until(() => !sits(s, 5), "the second person to go");
+    expect(bots(s)?.wanted).toBe(3);
+  });
+
+  it("after an add vote is one over the number in effect", async () => {
+    const s = await table({ people: 2, seated: 1 });
+    add(s);
+    yes(s, 1);
+    expect(bots(s)?.wanted).toBe(3);
+    // People can only push the number in effect under the stored one while a vote runs: the vote is refused otherwise.
+    expect(add(s)).toEqual({ ok: true });
+    for (const seat of [3, 4]) await join(s, seat);
+    expect(bots(s)?.wanted).toBe(2);
+    expect(yes(s, 1)).toEqual({ ok: true });
+    for (const seat of [3, 4]) s.ledger.externalLeave(seat);
+    await until(() => !sits(s, 3) && !sits(s, 4), "the late ones to go");
+    expect(bots(s)?.wanted).toBe(3);
+  });
+
+  it("stays when an add vote is voted down", async () => {
+    const s = await table({ people: 2, seated: 1 });
+    add(s);
+    const voteId = s.loop.state().votes?.addOpen?.id as string;
+    expect(s.loop.castVote(s.at(1), { type: "castVote", table: 1, voteId, yes: false })).toEqual({ ok: true });
+    expect(s.loop.state().votes?.addLast?.passed).toBe(false);
+    expect(bots(s)?.wanted).toBe(2);
+  });
+
+  it("stays when an add vote runs out with too few yes votes", async () => {
+    const s = await table({ people: 2, seated: 1 });
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    add(s);
+    await vi.advanceTimersByTimeAsync(VOTE_MS);
+    expect(s.loop.state().votes?.addLast?.passed).toBe(false);
+    expect(bots(s)?.wanted).toBe(2);
+    // The loop's sleeps are on the fake timers here, so it is stopped before they are taken away.
+    const stopping = s.loop.stop(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await stopping;
   });
 });
 

@@ -40,7 +40,8 @@ export function viewTable(state: PublicTableState, me: string, botNames: Readonl
   const mySeat = state.seats.find((s) => s.username === me) ?? null;
   const stack = BigInt(mySeat?.stack ?? "0");
   const atTable = new Set([
-    ...state.seats.filter((s) => s.bot || isBot(s.username)).map((s) => s.username),
+    // The server no longer counts a voted-out bot, which keeps its seat until the hand is over.
+    ...state.seats.filter((s) => (s.bot || isBot(s.username)) && !s.votedOut).map((s) => s.username),
     ...state.pending.filter((p) => p.kind === "buyIn" && (p.bot || isBot(p.username))).map((p) => p.username),
   ]);
   return {
