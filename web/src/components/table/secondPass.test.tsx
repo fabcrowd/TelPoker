@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyTracker } from "../../lib/table/actionLog";
 import { tableState } from "../../lib/table/fixtures";
+import { boardBox, FLAT_QUERY, heroCardsBox, LAYOUTS, resultRowPlan } from "../../lib/table/layout";
 import { DEFAULT_SETTINGS } from "../../lib/table/settings";
 import { BOT_MARK } from "../../lib/botMark";
 import { ActionArea } from "./ActionArea";
@@ -59,11 +60,11 @@ describe("the hint on a phone", () => {
     expect(screen.queryByRole("button", { name: HELP })).toBeNull();
   });
 
-  it("adds no height to the hand's line on a phone held sideways, where the sizing row has none to give", () => {
-    const sideways = moduleCss().split("@media (max-width: 999px) and (max-height: 500px) and (orientation: landscape) {")[1]!.split("\n}")[0]!;
-    // The wrapper, not only the button: as an inline box it is as tall as the line's text.
-    expect(sideways).toContain(".handLine > :has(> [data-term=\"help\"]) { display: flex; margin-block: -2px; }");
-    expect(sideways).toContain(".handLine [data-term=\"help\"]::after { bottom: -2px; }");
+  it("is not offered on a phone held sideways, where its press area cannot reach 44 px", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === FLAT_QUERY, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    render(area(true));
+    expect(screen.getByTestId("your-hand")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: HELP })).toBeNull();
   });
 
   it("lets the pot odds' words shorten before the hand's name", () => {
@@ -80,19 +81,48 @@ describe("the winner's line on the felt", () => {
   };
   const stage = () => <Stage state={{ ...tableState(), hand: null }} result={result} mySeat={0} hole={null} commitment={null} canSit={false} settings={DEFAULT_SETTINGS} layoutName="port" nowMs={0} onSit={vi.fn()} tracker={emptyTracker()} showReceiptChip onOpenReceipt={() => undefined} />;
 
-  it("shortens the name, never the amount", () => {
+  it("keeps the name, the tag and the whole amount, on two lines, and drops nothing but the hand's words", () => {
     render(stage());
     const pill = screen.getByTestId("result-line");
-    expect(pill.textContent).toContain(`${name}BOT wins 123,456,789`);
-    const nameBox = pill.querySelector("[data-part=\"name\"]")!;
-    expect(nameBox.textContent).toBe(name);
-    expect(pill.querySelector("[data-part=\"name\"]")!.textContent).not.toContain(BOT_MARK);
-    expect(pill.querySelector("[data-part=\"amount\"]")!.textContent).toMatch(/^ wins 123,456,789(\.00)?$/);
-    expect(pill.style.maxWidth).toBe("300px");
+    const top = pill.querySelector("[data-part=top]")!;
+    const bottom = pill.querySelector("[data-part=bottom]")!;
+    expect(top.querySelector("[data-part=name]")!.textContent).toBe(name);
+    expect(top.textContent).toBe(name + "BOT");
+    expect(bottom.querySelector("[data-part=amount]")!.textContent).toMatch(/^wins 123,456,789([.]00)?$/);
+    expect(bottom.contains(screen.getByTestId("receipt-chip"))).toBe(true);
+    expect(pill.textContent).not.toContain(BOT_MARK);
+  });
+
+  it("leaves the hand's words to the dock, and keeps a short result on one line", () => {
+    const short: HandResultView = { ...result, board: [0, 1, 2, 3, 4], seats: [{ seat: 0, bot: false, username: "alice", folded: false, hole: [5, 6], committed: w(2), payout: w(4) }], pots: [{ amount: w(4), winners: [{ seat: 0, amount: w(4) }] }] };
+    render(<Stage state={{ ...tableState(), hand: null }} result={short} mySeat={0} hole={null} commitment={null} canSit={false} settings={DEFAULT_SETTINGS} layoutName="port" nowMs={0} onSit={vi.fn()} tracker={emptyTracker()} />);
+    const pill = screen.getByTestId("result-line");
+    expect(pill.textContent).toMatch(/^Youwin 4([.]00)?$|^You win 4([.]00)?$/);
+    expect(pill.querySelector("[data-part=top]")).toBeNull();
+  });
+
+  it("is never wider on a phone than the gap between the side seats' revealed cards", () => {
+    render(stage());
+    expect(screen.getByTestId("result-line").style.maxWidth).toBe(resultRowPlan(LAYOUTS.port, 1, "m").box.w + "px");
+    expect(resultRowPlan(LAYOUTS.port, 1, "m").box.w).toBe(226);
     const module = moduleCss();
-    expect(module).toMatch(/\.winName \{[^}]*overflow: hidden; text-overflow: ellipsis;/);
-    expect(module).toMatch(/\.winLong \{ min-width: 5ch; \}/);
-    expect(module).toMatch(/\.winAmount \{ flex: none;/);
+    expect(module).toMatch(/[.]winName [{][^}]*overflow: hidden; text-overflow: ellipsis;/);
+    expect(module).toContain(".winLong { min-width: 5ch; }");
+    expect(module).toContain(".winAmount { flex: none;");
+    expect(module).toContain(".winTop, .winBottom { display: flex; align-items: center; justify-content: center; max-width: 100%; height: 16px; }");
+    expect(module).toContain(":global(.tp-stage.portrait) .resultLines.tall { padding-block: 1px; }");
+  });
+
+  it("ends its two lines above the viewer's cards at every card size", () => {
+    for (const cards of ["s", "m", "l"] as const) {
+      const view = render(<Stage state={{ ...tableState(), hand: null }} result={result} mySeat={0} hole={null} commitment={null} canSit={false} settings={{ ...DEFAULT_SETTINGS, cards }} layoutName="port" nowMs={0} onSit={vi.fn()} tracker={emptyTracker()} />);
+      const top = Number.parseFloat(screen.getByTestId("result-line").style.top);
+      const board = boardBox(LAYOUTS.port, cards);
+      expect(top).toBeGreaterThan(board.y + board.h);
+      // 1 px of padding above and below two 16 px lines.
+      expect(top + 34).toBeLessThanOrEqual(heroCardsBox(LAYOUTS.port, cards).y);
+      view.unmount();
+    }
   });
 });
 

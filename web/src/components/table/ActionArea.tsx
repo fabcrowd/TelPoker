@@ -49,7 +49,7 @@ export interface ActionAreaProps {
   afterHand?: ReactNode;
   /** The units for the amounts to read (to win, the result). What is sent, typed or pressed stays in TEL. */
   units?: TableSettings["units"];
-  /** The "Explain my options" setting: a hint on my turn. A phone has no free line for it, so there a "?" opens it. */
+  /** The "Explain my options" setting: a hint on my turn. An upright phone has no free line for it, so there a "?" opens it; a sideways one has no room for a 44 px press. */
   explain?: boolean;
   onHideTips?: () => void;
   /** `shown` is the (hand, turn seq) this action bar was rendered for; the handler refuses a click whose turn is no longer the raw one. False means nothing was sent. */
@@ -272,7 +272,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
               ? STAGE_TEXT[hand.stage]
               : "Waiting for the next hand."}
         </p>
-        {portrait && dealtIn && !betweenHands ? <div className={styles.handLine}>{yourHand}{hintFor("help")}</div> : !column && dealtIn ? yourHand : null}
+        {portrait && dealtIn && !betweenHands ? <div className={styles.handLine}>{yourHand}{flat ? null : hintFor("help")}</div> : !column && dealtIn ? yourHand : null}
         {mine && turn && hand ? (
           <ActionBar
             key={`${hand.handId}:${turn.seq}`}

@@ -45,7 +45,23 @@ The owner's words: "use /ui-ux-pro-max:design or any of that suite to review the
 - [ ] O: landing and get-started steps: `web/src/components/landing/`, `web/src/components/onboarding/`, `web/src/lib/onboarding/`.
 - [ ] B: lobby: `web/src/components/lobby/`, `web/src/lib/lobby/`.
 - [ ] T: table aids: `web/src/components/table/`, `web/src/lib/table/`, `web/src/app/table/`.
-- [ ] Q: measured accessibility and speed fixes, files by finding (after the wave above, so no file is shared).
+- [ ] Q: measured accessibility and speed fixes, files by finding (after the wave above, so no file is shared). The capture of the live site (2026-12-25, 12 pages at 1440x900 and 390x844, 124 screenshots, axe-core, a 40-stop keyboard walk) measured: every page painted in 0.4 to 1.2 s with CLS at most 0.021, no sideways scroll, no failed request, a focus mark on all 40 Tab stops, reduced motion honored, one font. Its findings and what became of each:
+  - Phone table: the winner line hid the amount ("bot_kay BOT wins …"). Fixed: the amount is never cut; the name shortens.
+  - Desktop table: the Felt control left the settings drawer (right edge at 1443 px of 1440). Fixed: every control fits the drawer.
+  - A table with nobody seated read "Hand complete." under the last hand's result. Fixed: "No one is seated yet.", no stale result on the felt.
+  - A fixed chat line with an old message on every first screen. Fixed: shown only while under ten minutes old.
+  - Chat times without a date. Fixed: day labels.
+  - Leaderboard: BB/100 a dash in all 28 rows (it needs 500 hands). Fixed: the column is left out while no row has a value. Tabs 38 px tall on a phone. Fixed: 44 px.
+  - Phone header: "Sign in" 4 px from the screen edge. Fixed: the inset equals the page padding.
+  - Selected lobby filter at 4.42:1 (axe, serious). Fixed: 6.9:1.
+  - One meta description on six kinds of page. Fixed: one per page, pinned in a test.
+  - axe `landmark-unique` on the desktop table (moderate). Fixed: named landmarks.
+  - Small phone targets at the table: "Sign-in page" fixed; "Receipt", "How this table works" and the chat line already had 44 px hit areas through pseudo-elements (the capture measured the element boxes).
+  - No wallet: "Sit" and "Quick seat" lead to sign-in with no other way to try the game. Answered by the practice table and its links.
+  - First "Sit" more than a screen down. Left: the hero's "Take a seat" jumps to the tables, and the steps come first on purpose.
+  - The lobby reads as empty when it is empty. Left: it is true; "Start here", the practice table and the chat count are the answer.
+  - Phone hero: the "D" disc of the drawing renders at 6.4 px. Left: it is a drawing with a text alternative.
+  - The deck drawing crosses the rail on a portrait phone. Left: moving it broke a pinned seat-layout test (`seatLayout.test.ts`, "deck over tags").
 - [ ] W (after both branches are merged together): links to `/learn` and `/practice` from the Help menu, footer, hero, wallet step and FAQ; sitemap and route lists; structured data.
 - [ ] Integration, proofs, cold reviews, PLAN and handoff, pull requests.
 
