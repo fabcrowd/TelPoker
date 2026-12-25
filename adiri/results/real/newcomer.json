@@ -4,8 +4,8 @@
   "chainId": 2017,
   "rpcUrl": "https://rpc.adiri.tel",
   "clientVersion": "not read",
-  "startedAt": "2026-12-24T00:07:44.807Z",
-  "finishedAt": "2026-12-24T00:14:23.451Z",
+  "startedAt": "2026-12-25T01:20:34.793Z",
+  "finishedAt": "2026-12-25T01:27:19.862Z",
   "rateLimitPerSecond": 10,
   "entries": [
     {
@@ -16,7 +16,7 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-24T00:14:23.451Z"
+      "date": "2026-12-25T01:27:19.862Z"
     },
     {
       "id": "newcomer.check.2",
@@ -26,7 +26,7 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-24T00:14:23.451Z"
+      "date": "2026-12-25T01:27:19.862Z"
     },
     {
       "id": "newcomer.check.3",
@@ -36,7 +36,7 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-24T00:14:23.451Z"
+      "date": "2026-12-25T01:27:19.862Z"
     },
     {
       "id": "newcomer.check.4",
@@ -46,17 +46,17 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-24T00:14:23.451Z"
+      "date": "2026-12-25T01:27:19.862Z"
     },
     {
       "id": "newcomer.check.5",
       "label": "Passed check",
-      "value": "4. claim: 1000000000000000000 wei (10,000,000 chips) left the faucet (plus its gas) and arrived; the step is done; a second claim answered 409 FAUCET_CLAIMED and moved nothing; a reload still shows the claim",
+      "value": "4. no claim made: the newcomer was funded from the test wallet with 1000000000000000000 wei (10,000,000 chips) and the step is done; pass --claim to make the site's claim",
       "unit": "text",
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-24T00:14:23.451Z"
+      "date": "2026-12-25T01:27:19.862Z"
     },
     {
       "id": "newcomer.check.6",
@@ -66,7 +66,7 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-24T00:14:23.451Z"
+      "date": "2026-12-25T01:27:19.862Z"
     },
     {
       "id": "newcomer.check.7",
@@ -76,37 +76,37 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-24T00:14:23.451Z"
+      "date": "2026-12-25T01:27:19.862Z"
     },
     {
       "id": "newcomer.check.8",
       "label": "Passed check",
-      "value": "7. table 2: 2 bot(s) sat with the BOT tag, the newcomer's seat had none, hands 1798070917507, 1798070984821, 1798071037707 settled with the newcomer acting, it left, and the bots left 48 s later",
+      "value": "7. table 2: 2 bot(s) sat with the BOT tag, the newcomer's seat had none, hands 1798161694169, 1798161769197, 1798161830907 settled with the newcomer acting, it left, and the bots left 43 s later",
       "unit": "text",
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-24T00:14:23.451Z"
+      "date": "2026-12-25T01:27:19.862Z"
     },
     {
       "id": "newcomer.check.9",
       "label": "Passed check",
-      "value": "8. table 3: 1 bot(s) sat with the BOT tag, the newcomer's seat had none, hands 1798071147363 settled with the newcomer acting, it left, and the bots left 33 s later",
+      "value": "8. table 3: 1 bot(s) sat with the BOT tag, the newcomer's seat had none, hands 1798161936488 settled with the newcomer acting, it left, and the bots left 33 s later",
       "unit": "text",
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-24T00:14:23.451Z"
+      "date": "2026-12-25T01:27:19.862Z"
     },
     {
       "id": "newcomer.check.10",
       "label": "Passed check",
-      "value": "9. cash out: withdrew 1588350000000000 wei; PlayerVault holds 0 for the newcomer; wallet 999988349999228208 wei = claim 1000000000000000000 - gas 771792 + hands -11650000000000 (2 wallet transactions)",
+      "value": "9. cash out: withdrew 1593100000000000 wei; PlayerVault holds 0 for the newcomer; wallet 999993099999228208 wei = funding 1000000000000000000 - gas 771792 + hands -6900000000000 (2 wallet transactions)",
       "unit": "text",
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-24T00:14:23.451Z"
+      "date": "2026-12-25T01:27:19.862Z"
     },
     {
       "id": "newcomer.check.11",
@@ -116,7 +116,7 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-24T00:14:23.451Z"
+      "date": "2026-12-25T01:27:19.862Z"
     },
     {
       "id": "newcomer.layout",
@@ -126,17 +126,17 @@
       "sampleSize": 5,
       "method": "[]",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-24T00:14:23.451Z"
+      "date": "2026-12-25T01:27:19.862Z"
     },
     {
       "id": "newcomer.notChecked",
       "label": "Checks not made",
-      "value": "0",
+      "value": "1",
       "unit": "text",
       "sampleSize": 1,
-      "method": "[]",
+      "method": "[\"step 4: the claim (not made: a hosted walk does not spend the site's claims; pass --claim to make it)\"]",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-24T00:14:23.451Z"
+      "date": "2026-12-25T01:27:19.862Z"
     },
     {
       "id": "newcomer.transactions",
@@ -146,7 +146,7 @@
       "sampleSize": 1,
       "method": "every transaction found on the chain",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-24T00:14:23.451Z",
+      "date": "2026-12-25T01:27:19.862Z",
       "txs": []
     }
   ],
