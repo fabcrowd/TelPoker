@@ -1,9 +1,9 @@
 import type { Page } from "@playwright/test";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 
-/** Installs a fake EIP-1193 wallet backed by a fresh key held in Node. Call before the first navigation. */
-export async function installWallet(page: Page): Promise<{ address: string }> {
-  const account = privateKeyToAccount(generatePrivateKey());
+/** Installs a fake EIP-1193 wallet backed by a key held in Node, a fresh one unless given. Call before the first navigation. */
+export async function installWallet(page: Page, privateKey?: `0x${string}`): Promise<{ address: string }> {
+  const account = privateKeyToAccount(privateKey ?? generatePrivateKey());
   await page.exposeFunction("__e2eSign", (message: string) => account.signMessage({ message }));
   await page.addInitScript((address: string) => {
     const w = window as unknown as {

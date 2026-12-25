@@ -11,7 +11,10 @@ const SRC = __dirname;
 /**
  * The table (docs/UI-DESIGN.md) and the drawings of the table and the lamp, which choose their own colors. `components/table/`
  * also holds the table's pieces that other pages show as they are at the table: cards, portraits, the hand chart.
+ * Those pieces are scanned (SHOWN_ELSEWHERE), but only their code: their styles are in the table's two shared
+ * stylesheets (components/table/Table.module.css and app/table/lamplight.css), which stay excluded.
  */
+const SHOWN_ELSEWHERE = ["components/table/Banners.tsx", "components/table/CardFace.tsx", "components/table/HandRanks.tsx", "components/table/Portrait.tsx"];
 const EXCLUDED = ["app/table/", "components/table/", "components/landing/TableScene.tsx", "components/status/LampDrawing.tsx", "components/account/Portrait.tsx"];
 
 const ALLOWED_RULES: Readonly<Record<string, readonly { selector: string; role: Role }[]>> = {
@@ -46,7 +49,7 @@ const ALLOWED_RULES: Readonly<Record<string, readonly { selector: string; role: 
 };
 
 /** Code files that draw with brass, beyond the excluded drawings. Their only possible role is `drawing`. */
-const DRAWN_IN_CODE: readonly string[] = [];
+const DRAWN_IN_CODE: readonly string[] = ["components/table/Portrait.tsx"];
 
 const BRASS = /var\(\s*--brass-|#(?:e9b44c|f6d48a|efc266|c9963a|8f6a26)|rgba?\(\s*(?:233[\s,]+180[\s,]+76|246[\s,]+212[\s,]+138|239[\s,]+194[\s,]+102|201[\s,]+150[\s,]+58|143[\s,]+106[\s,]+38)(?!\d)/i;
 /** An outline that draws something: not `none` or `0`, and not only an offset or a width. */
@@ -62,7 +65,7 @@ function sources(dir: string): string[] {
 
 const FILES = sources(SRC)
   .map((path) => ({ name: relative(SRC, path).replaceAll("\\", "/"), path }))
-  .filter(({ name }) => !EXCLUDED.some((skip) => (skip.endsWith("/") ? name.startsWith(skip) : name === skip)));
+  .filter(({ name }) => SHOWN_ELSEWHERE.includes(name) || !EXCLUDED.some((skip) => (skip.endsWith("/") ? name.startsWith(skip) : name === skip)));
 
 interface Use {
   file: string;

@@ -6,14 +6,11 @@ import { browserApiOrigin } from "./lib/origins";
 const POLICY = "Content-Security-Policy";
 
 /**
- * The visitor's address, or null when unknown. Netlify names it in its request context. On our own host the only way in is our reverse
- * proxy, which replaces the visitor's X-Forwarded-For with the address it saw; TRUST_EDGE_FORWARDED_FOR says that this is so, because
- * anywhere else a visitor can set the header.
+ * The visitor's address, or null when unknown. On our own host the only way in is our reverse proxy, which replaces the visitor's
+ * X-Forwarded-For with the address it saw; TRUST_EDGE_FORWARDED_FOR says that this is so, because anywhere else a visitor can set the
+ * header.
  */
 function visitorAddress(request: NextRequest): string | null {
-  const ip = (globalThis as { Netlify?: { context?: { ip?: unknown } | null } }).Netlify?.context?.ip;
-  const fromNetlify = typeof ip === "string" ? ip.trim() : "";
-  if (fromNetlify) return fromNetlify;
   if (process.env.TRUST_EDGE_FORWARDED_FOR !== "1") return null;
   return lastForwardedAddress(request.headers.get("x-forwarded-for"));
 }

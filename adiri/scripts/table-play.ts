@@ -35,7 +35,8 @@ import type { Player } from "../src/table/browser/player.js";
 import { launchBrowsers, type Browsers } from "../src/table/browser/launch.js";
 import { addTel, renewSessionKeyIfAsked, signInAndClaim, sitDown } from "../src/table/browser/onboard.js";
 import { Orchestrator } from "../src/table/browser/orchestrator.js";
-import { closeFailure, sweepDecision } from "../src/table/failureClose.js";
+import { closeFailure, sweepDecision, type Leftover } from "../src/table/failureClose.js";
+import { readState } from "../src/table/rescueRun.js";
 import { botsLeave, closeSeatsAfterFailure, discoverOutsiders, FAILURE_CLOSE_WAIT_MS, graceForOutsiders, outsideSeats, outsidersSince, remainingLobbies, removeOutsideSeats, seatsOutOfHand, waitForNoHand } from "../src/table/browser/playClose.js";
 import { HAND_END_WAIT_MS, PLAY_BOTS, playDatabaseUrl, WAIT_FOR_FUNDS_MS, parsePlayArgs, playStopFile, resultStem, stopFileNotice, stopReason, type PlayOptions, type StopReason } from "../src/table/browser/playOptions.js";
 import { mulberry } from "../src/table/browser/policy.js";
@@ -382,6 +383,22 @@ async function main(): Promise<number> {
       }
     }
     if (decision.reason !== null) print(`The relayer is not swept back: ${decision.reason}. Finish with: ${String(decision.rescueCommand)}`);
+    // With every seat free, rake, hand fees or a lobby balance can still be in the contracts. Read after the claim above.
+    else if (failure !== undefined && prepared !== undefined) {
+      let leftover: Leftover | null = null;
+      try {
+        const runKeys = keys.players.map((p, i) => ({ label: `player${i}`, address: addressOf(p.wallet) }));
+        const state = await readState({ client: prepared.operator.signer.publicClient, deployment: prepared.deployment }, runKeys, mode);
+        leftover = { unsweptRake: state.unswept, unclaimedFees: state.unclaimedFees, lobby: state.keys.reduce((a, k) => a + k.lobby, 0n) };
+      } catch (error) {
+        print(`reading what is left in the contracts failed: ${redact(text(error))}`);
+      }
+      const { rescueCommand } = sweepDecision(seatsLeft, keys.runId, mode, leftover);
+      if (rescueCommand !== null) {
+        const what = leftover === null ? "TEL may still be in the contracts" : `Still in the contracts: ${leftover.unsweptRake} wei of rake, ${leftover.unclaimedFees} wei of hand fees, ${leftover.lobby} wei in the bots' lobby balances`;
+        print(`${what}. Recover with: ${rescueCommand}`);
+      }
+    }
     try {
       if (log !== undefined) sweeps = await sweepBack(mode, keys, addressOf(loadTestKey()), log, print, decision.skip);
       print(`Swept back ${sweeps.reduce((a, s) => a + s.sweptWei, 0n)} wei.`);

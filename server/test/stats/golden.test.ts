@@ -143,7 +143,7 @@ const h7 = hand("h7", BB, "river", 2, [
   ["river", 0, "check", 0n], ["river", 1, "check", 0n],
 ], [0, 1], [[100n, 95n], [100n, 95n]], 10n);
 
-// Big blind of 3 wei: net of 1 wei is 100/3 = 33.33 centi-BB, which BigInt division truncates to 33.
+// Big blind of 3 wei: net of 1 wei is 100/3 = 33.33 centi-BB, which rounds to 33.
 const h8 = hand("h8", 3n, "preflop", 2, [
   ["preflop", 0, "postSmallBlind", 1n],
   ["preflop", 1, "postBigBlind", 3n],
@@ -239,7 +239,28 @@ describe("extractFacts golden hands", () => {
     ]);
   });
 
-  it("no rake on a preflop-only hand and centi-BB truncates toward zero", () => {
+  // Heads up, seat 1 wins 1 wei from seat 0, so the true values are +-100/bb centi-BB.
+  const oneWei = (bb: bigint) =>
+    extractFacts(
+      hand("r", bb, "preflop", 2, [
+        ["preflop", 0, "postSmallBlind", 1n],
+        ["preflop", 1, "postBigBlind", bb],
+        ["preflop", 0, "fold", 0n],
+      ], [], [[1n, 0n], [bb, bb + 1n]], 0n),
+    ).map((f) => f.netCentiBb);
+
+  it.each([
+    ["1/3", 300n, 0n],
+    ["1/2", 200n, 1n],
+    ["2/3", 150n, 1n],
+  ])("rounds +-%s centi-BB to the nearest, ties away from zero, and stays zero-sum", (_name, bb, rounded) => {
+    const [loser, winner] = oneWei(bb);
+    expect(winner).toBe(rounded);
+    expect(loser).toBe(-rounded);
+    expect((loser as bigint) + (winner as bigint)).toBe(0n);
+  });
+
+  it("no rake on a preflop-only hand and centi-BB rounds to the nearest", () => {
     expect(h4.rakeWei).toBe(0n);
     expect(h1.rakeWei).toBe(0n);
     expect(extractFacts(h8)).toEqual([

@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { config, proxy } from "../proxy";
@@ -9,7 +7,6 @@ import { FIXED_HEADERS } from "./securityHeaders";
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  vi.unstubAllGlobals();
 });
 
 const directives = (csp: string): Record<string, string> =>
@@ -65,7 +62,6 @@ describe("proxy", () => {
     vi.stubEnv("NEXT_PUBLIC_API_ORIGIN", "https://api.example");
     vi.stubEnv("SSR_SHARED_SECRET", secret);
   };
-  const atEdge = () => vi.stubGlobal("Netlify", { context: { ip: "203.0.113.9" } });
 
   function expectNoVisitorHeaders(response: Response): void {
     const names = response.headers.get("x-middleware-override-headers")?.split(",");
@@ -76,22 +72,8 @@ describe("proxy", () => {
     }
   }
 
-  it("hands the render the address Netlify saw with its proof, over what the visitor sent", async () => {
+  it("drops the visitor's own address and proof when the address is unknown", async () => {
     hosted();
-    atEdge();
-    const response = await visit();
-    expect(forwarded(response, "x-tp-visitor-address")).toBe("203.0.113.9");
-    expect(forwarded(response, "x-tp-visitor-proof")).toBe(await visitorProof(SECRET, "203.0.113.9"));
-  });
-
-  it("drops the visitor's own address and proof when Netlify gives none", async () => {
-    hosted();
-    expectNoVisitorHeaders(await visit());
-  });
-
-  it("forwards neither header without the secret, having nothing to prove the address with", async () => {
-    hosted("");
-    atEdge();
     expectNoVisitorHeaders(await visit());
   });
 
@@ -105,10 +87,15 @@ describe("proxy", () => {
 
   const behindProxy = (forwardedFor: string) =>
     proxy(new NextRequest("https://site.example/about", { headers: { cookie: "tp_session=abc", "x-forwarded-for": forwardedFor, ...forged } }));
-  const trusting = () => {
-    hosted();
+  const trusting = (secret?: string) => {
+    hosted(secret);
     vi.stubEnv("TRUST_EDGE_FORWARDED_FOR", "1");
   };
+
+  it("forwards neither header without the secret, having nothing to prove the address with", async () => {
+    trusting("");
+    expectNoVisitorHeaders(await behindProxy("203.0.113.9"));
+  });
 
   async function expectVisitor(response: Response, address: string): Promise<void> {
     expect(forwarded(response, "x-tp-visitor-address")).toBe(address);
@@ -136,12 +123,6 @@ describe("proxy", () => {
     expectNoVisitorHeaders(await behindProxy(value));
   });
 
-  it("prefers Netlify's address over X-Forwarded-For", async () => {
-    trusting();
-    atEdge();
-    await expectVisitor(await behindProxy("198.51.100.50"), "203.0.113.9");
-  });
-
   it("gives prefetch requests no policy, by skipping them in the matcher", () => {
     expect(config).toEqual({
       matcher: [
@@ -157,15 +138,11 @@ describe("proxy", () => {
   });
 });
 
-describe("netlify.toml", () => {
-  // Netlify applies its own headers to static files only; next.config.ts sends the same ones with the rendered pages.
-  const toml = readFileSync(resolve(process.cwd(), "../netlify.toml"), "utf8");
-
-  it("sends the same fixed headers with static files", () => {
-    for (const [name, value] of Object.entries(FIXED_HEADERS)) expect(toml).toContain(`${name} = "${value}"`);
-  });
-
-  it("holds no secret and no API origin", () => {
-    expect(toml).not.toMatch(/SSR_SHARED_SECRET\s*=|api\.telcoinpoker\.com/);
+describe("next.config headers", () => {
+  it("sends the fixed headers with every path of the hosted site", async () => {
+    vi.stubEnv("NEXT_PUBLIC_API_ORIGIN", "https://api.example");
+    vi.resetModules();
+    const rules = await (await import("../../next.config")).default.headers?.();
+    expect(rules).toEqual([{ source: "/:path*", headers: Object.entries(FIXED_HEADERS).map(([key, value]) => ({ key, value })) }]);
   });
 });

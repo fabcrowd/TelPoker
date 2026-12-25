@@ -121,6 +121,20 @@ describe("stats repo (PGlite)", () => {
       await other.close();
     }
   });
+
+  it("reports a player's sample data only for that player's own seed hands", async () => {
+    const real = addr(31), opponent = addr(32);
+    const hand = generateHand(createRng(9), { handId: "real-1", tableId: "t4", endedAt: new Date(), bigBlindWei: BB, players: [real, opponent] });
+    await stats.ingestHand(hand, "chain");
+    expect(await stats.hasPlayerSampleData(real)).toBe(false);
+    expect(await stats.hasPlayerSampleData(PLAYERS[0] as string)).toBe(true);
+    const lettered = addr(0xa11ce);
+    const seeded = generateHand(createRng(13), { handId: "seed-letters", tableId: "t5", endedAt: new Date(), bigBlindWei: BB, players: [lettered, opponent] });
+    await stats.ingestHand(seeded, "seed");
+    expect(await stats.hasPlayerSampleData(`0x${lettered.slice(2).toUpperCase()}`)).toBe(true);
+    expect(await stats.hasPlayerSampleData(`0x${(PLAYERS[0] as string).slice(2).toUpperCase()}`)).toBe(true);
+    expect(await stats.hasSampleData()).toBe(true);
+  });
 });
 
 describe("leaderboard (PGlite)", () => {

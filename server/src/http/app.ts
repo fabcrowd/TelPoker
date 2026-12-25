@@ -14,6 +14,7 @@ import {
   type FaucetView,
   type LeaderboardEntry,
   type MyAccount,
+  type MyHandView,
   type PlayerProfileView,
   type PublicPlayer,
   type UsernameAvailability,
@@ -31,6 +32,7 @@ import { createFaucetWallet, type FaucetWallet } from "../faucet/wallet";
 import { authRepo, SESSION_TTL_SECONDS } from "../repos/auth";
 import { chatRepo } from "../repos/chat";
 import { faucetRepo } from "../repos/faucet";
+import { decodeHandCursor, handsRepo } from "../repos/hands";
 import { CountryInvalidError, ProfileExistsError, UsernameInvalidError, UsernameTakenError } from "../repos/errors";
 import { playersRepo, type PlayerRow } from "../repos/players";
 import { statsRepo } from "../repos/stats";
@@ -62,6 +64,10 @@ const AUTH_LIMIT = { max: 10, timeWindow: "1 minute" } as const;
 const USERNAME_LIMIT = { max: 30, timeWindow: "1 minute" } as const;
 // A patch can read the database once per table and broadcast table state, so it gets less than the global limit.
 const PROFILE_PATCH_LIMIT = { max: 30, timeWindow: "1 minute" } as const;
+const MY_HANDS_LIMIT = { max: 60, timeWindow: "1 minute" } as const;
+const DEFAULT_HANDS_PAGE = 20;
+const MAX_HANDS_PAGE = 50;
+const MAX_CURSOR_LENGTH = 512;
 const DEFAULT_LEADERBOARD_LIMIT = 50;
 const MAX_LEADERBOARD_LIMIT = 100;
 const MAX_MESSAGE_LENGTH = 2000;
@@ -101,7 +107,16 @@ const patchProfileBody = z.object({
   showOnLeaderboards: z.boolean().optional(),
   portrait: z.string().max(MAX_PORTRAIT_CODE_LENGTH).refine(isPortraitCode).nullable().optional(),
 });
-const periodSchema = z.enum(STATS_PERIODS as [string, ...string[]]).default("all");
+const myHandsQuery = z.object({
+  limit: z.coerce.number().int().min(1).max(MAX_HANDS_PAGE).default(DEFAULT_HANDS_PAGE),
+  before: z
+    .string()
+    .max(MAX_CURSOR_LENGTH)
+    .transform(decodeHandCursor)
+    .refine((cursor) => cursor !== null)
+    .optional(),
+});
+const periodSchema =z.enum(STATS_PERIODS as [string, ...string[]]).default("all");
 const periodQuery = z.object({ period: periodSchema });
 const leaderboardQuery = z.object({
   metric: z.enum(LEADERBOARD_METRICS as [string, ...string[]]).default("net"),
@@ -149,6 +164,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const auth = authRepo(db);
   const houseBots = allHouseBots(config);
   const stats = statsRepo(db, houseBots);
+  const hands = handsRepo(db);
   const faucet = createFaucet(deps, app.log);
   const siwe = createSiweService({
     auth,
@@ -247,6 +263,15 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
     return ok(toAccount(address, await players.findByAddress(address), houseBots));
   });
 
+  // The address comes from the session only, so nobody can ask for another player's hands.
+  app.get("/api/me/hands", { config: { rateLimit: MY_HANDS_LIMIT } }, async (req) => {
+    const address = await requireAddress(req);
+    const { limit, before } = parse(myHandsQuery, req.query);
+    const page = await hands.myHands(address, limit, before ?? null);
+    const rows: MyHandView[] = page.hands;
+    return ok(rows, { nextBefore: page.nextBefore });
+  });
+
   app.post("/api/me/profile", async (req) => {
     const address = await requireAddress(req);
     const { username, country } = parse(createProfileBody, req.body);
@@ -291,7 +316,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       player: toPublic(player, houseBots),
       stats: await stats.playerStats(player.address, period as "7d" | "30d" | "all"),
     };
-    return ok(view, { sampleData: await stats.hasSampleData() });
+    return ok(view, { sampleData: await stats.hasPlayerSampleData(player.address) });
   });
 
   app.get("/api/leaderboard", async (req) => {

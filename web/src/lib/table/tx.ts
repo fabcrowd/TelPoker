@@ -239,7 +239,4 @@ export function describeFailure(cause: unknown): string {
   return text.trim() === "" ? "The wallet could not send this transaction." : text.slice(0, 200);
 }
 
-export function explorerTxUrl(explorerUrl: string | null, hash: Hex | null): string | null {
-  if (explorerUrl === null || hash === null) return null;
-  return `${explorerUrl.replace(/\/+$/, "")}/tx/${hash}`;
-}
+export { explorerTxUrl } from "./explorer";

@@ -9,6 +9,8 @@ export const MIN_HANDS_FOR_WINRATE = 500; // BB/100 leaderboard eligibility
 export interface ApiMeta { sampleData?: boolean; period?: StatsPeriod; metric?: LeaderboardMetric; limit?: number; total?: number;
   /** Leaderboard only: the signed-in caller's own entry, null when the caller is not ranked. Absent when signed out. */
   you?: LeaderboardEntry | null;
+  /** My hands only: pass as `before` for the next page, null on the last one. */
+  nextBefore?: string | null;
 }
 export type ApiResponse<T> = { success: true; data: T; meta?: ApiMeta } | { success: false; error: { code: ApiErrorCode; message: string } };
 export interface PublicPlayer { username: string; country: CountryCode; memberSince: string /* ISO 8601 */; bot: boolean /* a house bot at some table */;
@@ -29,3 +31,21 @@ export interface MyAccount { address: `0x${string}`; profile: MyProfile | null }
 export interface LeaderboardEntry { rank: number; username: string; country: CountryCode; hands: number; netWei: string; bb100: number | null; bot: boolean; /** As on `PublicPlayer`. */ portrait?: string | null }
 export interface UsernameAvailability { available: boolean; reason?: "invalid" | "reserved" | "taken" }
 export interface ChallengeResponse { message: string }
+/** One settled hand of the signed-in player (GET /api/me/hands). Cards are the table protocol's numbers 0..51. */
+export interface MyHandView {
+  handId: string;
+  handNumber: string;
+  tableId: string;
+  tableNumber: number | null;
+  endedAt: string /* ISO 8601 */;
+  netWei: string /* decimal string of signed bigint wei */;
+  bigBlindWei: string;
+  /** The caller's own two cards; null when not stored. */
+  holeCards: [number, number] | null;
+  /** Empty when no board was dealt; null when not stored. */
+  board: number[] | null;
+  settleTxHash: string | null;
+  source: "seed" | "chain";
+}
+/** Newest first; `meta.nextBefore` pages on. */
+export type MyHandsResponse = ApiResponse<MyHandView[]>;

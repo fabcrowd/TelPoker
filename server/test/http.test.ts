@@ -320,6 +320,24 @@ describe("http api", () => {
     expect(json(missing).error?.code).toBe("NOT_FOUND");
   });
 
+  it("marks only a seeded player's profile as sample data, and the leaderboard still", async () => {
+    const account = privateKeyToAccount(generatePrivateKey());
+    const { token } = await signIn(account);
+    await post("/api/me/profile", { username: "Real_Rita", country: "CA" }, withCookie(token));
+    const stats = statsRepo(db);
+    const rng = createRng(6);
+    const hand = (handId: string, players: `0x${string}`[]) =>
+      generateHand(rng, { handId, tableId: "t", endedAt: new Date(), bigBlindWei: 10n ** 18n, players });
+    await stats.ingestHand(hand("real-http", [account.address.toLowerCase() as `0x${string}`, addr(901)]), "chain");
+    await stats.ingestHand(hand("seed-http", [addr(902), addr(903)]), "seed");
+
+    const prof = await app.inject({ method: "GET", url: "/api/players/real_rita" });
+    expect(json(prof).data.stats.hands).toBe(1);
+    expect(json(prof).meta.sampleData).toBe(false);
+    const board = await app.inject({ method: "GET", url: "/api/leaderboard?metric=hands&period=all" });
+    expect(json(board).meta.sampleData).toBe(true);
+  });
+
   it("refuses a leaderboard limit above 100 and bad enums", async () => {
     const big = await app.inject({ method: "GET", url: "/api/leaderboard?limit=101" });
     expect(big.statusCode).toBe(400);

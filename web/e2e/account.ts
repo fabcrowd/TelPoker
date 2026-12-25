@@ -5,8 +5,8 @@ export function freshName(): string {
   return `e2e_${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export async function signIn(page: Page): Promise<{ address: string }> {
-  const wallet = await installWallet(page);
+export async function signIn(page: Page, privateKey?: `0x${string}`): Promise<{ address: string }> {
+  const wallet = await installWallet(page, privateKey);
   await page.goto("/login");
   await page.getByTestId("login-button").click();
   return wallet;

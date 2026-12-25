@@ -13,6 +13,15 @@ import { assertHandRecord } from "../stats/validate";
 
 export type HandSource = "seed" | "chain";
 
+/** What a player's hand history adds to a settled hand (repos/hands.ts). All of it is public on chain by then; never store it earlier. */
+export interface HandReveal {
+  /** The cards dealt to the board, empty when none was. */
+  board?: readonly number[];
+  settleTxHash?: string;
+  /** Each seat's own two cards, by seat number. */
+  holes?: ReadonlyMap<number, readonly [number, number]>;
+}
+
 // Fixed strings chosen from a validated enum, never user input.
 const PERIOD_SQL: Record<StatsPeriod, string> = {
   "7d": "and f.ended_at >= now() - interval '7 days'",
@@ -20,7 +29,7 @@ const PERIOD_SQL: Record<StatsPeriod, string> = {
   all: "",
 };
 
-const FACT_COLUMNS = 17;
+const FACT_COLUMNS = 18;
 
 export interface LeaderboardRow {
   rank: number;
@@ -102,15 +111,17 @@ const ORDER_SQL: Record<LeaderboardMetric, string> = {
 export function statsRepo(db: Db, houseBots: ReadonlySet<string> = new Set()) {
   return {
     /** Validates, then stores the hand and its per-player facts in one transaction. Returns false when hand_id was already stored. */
-    async ingestHand(hand: HandRecord, source: HandSource): Promise<boolean> {
+    async ingestHand(hand: HandRecord & HandReveal, source: HandSource): Promise<boolean> {
       assertHandRecord(hand);
       const facts = extractFacts(hand);
+      const holeCards = new Map(hand.seats.map((s) => [s.player.toLowerCase(), hand.holes?.get(s.seat)?.join(",") ?? null]));
       return db.transaction(async (tx) => {
         const inserted = await tx.query(
-          `insert into hands (hand_id, table_id, ended_at, big_blind_wei, source)
-           values ($1, $2, $3::timestamptz, $4::numeric, $5)
+          `insert into hands (hand_id, table_id, ended_at, big_blind_wei, source, board, settle_tx_hash, rake_wei)
+           values ($1, $2, $3::timestamptz, $4::numeric, $5, $6, $7, $8::numeric)
            on conflict (hand_id) do nothing returning hand_id`,
-          [hand.handId, hand.tableId, hand.endedAt.toISOString(), hand.bigBlindWei.toString(), source],
+          [hand.handId, hand.tableId, hand.endedAt.toISOString(), hand.bigBlindWei.toString(), source,
+            hand.board?.join(",") ?? null, hand.settleTxHash ?? null, hand.rakeWei.toString()],
         );
         if (inserted.length === 0) return false;
         const params: unknown[] = [];
@@ -120,14 +131,14 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string> = new Set()) {
             f.handId, f.player.toLowerCase(), f.endedAt.toISOString(),
             f.vpip, f.pfr, f.threeBetOpp, f.threeBet, f.cbetOpp, f.cbet,
             f.aggPostflop, f.callsPostflop, f.sawFlop, f.wentToShowdown, f.wonAtShowdown, f.wonWhenSawFlop,
-            f.netWei.toString(), f.netCentiBb.toString(),
+            f.netWei.toString(), f.netCentiBb.toString(), holeCards.get(f.player.toLowerCase()) ?? null,
           );
           const p = (n: number): string => `$${o + n}`;
-          return `(${p(1)}, ${p(2)}, ${p(3)}::timestamptz, ${p(4)}, ${p(5)}, ${p(6)}, ${p(7)}, ${p(8)}, ${p(9)}, ${p(10)}, ${p(11)}, ${p(12)}, ${p(13)}, ${p(14)}, ${p(15)}, ${p(16)}::numeric, ${p(17)}::numeric)`;
+          return `(${p(1)}, ${p(2)}, ${p(3)}::timestamptz, ${p(4)}, ${p(5)}, ${p(6)}, ${p(7)}, ${p(8)}, ${p(9)}, ${p(10)}, ${p(11)}, ${p(12)}, ${p(13)}, ${p(14)}, ${p(15)}, ${p(16)}::numeric, ${p(17)}::numeric, ${p(18)})`;
         });
         await tx.query(
           `insert into player_hand_facts (hand_id, address, ended_at, vpip, pfr, three_bet_opp, three_bet, cbet_opp, cbet,
-             agg_postflop, calls_postflop, saw_flop, went_to_showdown, won_at_showdown, won_when_saw_flop, net_wei, net_centi_bb)
+             agg_postflop, calls_postflop, saw_flop, went_to_showdown, won_at_showdown, won_when_saw_flop, net_wei, net_centi_bb, hole_cards)
            values ${tuples.join(", ")}`,
           params,
         );
@@ -207,6 +218,16 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string> = new Set()) {
 
     async hasSampleData(): Promise<boolean> {
       const rows = await db.query<{ found: boolean }>("select exists (select 1 from hands where source = 'seed') as found");
+      return rows[0]?.found === true;
+    },
+
+    /** True when this player has at least one hand from the dev seed. */
+    async hasPlayerSampleData(address: string): Promise<boolean> {
+      const rows = await db.query<{ found: boolean }>(
+        `select exists (select 1 from player_hand_facts f join hands h on h.hand_id = f.hand_id
+           where f.address = $1 and h.source = 'seed') as found`,
+        [address.toLowerCase()],
+      );
       return rows[0]?.found === true;
     },
   };
