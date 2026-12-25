@@ -22,8 +22,8 @@ describe("the hint on my turn", () => {
   it.each([
     ["facing a bet", {}, "Call puts in 100 to stay in. Raise bets more. Fold gives up this hand."],
     ["facing a bet with no raise left", { legal: legal({ raiseMin: null, raiseMax: null }) }, "Call puts in 100 to stay in. Fold gives up this hand."],
-    ["free to check, nothing bet", { legal: legal({ check: true, call: null }), betToMatch: 0n }, "Check passes for free. Bet puts chips in the pot."],
-    ["free to check as the big blind", { legal: legal({ check: true, call: null }) }, "Check passes for free. Raise puts more chips in the pot."],
+    ["free to check, nothing bet", { legal: legal({ check: true, call: null }), betToMatch: 0n }, "Check is free: no need to fold. Bet puts chips in the pot."],
+    ["free to check as the big blind", { legal: legal({ check: true, call: null }) }, "Check is free: no need to fold. Raise puts more chips in the pot."],
     ["only all-in possible", { legal: legal({ raiseMin: null, raiseMax: null }), stack: 100n * E }, "Call puts in your whole stack, 100. Fold gives up this hand."],
     ["time nearly up, a bet to face", { timeLow: true }, "If time runs out, you fold. Two timed-out hands in a row remove you from your seat."],
     ["time nearly up, free to check", { timeLow: true, legal: legal({ check: true, call: null }) }, "If time runs out, you check. Two timed-out hands in a row remove you from your seat."],
@@ -89,6 +89,42 @@ describe("the hint in the action area", () => {
     expect(screen.getByTestId("queue-column").textContent).not.toContain("It is your turn.");
     rerender(area(0, false));
     expect(screen.getByTestId("queue-column").textContent).toContain("It is your turn.");
+    rect.mockRestore();
+    vi.unstubAllGlobals();
+  });
+});
+
+/** Enter as a browser gives it: the key, and on a button its click. */
+function pressEnter(): void {
+  const at = document.activeElement as HTMLElement;
+  fireEvent.keyDown(at, { key: "Enter" });
+  if (at instanceof HTMLButtonElement) fireEvent.click(at);
+  fireEvent.keyUp(at, { key: "Enter" });
+}
+
+describe("the focus after Hide tips", () => {
+  it.each([
+    ["the bar's line", 1024],
+    ["the desktop column", 1400],
+  ])("never lands on a button that acts (%s)", (_where, width) => {
+    vi.stubGlobal("ResizeObserver", class { observe(): void {} disconnect(): void {} });
+    const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({ width } as DOMRect);
+    const onAct = vi.fn();
+    const state = spot(0);
+    const view = (explain: boolean, hide: () => void) => <ActionArea state={state} mySeat={0} nowMs={Date.now()} hint="" explain={explain} onHideTips={hide} onAct={onAct} />;
+    let hidden = false;
+    const { rerender } = render(view(true, () => (hidden = true)));
+    screen.getByRole("button", { name: "Hide tips" }).focus();
+    pressEnter();
+    expect(hidden).toBe(true);
+    rerender(view(false, () => undefined));
+    expect(document.activeElement).toBe(screen.getByRole("group", { name: "Your actions" }));
+    expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
+    pressEnter();
+    pressEnter();
+    fireEvent.keyDown(document.activeElement!, { key: " " });
+    fireEvent.keyUp(document.activeElement!, { key: " " });
+    expect(onAct).not.toHaveBeenCalled();
     rect.mockRestore();
     vi.unstubAllGlobals();
   });

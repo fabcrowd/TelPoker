@@ -79,6 +79,8 @@ export interface StageProps {
   sitting?: number | null;
   /** The player pressed Leave: shown at once, before the state carries the pending leave. */
   leaving?: boolean;
+  /** The practice table: no turn has a time limit, and there is nothing to check the viewer's cards against. */
+  practice?: boolean;
 }
 
 /** The hole cards that lie face up at this seat: shown in the settled hand, or tabled in an all-in before it settles (never the viewer's own: those show in own-hole). */
@@ -250,7 +252,8 @@ export function Stage(props: StageProps) {
               const most = tall ? 1 : rowPlan.shown;
               const shown = lines.slice(0, Math.min(linesShown, most));
               const more = lines.length > most && linesShown >= most ? lines.length - most : 0;
-              const moreText = more > 0 ? <span className={styles.moreLines}>+{more} more</span> : null;
+              // The lines left out are pots; the narrow stage says so, as its names have a "+N more" of their own.
+              const moreText = more > 0 ? <span className={styles.moreLines}>+{more} {narrow ? (more === 1 ? "pot" : "pots") : "more"}</span> : null;
               const receipt = settled && props.showReceiptChip && props.onOpenReceipt ? (
                 <button type="button" className={`tp-btn quiet ${styles.receiptInRow}`} onClick={props.onOpenReceipt} data-testid="receipt-chip">
                   Receipt
@@ -261,7 +264,7 @@ export function Stage(props: StageProps) {
                 <div key={line ?? "none"} className={styles.resultRow}>
                   {line !== null ? (
                     <p className={`a-rise ${styles.winLine} ${tall ? styles.winTall : ""}`} title={telLines[lines.indexOf(line)]}>
-                      <ResultLine line={line} narrow={narrow} tall={tall ? { beside: moreText, below: receipt } : null} />
+                      <ResultLine line={line} narrow={narrow} noWords={layoutName === "short"} tall={tall ? { beside: moreText, below: receipt } : null} />
                     </p>
                   ) : null}
                   {tall && line !== null ? null : i === rows.length - 1 ? moreText : null}
@@ -317,7 +320,7 @@ export function Stage(props: StageProps) {
           const seat = state.seats.find((s) => s.seat === seatNo);
           const k = slot(seatNo);
           const isTurn = turn?.seat === seatNo;
-          const remaining = isTurn && turn ? turnDeadlineMs(turn) - nowMs : null;
+          const remaining = isTurn && turn && !props.practice ? turnDeadlineMs(turn) - nowMs : null;
           // The result's row of this seat is another player's: nothing of it shows here.
           const taken = settled !== null && takenSince(settled, state.seats, seatNo);
           const outcome = settled && seat && !taken ? seatOutcome(settled, seatNo) : null;
@@ -335,7 +338,8 @@ export function Stage(props: StageProps) {
               seat={seat}
               isHero={mySeat === seatNo}
               isTurn={isTurn}
-              deadlineMs={isTurn && turn ? turnDeadlineMs(turn) : null}
+              untimed={props.practice}
+              deadlineMs={isTurn && turn && !props.practice ? turnDeadlineMs(turn) : null}
               totalMs={totalMs}
               clockLow={remaining !== null && remaining <= LOW_CLOCK_MS}
               pendingBuyIn={state.pending.some((p) => p.kind === "buyIn" && p.seat === seatNo)}
@@ -386,13 +390,13 @@ export function Stage(props: StageProps) {
           return <SpeechBubble key={`speech${said.id}`} message={said} layout={L} at={at} side={side} isHero={mySeat === s.seat} seatNo={s.seat} fit={textScale} onOpen={props.onOpenChat} />;
         })}
         {ownHole ? (
-          <div className={`${styles.pos} ${styles.heroHand}`} style={place(L.hero)} data-testid="own-hole" data-check={commitment ?? "pending"}>
+          <div className={`${styles.pos} ${styles.heroHand}`} style={place(L.hero)} data-testid="own-hole" data-check={props.practice ? undefined : (commitment ?? "pending")}>
             <div className={styles.heroCards}>
               {ownHole.cards.map((c, i) => (
                 <CardFace key={c} card={c} win={winning?.has(c)} dim={heroFolded || (winning !== null && !winning.has(c))} style={HERO_CARD_STYLES[i]} />
               ))}
             </div>
-            {commitment === "mismatch" ? (
+            {props.practice ? null : commitment === "mismatch" ? (
               <p className={styles.commitBad} role="alert" data-testid="commitment-warning">
                 Warning: these cards do not match the commitment posted on chain for this hand. Do not trust this hand; leave or void it.
               </p>

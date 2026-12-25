@@ -31,6 +31,8 @@ export interface ActionBarProps {
   blocked?: string | null;
   /** Shown in the status line while it has nothing else to say. */
   tip?: ReactNode;
+  /** The practice table: a press applies at once, so the status line never speaks of a wait. It changes no press. */
+  practice?: boolean;
 }
 
 export const PENDING_TIMEOUT_MS = 20000;
@@ -41,7 +43,7 @@ const RAISE_FIELD_ID = "raise-amount";
 const SENT = " sent, waiting for the chain";
 
 /** Rendered only on the player's own turn. Fold, Check or Call and Raise keep fixed places (UI-DESIGN 5.4). */
-export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet = 0n, street = 0, smallBlind = 1n, bigBlind = 1n, refusal = null, refusalSeq = 0, lockedText = null, blocked = null, tip = null }: ActionBarProps) {
+export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet = 0n, street = 0, smallBlind = 1n, bigBlind = 1n, refusal = null, refusalSeq = 0, lockedText = null, blocked = null, tip = null, practice = false }: ActionBarProps) {
   const shown = visibleActions(legal);
   const min = legal.raiseMin === null ? 0n : BigInt(legal.raiseMin);
   const max = legal.raiseMax === null ? 0n : BigInt(legal.raiseMax);
@@ -183,7 +185,7 @@ export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet
   const keyed = (works: boolean, keys: string, title = `Key ${keys}`) => (works ? { "aria-keyshortcuts": keys, title } : {});
 
   const sliderAt = amountToSlider(amount ?? min, min, scale);
-  const pendingText = pending === null ? lockedText : timedOut ? `${pending.text.replace(SENT, "")} sent; the chain has not confirmed it yet.` : pending.text;
+  const pendingText = practice ? null : pending === null ? lockedText : timedOut ? `${pending.text.replace(SENT, "")} sent; the chain has not confirmed it yet.` : pending.text;
   return (
     <div className={`tp-actionbar a-rise ${busy ? "is-pending" : ""}`} data-testid="action-bar" aria-busy={busy} data-pending={busy ? "true" : "false"}>
       {/* One line that is always there, so a click, an error or a question never changes the band's height. */}

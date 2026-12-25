@@ -8,7 +8,7 @@ export function AloneAtTable({ tableId, botTable }: { tableId: number; botTable:
     <div className={styles.alone} data-testid="alone-at-table">
       <p>A hand starts when a second player sits.</p>
       <div className={styles.aloneActions}>
-        <InviteAction table={tableId} testId="alone-invite" />
+        <InviteAction table={tableId} testId="alone-invite" announce={false} />
         {/* The lobby's filter is not in its address, so the link goes to the list. */}
         {botTable ? null : <Link href="/#tables">Tables with bots</Link>}
       </div>

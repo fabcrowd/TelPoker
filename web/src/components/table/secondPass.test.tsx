@@ -81,7 +81,7 @@ describe("the winner's line on the felt", () => {
   };
   const stage = () => <Stage state={{ ...tableState(), hand: null }} result={result} mySeat={0} hole={null} commitment={null} canSit={false} settings={DEFAULT_SETTINGS} layoutName="port" nowMs={0} onSit={vi.fn()} tracker={emptyTracker()} showReceiptChip onOpenReceipt={() => undefined} />;
 
-  it("keeps the name, the tag and the whole amount, on two lines, and drops nothing but the hand's words", () => {
+  it("keeps the name, the tag and the whole amount, on two lines, and drops only the hand's words from a one-pot hand", () => {
     render(stage());
     const pill = screen.getByTestId("result-line");
     const top = pill.querySelector("[data-part=top]")!;
@@ -99,6 +99,32 @@ describe("the winner's line on the felt", () => {
     const pill = screen.getByTestId("result-line");
     expect(pill.textContent).toMatch(/^Youwin 4([.]00)?$|^You win 4([.]00)?$/);
     expect(pill.querySelector("[data-part=top]")).toBeNull();
+  });
+
+  const narrowPill = (seats: HandResultView["seats"], pots: HandResultView["pots"]): HTMLElement => {
+    render(<Stage state={{ ...tableState(), hand: null }} result={{ ...result, seats, pots }} mySeat={null} hole={null} commitment={null} canSit={false} settings={DEFAULT_SETTINGS} layoutName="port" nowMs={0} onSit={vi.fn()} tracker={emptyTracker()} />);
+    return screen.getByTestId("result-line");
+  };
+  const player = (seat: number, username: string, bot = false) => ({ seat, bot, username, folded: false, hole: null, committed: w(2), payout: w(4) });
+
+  it("reads a split as the first name and how many more, never a cut list", () => {
+    const pill = narrowPill([player(0, "alexandrina", true), player(1, "bartholomew"), player(2, "cleo")], [{ amount: w(12), winners: [0, 1, 2].map((seat) => ({ seat, amount: w(4) })) }]);
+    const top = pill.querySelector("[data-part=top]")!;
+    expect(top.querySelector("[data-part=name]")!.textContent).toBe("alexandrina");
+    expect(top.textContent).toBe("alexandrinaBOT +2 more");
+    expect(pill.querySelector("[data-part=amount]")!.textContent).toMatch(/^split 12([.]00)?$/);
+    expect(pill.textContent).not.toContain("bartholomew");
+  });
+
+  it("names the pot when there were more, so that one winner is not read as taking all", () => {
+    const pill = narrowPill([player(0, "al"), player(1, "bo")], [{ amount: w(6), winners: [{ seat: 0, amount: w(6) }] }, { amount: w(4), winners: [{ seat: 1, amount: w(4) }] }]);
+    expect(pill.querySelector("[data-part=top]")!.textContent).toBe("Main: al+1 pot");
+    expect(pill.querySelector("[data-part=amount]")!.textContent).toMatch(/^wins 6([.]00)?$/);
+  });
+
+  it("has room for one counter only: a split main pot keeps its label and counts its winners", () => {
+    const pill = narrowPill([player(0, "al", true), player(1, "bo")], [{ amount: w(6), winners: [{ seat: 0, amount: w(3) }, { seat: 1, amount: w(3) }] }, { amount: w(4), winners: [{ seat: 1, amount: w(4) }] }]);
+    expect(pill.querySelector("[data-part=top]")!.textContent).toBe("Main: alBOT +1 more");
   });
 
   it("is never wider on a phone than the gap between the side seats' revealed cards", () => {

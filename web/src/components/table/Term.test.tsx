@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { tableState } from "../../lib/table/fixtures";
@@ -59,6 +61,13 @@ describe("a term explained where it is met", () => {
     expect(open()).toBe(false);
   });
 
+  it("has a still popover for reduced motion and a 44 px press area on its link", () => {
+    const module = readFileSync(join(process.cwd(), "src/components/table/Term.module.css"), "utf8");
+    expect(module).toContain("@media (prefers-reduced-motion: reduce) { .pop { animation: none; } }");
+    // 13 px text on a 1.45 line with 13 px above and below is 44.85 px; the 7 px sides add 14 px to "More".
+    expect(module).toContain(".more { display: inline-block; padding: 13px 7px; margin: -13px -7px;");
+  });
+
   it("keeps every explanation to 20 words", () => {
     for (const words of Object.values(TERMS)) expect(words.split(/\s+/).length).toBeLessThanOrEqual(20);
   });
@@ -83,7 +92,7 @@ describe("the terms of the table's bar", () => {
     render(<TopBar tableId={1} lobby={null} state={{ ...state, rules: { ...state.rules, handFee: "10000000000000" } }} seated={false} drawerOpen={false} onToggleDrawer={() => undefined} onLeave={() => undefined} />);
     expect(screen.getByTestId("hand-fee").textContent).toBe("Hand fee 0.00001 TEL per hand");
     expect(screen.getByRole("button", { name: "Hand fee" })).toBeTruthy();
-    const blinds = screen.getByRole("button", { name: /^\S+ \/ \S+ / });
+    const blinds = screen.getByRole("button", { name: /^Blinds \S+ \/ \S+ / });
     fireEvent.click(blinds);
     expect(screen.getByRole("link", { name: "More (opens in a new tab)" }).getAttribute("href")).toBe("/learn#blinds");
   });

@@ -35,6 +35,9 @@ describe("alone at a table", () => {
     await act(async () => void fireEvent.click(screen.getByTestId("alone-invite")));
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/table/1`);
     expect(screen.getByTestId("alone-invite-status").textContent).toBe("Link copied.");
+    // The dock's own status region announces it; a region inside it would say it twice.
+    expect(screen.getByTestId("alone-invite-status").getAttribute("role")).toBeNull();
+    expect(screen.getByTestId("alone-invite-status").closest("[role=status]")).not.toBeNull();
   });
 
   it("offers no other table where this one has bots", () => {

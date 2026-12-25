@@ -154,6 +154,29 @@ describe("TablePage", () => {
     expect(screen.getByTestId("result-line")).toBeTruthy();
   });
 
+  const onlyMe = (lastResult: typeof lastHand | null) => tableState({ seats: [tableState().seats[0]!], status: "idle", lastResult });
+
+  it("shows nothing of a hand that settled before a player who sits alone opened the page", () => {
+    setup(seated, onlyMe(lastHand));
+    render(<TablePage tableId={1} />);
+    expect(screen.getByTestId("turn-indicator").textContent).toBe("Waiting for the next hand.");
+    expect(screen.queryByTestId("result-line")).toBeNull();
+    expect(screen.queryByTestId("hand-summary")).toBeNull();
+    expect(screen.getByTestId("event-region").textContent).not.toContain("bot_kay");
+    expect(screen.getByTestId("result-panel").dataset.hand).toBe("4");
+  });
+
+  it("keeps a hand that settled while the page was open after the other seat empties", () => {
+    setup(seated, tableState());
+    const view = render(<TablePage tableId={1} />);
+    setup(seated, tableState({ lastResult: lastHand }), { result: lastHand });
+    view.rerender(<TablePage tableId={1} />);
+    setup(seated, onlyMe(lastHand), { result: lastHand });
+    view.rerender(<TablePage tableId={1} />);
+    expect(screen.getByTestId("turn-indicator").textContent).toBe("Hand complete.");
+    expect(screen.getByTestId("result-line").textContent).toContain("bot_kay");
+  });
+
   it("offers a practice hand beside the sign-in prompt to a visitor without a wallet, not on a phone", () => {
     render(<TablePage tableId={1} />);
     expect(screen.getByRole("link", { name: "Try a practice hand" }).getAttribute("href")).toBe("/practice");

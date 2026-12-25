@@ -7,7 +7,7 @@ import styles from "./Table.module.css";
 const COPIED_MS = 3_000;
 
 /** Hands over the link to this table. The link carries the table's number and nothing else: no query, no name, no address. */
-export function InviteAction({ table, testId = "invite" }: { table: number; testId?: string }) {
+export function InviteAction({ table, testId = "invite", announce = true }: { table: number; testId?: string; /** False inside a status region, which says "Link copied" itself. */ announce?: boolean }) {
   // Counts the copies, so that a second press shows the words for the full time again; 0 shows none.
   const [copied, setCopied] = useState(0);
   const [byHand, setByHand] = useState<string | null>(null);
@@ -47,7 +47,7 @@ export function InviteAction({ table, testId = "invite" }: { table: number; test
         Invite a friend
       </button>
       {copied > 0 ? (
-        <span className="t-small c-2" role="status" data-testid={`${testId}-status`}>
+        <span className="t-small c-2" role={announce ? "status" : undefined} data-testid={`${testId}-status`}>
           Link copied.
         </span>
       ) : null}

@@ -21,6 +21,8 @@
 .howLink::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; translate: 0 -50%; }
 /* Two classes, to win over .tp button. */
 .notes .howLink { font-size: 12px; color: var(--text-2); }
+/* A term's own word wins over the link's press area, which reaches up into the fee row on an upright phone; elsewhere the link keeps it. */
+.metaHead [data-term]::before { content: ""; position: absolute; inset: 0; z-index: 2; }
 .topBar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 56px; padding: 5px 20px; background: var(--ink-850); border-bottom: 1px solid var(--line); }
 .topBar .backLink { flex: none; width: 36px; height: 36px; }
 .topTitle { min-width: 0; flex: 1; }

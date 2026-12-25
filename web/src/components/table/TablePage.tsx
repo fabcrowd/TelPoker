@@ -527,11 +527,16 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   }, [sitting]);
 
   // With nobody seated and no hand in play the last result is nobody's news: the felt and the dock drop it, the Receipt tab keeps it.
-  const feltResult = state !== null && state.hand === null && state.seats.length === 0 ? null : result;
+  // A player who sits alone may be new to the table: they see only a result that settled while this page was open. The first state's
+  // last result is the one that had settled before.
+  const openedAt = useRef<string | null | undefined>(undefined);
+  if (openedAt.current === undefined && rawState !== null) openedAt.current = rawState.lastResult?.handId ?? null;
+  const staleAlone = state !== null && state.hand === null && mySeat !== null && state.seats.length === 1 && result?.handId === openedAt.current;
+  const feltResult = staleAlone || (state !== null && state.hand === null && state.seats.length === 0) ? null : result;
   const shownHand = state?.hand ?? null;
   const ownHandTitle = useMemo(() => (hole && shownHand && !held.runout && hole.handId === shownHand.handId ? handTitle([...hole.cards, ...shownHand.board]) : null), [hole, shownHand, held.runout]);
   const ownHandName = useMemo(() => (hole && shownHand && !held.runout && hole.handId === shownHand.handId ? handName([...hole.cards, ...shownHand.board]) : null), [hole, shownHand, held.runout]);
-  const resultText = useMemo(() => (result ? resultLines(result, myResultSeat).join(" ") : ""), [result, myResultSeat]);
+  const resultText = useMemo(() => (feltResult ? resultLines(feltResult, myResultSeat).join(" ") : ""), [feltResult, myResultSeat]);
   const bigBlind = state?.rules.bigBlind;
   const logAmounts = useMemo(() => (bigBlind === undefined ? undefined : { units: settings.units, bigBlind }), [settings.units, bigBlind]);
   const log = useCallback((roomy: boolean) => <ActionLog key={roomy ? "column" : "strip"} tracker={spoken} defaultOpen={roomy && !portrait} amounts={logAmounts} />, [spoken, portrait, logAmounts]);
@@ -834,7 +839,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={feltResult !== null && result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} data-testid={accountStep === null ? undefined : "action-band"}>

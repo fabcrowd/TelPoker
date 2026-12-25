@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import styles from "./Term.module.css";
 import { anchorOf, TERMS, type TermId } from "./terms";
@@ -37,13 +36,16 @@ export function Term({ id, children, hit }: TermProps) {
     <Disclosure
       name={id}
       hit={hit}
+      // The blinds are only amounts on the page: the name says what they are.
+      label={id === "blinds" && typeof children === "string" ? `Blinds ${children}` : undefined}
       body={
         <>
           {TERMS[id]}{" "}
           {/* A new tab: leaving the table page would take a seated player offline. */}
-          <Link href={`/learn#${anchorOf(id)}`} className={styles.more} target="_blank" rel="noopener">
+          {/* A plain anchor: opening a term makes no request (a Next link would prefetch the page). */}
+          <a href={`/learn#${anchorOf(id)}`} className={styles.more} target="_blank" rel="noopener">
             More <span className="sr-only">(opens in a new tab)</span>
-          </Link>
+          </a>
         </>
       }
     >

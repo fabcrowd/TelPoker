@@ -12,5 +12,6 @@
 .help:focus-visible { outline: 2px solid var(--brass-300); outline-offset: 2px; }
 .pop { position: fixed; z-index: 70; left: 8px; top: 8px; width: min(260px, calc(100vw - 16px)); box-sizing: border-box; padding: 10px 12px; border-radius: var(--r-m); background: var(--ink-700); border: 1px solid var(--line-strong); box-shadow: var(--shadow-2); color: var(--text); font-size: 13px; font-weight: 400; font-stretch: 100%; line-height: 1.45; letter-spacing: normal; text-transform: none; text-align: left; white-space: normal; animation: term-in 120ms var(--ease-out); }
 .pop[hidden] { display: none; }
-.more { display: inline-block; padding-block: 12px; margin-block: -12px; color: var(--tel-400); font-weight: 700; }
+.more { display: inline-block; padding: 13px 7px; margin: -13px -7px; color: var(--tel-400); font-weight: 700; }
 @keyframes term-in { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .pop { animation: none; } }

@@ -37,7 +37,9 @@ const NO_LIMIT: Budget = { words: Number.POSITIVE_INFINITY, screens: Number.POSI
  *
  * The budgets are the measured result plus room for about two sentences and a third of a screen, so that a page cannot
  * grow back unnoticed. `/help` is as tall as its 22 question rows of 44 px: one was added on 2026-12-25, which points a first-time visitor to How to play and the practice table, so its phone screens went from 3.0 to 3.1. `/terms` is a tenth of a screen taller than it was because the footer now has link columns. A budget is
- * raised only with a reason written here.
+ * raised only with a reason written here. `/learn` (added 2026-12-25) is the one long page on purpose: it teaches a whole
+ * game to a person who has never played, with a drawing for each step. Measured 839 words, 4.3 screens (phone 7.0); its
+ * budget is that plus the same room as the others.
  */
 /** A page or size that is not listed has no limit. */
 const BUDGETS: Partial<Record<string, Record<SizeName, Budget>>> = {
@@ -45,6 +47,7 @@ const BUDGETS: Partial<Record<string, Record<SizeName, Budget>>> = {
   "/help": { desktop: { words: 235, screens: 2.6 }, phone: { words: 240, screens: 3.1 } },
   "/login": { desktop: { words: 80, screens: 1.4 }, phone: { words: 85, screens: 1.6 } },
   "/leaderboard": { desktop: { words: 250, screens: 2.9 }, phone: { words: 310, screens: 4.1 } },
+  "/learn": { desktop: { words: 870, screens: 4.6 }, phone: { words: 870, screens: 7.3 } },
   "/about": { desktop: { words: 400, screens: 2.9 }, phone: { words: 378, screens: 3.5 } },
   "/terms": { desktop: { words: 275, screens: 2.3 }, phone: { words: 250, screens: 2.9 } },
   [SEEDED_PROFILE]: { desktop: { words: 85, screens: 1.3 }, phone: { words: 85, screens: 2.3 } },

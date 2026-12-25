@@ -24,11 +24,23 @@ function words({ legal, stack, betToMatch, amount, timeLow }: TurnHintProps): st
   // The engine checks on a timeout when that is legal and folds otherwise; the server removes a seat after two such hands in a row.
   if (timeLow) return `If time runs out, you ${legal.check ? "check" : "fold"}. Two timed-out hands in a row remove you from your seat.`;
   const canRaise = legal.raiseMin !== null && legal.raiseMax !== null;
-  if (legal.check) return `Check passes for free.${canRaise ? (isOpenBet(betToMatch) ? " Raise puts more chips in the pot." : " Bet puts chips in the pot.") : ""}`;
+  if (legal.check) return `Check is free: no need to fold.${canRaise ? (isOpenBet(betToMatch) ? " Raise puts more chips in the pot." : " Bet puts chips in the pot.") : ""}`;
   if (legal.call === null) return "Fold gives up this hand.";
   const call = BigInt(legal.call);
   if (call >= stack) return `Call puts in your whole stack, ${amount(call)}. Fold gives up this hand.`;
   return `Call puts in ${amount(call)} to stay in.${canRaise ? " Raise bets more." : ""} Fold gives up this hand.`;
+}
+
+/** The pressed button goes away with the hint. The focus moves to the group of the action buttons, never to a button:
+ *  a held or repeated key on "Hide tips" must not fold or bet. */
+function hideTips(page: Document, onHide: () => void): void {
+  onHide();
+  const actions = page.querySelector<HTMLElement>('[data-testid="action-bar"] .tp-actions');
+  if (!actions) return;
+  actions.setAttribute("role", "group");
+  actions.setAttribute("aria-label", "Your actions");
+  actions.tabIndex = -1;
+  actions.focus();
 }
 
 /** One plain line that says what the buttons do in this spot. */
@@ -36,7 +48,7 @@ export function TurnHint(props: TurnHintProps) {
   const form = props.form ?? "block";
   if (!props.enabled) return null;
   const hide = (
-    <button type="button" className={styles.tipHide} onClick={props.onHide} data-testid="turn-hint-hide">
+    <button type="button" className={styles.tipHide} onClick={(event) => hideTips(event.currentTarget.ownerDocument, props.onHide)} data-testid="turn-hint-hide">
       Hide tips
     </button>
   );
