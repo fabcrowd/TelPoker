@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { lobbyTable } from "../src/lib/lobby/fixtures";
 import { createProfile, freshName, signIn } from "./account";
 
@@ -11,6 +11,9 @@ const PAGES = ["/", "/login", "/leaderboard", "/learn", "/help", "/about", "/ter
 const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const INLAY_PX = 2;
+const ACTIONS_MARGIN_PX = 24;
+const LANDING_ACTION_NAMES = ["Take a seat", "Try a practice hand", "How it works"];
+const TAP_MIN_PX = 44;
 const LOCKUP_MIN_PX = 20;
 const TAB_STOPS = 14;
 const TABLES = [lobbyTable(1, 0, { houseBots: 2, botsMax: 5 }), lobbyTable(2, 3, { botsMax: 0 }), lobbyTable(3, 0, { botsMax: 0 })];
@@ -35,10 +38,33 @@ async function settle(page: Page, path: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
+/** Waits until the hovered action is brass and the others show their at-rest color. The button's background transition is 90 ms, so a screenshot taken at once catches the fade. */
+async function waitForActionColors(page: Page, hovered: string | null, rest: Record<string, string>): Promise<void> {
+  for (const name of LANDING_ACTION_NAMES) {
+    const want = name === hovered ? BRASS : rest[name]!;
+    await expect(page.getByTestId("landing").getByRole("link", { name, exact: true })).toHaveCSS("background-color", want);
+  }
+}
+
+/** Saves the actions row with ACTIONS_MARGIN_PX of margin on each side. The clip is in page coordinates, so a scrolled or long page still captures the row. */
+async function snapActionsRow(page: Page, testInfo: TestInfo, row: Locator, file: string): Promise<string> {
+  const box = await row.boundingBox();
+  expect(box, file).not.toBeNull();
+  const scrollY = await page.evaluate(() => window.scrollY);
+  const path = testInfo.outputPath(file);
+  await page.screenshot({
+    path,
+    fullPage: true,
+    clip: { x: Math.max(0, box!.x - ACTIONS_MARGIN_PX), y: Math.max(0, box!.y + scrollY - ACTIONS_MARGIN_PX), width: box!.width + 2 * ACTIONS_MARGIN_PX, height: box!.height + 2 * ACTIONS_MARGIN_PX },
+  });
+  return path;
+}
+
 test.describe("brass is one button a screen", () => {
   // The one filled brass button of each page, by its words. A page listed with none has no main action of its own.
+  // The landing on / fills only the action the visitor points at or presses, so nothing there is brass at rest.
   const MAIN_ACTION: Record<string, string[]> = {
-    "/": ["Take a seat"],
+    "/": [],
     "/login": ["Sign in with your wallet"],
     "/leaderboard": [],
     "/learn": ["Try a practice hand"],
@@ -58,14 +84,84 @@ test.describe("brass is one button a screen", () => {
     });
   }
 
-  test("a visitor's home page with tables: the landing's action, then the lobby's, a screen apart", async ({ page }) => {
+  test("the landing's three actions: none is brass at rest, and the one picked is the only one", async ({ page }) => {
+    await page.setViewportSize(DESKTOP);
+    await settle(page, "/");
+    const names = ["Take a seat", "Try a practice hand", "How it works"];
+    const link = (name: string) => page.getByTestId("landing").getByRole("link", { name, exact: true });
+    const brass = async () => (await page.evaluate(filledWith, BRASS)).map((button) => button.name);
+
+    for (const name of names) {
+      await link(name).hover();
+      await expect.poll(brass, `${name}: hover`).toEqual([name]);
+    }
+
+    // Pressed and keyboard focus are forced one at a time, so that the pointer's hover cannot stand in for them.
+    await page.mouse.move(0, 0);
+    await expect.poll(brass).toEqual([]);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("DOM.enable");
+    await cdp.send("CSS.enable");
+    const { root } = await cdp.send("DOM.getDocument");
+    const { nodeIds } = await cdp.send("DOM.querySelectorAll", { nodeId: root.nodeId, selector: "[data-testid=landing] a.btn" });
+    expect(nodeIds).toHaveLength(names.length);
+    for (const [i, nodeId] of nodeIds.entries()) {
+      for (const state of ["active", "focus-visible"]) {
+        await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [state] });
+        await expect.poll(brass, `${names[i]}: ${state}`).toEqual([names[i]]);
+        await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
+        await expect.poll(brass).toEqual([]);
+      }
+    }
+  });
+
+  test("the landing's actions row: at rest, and with the first and third action hovered", async ({ page }, testInfo) => {
+    await page.setViewportSize(DESKTOP);
+    await settle(page, "/");
+    const link = (name: string) => page.getByTestId("landing").getByRole("link", { name, exact: true });
+    const row = link(LANDING_ACTION_NAMES[0]!).locator("xpath=..");
+
+    await page.mouse.move(0, 0);
+    const rest: Record<string, string> = {};
+    for (const name of LANDING_ACTION_NAMES) rest[name] = await link(name).evaluate((el) => getComputedStyle(el).backgroundColor);
+    await waitForActionColors(page, null, rest);
+    await snapActionsRow(page, testInfo, row, "actions-rest.png");
+
+    await link(LANDING_ACTION_NAMES[0]!).hover();
+    await waitForActionColors(page, LANDING_ACTION_NAMES[0]!, rest);
+    await snapActionsRow(page, testInfo, row, "actions-hover-1.png");
+
+    await link(LANDING_ACTION_NAMES[2]!).hover();
+    await waitForActionColors(page, LANDING_ACTION_NAMES[2]!, rest);
+    await snapActionsRow(page, testInfo, row, "actions-hover-3.png");
+  });
+
+  for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {
+    test(`the landing's actions at ${width} px: no sideways scroll, each at least ${TAP_MIN_PX} px high, and a rest screenshot`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width, height });
+      await settle(page, "/");
+      const link = (name: string) => page.getByTestId("landing").getByRole("link", { name, exact: true });
+
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow, `${width} px: sideways scroll`).toBeLessThanOrEqual(0);
+      for (const name of LANDING_ACTION_NAMES) {
+        const box = await link(name).boundingBox();
+        expect(box?.height ?? 0, `${width} px: ${name}`).toBeGreaterThanOrEqual(TAP_MIN_PX);
+      }
+
+      await page.mouse.move(0, 0);
+      await snapActionsRow(page, testInfo, link(LANDING_ACTION_NAMES[0]!).locator("xpath=.."), `actions-rest-${width}.png`);
+    });
+  }
+
+  test("a visitor's home page with tables: only the lobby's action is brass, below the first screen", async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     await page.route("**/api/tables", (route) => route.fulfill({ json: { success: true, data: TABLES } }));
     await settle(page, "/");
     await expect(page.getByTestId("lobby-row-2")).toBeVisible();
     const filled = await page.evaluate(filledWith, BRASS);
-    expect(filled.map((button) => button.name)).toEqual(["Take a seat", "Open table"]);
-    expect(filled.filter((button) => button.top < DESKTOP.height).length, JSON.stringify(filled)).toBe(1);
+    expect(filled.map((button) => button.name)).toEqual(["Open table"]);
+    expect(filled.filter((button) => button.top < DESKTOP.height).length, JSON.stringify(filled)).toBe(0);
   });
 
   test("signed in, a lobby with tables: Open table is the one, and the chosen row carries the inlay", async ({ page }) => {
