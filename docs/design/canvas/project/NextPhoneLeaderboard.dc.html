@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Proposed phone leaderboard, signed in</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="next-leaderboard-phone" style="width: 390px; height: 844px; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<div style="height: 26px; flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; background: var(--ink-950); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 650; color: var(--text-2)"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--amber-400)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/></svg>Test network. Chips have no value.</div>
+
+<header style="height: 60px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 12px; background: var(--ink-850); border-bottom: 1px solid var(--line)">
+<a href="NextPhoneLobby.dc.html" class="tp-brand" style="min-height: 44px; gap: 7px; font-size: 16px"><svg viewBox="4 4 56 56" width="28" height="28" aria-hidden="true" focusable="false" style="width: 28px; height: 28px"><path fill="var(--brass-500)" d="M12.26 20.94C9.71 23.81 8 27.18 8 31.5C8 39 12 47 19.5 47C23.9 47 29.4 43.5 32 37.5C34.6 43.5 40.1 47 44.5 47C52 47 56 39 56 31.5C56 27.18 54.29 23.81 51.74 20.94L32 32Z"/><path fill="var(--brass-300)" d="M32 4C28.28 9.89 19.96 13.66 14.16 19.01L32 29L49.84 19.01C44.04 13.66 35.72 9.89 32 4ZM30.7 45.6L33.3 45.6L44 60L20 60Z"/></svg>TelcoinPoker</a>
+<a href="NextPhoneMoney.dc.html" aria-label="Lobby balance 4,200 chips, open Money" style="display: flex; flex-direction: column; align-items: flex-end; justify-content: center; min-height: 44px; text-decoration: none; color: var(--text)"><span class="t-micro" style="font-size: 11px">Balance</span><span class="tp-balance" style="font-size: 18px; line-height: 1.15">4,200<span class="unit" style="font-size: 11px">chips</span></span></a>
+</header>
+
+<main style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px">
+
+<h1 class="t-h2" style="flex: none">Leaderboard</h1>
+
+<div class="tp-seg" role="group" aria-label="Period" style="display: grid; grid-template-columns: repeat(3, 1fr); flex: none"><a href="NextPhoneLeaderboard.dc.html" style="min-height: 44px; justify-content: center">Today</a><a href="NextPhoneLeaderboard.dc.html" class="on" aria-current="true" style="min-height: 44px; justify-content: center">7 days</a><a href="NextPhoneLeaderboard.dc.html" style="min-height: 44px; justify-content: center">All time</a></div>
+
+<div class="tp-seg" role="group" aria-label="Stake" style="display: grid; grid-template-columns: 0.7fr repeat(4, 1fr); flex: none"><a href="NextPhoneLeaderboard.dc.html" class="on" aria-current="true" style="min-height: 44px; padding: 0; justify-content: center">All</a><a href="NextPhoneLeaderboard.dc.html" style="min-height: 44px; padding: 0; justify-content: center">5/10</a><a href="NextPhoneLeaderboard.dc.html" style="min-height: 44px; padding: 0; justify-content: center">10/20</a><a href="NextPhoneLeaderboard.dc.html" style="min-height: 44px; padding: 0; justify-content: center">25/50</a><a href="NextPhoneLeaderboard.dc.html" style="min-height: 44px; padding: 0; justify-content: center">50/100</a></div>
+
+<section class="tp-panel" aria-label="Ranked players" style="overflow: hidden; flex: none">
+<table class="tp-table-data" style="table-layout: fixed">
+<thead><tr><th scope="col" style="width: 58px; padding: 8px 10px; text-align: right">Rank</th><th scope="col" style="padding: 8px 6px">Player</th><th scope="col" style="width: 66px; padding: 8px 6px; text-align: right">Hands</th><th scope="col" style="width: 100px; padding: 8px 10px; text-align: right">Chips</th></tr></thead>
+<tbody>
+<tr><td class="num" style="height: 40px; padding: 0 10px">1</td><td class="strong" style="height: 40px; padding: 0 6px">Okonkwo</td><td class="num" style="height: 40px; padding: 0 6px">1,212</td><td class="num" style="height: 40px; padding: 0 10px">+14,850</td></tr>
+<tr><td class="num" style="height: 40px; padding: 0 10px">2</td><td class="strong" style="height: 40px; padding: 0 6px">Sven</td><td class="num" style="height: 40px; padding: 0 6px">980</td><td class="num" style="height: 40px; padding: 0 10px">+12,400</td></tr>
+<tr><td class="num" style="height: 40px; padding: 0 10px">3</td><td class="strong" style="height: 40px; padding: 0 6px">Mika</td><td class="num" style="height: 40px; padding: 0 6px">1,406</td><td class="num" style="height: 40px; padding: 0 10px">+9,720</td></tr>
+<tr><td class="num" style="height: 40px; padding: 0 10px">4</td><td class="strong" style="height: 40px; padding: 0 6px">Lena_K</td><td class="num" style="height: 40px; padding: 0 6px">655</td><td class="num" style="height: 40px; padding: 0 10px">+8,310</td></tr>
+<tr><td class="num" style="height: 40px; padding: 0 10px">5</td><td class="strong" style="height: 40px; padding: 0 6px">Tomasz</td><td class="num" style="height: 40px; padding: 0 6px">1,730</td><td class="num" style="height: 40px; padding: 0 10px">+7,040</td></tr>
+<tr><td colspan="4" style="height: 28px; text-align: center; color: var(--text-3); font-size: 12px; background: var(--ink-850)">Ranks 6 to 38</td></tr>
+<tr><td class="num" style="height: 40px; padding: 0 10px">39</td><td class="strong" style="height: 40px; padding: 0 6px">Aroha</td><td class="num" style="height: 40px; padding: 0 6px">224</td><td class="num" style="height: 40px; padding: 0 10px">+410</td></tr>
+<tr><td class="num" style="height: 40px; padding: 0 10px">40</td><td class="strong" style="height: 40px; padding: 0 6px">Dmitri_88</td><td class="num" style="height: 40px; padding: 0 6px">318</td><td class="num" style="height: 40px; padding: 0 10px">+365</td></tr>
+<tr aria-current="true"><td class="num" style="height: 48px; padding: 0 10px; background: var(--ink-600); color: var(--text); font-weight: 800; box-shadow: inset 3px 0 0 var(--text)">41</td><td class="strong" style="height: 48px; padding: 0 6px; background: var(--ink-600)"><span style="display: inline-flex; align-items: center; gap: 8px">river_fox<span class="tp-tag" style="background: var(--text); color: var(--ink-900)">You</span></span></td><td class="num" style="height: 48px; padding: 0 6px; background: var(--ink-600); color: var(--text)">186</td><td class="num" style="height: 48px; padding: 0 10px; background: var(--ink-600); color: var(--text)">+340</td></tr>
+<tr><td class="num" style="height: 40px; padding: 0 10px">42</td><td class="strong" style="height: 40px; padding: 0 6px">Camila</td><td class="num" style="height: 40px; padding: 0 6px">97</td><td class="num" style="height: 40px; padding: 0 10px">+295</td></tr>
+<tr><td class="num" style="height: 40px; padding: 0 10px">43</td><td class="strong" style="height: 40px; padding: 0 6px">Priya</td><td class="num" style="height: 40px; padding: 0 6px">260</td><td class="num" style="height: 40px; padding: 0 10px">+240</td></tr>
+</tbody>
+</table>
+</section>
+
+<p class="t-small c-3" style="flex: none">Net result in test chips from settled hands. Bots are not ranked. Sample data.</p>
+
+</main>
+
+<nav aria-label="Main" style="height: 62px; flex: none; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--ink-850); border-top: 1px solid var(--line)">
+<a href="NextPhoneLobby.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; color: var(--text-2); font-size: 12px; font-weight: 650; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="12" rx="10" ry="6.5"/><ellipse cx="12" cy="12" rx="5.5" ry="2.5"/></svg>Tables</a>
+<a href="#" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; color: var(--text-2); font-size: 12px; font-weight: 650; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="11" height="15" rx="2"/><path d="m16 5 4 1.2a2 2 0 0 1 1.300 2.500L18.500 18"/></svg>Practice</a>
+<a href="NextPhoneLeaderboard.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; color: var(--text); background: var(--ink-700); box-shadow: inset 0 3px 0 var(--text); font-size: 12px; font-weight: 750; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V11"/><path d="M12 21V4"/><path d="M19 21v-7"/></svg>Leaderboard</a>
+<a href="NextPhoneMoney.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; color: var(--text-2); font-size: 12px; font-weight: 650; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Account</a>
+</nav>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Phone limits (proposed)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="next-limits-phone" style="width: 390px; height: 844px; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<div style="height: 22px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 650; color: #f2c14e; background: #161e23; border-bottom: 1px solid #2a363d">Test network. Chips have no value.</div>
+
+<header style="height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; background: #0f1518">
+<a href="NextPhoneMoney.dc.html" class="tp-brand" style="min-height: 44px; font-size: 17px; gap: 8px"><svg viewBox="4 4 56 56" width="28" height="28" aria-hidden="true" focusable="false" style="width: 28px; height: 28px"><path fill="var(--brass-500)" d="M12.26 20.94C9.71 23.81 8 27.18 8 31.5C8 39 12 47 19.5 47C23.9 47 29.4 43.5 32 37.5C34.6 43.5 40.1 47 44.5 47C52 47 56 39 56 31.5C56 27.18 54.29 23.81 51.74 20.94L32 32Z"/><path fill="var(--brass-300)" d="M32 4C28.28 9.89 19.96 13.66 14.16 19.01L32 29L49.84 19.01C44.04 13.66 35.72 9.89 32 4ZM30.7 45.6L33.3 45.6L44 60L20 60Z"/></svg>TelcoinPoker</a>
+<div style="display: flex; flex-direction: column; align-items: flex-end"><span class="t-micro" style="font-size: 11px">Lobby balance</span><span class="tp-balance" style="font-size: 18px; line-height: 1.15">4,200<span class="unit" style="font-size: 11px">CHIPS</span></span></div>
+</header>
+
+<nav aria-label="Account" style="height: 50px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 8px; background: #0f1518; border-bottom: 1px solid #2a363d; overflow-x: auto">
+<a href="Profile.dc.html" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 11px; border-radius: 10px; border: 1px solid #2a363d; color: #b9c5cc; font-size: 13px; font-weight: 650; text-decoration: none; white-space: nowrap">Profile</a>
+<a href="NextPhoneMoney.dc.html" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 11px; border-radius: 10px; border: 1px solid #2a363d; color: #b9c5cc; font-size: 13px; font-weight: 650; text-decoration: none; white-space: nowrap">Money</a>
+<a href="HandHistory.dc.html" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 11px; border-radius: 10px; border: 1px solid #2a363d; color: #b9c5cc; font-size: 13px; font-weight: 650; text-decoration: none; white-space: nowrap">My hands</a>
+<a href="NextPhoneLimits.dc.html" aria-current="page" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 11px; border-radius: 10px; border: 1px solid #b9c5cc; background: #232e35; color: #f2f5f7; font-size: 13px; font-weight: 750; text-decoration: none; white-space: nowrap">Limits</a>
+<a href="Settings.dc.html" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 11px; border-radius: 10px; border: 1px solid #2a363d; color: #b9c5cc; font-size: 13px; font-weight: 650; text-decoration: none; white-space: nowrap">Settings</a>
+</nav>
+
+<main style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 0; background: radial-gradient(ellipse 120% 50% at 50% 0%, #18232a 0%, #0b0f12 70%)">
+
+<section class="tp-panel" aria-labelledby="h-dep" style="flex: none; padding: 10px; display: flex; flex-direction: column; gap: 6px">
+<h2 class="t-h3" id="h-dep">Deposit limit, chips</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<label class="tp-field" for="d-day" style="font-size: 12px; gap: 3px">Per day<input id="d-day" class="tp-input" type="text" inputmode="numeric" value="5,000" style="width: 100%; min-width: 0; padding: 0 8px"></label>
+<div class="tp-meter tel" role="img" aria-label="2,000 of 5,000 used today"><i style="width: 40%"></i></div>
+<span class="c-2" style="font-size: 11px">2,000 used today</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<label class="tp-field" for="d-week" style="font-size: 12px; gap: 3px">Per week<input id="d-week" class="tp-input" type="text" inputmode="numeric" value="20,000" style="width: 100%; min-width: 0; padding: 0 8px"></label>
+<div class="tp-meter tel" role="img" aria-label="3,400 of 20,000 used this week"><i style="width: 17%"></i></div>
+<span class="c-2" style="font-size: 11px">3,400 used</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<label class="tp-field" for="d-month" style="font-size: 12px; gap: 3px">Per month<input id="d-month" class="tp-input" type="text" inputmode="numeric" value="" placeholder="No limit" style="width: 100%; min-width: 0; padding: 0 8px"></label>
+<div class="tp-meter tel" role="img" aria-label="No monthly limit set"><i style="width: 0%"></i></div>
+<span class="c-2" style="font-size: 11px">9,100 used</span>
+</div>
+</div>
+<p class="c-2" style="font-size: 12px; line-height: 1.4">A lower limit applies at once. A higher limit starts after 24 hours and a second confirmation.</p>
+<button type="button" class="tp-btn">Save deposit limits</button>
+</section>
+
+<section class="tp-panel" aria-labelledby="h-rem" style="flex: none; padding: 10px; display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px">
+<h2 class="t-h3" id="h-rem">Session reminder</h2>
+<span class="c-2" style="font-size: 12px">Played today: <b style="color: #f2f5f7">1 h 12 min</b></span>
+</div>
+<fieldset style="border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: 0.8fr 1fr 1fr 1fr; gap: 6px; font-size: 13px">
+<legend style="position: absolute; width: 1px; height: 1px; overflow: hidden">Remind me every</legend>
+<label class="tp-well" style="display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 8px"><input type="radio" name="rem" value="0" style="accent-color: #4cc2ff; width: 16px; height: 16px; margin: 0">Off</label>
+<label class="tp-well" style="display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 8px"><input type="radio" name="rem" value="30" style="accent-color: #4cc2ff; width: 16px; height: 16px; margin: 0">30 min</label>
+<label class="tp-well" style="display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 8px; border-color: #4cc2ff"><input type="radio" name="rem" value="60" checked style="accent-color: #4cc2ff; width: 16px; height: 16px; margin: 0">60 min</label>
+<label class="tp-well" style="display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 8px"><input type="radio" name="rem" value="90" style="accent-color: #4cc2ff; width: 16px; height: 16px; margin: 0">90 min</label>
+</fieldset>
+</section>
+
+<section class="tp-panel" aria-labelledby="h-break" style="flex: none; padding: 10px; display: flex; flex-direction: column; gap: 6px">
+<h2 class="t-h3" id="h-break">Take a break</h2>
+<p class="c-2" style="font-size: 12px; line-height: 1.4">During a break you can still leave a table and withdraw.</p>
+<fieldset style="border: 0; margin: 0; padding: 0; min-width: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 13px">
+<legend style="position: absolute; width: 1px; height: 1px; overflow: hidden">How long</legend>
+<label class="tp-well" style="display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; border-color: #4cc2ff"><input type="radio" name="brk" value="1" checked style="accent-color: #4cc2ff; width: 16px; height: 16px; margin: 0">24 hours</label>
+<label class="tp-well" style="display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px"><input type="radio" name="brk" value="7" style="accent-color: #4cc2ff; width: 16px; height: 16px; margin: 0">7 days</label>
+<label class="tp-well" style="display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px"><input type="radio" name="brk" value="30" style="accent-color: #4cc2ff; width: 16px; height: 16px; margin: 0">30 days</label>
+<label class="tp-well" style="display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 10px; line-height: 1.25"><input type="radio" name="brk" value="close" style="accent-color: #4cc2ff; width: 16px; height: 16px; margin: 0; flex: none">Close my account to play</label>
+</fieldset>
+<button type="button" class="tp-btn danger">Start a 24 hour break</button>
+</section>
+
+<div style="flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px">
+<span class="c-2" style="font-size: 13px">Help for problem gambling exists.</span>
+<a href="NextPhoneLimits.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; font-size: 13px; font-weight: 700; white-space: nowrap">Get help</a>
+</div>
+<p class="c-3" style="flex: none; font-size: 11px; line-height: 1.4; margin-top: -6px">On the test network these controls are shown for review, and the contracts do not yet enforce limits.</p>
+
+</main>
+
+<nav aria-label="Main" style="height: 62px; flex: none; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--ink-850); border-top: 1px solid var(--line)">
+<a href="NextPhoneLobby.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; color: var(--text-2); font-size: 12px; font-weight: 650; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="12" rx="10" ry="6.5"/><ellipse cx="12" cy="12" rx="5.5" ry="2.5"/></svg>Tables</a>
+<a href="#" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; color: var(--text-2); font-size: 12px; font-weight: 650; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="11" height="15" rx="2"/><path d="m16 5 4 1.2a2 2 0 0 1 1.300 2.500L18.500 18"/></svg>Practice</a>
+<a href="NextPhoneLeaderboard.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; color: var(--text-2); font-size: 12px; font-weight: 650; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V11"/><path d="M12 21V4"/><path d="M19 21v-7"/></svg>Leaderboard</a>
+<a href="NextPhoneMoney.dc.html" aria-current="page" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; color: var(--text); background: var(--ink-700); box-shadow: inset 0 3px 0 var(--text); font-size: 12px; font-weight: 750; text-decoration: none"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>Account</a>
+</nav>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Limits (proposed)</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="next-limits-desktop" style="width: 1440px; height: 900px; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<div style="height: 28px; flex: none; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 650; color: #f2c14e; background: #161e23; border-bottom: 1px solid #2a363d">Test network. Chips have no value.</div>
+
+<header style="height: 64px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 24px; background: var(--ink-850); border-bottom: 1px solid var(--line)">
+<div style="display: flex; align-items: center; gap: 24px">
+<a href="NextLobby.dc.html" class="tp-brand"><svg viewBox="4 4 56 56" width="28" height="28" aria-hidden="true" focusable="false" style="width: 28px; height: 28px"><path fill="var(--brass-500)" d="M12.26 20.94C9.71 23.81 8 27.18 8 31.5C8 39 12 47 19.5 47C23.9 47 29.4 43.5 32 37.5C34.6 43.5 40.1 47 44.5 47C52 47 56 39 56 31.5C56 27.18 54.29 23.81 51.74 20.94L32 32Z"/><path fill="var(--brass-300)" d="M32 4C28.28 9.89 19.96 13.66 14.16 19.01L32 29L49.84 19.01C44.04 13.66 35.72 9.89 32 4ZM30.7 45.6L33.3 45.6L44 60L20 60Z"/></svg>TelcoinPoker</a>
+<nav class="tp-nav" aria-label="Main">
+<a href="NextLobby.dc.html">Cash games</a><a href="#">Practice</a><a href="NextLeaderboard.dc.html">Leaderboard</a>
+</nav>
+</div>
+<div style="display: flex; align-items: center; gap: 20px">
+<nav aria-label="Your account, river_fox" style="display: flex; align-items: center; gap: 2px; padding: 2px 4px 2px 12px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--ink-800)">
+<span style="display: inline-flex; align-items: center; gap: 8px; margin-right: 6px; font-size: 14px; font-weight: 700"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>river_fox</span>
+<span class="tp-nav"><a href="HandHistory.dc.html">My hands</a><a href="NextMoney.dc.html">Money</a><a href="NextLimits.dc.html" class="on" aria-current="page">Limits</a></span>
+</nav>
+<div style="display: flex; flex-direction: column; align-items: flex-end"><span class="t-micro">Lobby balance</span><span class="tp-balance" style="font-size: 20px; line-height: 1.2">4,200<span class="unit">chips</span></span></div>
+</div>
+</header>
+
+<div style="flex: 1; min-height: 0; display: flex; background: radial-gradient(ellipse 120% 60% at 50% 0%, #18232a 0%, #0b0f12 70%)">
+
+<nav aria-label="Account" style="width: 220px; flex: none; display: flex; flex-direction: column; gap: 4px; padding: 24px 12px; background: #0f1518; border-right: 1px solid #2a363d">
+<a href="Profile.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; color: #b9c5cc; font-weight: 650; text-decoration: none">Profile</a>
+<a href="NextMoney.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; color: #b9c5cc; font-weight: 650; text-decoration: none">Money</a>
+<a href="HandHistory.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; color: #b9c5cc; font-weight: 650; text-decoration: none">My hands</a>
+<a href="NextLimits.dc.html" aria-current="page" style="display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; background: #232e35; color: #f2f5f7; font-weight: 750; text-decoration: none">Limits</a>
+<a href="Settings.dc.html" style="display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; color: #b9c5cc; font-weight: 650; text-decoration: none">Settings</a>
+</nav>
+
+<main style="flex: 1; min-width: 0; padding: 20px 32px; display: flex; flex-direction: column; gap: 16px">
+
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 class="t-h1">Limits</h1>
+<p class="c-3 t-small">On the test network these controls are shown for review, and the contracts do not yet enforce limits.</p>
+</div>
+
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 16px; align-items: start">
+
+<div style="display: flex; flex-direction: column; gap: 16px">
+<section class="tp-panel" aria-labelledby="h-dep" style="padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<h2 class="t-h2" id="h-dep">Deposit limit</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label class="tp-field" for="d-day">Per day, chips<input id="d-day" class="tp-input" type="text" inputmode="numeric" value="5,000"></label>
+<div class="tp-meter tel" role="img" aria-label="2,000 of 5,000 used today"><i style="width: 40%"></i></div>
+<span class="t-small c-2">2,000 used today</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label class="tp-field" for="d-week">Per week, chips<input id="d-week" class="tp-input" type="text" inputmode="numeric" value="20,000"></label>
+<div class="tp-meter tel" role="img" aria-label="3,400 of 20,000 used this week"><i style="width: 17%"></i></div>
+<span class="t-small c-2">3,400 used this week</span>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label class="tp-field" for="d-month">Per month, chips<input id="d-month" class="tp-input" type="text" inputmode="numeric" value="" placeholder="No limit set"></label>
+<div class="tp-meter tel" role="img" aria-label="No monthly limit set"><i style="width: 0%"></i></div>
+<span class="t-small c-2">9,100 used this month</span>
+</div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 20px">
+<p class="t-small c-2">A lower limit applies at once. A higher limit starts after 24 hours and a second confirmation.</p>
+<button type="button" class="tp-btn" style="flex: none">Save deposit limits</button>
+</div>
+</section>
+
+<section class="tp-panel" aria-labelledby="h-rem" style="padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 12px">
+<h2 class="t-h2" id="h-rem">Session reminder</h2>
+<span class="t-small c-2">Time played today: <b style="color: #f2f5f7">1 h 12 min</b></span>
+</div>
+<fieldset style="border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px">
+<legend class="t-small c-2" style="padding: 0; margin-bottom: 8px">Remind me how long I have played, every</legend>
+<label class="tp-well" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px"><input type="radio" name="rem" value="0" style="accent-color: #4cc2ff; width: 18px; height: 18px">Off</label>
+<label class="tp-well" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px"><input type="radio" name="rem" value="30" style="accent-color: #4cc2ff; width: 18px; height: 18px">30 minutes</label>
+<label class="tp-well" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border-color: #4cc2ff"><input type="radio" name="rem" value="60" checked style="accent-color: #4cc2ff; width: 18px; height: 18px">60 minutes</label>
+<label class="tp-well" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px"><input type="radio" name="rem" value="90" style="accent-color: #4cc2ff; width: 18px; height: 18px">90 minutes</label>
+</fieldset>
+</section>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 16px">
+<section class="tp-panel" aria-labelledby="h-break" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<h2 class="t-h2" id="h-break">Take a break</h2>
+<p class="t-small c-2">During a break you can still leave a table and withdraw. <a href="NextMoney.dc.html" style="display: inline-flex; align-items: center; min-height: 32px">Withdraw</a></p>
+<fieldset style="border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+<legend style="position: absolute; width: 1px; height: 1px; overflow: hidden">How long</legend>
+<label class="tp-well" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px; border-color: #4cc2ff"><input type="radio" name="brk" value="1" checked style="accent-color: #4cc2ff; width: 18px; height: 18px">24 hours</label>
+<label class="tp-well" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px"><input type="radio" name="brk" value="7" style="accent-color: #4cc2ff; width: 18px; height: 18px">7 days</label>
+<label class="tp-well" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px"><input type="radio" name="brk" value="30" style="accent-color: #4cc2ff; width: 18px; height: 18px">30 days</label>
+<label class="tp-well" style="display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 14px"><input type="radio" name="brk" value="close" style="accent-color: #4cc2ff; width: 18px; height: 18px">Close my account to play</label>
+</fieldset>
+<button type="button" class="tp-btn danger big">Start a 24 hour break</button>
+</section>
+
+<div class="tp-well" style="display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 18px">
+<span class="t-small c-2">Help for problem gambling exists.</span>
+<a href="NextLimits.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; font-weight: 700; white-space: nowrap">Get help</a>
+</div>
+</div>
+
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

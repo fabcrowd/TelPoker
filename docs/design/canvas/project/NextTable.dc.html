@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Proposed table, your turn</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="next-table-turn" style="width: 1440px; height: 900px; position: relative; overflow: hidden">
+
+<div style="position: absolute; left: 0; top: 0; width: 1440px; height: 24px; display: flex; align-items: center; justify-content: center; background: #1a2329; border-bottom: 1px solid #2a363d; font-size: 12px; font-weight: 700; color: #f2c14e">Test network. Chips have no value.</div>
+
+<header style="position: absolute; left: 0; top: 24px; width: 1440px; height: 60px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 20px; background: #0f1518; border-bottom: 1px solid #2a363d">
+<div style="display: flex; align-items: center; gap: 20px">
+<a href="NextLobby.dc.html" class="tp-brand"><svg viewBox="4 4 56 56" width="28" height="28" aria-hidden="true" focusable="false"><path fill="var(--brass-500)" d="M12.26 20.94C9.71 23.81 8 27.18 8 31.5C8 39 12 47 19.5 47C23.9 47 29.4 43.5 32 37.5C34.6 43.5 40.1 47 44.5 47C52 47 56 39 56 31.5C56 27.18 54.29 23.81 51.74 20.94L32 32Z"/><path fill="var(--brass-300)" d="M32 4C28.28 9.89 19.96 13.66 14.16 19.01L32 29L49.84 19.01C44.04 13.66 35.72 9.89 32 4ZM30.7 45.6L33.3 45.6L44 60L20 60Z"/></svg>TelcoinPoker</a>
+<div style="padding-left: 20px; border-left: 1px solid #2a363d">
+<div style="font-size: 17px; font-weight: 750; font-stretch: 108%; line-height: 1.25">Table 3, 10/20 chips</div>
+<div class="t-small c-2">No-limit hold'em · 6 seats · Sample data</div>
+</div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px">
+<div style="display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; margin-right: 8px">
+<span class="t-micro">Lobby balance</span>
+<span class="tp-balance" style="font-size: 20px">4,200<span class="unit">chips</span></span>
+</div>
+<a href="NextLimits.dc.html" class="tp-btn quiet">Limits and time-out</a>
+<button class="tp-btn">Cash out</button>
+<button class="tp-btn">Leave table</button>
+</div>
+</header>
+
+<main class="tp-room" style="position: absolute; left: 0; top: 84px; width: 1100px; height: 576px">
+
+<div class="tp-table-wrap flat" style="left: 118px; top: 52px; width: 864px; height: 440px">
+<div class="tp-table-plane">
+<div class="tp-rail"></div>
+<div class="tp-inlay"></div>
+<div class="tp-felt"><div class="tp-betline"></div></div>
+</div>
+</div>
+
+<!-- Top seat, house bot -->
+<div style="position: absolute; left: 468px; top: 14px; width: 164px; height: 66px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0b0f12; border: 1px solid #3a4952; border-radius: 10px">
+<div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 15px; font-weight: 700">Juniper</span><span style="font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 4px; border: 1px solid #b9c5cc; color: #f2f5f7">BOT</span></div>
+<div class="t-num" style="font-size: 22px; line-height: 1.2">2,410</div>
+</div>
+<div style="position: absolute; left: 640px; top: 30px; display: flex; gap: 3px; --card-w: 26px" role="img" aria-label="Juniper holds two cards"><div class="tp-card back"></div><div class="tp-card back"></div></div>
+
+<!-- Upper left, folded -->
+<div style="position: absolute; left: 40px; top: 112px; width: 164px; height: 82px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0b0f12; border: 1px solid #2a363d; border-radius: 10px">
+<span style="font-size: 15px; font-weight: 700">Okonkwo</span>
+<div class="t-num" style="font-size: 22px; line-height: 1.2">1,620</div>
+<span class="t-small c-3">Folded</span>
+</div>
+
+<!-- Upper right, house bot, dealer -->
+<div style="position: absolute; left: 896px; top: 112px; width: 164px; height: 82px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0b0f12; border: 1px solid #3a4952; border-radius: 10px">
+<div style="display: flex; align-items: center; gap: 8px"><span style="font-size: 15px; font-weight: 700">Birch</span><span style="font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 4px; border: 1px solid #b9c5cc; color: #f2f5f7">BOT</span></div>
+<div class="t-num" style="font-size: 22px; line-height: 1.2">2,000</div>
+<span class="t-small c-2">Waiting</span>
+</div>
+<div style="position: absolute; left: 948px; top: 202px; display: flex; gap: 3px; --card-w: 26px" role="img" aria-label="Birch holds two cards"><div class="tp-card back"></div><div class="tp-card back"></div></div>
+<span class="tp-dealer" style="position: absolute; left: 858px; top: 140px" role="img" aria-label="Dealer button, Birch">D</span>
+
+<!-- Lower left, empty -->
+<a href="TableBuyIn.dc.html" style="position: absolute; left: 40px; top: 380px; width: 164px; height: 66px; display: flex; align-items: center; justify-content: center; border: 1.5px dashed #8d9ca6; border-radius: 10px; background: #0b0f12; color: #b9c5cc; font-weight: 700; text-decoration: none">Open seat</a>
+
+<!-- Lower right, bettor -->
+<div style="position: absolute; left: 896px; top: 380px; width: 164px; height: 82px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: #0b0f12; border: 1px solid #3a4952; border-radius: 10px">
+<span style="font-size: 15px; font-weight: 700">Mika</span>
+<div class="t-num" style="font-size: 22px; line-height: 1.2">1,460</div>
+<span class="t-small c-2">Bet</span>
+</div>
+<div style="position: absolute; left: 832px; top: 346px; display: flex; gap: 3px; --card-w: 26px" role="img" aria-label="Mika holds two cards"><div class="tp-card back"></div><div class="tp-card back"></div></div>
+<div class="tp-bet" style="position: absolute; left: 776px; top: 300px"><span class="tp-chipstack"><i class="tp-chip v25"></i><i class="tp-chip v5"></i><i class="tp-chip v5"></i></span><span class="amt" style="font-size: 17px">40</span></div>
+
+<!-- Pot -->
+<div style="position: absolute; left: 450px; top: 98px; width: 200px; display: flex; flex-direction: column; align-items: center">
+<span style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #f2f5f7">Pot</span>
+<span class="t-num" style="font-size: 40px; line-height: 1">140</span>
+</div>
+
+<!-- Board -->
+<div style="position: absolute; left: 340px; top: 168px; width: 420px; display: flex; justify-content: center; gap: 8px; --card-w: 76px" role="group" aria-label="Board">
+<div class="tp-card s" role="img" aria-label="King of spades"><span class="rk">K</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z"/></svg></div>
+<div class="tp-card h" role="img" aria-label="Nine of hearts"><span class="rk">9</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21.5C12 21.5 2.5 14.6 2.5 8.6 2.5 5.5 4.9 3.2 7.8 3.2c1.7 0 3.2.8 4.2 2.2 1-1.4 2.5-2.2 4.2-2.2 2.9 0 5.3 2.3 5.3 5.4 0 6-9.5 12.9-9.5 12.9z"/></svg></div>
+<div class="tp-card c" role="img" aria-label="Four of clubs"><span class="rk">4</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/></svg></div>
+<div class="tp-card slot"></div>
+<div class="tp-card slot"></div>
+</div>
+
+<a href="TableChain.dc.html" style="position: absolute; left: 400px; top: 282px; width: 300px; min-height: 24px; text-align: center; font-size: 13px; text-decoration: underline">Hand 1,204 recorded on chain</a>
+
+<!-- Hero hole cards -->
+<div style="position: absolute; left: 450px; top: 312px; width: 200px; display: flex; justify-content: center; gap: 8px; --card-w: 96px" role="group" aria-label="Your cards">
+<div class="tp-card d" role="img" aria-label="King of diamonds"><span class="rk">K</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.8 20 12 12 22.2 4 12z"/></svg></div>
+<div class="tp-card c" role="img" aria-label="Queen of clubs"><span class="rk">Q</span><svg class="st" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/></svg><svg class="pip" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2a4.4 4.4 0 0 1 3.6 6.9 4.4 4.4 0 1 1-2.5 7.4L14.4 22H9.6l1.3-5.5a4.4 4.4 0 1 1-2.5-7.4A4.4 4.4 0 0 1 12 2.2z"/></svg></div>
+</div>
+
+<!-- Hero seat -->
+<div style="position: absolute; left: 405px; top: 494px; width: 290px; height: 70px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; background: #0b0f12; border: 2px solid #e9b44c; border-radius: 12px">
+<div>
+<div style="font-size: 15px; font-weight: 700">river_fox <span class="c-2">· you</span></div>
+<div class="t-num" style="font-size: 26px; line-height: 1.15">1,840</div>
+</div>
+<div style="text-align: right">
+<div style="font-size: 13px; font-weight: 700; color: #f6d48a">Your turn</div>
+<div style="font-size: 16px; font-weight: 750">Pair of kings</div>
+</div>
+</div>
+</main>
+
+<!-- Action area: fixed positions -->
+<section aria-label="Your action" style="position: absolute; left: 0; top: 660px; width: 1100px; height: 240px; background: #0f1518; border-top: 1px solid #2a363d">
+<div style="position: absolute; left: 0; top: -1px; width: 1100px; height: 4px; background: #232e35"><div style="width: 70%; height: 4px; background: #e9b44c" role="img" aria-label="Time left to act"></div></div>
+
+<div style="position: absolute; left: 20px; top: 14px; width: 1060px; display: flex; align-items: center; justify-content: space-between">
+<div style="display: flex; align-items: center; gap: 8px">
+<span class="t-micro" style="margin-right: 4px">Before your turn</span>
+<label class="tp-preact" style="min-height: 36px"><span class="box"></span>Check/Fold</label>
+<label class="tp-preact" style="min-height: 36px"><span class="box"></span>Call any</label>
+</div>
+<div style="display: flex; align-items: baseline; gap: 16px"><span class="t-small c-2">40 to call · pot 140</span><span class="t-num" style="font-size: 18px; color: #f6d48a">14 s left</span></div>
+</div>
+
+<div style="position: absolute; left: 20px; top: 68px; width: 1060px; height: 44px; display: flex; align-items: center; gap: 8px">
+<button class="tp-preset" style="width: 68px">1/3</button>
+<button class="tp-preset" style="width: 68px">1/2</button>
+<button class="tp-preset" style="width: 68px">2/3</button>
+<button class="tp-preset" style="width: 68px">Pot</button>
+<button class="tp-preset" style="width: 76px">All-in</button>
+<button class="tp-iconbtn" aria-label="20 chips less" style="margin-left: 16px; font-size: 22px; flex: none">−</button>
+<label for="amt-d" class="t-small c-2">Raise to</label>
+<input id="amt-d" class="tp-input t-num" value="80" style="width: 104px; flex: none; text-align: right; font-size: 18px">
+<button class="tp-iconbtn" aria-label="20 chips more" style="font-size: 22px; flex: none">+</button>
+<div class="tp-slider" role="slider" aria-label="Raise size" aria-valuemin="80" aria-valuemax="1840" aria-valuenow="80" tabindex="0" style="flex: 1 1 0; margin-left: 24px; margin-right: 13px"><div class="trk" style="height: 4px"><div class="fill" style="width: 0%; background: #b9c5cc"></div></div><div class="thumb" style="left: 0%; width: 20px; height: 20px; margin: -10px 0 0 -10px; background: #f2f5f7"></div></div>
+</div>
+
+<div class="tp-actions" style="position: absolute; left: 20px; top: 138px; width: 1060px; gap: 16px">
+<button class="tp-action fold" style="min-height: 72px; font-size: 20px; text-transform: none">Fold</button>
+<button class="tp-action fold" style="min-height: 72px; font-size: 20px; text-transform: none">Call 40</button>
+<button class="tp-action raise" style="min-height: 72px; font-size: 20px; text-transform: none">Raise to 80</button>
+</div>
+</section>
+
+<!-- Right panel -->
+<aside aria-label="Table panel" style="position: absolute; left: 1100px; top: 84px; width: 340px; height: 816px; background: #12181c; border-left: 1px solid #2a363d; display: flex; flex-direction: column">
+<div role="tablist" style="display: flex; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #2a363d">
+<button role="tab" aria-selected="true" class="tp-btn" style="flex: 1; padding: 0; background: #232e35">Chat</button>
+<button role="tab" aria-selected="false" class="tp-btn quiet" style="flex: 1; padding: 0">Hand log</button>
+<button role="tab" aria-selected="false" class="tp-btn quiet" style="flex: 1; padding: 0">Votes</button>
+</div>
+<div role="tabpanel" style="flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; padding: 16px; font-size: 14px">
+<div><div style="font-weight: 700">Okonkwo</div><div class="c-2">good evening all</div></div>
+<div><div style="font-weight: 700">Mika</div><div class="c-2">hi, nice flop on that last one</div></div>
+<div><div style="font-weight: 700">river_fox</div><div class="c-2">thanks, I got lucky</div></div>
+<div><div style="font-weight: 700">Okonkwo</div><div class="c-2">one more round for me, then dinner</div></div>
+<div class="t-small c-3">House bots are labeled BOT and do not chat.</div>
+</div>
+<div style="display: flex; gap: 8px; align-items: flex-end; padding: 12px; border-top: 1px solid #2a363d">
+<label for="chat-d" class="tp-field" style="flex: 1">Message<input id="chat-d" class="tp-input" placeholder="Say something" style="width: 100%"></label>
+<button class="tp-btn">Send</button>
+</div>
+</aside>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
