@@ -1,8 +1,19 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { GROUND_COLOR, OG_IMAGE, siteMetadata } from "../lib/site";
+import { USERNAME_MAX_LENGTH } from "@telcoinpoker/shared";
+import { GROUND_COLOR, INDEXED_PATHS, OG_IMAGE, PAGE_DESCRIPTIONS, playerDescription, PRACTICE_DESCRIPTION, PRACTICE_TITLE, siteMetadata, tableDescription } from "../lib/site";
+import { metadata as about } from "./about/page";
 import { MARK_LIGHT, MARK_SHADE } from "./BrandMark";
+import { metadata as help } from "./help/page";
+import { metadata as leaderboard } from "./leaderboard/page";
+import { metadata as learn } from "./learn/page";
+import { metadata as login } from "./login/page";
+import { metadata as notFound } from "./not-found";
+import { metadata as home } from "./page";
+import { generateMetadata as playerMetadata } from "./players/[username]/page";
+import { generateMetadata as tableMetadata } from "./table/[id]/page";
+import { metadata as terms } from "./terms/page";
 import manifest from "./manifest";
 import robots from "./robots";
 import sitemap from "./sitemap";
@@ -41,11 +52,61 @@ describe("site metadata", () => {
   });
 });
 
+describe("the description of each page", () => {
+  const PINNED = {
+    home: "No-limit hold'em on Telcoin's Adiri test network. Play with free chips that have no value. Blinds, bets, deals and results are transactions on chain.",
+    leaderboard: "Player rankings on the TelcoinPoker test network by winnings, big blinds per 100 hands and hands played. Chips are free and have no value.",
+    help: "Check your wallet, network and balances, and read the common questions about playing on TelcoinPoker's test network.",
+    learn: "No-limit hold'em in two minutes: how a hand goes, your moves, which hand wins, and the words you will meet at the table.",
+    about: "What TelcoinPoker is, how a hand works on chain, what chips on the test network are, and what you have to trust the operator with.",
+    terms: "The terms for using the TelcoinPoker testnet: test tokens only, no warranty, public hand data, and balances that can be lost.",
+    login: "Sign in to TelcoinPoker with your wallet to get a seat on the test network. One signature opens your account, with no password and no transaction.",
+    notFound: "There is no page at this address. TelcoinPoker is a no-limit hold'em room on the Adiri test network, played with free chips that have no value.",
+  };
+  const TABLE = "Table 2 on TelcoinPoker: no-limit hold'em on the Adiri test network. Watch the hand in play, or sit down with free chips that have no value.";
+  const playerText = (name: string): string =>
+    `${name}'s profile on TelcoinPoker: hands played and results at no-limit hold'em on the Adiri test network, where chips have no value.`;
+  const PRACTICE = "Practice no-limit hold'em against computer players with no wallet and nothing at stake. A way to learn the game before you sit at a table.";
+
+  const fits = (text: string): void => {
+    expect(text.length, text).toBeGreaterThanOrEqual(110);
+    expect(text.length, text).toBeLessThanOrEqual(160);
+    expect(text).not.toMatch(/real money|provably|win cash|trustless|licen[cs]e/i);
+  };
+
+  it("is pinned, its own, and 110 to 160 characters long", () => {
+    expect(PAGE_DESCRIPTIONS).toEqual(PINNED);
+    expect(PRACTICE_TITLE).toBe("Practice table");
+    expect(PRACTICE_DESCRIPTION).toBe(PRACTICE);
+    expect(tableDescription("2")).toBe(TABLE);
+    expect(playerDescription("river_rat")).toBe(playerText("river_rat"));
+    const all = [...Object.values(PAGE_DESCRIPTIONS), PRACTICE_DESCRIPTION, TABLE, playerDescription("river_rat")];
+    all.forEach(fits);
+    expect(new Set(all).size).toBe(all.length);
+    // The longest table id the route takes, and the shortest and longest username.
+    fits(tableDescription("123456789"));
+    fits(playerDescription("abc"));
+    fits(playerDescription("a".repeat(USERNAME_MAX_LENGTH)));
+  });
+
+  it("is what each page's metadata carries", async () => {
+    const pages = { home, leaderboard, help, learn, about, terms, login, notFound };
+    for (const [name, meta] of Object.entries(pages)) expect(meta.description, name).toBe(PINNED[name as keyof typeof PINNED]);
+    expect(await tableMetadata({ params: Promise.resolve({ id: "2" }) })).toEqual({ title: "Table 2", description: TABLE });
+    expect(await tableMetadata({ params: Promise.resolve({ id: "0" }) })).toEqual({});
+    expect(await playerMetadata({ params: Promise.resolve({ username: "river_rat" }) })).toEqual({ title: "river_rat", description: playerText("river_rat") });
+  });
+
+  it("is listed for the indexed pages, the practice table among them", () => {
+    expect(INDEXED_PATHS).toEqual(["/", "/leaderboard", "/help", "/learn", "/practice", "/about", "/terms"]);
+  });
+});
+
 describe("robots, sitemap and manifest", () => {
   it("keep the private pages out and point at the sitemap", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_ORIGIN", ORIGIN);
     expect(robots()).toEqual({ rules: { userAgent: "*", allow: "/", disallow: ["/account", "/welcome"] }, sitemap: `${ORIGIN}/sitemap.xml` });
-    expect(sitemap().map((entry) => entry.url)).toEqual(["/", "/leaderboard", "/help", "/about", "/terms"].map((path) => ORIGIN + path));
+    expect(sitemap().map((entry) => entry.url)).toEqual(["/", "/leaderboard", "/help", "/learn", "/practice", "/about", "/terms"].map((path) => ORIGIN + path));
   });
 
   it("invent no address when the site origin is not set", () => {

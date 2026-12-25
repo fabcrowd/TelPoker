@@ -6,12 +6,9 @@ import { ApiError } from "../../lib/api";
 import { tablesFrom } from "../../lib/lobby/load";
 import { getTableChainId } from "../../lib/network";
 import { getMe, serverApi } from "../../lib/server-api";
-import { COMMUNITY_URL } from "../../lib/site";
+import { COMMUNITY_URL, PAGE_DESCRIPTIONS } from "../../lib/site";
 
-export const metadata: Metadata = {
-  title: "Help",
-  description: "Check your wallet, network and balances, and read the common questions about playing on TelcoinPoker.",
-};
+export const metadata: Metadata = { title: "Help", description: PAGE_DESCRIPTIONS.help };
 
 export default async function HelpPage() {
   const [me, chainId, tables] = await Promise.all([

@@ -2,6 +2,53 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Goal (owner, 2026-12-25): competition-grade polish for a first-time visitor
+
+The owner's words: "use /ui-ux-pro-max:design or any of that suite to review the live website and fine tune. emphasis on a user who has never been there before and doesnt know how the site works. Identify functions that would be useful, and UI/UX improvements. for any functions you want, send subagents to execute and research. be thorough, dont do the work yourself, but plan it and use your subagents to activate it. check their work and retrain them if it doesnt meet your expectations. Treat this like this site will be entered into a website design competition and must be as perfect as possible".
+
+**Yardstick.** Awwwards weights design 40, usability 30, creativity 20, content 10 (awwwards.com/about-evaluation); the Webby criteria add interactivity ("participate, not spectate"). The `ui-ux-pro-max` rule set gives the order of the review: accessibility, touch, performance, style, layout, type and colour, motion, forms and feedback, navigation. The skill's generated palette (neon purple, esports type) is not used: "Lamplight" (`docs/UI-DESIGN.md`) stays the art direction.
+
+**What the review found** (live site captured and measured by a scout on 2026-12-25; the main session read the screenshots; research scout's sources are in the pull request).
+
+1. Nothing can be tried before four gates: install a wallet, add a network, sign, claim. Every poker room surveyed that teaches newcomers offers free play or a practice table; NN/g: show value before a login wall, let users practice the real task.
+2. No page teaches the game. Hand rankings exist only inside a seated table's Help tab and one FAQ answer. Rules, betting rounds and a glossary are table stakes at every room surveyed.
+3. The get-started checklist has no count ("step 2 of 5") and sits under the lobby's filters.
+4. Jargon is unexplained where it is met: blinds, buy-in, "Key 6d", hand fee, lobby balance, pot odds.
+5. A player seated alone at a players-only table reads only "Waiting for the next hand."
+6. All eight tables read as the same row; nothing says which one suits a first hand.
+7. Measured accessibility and speed findings: see the list under "Slice Q" once the capture scout reports.
+
+**End state (each line has its proof).**
+
+1. `/practice`: a visitor with no wallet plays hold'em hands against computer players in the browser, on the real table components and the real engine, with nothing sent to a server or a chain, and a plain label that says so. Proof: unit tests of the driver (chips conserved over seeded hands, every action legal, a computer player's input never holds another seat's hole cards or the deck, a bust and the refill after it); a page test that plays through a showdown and finds none of the words chain, contract, Verify, operator, TEL, provably, trustless on the page; and `web/e2e/practice.spec.ts`, which with no wallet plays several hands at 1440 and at 390 px and fails on any request that is not a GET of the page's own files, on any WebSocket, and on any call to `/api/tables`, an RPC or a wallet.
+2. `/learn`: how a hand of hold'em goes, the actions, which hand wins (the existing chart, reused), and a glossary whose entries can be linked to. Proof: `web/src/app/learn/page.test.tsx`; `/learn` and `/practice` are in the page lists of `web/e2e/site-layout.spec.ts` and `site-shape.spec.ts`, with budgets written after the first measurement and outside `TOTAL_OPEN_WORDS` (they are new teaching pages, not the streamlined ones; the reason is written beside the budgets).
+3. Both new pages are one visible click from `/` for a visitor with no wallet, at 1440 and at 390 px, and the header still shows four items. Proof: an e2e spec that clicks through.
+4. The get-started steps show a count and the current step, and sit above the filters; the first screen says in plain words what the site is and that play is free. Proof: unit tests of the count for three states and of the sub-line; an e2e assertion by bounding boxes that the steps are above the filters at both sizes; `web/e2e/site-shape.spec.ts` inside its budgets for `/`.
+5. At the table: "Key", "Hand fee", the blinds, "Pot odds", "To call" and "chips lobby" are explained on demand where they appear; a hint on the player's turn says what each button does and can be switched off at the hint and on again in Settings, and the choice survives a reload; a player alone at a table reads why no hand starts and can copy the invite link there. Proof: a component test per term, of the hint for three spots and of the stored setting, and of the lone-player text; then `npm run adiri:table:play:fork -- --guest` with `Layout: 0 problems`.
+6. The lobby marks one table "Start here" (the one Quick seat would pick) while the get-started steps are shown, and draws the stakes of each table as one to three chips with an accessible name. Proof: tests in `web/src/components/lobby/Lobby.test.tsx` that name the row and the glyph's label; `site-shape` budgets hold.
+7. Measured defects: the capture script (`live-audit/` in the session's scratch folder, copied to `web/scripts/` if it is worth keeping) is rerun against a local build of the final tree. Thresholds: 0 axe violations of impact serious or critical on every public page; no sideways scroll; no tap target under 44 px on the phone size other than inline text links; no text under 11 px; CLS at most 0.1 and LCP at most 2.5 s on a local build; every Tab stop has a visible focus mark. Each finding of the first capture is listed under Slice Q with "fixed" or "left, because".
+8. Visual fine tuning: a before and after screenshot pair, at both sizes, for every surface that changed (home, steps, lobby rows, table dock, the two new pages), read by the main session against the Lamplight rules and the `ui-ux-pro-max` checklist; anything it marks goes back to the builder.
+9. Nothing regressed. Proof: `npm run check` exit 0; `npm run e2e` all passed; `npx vitest run test/bot test/table` in `server/` with no test edited; `npm run adiri:newcomer:fork` ending `ADIRI newcomer fork: PASS` and `npm run adiri:table:play:fork -- --guest` ending PASS with `Layout: 0 problems`.
+10. Merged to `main` through pull requests whose checks pass (`gh pr view <n> --json mergedAt,statusCheckRollup`), after cold reviews. The live site is unchanged until the owner orders a deploy.
+
+**Constraints that must not change.** The four trust facts stay word for word (UI-DESIGN 11.1); never "provably fair". The budgets of `web/e2e/site-shape.spec.ts` hold: `/` stays short, new teaching goes on new pages. One home per explanation (`web/src/copyHomes.test.ts`). Button names the proofs and the Telegram answers quote stay as they are, or change in the same commit as those. The header keeps four items down to 360 px. No contract, server money path or protocol change; the move of the pure view helpers and the bot strategy into `packages/shared` changes no behavior (the server keeps re-exports; its tests are not edited). The logo files are not touched (an unmerged branch changes them). Nothing goes live without the owner's order. The practice table makes no claim it cannot keep: it shows no chain, contract or verification wording (the real components print "Settled by the contract." and a chain check beside the hole cards; both are switched off there), its chips are called practice chips, and nothing of it is stored on a server. `personaFor`, which gives each live bot its type from its address, stays in `server/` unchanged. `/practice` and `/learn` are indexed (decision of this session: they are the two pages a stranger is most likely to search for); `web/src/app/siteMetadata.test.ts` pins their paths, titles and descriptions, and the practice description says that it is practice with nothing at stake.
+
+**Audit of this end state (cold, 2026-12-25).** Verdict "reject" on the first wording, eleven points: pages linked from nowhere could pass, false chain wording on the practice table, "nothing sent" untested, several lines without a named test, new pages outside the budgets, indexing undecided, visual tuning without a line. Lines 1 to 10 above are the rewrite.
+
+**Bound.** Stop and report if the same proof fails three times for the same reason after two different fixes.
+
+**Slices** (working copy `TelcoinPoker-polish`, branch `design-polish-2026-12-25`, unless said; file lists do not overlap inside a wave).
+
+- [ ] P1 (working copy `TelcoinPoker-practice`, branch `practice-table`): move `handView`, `showdown` and the pure bot strategy into `packages/shared`; server keeps re-exports. Check: shared and server tests unchanged and green.
+- [ ] P2: practice driver in `web/src/lib/practice/` (pure, seeded, tested), then P3: the `/practice` page in `web/src/components/practice/` and `web/src/app/practice/`.
+- [ ] L: `/learn` page: `web/src/app/learn/`, `web/src/components/learn/`.
+- [ ] O: landing and get-started steps: `web/src/components/landing/`, `web/src/components/onboarding/`, `web/src/lib/onboarding/`.
+- [ ] B: lobby: `web/src/components/lobby/`, `web/src/lib/lobby/`.
+- [ ] T: table aids: `web/src/components/table/`, `web/src/lib/table/`, `web/src/app/table/`.
+- [ ] Q: measured accessibility and speed fixes, files by finding (after the wave above, so no file is shared).
+- [ ] W (after both branches are merged together): links to `/learn` and `/practice` from the Help menu, footer, hero, wallet step and FAQ; sitemap and route lists; structured data.
+- [ ] Integration, proofs, cold reviews, PLAN and handoff, pull requests.
+
 ## Goal (owner, 2026-12-25): eight six-seat tables, votes that add and remove bots, bots that play like people
 
 The owner's words: "dispatch multiple swarm subagents to get this done accurately and quickly. all tables to be the same number of seats wise. 8 total tables, half with bot support and half without. players can vote to add or remove bots to fill any seat. test the bot skills and ensure they are as realistic as possible." And, while it ran: "ensure you are finishing all tasks, just run subsets in parallel of subsets who command subagents below them. you are the project manager".

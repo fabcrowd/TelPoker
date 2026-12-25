@@ -56,9 +56,11 @@ describe("Header", () => {
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Help", "river_fox"]);
   });
 
-  it("lists the questions, the setup check, how it works and the terms under Help", () => {
+  it("lists how to play, the practice table, the questions, the setup check, how it works and the terms under Help", () => {
     show("/");
     expect(entries(helpButton())).toEqual([
+      ["How to play", "/learn"],
+      ["Practice table", "/practice"],
       ["Common questions", "/help#questions"],
       ["Check my setup", "/help#setup"],
       ["How it works", "/about"],
@@ -76,7 +78,7 @@ describe("Header", () => {
     expect(currentLinks()).toEqual(expected);
   });
 
-  it.each(["/help", "/about", "/terms"])("marks the Help menu at %s", (path) => {
+  it.each(["/help", "/about", "/terms", "/learn", "/practice"])("marks the Help menu at %s", (path) => {
     show(path);
     expect(helpButton().hasAttribute("data-current")).toBe(true);
   });

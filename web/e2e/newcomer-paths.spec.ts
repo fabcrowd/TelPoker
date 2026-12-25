@@ -1,0 +1,64 @@
+import { expect, test, type Page } from "@playwright/test";
+import { lobbyTable } from "../src/lib/lobby/fixtures";
+import { WEB_ORIGIN } from "./ports";
+
+/** A first-time visitor with no wallet finds the practice table and the rules from the home page. */
+
+const SCREENS = [
+  { name: "desktop", viewport: { width: 1440, height: 900 }, hasTouch: false },
+  { name: "phone", viewport: { width: 390, height: 844 }, hasTouch: true },
+];
+
+/** The same table and an empty chat room on every run, as site-shape.spec.ts scripts them. */
+async function openHome(page: Page): Promise<void> {
+  await page.route("**/api/tables", (route) => route.fulfill({ json: { success: true, data: [lobbyTable(1, 0)] } }));
+  const chat = { messages: [], connected: 1, you: "signed-out", moderator: false, wsUrl: `${WEB_ORIGIN.replace("http", "ws")}/scripted-chat` };
+  await page.route("**/api/chat", (route) => route.fulfill({ json: { success: true, data: chat } }));
+  await page.routeWebSocket("**/scripted-chat", () => {});
+  await page.goto("/");
+  // Shown once the browser has looked for a wallet, so the page takes clicks and nothing below the fold moves any more.
+  await expect(page.getByTestId("step-wallet").getByRole("link", { name: "Install MetaMask" })).toBeVisible();
+}
+
+async function press(page: Page, name: string, hasTouch: boolean): Promise<void> {
+  // The footer names some of these pages too: the first one a reader meets is the one pressed.
+  const link = page.getByRole("main").getByRole("link", { name, exact: true }).first();
+  await expect(link).toBeVisible();
+  if (hasTouch) await link.tap();
+  else await link.click();
+}
+
+for (const { name, viewport, hasTouch } of SCREENS) {
+  test.describe(`a newcomer's ways on a ${name} screen`, () => {
+    test.use({ viewport, hasTouch });
+
+    test("one press from the home page reaches the practice table", async ({ page }) => {
+      await openHome(page);
+      await press(page, "Try a practice hand", hasTouch);
+      await expect(page).toHaveURL(/\/practice$/);
+      // The address alone would also hold for a page that is not there.
+      await expect(page.getByRole("heading", { level: 1, name: "Practice table" })).toBeVisible();
+    });
+
+    test("one press from the home page reaches How to play", async ({ page }) => {
+      await openHome(page);
+      await press(page, "New to poker? How to play", hasTouch);
+      await expect(page).toHaveURL(/\/learn$/);
+      await expect(page.getByRole("heading", { level: 1, name: "How to play" })).toBeVisible();
+    });
+
+    test("the header shows four items, and Help lists the rules and the practice table", async ({ page }) => {
+      await openHome(page);
+      const header = page.getByRole("banner");
+      const nav = header.getByRole("navigation", { name: "Main" });
+      // The brand is a link of the header, not one of its items: two links and Help in the bar, then Sign in.
+      await expect(nav.getByRole("link")).toHaveText(["Cash games", "Leaderboard"]);
+      await expect(nav.getByRole("button")).toHaveText(["Help"]);
+      await expect(header.getByRole("link")).toHaveCount(4);
+      await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
+      await nav.getByRole("button", { name: "Help" }).click();
+      await expect(nav.getByRole("link", { name: "How to play" })).toHaveAttribute("href", "/learn");
+      await expect(nav.getByRole("link", { name: "Practice table" })).toHaveAttribute("href", "/practice");
+    });
+  });
+}

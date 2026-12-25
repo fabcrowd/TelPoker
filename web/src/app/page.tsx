@@ -1,13 +1,16 @@
 import { ADIRI_PRESET_ENV, type LobbyTableView, type TableServiceConfig } from "@telcoinpoker/shared";
+import type { Metadata } from "next";
 import { LobbyChat } from "../components/chat/LobbyChat";
 import { Landing } from "../components/landing/Landing";
 import { Lobby } from "../components/lobby/Lobby";
 import { ApiError } from "../lib/api";
 import { tablesFrom } from "../lib/lobby/load";
 import { getMe, serverApi } from "../lib/server-api";
+import { PAGE_DESCRIPTIONS } from "../lib/site";
 import { networkForChain } from "../lib/table/readClient";
 
 export const dynamic = "force-dynamic";
+export const metadata: Metadata = { description: PAGE_DESCRIPTIONS.home };
 
 const ADIRI_CHAIN_ID = Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID);
 

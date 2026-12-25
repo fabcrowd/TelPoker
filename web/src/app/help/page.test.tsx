@@ -33,7 +33,7 @@ describe("/help", () => {
     expect(setup.compareDocumentPosition(questions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Your setup", "Common questions"]);
     expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Getting chips", "Finding your way around", "Fairness and trouble"]);
-    expect(questions.querySelectorAll("details")).toHaveLength(21);
+    expect(questions.querySelectorAll("details")).toHaveLength(22);
   });
 
   it("names the site's own Telegram group in its first line, as the place to ask a person", async () => {

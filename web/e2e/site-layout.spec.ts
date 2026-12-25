@@ -6,7 +6,7 @@ import { installWallet } from "./wallet";
 const SEEDED_NAME = "river_rat";
 // The pages that show the steps from no wallet to a seat.
 const STEPS_PAGES = ["/", "/login"];
-const PAGES = ["/", "/help", "/leaderboard", "/leaderboard?metric=hands", "/login", "/about", "/terms", `/players/${SEEDED_NAME}`];
+const PAGES = ["/", "/help", "/leaderboard", "/leaderboard?metric=hands", "/login", "/learn", "/about", "/terms", `/players/${SEEDED_NAME}`];
 const MIN_TEXT_PX = 11;
 const MIN_HIT_PX = 44;
 const SCREENS = [
@@ -21,7 +21,7 @@ interface Measured {
 }
 
 /** Runs in the page, so it can use nothing from this file but its argument. */
-function measure({ minHit, minText }: { minHit: number; minText: number }): Measured {
+function measure({ minHit, minText, openList }: { minHit: number; minText: number; openList: string | null }): Measured {
   const CONTROLS = "a[href], button, input, select, summary, [role=tab]";
   const SLACK = 1;
   const STEP = 0.5;
@@ -58,6 +58,14 @@ function measure({ minHit, minText }: { minHit: number; minText: number }): Meas
     return { w: reach(-1, 0) + reach(1, 0), h: reach(0, -1) + reach(0, 1) };
   };
 
+  // An open menu covers what is under it on purpose. Asked after hitArea, which has scrolled the control into view.
+  const menu = openList === null ? null : document.getElementById(openList);
+  const isUnderMenu = (el: Element): boolean => {
+    if (!menu || menu.contains(el)) return false;
+    const box = el.getBoundingClientRect();
+    return menu.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+  };
+
   const { scrollWidth } = document.documentElement;
   if (scrollWidth > width + SLACK) problems.push(`the page scrolls sideways: ${scrollWidth} px in a ${width} px window`);
 
@@ -69,6 +77,7 @@ function measure({ minHit, minText }: { minHit: number; minText: number }): Meas
     }
     if (minHit === 0 || isInRunningText(el)) continue;
     const hit = hitArea(el);
+    if (isUnderMenu(el)) continue;
     if (hit.w < minHit - SLACK || hit.h < minHit - SLACK) {
       problems.push(`${nameOf(el)} has a hit area of ${px(hit.w)}x${px(hit.h)} px (box ${px(box.width)}x${px(box.height)}), under ${minHit}x${minHit}`);
     }
@@ -87,9 +96,10 @@ function measure({ minHit, minText }: { minHit: number; minText: number }): Meas
   return { controls: controls.length, texts, problems };
 }
 
-async function expectLayoutRules(page: Page, minHit: number): Promise<void> {
+/** `openList` is the id of the list of a menu that is open: a control under it is not judged for its hit area. */
+async function expectLayoutRules(page: Page, minHit: number, openList: string | null = null): Promise<void> {
   await page.evaluate(async () => void (await document.fonts.ready));
-  const { controls, texts, problems } = await page.evaluate(measure, { minHit, minText: MIN_TEXT_PX });
+  const { controls, texts, problems } = await page.evaluate(measure, { minHit, minText: MIN_TEXT_PX, openList });
   expect(controls, "controls found").toBeGreaterThan(0);
   expect(texts, "texts found").toBeGreaterThan(0);
   expect(problems, problems.join("\n")).toEqual([]);
@@ -202,7 +212,7 @@ async function expectMenuInWindow(page: Page, button: Locator, entry: string, mi
   await expect(button).toHaveAttribute("aria-expanded", "true");
   const link = page.getByRole("banner").getByRole("link", { name: entry });
   await expect(link).toBeVisible();
-  await expectLayoutRules(page, minHit);
+  await expectLayoutRules(page, minHit, await button.getAttribute("aria-controls"));
   await page.keyboard.press("Escape");
   await expect(link).toBeHidden();
   await expect(button).toBeFocused();
