@@ -2,7 +2,7 @@
 
 **The idea.** A private card room at night, with one lamp over the felt, where every hand is written to a chain of blocks. The mark is a spade whose top is cut off as a lid, the way the top face of a block is drawn. It reads as cards first and as a block second, and the cut gives it a face: a player in shades.
 
-The mark is one color. A gap of ground sets the lid apart from the body, and a second gap sets the stem apart, which is still the lamp's light on the felt. On the site the mark has the color of the name next to it (`--text`), so the two read as one logo, and brass stays the color of the one button and of the current page.
+The mark is brass. The body is one tone, `--brass-500`, both halves alike, and the lid and the stem are the lighter `--brass-300`. A gap of ground sets the lid apart from the body, and a second gap sets the stem apart, which is still the lamp's light on the felt. On the site the mark stands in brass next to the name, which stays in `--text`.
 
 ## Logo
 
@@ -13,7 +13,7 @@ The mark is one color. A gap of ground sets the lid apart from the body, and a s
 | Stacked lockup | `lockup-stacked-*.svg` | Centered or narrow spaces |
 | Telegram photos | `telegram/group.png`, `telegram/help-bot.png`, `telegram/admins.png` | The group, its help bot and the admins' group (`docs/LAUNCH.md` 9b) |
 
-Each form comes in three colorings: `one-color-light` (the first choice: the header, the footer, icons, any dark ground), `one-color-dark` (on a light ground or in print) and `brass-on-ink` (only where the mark is drawn as the lit lamp, as in the share image `web/public/og.png`: the body in `--brass-500`, the lid and the stem in `--brass-300`).
+Each form comes in three colorings: `brass-on-ink` (the first choice: the header, the footer, icons, the share image `web/public/og.png`, any dark ground: the body in `--brass-500`, the lid and the stem in `--brass-300`), `one-color-light` (on a dark ground where one ink is wanted, as in the Telegram group's photo) and `one-color-dark` (on a light ground or in print).
 
 - **Clear space:** at least a quarter of the mark's height on every side.
 - **Minimum size:** mark 16 px (use `web/public/favicon.svg` there, which has its own ink ground), horizontal lockup 20 px high, stacked lockup 56 px high.
@@ -35,16 +35,16 @@ The tokens live in `web/src/app/globals.css`. `docs/UI-DESIGN.md` 3.1 has the fu
 | `--ink-850` | `#0f1518` | Header ground |
 | `--ink-800` | `#12181c` | Panels |
 | `--line` | `#2a363d` | Borders and rules |
-| `--text` | `#f2f5f7` | Headings, the logo |
+| `--text` | `#f2f5f7` | Headings, the name in the logo |
 | `--text-2` | `#b9c5cc` | Copy |
 | `--text-3` | `#8d9ca6` | Labels and fine print |
-| `--brass-500` | `#e9b44c` | The primary action, the current page, the body of the mark as a lamp |
-| `--brass-300` | `#f6d48a` | The focus ring, the lid and the stem of the mark as a lamp |
+| `--brass-500` | `#e9b44c` | The primary action, the current page, the body of the mark |
+| `--brass-300` | `#f6d48a` | The focus ring, the lid and the stem of the mark |
 | `--tel-400` | `#4cc2ff` | Links in text, anything on chain |
 | `--felt-mid` | `#17636c` | The felt, only where a table is drawn |
 | `--amber-400` | `#f2c14e` | The testnet note, warnings |
 
-Brass is the one warm accent. On most screens it appears in one button and the inlay under the current page.
+Brass is the one warm accent. On most screens it appears in the logo, one button and the inlay under the current page.
 
 ## Type
 

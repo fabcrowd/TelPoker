@@ -17,9 +17,8 @@ if (!SHADE || !LIGHT) throw new Error("public/favicon.svg must hold the two path
 const SPADE = "M12 2C12 2 3 9.6 3 14.3 3 17 5.1 19 7.6 19c1.5 0 2.8-.7 3.6-1.8L9.8 22h4.4l-1.4-4.8c.8 1.1 2.1 1.8 3.6 1.8 2.5 0 4.6-2 4.6-4.7C21 9.6 12 2 12 2z";
 const HEART = "M12 21C12 21 3 14.4 3 8.6 3 5.5 5.3 3.4 8 3.4c1.7 0 3.2.9 4 2.3.8-1.4 2.3-2.3 4-2.3 2.7 0 5 2.1 5 5.2C21 14.4 12 21 12 21z";
 
-// In brass the mark is the lamp of the shared picture; the app icons show it in the ink of the text, like the site's header.
-const lamp = `<path fill="#e9b44c" d="${SHADE}"/><path fill="#f6d48a" d="${LIGHT}"/>`;
-const mark = `<path fill="#f2f5f7" d="${SHADE}${LIGHT}"/>`;
+// The mark in brass, as in the site's header: the lamp of the shared picture, and the app icons.
+const mark = `<path fill="#e9b44c" d="${SHADE}"/><path fill="#f6d48a" d="${LIGHT}"/>`;
 const card = (x, turn, rank, suit, color) => `
   <g transform="translate(${x} 402) rotate(${turn} 56 78)" fill="${color}">
     <rect width="112" height="156" rx="11" fill="#fbfaf6"/>
@@ -51,7 +50,7 @@ const shareImage = `<!doctype html><style>
   <path d="M858 248h84L1140 490A240 84 0 0 1 660 490Z" fill="url(#beam)"/>
   ${card(794, -7, "A", SPADE, "#14181b")}${card(898, 6, "K", HEART, "#d62f3a")}
   <path d="M900 0V60" stroke="#8f6a26" stroke-width="4"/>
-  <g transform="translate(788 38) scale(3.5)">${lamp}</g>
+  <g transform="translate(788 38) scale(3.5)">${mark}</g>
 </svg>
 <div class="words"><h1>Telcoin<b>Poker</b></h1><p>No-limit hold’em on the Adiri testnet</p><p>Test TEL has no value.</p></div>`;
 
