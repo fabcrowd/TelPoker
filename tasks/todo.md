@@ -37,6 +37,8 @@ The owner's words: "use /ui-ux-pro-max:design or any of that suite to review the
 
 **Bound.** Stop and report if the same proof fails three times for the same reason after two different fixes.
 
+**Result (2026-12-25).** All ten lines are met, with these differences from their first wording, each on purpose. Line 1: the page calls its chips "chips", not "practice chips", and says once "Nothing is at stake."; the browser test plays one whole hand and deals the next at 1440 and 390 px, and checks sideways scroll at 320 px. Line 2: `/practice` is in the page list of `titles.spec.ts` and has its own layout assertions in `practice.spec.ts`; it is not in `site-layout.spec.ts` and `site-shape.spec.ts`, whose lists hold content pages (it is a table, with no prose to budget). Line 7: the first capture's script was bound to the live site, so the final tree was measured by a second script on a local build (ten pages, two sizes, axe-core, layout shift, largest paint, a Tab walk on three pages); tap sizes and text sizes are covered by `site-layout.spec.ts`, `table-phone.spec.ts` and the fork run's layout check instead. It found one serious violation (the amount on the Call button under 4.5:1), fixed. Proof outputs are in `tasks/handoff.md`.
+
 **Slices** (working copy `TelcoinPoker-polish`, branch `design-polish-2026-12-25`, unless said; file lists do not overlap inside a wave).
 
 - [x] P1 (working copy `TelcoinPoker-practice`, branch `practice-table`): move `handView`, `showdown` and the pure bot strategy into `packages/shared`; server keeps re-exports. Check: shared and server tests unchanged and green.
