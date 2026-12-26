@@ -62,9 +62,11 @@ describe("/about", () => {
     expect(text()).not.toMatch(/provably|trustless|licen[cs]ed|0x[0-9a-f]{6}/i);
   });
 
-  it("says that at a table with house bots the operator can choose the deck, and links to how a hand is checked", () => {
+  it("says that wherever the operator controls a seat it can choose the deck, and links to how a hand is checked", () => {
     render(<AboutPage />);
-    expect(screen.getByRole("link", { name: "The operator can choose decks there" }).getAttribute("href")).toBe("/how-a-hand-is-checked");
+    const link = screen.getByRole("link", { name: "choose the deck" });
+    expect(link.getAttribute("href")).toBe("/how-a-hand-is-checked");
+    expect(text()).toContain("Wherever it controls a seat, bot or not, it can choose the deck.");
   });
 });
 
@@ -98,7 +100,7 @@ describe("/how-a-hand-is-checked", () => {
     expect(can[2]).toContain("Choose the deck in a hand where it controls a seat.");
     expect(can[2]).toContain("You cannot tell from the chain which seats are the operator's");
     expect(can[3]).toBe(
-      "Serve this page. The page creates your seed and holds your session key. That key can move chips from your lobby balance to a table and sign your actions there, so a dishonest page could buy in and play your chips away, or make your seed predictable and so choose the deck. The key cannot withdraw to another wallet.",
+      "Serve this page. The page creates your seed and holds your session key. That key can move chips from your lobby balance to a table and sign your actions there, so a dishonest page could buy in and play your chips away, or make your seed predictable and so choose the deck. The key cannot withdraw to another wallet. It can also ask your wallet to sign any transaction, so read each wallet prompt.",
     );
     expect(can).toHaveLength(10);
   });

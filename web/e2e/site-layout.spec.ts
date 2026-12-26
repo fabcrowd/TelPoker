@@ -9,7 +9,7 @@ import { installWallet } from "./wallet";
 const SEEDED_NAME = "river_rat";
 // The pages that show the steps from no wallet to a seat.
 const STEPS_PAGES = ["/", "/login"];
-const PAGES = ["/", "/help", "/leaderboard", "/leaderboard?metric=hands", "/login", "/learn", "/about", "/terms", `/players/${SEEDED_NAME}`];
+const PAGES = ["/", "/help", "/leaderboard", "/leaderboard?metric=hands", "/login", "/learn", "/about", "/how-a-hand-is-checked", "/terms", `/players/${SEEDED_NAME}`];
 const MIN_TEXT_PX = 11;
 const MIN_HIT_PX = 44;
 const SCREENS = [

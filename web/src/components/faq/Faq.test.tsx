@@ -289,7 +289,7 @@ describe("the common questions", () => {
     await show(null);
     const cards = answer("Can the operator see my cards?");
     expect(cards.querySelector("div")?.textContent).toBe(
-      "Yes. The operator can see live cards in v1. It can drop a hand before it settles and, at a table with house bots, choose the deck. Read how a hand is checked.",
+      "Yes. The operator can see live cards in v1. It can drop a hand before it settles and, where it controls a seat (a house bot or any other), choose the deck. Read how a hand is checked.",
     );
     expect(within(cards).getByRole("link", { name: "how a hand is checked", hidden: true }).getAttribute("href")).toBe("/how-a-hand-is-checked");
   });

@@ -208,7 +208,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
         q: "Can the operator see my cards?",
         a: (
           <p>
-            Yes. The operator can see live cards in v1. It can drop a hand before it settles and, at a table with house bots, choose the deck. Read <Link href="/how-a-hand-is-checked">how a hand is checked</Link>.
+            Yes. The operator can see live cards in v1. It can drop a hand before it settles and, where it controls a seat (a house bot or any other), choose the deck. Read <Link href="/how-a-hand-is-checked">how a hand is checked</Link>.
           </p>
         ),
       },

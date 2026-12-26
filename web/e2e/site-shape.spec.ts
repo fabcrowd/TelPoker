@@ -45,7 +45,7 @@ const NO_LIMIT: Budget = { words: Number.POSITIVE_INFINITY, screens: Number.POSI
  * Screens raised on 2026-12-26: by the owner's decision a bottom tab bar on phones replaced the hidden menu, and its room
  * is reserved under the footer (56 px); the footer also has one more link, to /how-a-hand-is-checked (a row of 28 px,
  * 44 px on a phone). /how-a-hand-is-checked is not measured here: it is the one page that holds the full account of what
- * the operator can do, and a budget must not press that to be shorter.
+ * the operator can do, and a budget must not press that to be shorter. `/about` on a phone is 3.7: besides those two it gained one sentence saying where the operator can choose the deck, which wraps to a second line.
  */
 /** A page or size that is not listed has no limit. */
 const BUDGETS: Partial<Record<string, Record<SizeName, Budget>>> = {
@@ -54,7 +54,7 @@ const BUDGETS: Partial<Record<string, Record<SizeName, Budget>>> = {
   "/login": { desktop: { words: 80, screens: 1.4 }, phone: { words: 85, screens: 1.7 } },
   "/leaderboard": { desktop: { words: 250, screens: 3 }, phone: { words: 310, screens: 4.1 } },
   "/learn": { desktop: { words: 870, screens: 4.6 }, phone: { words: 870, screens: 7.3 } },
-  "/about": { desktop: { words: 400, screens: 2.9 }, phone: { words: 378, screens: 3.6 } },
+  "/about": { desktop: { words: 400, screens: 2.9 }, phone: { words: 378, screens: 3.7 } },
   "/terms": { desktop: { words: 275, screens: 2.3 }, phone: { words: 250, screens: 3 } },
   [SEEDED_PROFILE]: { desktop: { words: 85, screens: 1.3 }, phone: { words: 85, screens: 2.3 } },
 };

@@ -89,7 +89,7 @@ const SECTIONS: readonly InfoSection[] = [
         </p>
         <p>The operator can see live cards in v1. That holds at those tables as at any other.</p>
         <p>
-          <Link href="/how-a-hand-is-checked">The operator can choose decks there</Link>.
+          Wherever it controls a seat, bot or not, it can <Link href="/how-a-hand-is-checked">choose the deck</Link>.
         </p>
       </>
     ),

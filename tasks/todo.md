@@ -1047,12 +1047,13 @@ The owner answered: build all of the proposal in order; accept one emphasized ho
 
 - [ ] Color: four versions as artboards (`docs/design/canvas/project/Color{A,B,C,D}*.dc.html`: home, lobby, phone table, color guide each), on a canvas for the owner to pick. Check: `node docs/design/shot.mjs <Name>` prints `overflowX=0 errors=0`; text contrast at least 4.5:1.
 - [ ] Color: after the owner picks, tokens in `web/src/app/globals.css`, the brand guide `docs/design/brand/README.md`, and the tests that pin color.
-- [ ] Site wording: About page and FAQ state what the operator can do at bot tables (PLAN §3.5 limit).
+- [x] Site wording: landing, table banner, About page and FAQ state what the operator can do wherever it controls a seat (PLAN §3.5 limit). Branch `proposal-build-1`.
 - [ ] Build 1: phone table redraw (`web/src/components/table/`). Check: `npm run adiri:table:play:fork -- --guest` prints `Layout: 0 problems`.
 - [ ] Build 2: watch a table signed out.
-- [ ] Build 3: "How a hand is checked" page.
-- [ ] Build 4: phone leaderboard, limits buttons, money network line, "Limits" link in the phone header.
-- [ ] Build 5: one emphasized home action (replaces the three alike of 2026-12-25) and a phone tab bar in place of "Menu".
+- [x] Build 3: "How a hand is checked" page (`/how-a-hand-is-checked`). Branch `proposal-build-1`.
+- [x] Build 4: phone leaderboard and the money panel's network line. Branch `proposal-build-1`.
+- [ ] Build 4b: limits, session reminder and take-a-break controls. **Not built on purpose: nothing would enforce them and `/terms` says the site has none. Needs the enforcement first (roadmap, phase 5).**
+- [x] Build 5: one emphasized home action (replaces the three alike of 2026-12-25) and a phone tab bar in place of "Menu". Branch `proposal-build-1`.
 - [ ] Deploy each finished, merged batch (standing order).
 
 ## Phase 6: audit and launch

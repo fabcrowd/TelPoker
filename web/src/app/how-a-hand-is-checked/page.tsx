@@ -42,7 +42,7 @@ const SECTIONS: readonly InfoSection[] = [
         <li>
           <strong>Serve this page.</strong> The page creates your seed and holds your session key. That key can move chips from your lobby balance to
           a table and sign your actions there, so a dishonest page could buy in and play your chips away, or make your seed predictable and so choose
-          the deck. The key cannot withdraw to another wallet.
+          the deck. The key cannot withdraw to another wallet. It can also ask your wallet to sign any transaction, so read each wallet prompt.
         </li>
         <li>
           <strong>Delay your action</strong> until the turn timer folds you (or checks, if that is free).
