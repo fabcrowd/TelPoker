@@ -26,9 +26,12 @@ export function Landing() {
           <h1 id="landing-title" className={styles.headline}>
             Poker where every bet is on a public chain
           </h1>
-          <p className={styles.support}>Free no-limit hold&apos;em, played with test chips. The contract, not the operator, decides who wins each hand.</p>
+          <p className={styles.support}>
+            Free no-limit hold&apos;em, played with test chips. The contract ranks the hands and pays the pot of every hand that settles.{" "}
+            <Link href="/how-a-hand-is-checked">What the operator can do</Link>
+          </p>
           <div className={styles.actions}>
-            <a href={START_HREF} className="btn btn-secondary">
+            <a href={START_HREF} className="btn">
               Take a seat
             </a>
             <Link href="/practice" className="btn btn-secondary">

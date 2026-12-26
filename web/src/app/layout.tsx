@@ -2,6 +2,7 @@ import "@fontsource-variable/archivo/wdth.css";
 import type { Viewport } from "next";
 import type { ReactNode } from "react";
 import { DisplayChain } from "../components/DisplayChain";
+import { TabBar } from "../components/nav/TabBar";
 import { SignInMarkerSweep } from "../components/SignInMarkerSweep";
 import { WalletAccountGuard } from "../components/WalletAccountGuard";
 import { getTableChainId } from "../lib/network";
@@ -39,6 +40,9 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </main>
         <HideAtTable>
           <Footer chainId={chainId} />
+        </HideAtTable>
+        <HideAtTable>
+          <TabBar />
         </HideAtTable>
         </DisplayChain>
       </body>

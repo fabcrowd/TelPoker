@@ -35,13 +35,14 @@ describe("Footer", () => {
       ["Common questions", "/help#questions"],
       ["Check my setup", "/help#setup"],
       ["How it works", "/about"],
+      ["How a hand is checked", "/how-a-hand-is-checked"],
       ["Telegram group", COMMUNITY_URL],
     ]);
     expect(column("Project")).toEqual([
       ["Terms", "/terms"],
       ["GitHub", PROJECT_URL],
     ]);
-    expect(screen.getAllByRole("link")).toHaveLength(10);
+    expect(screen.getAllByRole("link")).toHaveLength(11);
   });
 
   it("names the site's own Telegram group and no other", () => {

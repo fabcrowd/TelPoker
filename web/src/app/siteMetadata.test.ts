@@ -6,6 +6,7 @@ import { GROUND_COLOR, INDEXED_PATHS, OG_IMAGE, PAGE_DESCRIPTIONS, playerDescrip
 import { metadata as about } from "./about/page";
 import { MARK_LIGHT, MARK_SHADE } from "./BrandMark";
 import { metadata as help } from "./help/page";
+import { metadata as handCheck } from "./how-a-hand-is-checked/page";
 import { metadata as leaderboard } from "./leaderboard/page";
 import { metadata as learn } from "./learn/page";
 import { metadata as login } from "./login/page";
@@ -61,6 +62,7 @@ describe("the description of each page", () => {
     about: "What TelcoinPoker is, how a hand works on chain, what chips on the test network are, and what you have to trust the operator with.",
     terms: "The terms for using the TelcoinPoker testnet: test tokens only, no warranty, public hand data, and balances that can be lost.",
     login: "Sign in to TelcoinPoker with your wallet to get a seat on the test network. One signature opens your account, with no password and no transaction.",
+    handCheck: "What the contract decides in a hand on the Adiri test network, what the operator can and cannot do, and how to check a hand yourself.",
     notFound: "There is no page at this address. TelcoinPoker is a no-limit hold'em room on the Adiri test network, played with free chips that have no value.",
   };
   const TABLE = "Table 2 on TelcoinPoker: no-limit hold'em on the Adiri test network. Watch the hand in play, or sit down with free chips that have no value.";
@@ -90,7 +92,7 @@ describe("the description of each page", () => {
   });
 
   it("is what each page's metadata carries", async () => {
-    const pages = { home, leaderboard, help, learn, about, terms, login, notFound };
+    const pages = { home, leaderboard, help, learn, about, terms, login, handCheck, notFound };
     for (const [name, meta] of Object.entries(pages)) expect(meta.description, name).toBe(PINNED[name as keyof typeof PINNED]);
     expect(await tableMetadata({ params: Promise.resolve({ id: "2" }) })).toEqual({ title: "Table 2", description: TABLE });
     expect(await tableMetadata({ params: Promise.resolve({ id: "0" }) })).toEqual({});
@@ -98,7 +100,7 @@ describe("the description of each page", () => {
   });
 
   it("is listed for the indexed pages, the practice table among them", () => {
-    expect(INDEXED_PATHS).toEqual(["/", "/leaderboard", "/help", "/learn", "/practice", "/about", "/terms"]);
+    expect(INDEXED_PATHS).toEqual(["/", "/leaderboard", "/help", "/learn", "/practice", "/about", "/how-a-hand-is-checked", "/terms"]);
   });
 });
 
@@ -106,7 +108,7 @@ describe("robots, sitemap and manifest", () => {
   it("keep the private pages out and point at the sitemap", () => {
     vi.stubEnv("NEXT_PUBLIC_SITE_ORIGIN", ORIGIN);
     expect(robots()).toEqual({ rules: { userAgent: "*", allow: "/", disallow: ["/account", "/welcome"] }, sitemap: `${ORIGIN}/sitemap.xml` });
-    expect(sitemap().map((entry) => entry.url)).toEqual(["/", "/leaderboard", "/help", "/learn", "/practice", "/about", "/terms"].map((path) => ORIGIN + path));
+    expect(sitemap().map((entry) => entry.url)).toEqual(["/", "/leaderboard", "/help", "/learn", "/practice", "/about", "/how-a-hand-is-checked", "/terms"].map((path) => ORIGIN + path));
   });
 
   it("invent no address when the site origin is not set", () => {

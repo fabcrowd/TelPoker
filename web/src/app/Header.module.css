@@ -81,14 +81,11 @@
   .brand > span > span { font-size: 17px; }
 }
 .narrowLabel { display: none; }
-/* No room for every item and the name: the two links leave the bar and stand in the Help menu (NavMenu.module.css), which reads Menu. */
+/* No room for every item and the name: the two links leave the bar for the tab bar (components/nav/TabBar.tsx), and the Help menu reads Menu. */
 @media (max-width: 520px) {
   .nav > .link { display: none; }
   .narrowLabel { display: inline; }
   .wideLabel { display: none; }
-  /* The current page's link is inside the menu here, so the menu's button carries its mark. */
-  .link[data-current-narrow] { color: var(--text); }
-  .link[data-current-narrow]::after { content: ""; position: absolute; right: var(--space-1); bottom: -1px; left: var(--space-1); height: var(--inlay); background: var(--brass-500); }
 }
 @media (max-width: 420px) {
   .account [data-country] { display: none; }

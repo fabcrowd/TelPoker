@@ -59,7 +59,7 @@ for (const { name, viewport, hasTouch } of SCREENS) {
       await expect(page.getByTestId("get-started")).toContainText("0 of 5 done");
     });
 
-    test("the header's site menu lists the rules and the practice table, and in a narrow window the two main pages too", async ({ page }) => {
+    test("the header's site menu lists the rules and the practice table, and in a narrow window the two main pages are tabs", async ({ page }) => {
       await openHome(page);
       const header = page.getByRole("banner");
       const nav = header.getByRole("navigation", { name: "Main" });
@@ -73,15 +73,17 @@ for (const { name, viewport, hasTouch } of SCREENS) {
         await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
         await nav.getByRole("button", { name: "Help" }).click();
       } else {
-        // On a narrow window the bar holds the brand and Sign in; the two links move into the menu, which reads Menu.
+        // On a narrow window the bar holds the brand and Sign in; the two links are tabs at the bottom, and the menu reads Menu.
         await expect(nav.getByRole("button", { name: "Menu" })).toBeVisible();
         await expect(nav.getByRole("link")).toHaveCount(0);
         expect(await nav.getByRole("button").allInnerTexts()).toEqual(["Menu"]);
         await expect(header.getByRole("link")).toHaveCount(2);
         await expect(header.getByRole("link", { name: "Sign in" })).toBeVisible();
         await nav.getByRole("button", { name: "Menu" }).click();
-        await expect(nav.getByRole("link", { name: "Cash games" })).toBeVisible();
-        await expect(nav.getByRole("link", { name: "Leaderboard" })).toBeVisible();
+        await expect(nav.getByRole("link", { name: "Cash games" })).toHaveCount(0);
+        await expect(nav.getByRole("link", { name: "Leaderboard" })).toHaveCount(0);
+        const tabs = page.getByRole("navigation", { name: "Tabs" });
+        await expect(tabs.getByRole("link")).toHaveText(["Tables", "Practice", "Leaderboard", "Account"]);
       }
       await expect(nav.getByRole("link", { name: "How to play" })).toHaveAttribute("href", "/learn");
       await expect(nav.getByRole("link", { name: "Practice table" })).toHaveAttribute("href", "/practice");

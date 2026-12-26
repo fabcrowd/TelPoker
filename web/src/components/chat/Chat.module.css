@@ -69,15 +69,17 @@
 .ticker .badge { top: -5px; }
 
 /* The lobby: a bar at the bottom edge on a phone, a tab in the corner on a wide window. */
-.dock { position: fixed; z-index: 30; right: 24px; bottom: 0; width: 360px; background: var(--ink-800); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--r-l) var(--r-l) 0 0; box-shadow: var(--shadow-3); padding-bottom: env(safe-area-inset-bottom); }
+.dock { position: fixed; z-index: 30; right: 24px; bottom: var(--tab-bar, 0px); width: 360px; background: var(--ink-800); border: 1px solid var(--line-strong); border-bottom: 0; border-radius: var(--r-l) var(--r-l) 0 0; box-shadow: var(--shadow-3); padding-bottom: env(safe-area-inset-bottom); }
 .dock .glance { height: 52px; font-size: 14px; }
-.dockPanel { display: flex; flex-direction: column; gap: 12px; max-height: calc(100dvh - 24px); overflow-y: auto; padding: 8px 16px 16px; }
+.dockPanel { display: flex; flex-direction: column; gap: 12px; max-height: calc(100dvh - 24px - var(--tab-bar, 0px)); overflow-y: auto; padding: 8px 16px 16px; }
 .dock .list { height: clamp(140px, calc(100dvh - 330px), 340px); }
 .close { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -12px; padding: 0; border: 0; border-radius: var(--r-s); background: none; color: var(--text-2); cursor: pointer; }
 .close:hover { color: var(--text); }
-/* The end of the page scrolls clear of the bar. */
-:global(body):has(.dock) { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+/* The end of the page scrolls clear of the bar, and of the phone's tab bar under it. */
+:global(body):has(.dock) { padding-bottom: calc(60px + var(--tab-bar, env(safe-area-inset-bottom))); }
 @media (max-width: 700px) { .dock { left: 0; right: 0; width: auto; border-left: 0; border-right: 0; } }
+/* Where the dock stands on the tab bar, the tab bar clears the phone's safe area. */
+@media (max-width: 520px) { .dock { padding-bottom: 0; } }
 
 /* ---------- The wide felt's bottom-left corner (chatDockBox in lib/table/layout.ts) ---------- */
 .feltBox { position: absolute; z-index: 5; }

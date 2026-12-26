@@ -32,8 +32,6 @@
 .support { max-width: 440px; font-size: 18px; line-height: 1.5; text-wrap: balance; }
 .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
 .actions > a { min-height: 52px; padding: 0 22px; font-size: 16px; }
-/* The three ways on look alike. The one the player points at, reaches by keyboard or presses fills with brass. */
-.actions > a:hover, .actions > a:focus-visible, .actions > a:active { background: var(--brass-500); border-color: var(--brass-500); color: var(--text-on-brass); }
 
 /* ---------- The drawing ---------- */
 .rank { font-size: 46px; font-weight: 800; font-stretch: 80%; letter-spacing: -0.03em; }
@@ -81,6 +79,12 @@
   .actions { gap: 8px; margin-top: 20px; }
   /* Where the three do not fit one row, the last wraps under the other two. */
   .actions > a { flex: 1 1 auto; padding: 0 8px; font-size: 14px; }
+}
+/* A very narrow or short phone held upright: the words close up, so the buttons clear the chat bar on the first screen. */
+@media (max-width: 340px), (max-width: 700px) and (max-height: 600px) {
+  .hero { padding-top: 16px; }
+  .headline { margin-bottom: 10px; font-size: 30px; }
+  .actions { margin-top: 14px; }
 }
 /* A phone held sideways is short, not narrow: the words and the picture share the first screen side by side. */
 @media (max-width: 1100px) and (max-height: 500px) and (orientation: landscape) {

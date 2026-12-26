@@ -26,7 +26,7 @@ type Columns = ReturnType<typeof columns>;
 /** A column of dashes says nothing, so a column none of the rows has a value for is left out. */
 const columnsFor = (rows: readonly LeaderboardEntry[]): Columns => columns().filter((c) => rows.some((entry) => valueText(c.metric, entry) !== EMPTY_VALUE));
 
-/** The phone's second line: the values that are not ranked, since their columns are hidden there. */
+/** The values that are not ranked, for a screen reader on a phone, where their columns are hidden. Not drawn anywhere. */
 function otherValues(shown: Columns, ranked: LeaderboardMetric, entry: LeaderboardEntry): string {
   const parts: Record<LeaderboardMetric, string> = {
     hands: `${valueText("hands", entry)} ${entry.hands === 1 ? "hand" : "hands"}`,

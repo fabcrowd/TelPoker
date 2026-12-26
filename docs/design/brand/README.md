@@ -52,7 +52,7 @@ Outside the table, brass has five jobs and no other:
 
 - **The logo:** the mark, its body `--brass-500`, its lid and stem `--brass-300`. The name beside it stays `--text`, and the print on the felt stays one ink.
 
-- **The main action:** the one filled brass button of a screen. Every other button is quiet (`--ink-700` with a `--line-strong` edge): the header's "Sign in", a row's "Sit", "Quick seat", the chat's "Send". The landing section of `/` has three ways on that look alike and quiet; the one the player points at, reaches by keyboard or presses fills with brass. So signed out, no button of that section is brass at rest, and the only one on `/` is the lobby's "Open table" further down.
+- **The main action:** the one filled brass button of a screen. Every other button is quiet (`--ink-700` with a `--line-strong` edge): the header's "Sign in", a row's "Sit", "Quick seat", the chat's "Send". The landing section has one brass action, "Take a seat", and two quiet ones. Signed out, the lobby's "Open table" further down `/` is brass too, below the first screen.
 - **The current page or item:** the inlay (`--inlay`, 2 px, `--brass-500`) under a header link, beside a menu item, under an entry of a contents list, beside the chosen row of the lobby's table list. The words stay `--text`.
 - **The focus ring:** `--brass-300`, on every control.
 - **A drawing of the table or the lamp:** the landing scene, the lamp of the error pages, the rail of the account head, the small table of the lobby's preview.

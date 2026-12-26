@@ -100,8 +100,20 @@ describe("leaderboard page", () => {
     expect(css).toContain('.name a::after { content: ""; position: absolute; inset: 0; }');
     expect(/\n\.player \{[^}]*\}/.exec(css)?.[0]).toContain("position: relative");
     const heights = [...css.matchAll(/\.player \{[^}]*min-height: (\d+)px/g)].map(([, px]) => Number(px));
-    expect(heights).toHaveLength(2);
+    expect(heights).toHaveLength(1);
     expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+  });
+
+  it("shows one number per row on a phone, at 52 px, and keeps the other two for assistive technology", () => {
+    const css = readFileSync(resolve(process.cwd(), "src/components/leaderboard/Leaderboard.module.css"), "utf8");
+    const phone = css.slice(css.indexOf("@media (max-width: 720px)"));
+    const others = /\.others \{[^}]*\}/.exec(phone)?.[0];
+    expect(others).toContain("position: absolute");
+    expect(others).toContain("width: 1px");
+    expect(others).toContain("height: 1px");
+    expect(others).toContain("clip-path: inset(50%)");
+    expect(phone).not.toMatch(/height: 6\dpx/);
+    expect(css).toMatch(/\n\.row > \* \{ height: 52px;/);
   });
 
   it("pins the caller below the list and counts the players between", async () => {

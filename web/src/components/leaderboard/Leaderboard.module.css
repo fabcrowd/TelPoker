@@ -69,7 +69,7 @@
 
 .row[data-you] > *, .row[data-you]:hover > * { background: var(--ink-750); }
 /* Opaque and above the link hit areas, because other rows scroll under it. */
-.pinned { position: sticky; bottom: 0; z-index: 1; outline: 1px solid var(--line-strong); outline-offset: -1px; }
+.pinned { position: sticky; bottom: var(--tab-bar, 0px); z-index: 1; outline: 1px solid var(--line-strong); outline-offset: -1px; }
 .pinned .rankMark { color: var(--text); }
 
 .side { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
@@ -85,19 +85,20 @@
   .layout { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* Phone: rank, player and the ranked value; the other two values move under the name. A fixed layout, so no value can push the table sideways. */
+/* Phone: rank, player and the ranked value; the other two values are only read out, not drawn. A fixed layout, so no value can push the table sideways. */
 @media (max-width: 720px) {
   .table { table-layout: fixed; }
   .table .value:not([data-ranked]), .table .moreRest { display: none; }
   .table .more { padding: 0 8px; }
   .table thead th { padding: 10px 8px; }
-  .row > * { height: 64px; padding: 0 8px; }
+  .row > * { padding: 0 8px; }
   .table .rank { width: 48px; }
   .table .value { width: 128px; padding-right: 14px; }
   .table thead .value { white-space: normal; }
   .row .value { overflow-wrap: anywhere; white-space: normal; }
-  .player { grid-template: "portrait name name" auto "portrait flag others" auto / 30px auto minmax(0, 1fr); align-content: center; gap: 2px 8px; min-height: 60px; padding: 6px 0; }
-  .others { grid-area: others; display: block; color: var(--text-3); font-size: 12px; line-height: 16px; font-weight: 500; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; }
+  .player { column-gap: 8px; }
+  /* Out of sight but still in the row's text for a screen reader: the hidden columns are not. */
+  .others { display: block; position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* A username is one word: end it with dots rather than break it. The row's hit area is the link's ::after, which this does not clip. */
   .name a { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
@@ -113,8 +114,8 @@
   .row > .playerCell, .table thead th:nth-child(2) { padding: 0 4px; }
   /* The two headers would otherwise read as one. */
   .table thead th:nth-child(2) { padding-left: 12px; }
-  /* The flag goes under the portrait, so the line of other values has the name's width and wraps once, not twice. */
-  .player { grid-template: "portrait name" auto "flag others" auto / 30px minmax(0, 1fr); }
+  /* The flag goes under the portrait, so the name has the room beside them. */
+  .player { grid-template: "portrait name" auto "flag name" auto / 30px minmax(0, 1fr); align-content: center; row-gap: 2px; }
   .flag { justify-self: center; }
   /* A "Bot" or "You" tag drops under a long name instead of taking half of its room. */
   .name { flex-wrap: wrap; row-gap: 0; }
