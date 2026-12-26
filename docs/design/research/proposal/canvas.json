@@ -5,21 +5,26 @@
 "NextMoney.dc.html":{"x":4560,"y":0,"w":1440,"h":900,"title":"Proposed: money"},
 "NextLimits.dc.html":{"x":6080,"y":0,"w":1440,"h":900,"title":"Proposed: limits"},
 "NextLeaderboard.dc.html":{"x":7600,"y":0,"w":1440,"h":900,"title":"Proposed: leaderboard"},
+"NextTrust.dc.html":{"x":9120,"y":0,"w":1440,"h":980,"title":"Proposed: how a hand is checked"},
 "NextPhoneHomeOut.dc.html":{"x":0,"y":1020,"w":390,"h":844,"title":"Proposed phone: home, signed out"},
 "NextPhoneLobby.dc.html":{"x":470,"y":1020,"w":390,"h":844,"title":"Proposed phone: lobby"},
 "NextPhoneTable.dc.html":{"x":940,"y":1020,"w":390,"h":844,"title":"Proposed phone: table"},
 "NextPhoneTablePending.dc.html":{"x":1410,"y":1020,"w":390,"h":844,"title":"Proposed phone: cash out pending"},
 "NextPhoneMoney.dc.html":{"x":1880,"y":1020,"w":390,"h":844,"title":"Proposed phone: money"},
 "NextPhoneLimits.dc.html":{"x":2350,"y":1020,"w":390,"h":844,"title":"Proposed phone: limits"},
-"NextPhoneLeaderboard.dc.html":{"x":2820,"y":1020,"w":390,"h":844,"title":"Proposed phone: leaderboard"}
-},"order":["NextHomeOut.dc.html","NextLobby.dc.html","NextTable.dc.html","NextMoney.dc.html","NextLimits.dc.html","NextLeaderboard.dc.html","NextPhoneHomeOut.dc.html","NextPhoneLobby.dc.html","NextPhoneTable.dc.html","NextPhoneTablePending.dc.html","NextPhoneMoney.dc.html","NextPhoneLimits.dc.html","NextPhoneLeaderboard.dc.html"],"notes":{
-"t_proposal":{"x":0,"y":-300,"text":"Proposed changes from the design research","kind":"title1","maxW":9040},
+"NextPhoneLeaderboard.dc.html":{"x":2820,"y":1020,"w":390,"h":844,"title":"Proposed phone: leaderboard"},
+"NextPhoneTrust.dc.html":{"x":3290,"y":1020,"w":390,"h":844,"title":"Proposed phone: how a hand is checked"},
+"NextPhoneWatch.dc.html":{"x":3760,"y":1020,"w":390,"h":844,"title":"Proposed phone: watching a table, signed out"}
+},"order":["NextHomeOut.dc.html","NextLobby.dc.html","NextTable.dc.html","NextMoney.dc.html","NextLimits.dc.html","NextLeaderboard.dc.html","NextTrust.dc.html","NextPhoneHomeOut.dc.html","NextPhoneLobby.dc.html","NextPhoneTable.dc.html","NextPhoneTablePending.dc.html","NextPhoneMoney.dc.html","NextPhoneLimits.dc.html","NextPhoneLeaderboard.dc.html","NextPhoneTrust.dc.html","NextPhoneWatch.dc.html"],"notes":{
+"t_proposal":{"x":0,"y":-300,"text":"Proposed changes from the design research","kind":"title1","maxW":10560},
 "s_home":{"x":0,"y":2024,"w":420,"text":"Home: the tables and a live table are on the first screen; no wallet step until a seat is taken; bots and test chips are stated up front. The three actions look alike, as the owner ordered.","color":"gray"},
 "s_lobby":{"x":480,"y":2024,"w":420,"text":"Lobby: one row per stake with Seat me, which fills the fullest table. Opening a row lets a player choose a seat, watch, or join a waitlist.","color":"gray"},
 "s_phone":{"x":960,"y":2024,"w":420,"text":"Phone: a visible bottom tab bar replaces the Menu button. Chat is a button, not a bar over the content.","color":"gray"},
-"s_table":{"x":1440,"y":2024,"w":420,"text":"Table: larger cards and numbers; Fold, Call and Raise never move; preset bet sizes first, typed amount second, slider last; Cash out and Leave table always visible.","color":"gray"},
+"s_table":{"x":1440,"y":2024,"w":420,"text":"Table: redrawn after looking at three real poker apps. A tall oval takes most of the phone screen; presets sit directly above three equal buttons that carry the amount; Cash out and Leave table are always visible.","color":"gray"},
 "s_pending":{"x":1920,"y":2024,"w":420,"text":"Pending transaction: named stages, the amount that arrives, and a failure message that stays until dismissed.","color":"gray"},
 "s_money":{"x":2400,"y":2024,"w":420,"text":"Money and Limits: one page for balances, deposit, withdraw and recent transactions; limits and a break are one tap away; no suggested amounts.","color":"gray"},
 "s_leaderboard":{"x":2880,"y":2024,"w":420,"text":"Leaderboard: your own row with the players just above and below; bots are not ranked; results are in test chips.","color":"gray"},
-"s_sample":{"x":3360,"y":2024,"w":420,"text":"All names, player counts, balances and amounts on these screens are sample data.","color":"gray"}
+"s_sample":{"x":3360,"y":2024,"w":420,"text":"All names, player counts, balances and amounts on these screens are sample data.","color":"gray"},
+"s_watch":{"x":3840,"y":2024,"w":420,"text":"Watching a table: a signed-out visitor sees a live table with all hole cards face down. None of the poker rooms captured shows a live table without an account.","color":"gray"},
+"s_trust":{"x":4320,"y":2024,"w":420,"text":"How a hand is checked: what the contract decides, what the operator can and cannot do, and how to check one hand. It says plainly that the operator can see cards in this version. The rooms captured show a certificate or seal where they show anything, and none offers a check of a single hand.","color":"gray"}
 },"designSystems":[]}

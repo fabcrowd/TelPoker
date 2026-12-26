@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Proposed page: how a hand is checked</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+</style>
+</helmet>
+<div class="tp" data-screen="next-trust-desktop" style="width: 1440px; height: 980px; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<div style="height: 28px; flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--ink-950); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 650; color: var(--text-2)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--amber-400)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/></svg>Test network. Chips have no value.</div>
+
+<header style="height: 64px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 24px; background: var(--ink-850); border-bottom: 1px solid var(--line)">
+<div style="display: flex; align-items: center; gap: 24px">
+<a href="NextLobby.dc.html" class="tp-brand"><svg viewBox="4 4 56 56" width="28" height="28" aria-hidden="true" focusable="false" style="width: 28px; height: 28px"><path fill="var(--brass-500)" d="M12.26 20.94C9.71 23.81 8 27.18 8 31.5C8 39 12 47 19.5 47C23.9 47 29.4 43.5 32 37.5C34.6 43.5 40.1 47 44.5 47C52 47 56 39 56 31.5C56 27.18 54.29 23.81 51.74 20.94L32 32Z"/><path fill="var(--brass-300)" d="M32 4C28.28 9.89 19.96 13.66 14.16 19.01L32 29L49.84 19.01C44.04 13.66 35.72 9.89 32 4ZM30.7 45.6L33.3 45.6L44 60L20 60Z"/></svg>TelcoinPoker</a>
+<nav class="tp-nav" aria-label="Main">
+<a href="NextLobby.dc.html">Cash games</a><a href="#">Practice</a><a href="NextLeaderboard.dc.html">Leaderboard</a>
+</nav>
+</div>
+<div style="display: flex; align-items: center; gap: 20px">
+<nav aria-label="Your account, river_fox" style="display: flex; align-items: center; gap: 2px; padding: 2px 4px 2px 12px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--ink-800)">
+<span style="display: inline-flex; align-items: center; gap: 8px; margin-right: 6px; font-size: 14px; font-weight: 700"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>river_fox</span>
+<span class="tp-nav"><a href="HandHistory.dc.html">My hands</a><a href="NextMoney.dc.html">Money</a><a href="NextLimits.dc.html">Limits</a></span>
+</nav>
+<div style="display: flex; flex-direction: column; align-items: flex-end"><span class="t-micro">Lobby balance</span><span class="tp-balance" style="font-size: 20px; line-height: 1.2">4,200<span class="unit">chips</span></span></div>
+</div>
+</header>
+
+<main style="flex: 1; min-height: 0; width: 100%; max-width: 1248px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; padding: 14px 24px">
+
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 class="t-h1">How a hand is checked</h1>
+<p class="c-2" style="font-size: 16px">What the contract decides, what the operator can and cannot do, and how to check a hand yourself.</p>
+</div>
+<p class="t-small c-3" style="flex: none">Last revised 2026-12-25 · The contracts are not audited.</p>
+</div>
+
+<div style="display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.7fr) minmax(0, 1.25fr); gap: 16px">
+
+<section class="tp-panel" aria-labelledby="h-contract" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<h2 class="t-h2" id="h-contract" style="display: flex; align-items: center; gap: 10px; font-size: 19px"><svg style="flex: none" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--text-2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>What the contract decides</h2>
+<ul class="c-2" style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 14px">
+<li><b style="color: var(--text)">Who wins each hand that settles.</b> It ranks the hands from the revealed seed and pays the pot.</li>
+<li><b style="color: var(--text)">Where your chips are.</b> It holds each table stack and each lobby balance under the player's address.</li>
+</ul>
+</section>
+
+<section class="tp-panel" aria-labelledby="h-can" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<h2 class="t-h2" id="h-can" style="display: flex; align-items: center; gap: 10px; font-size: 19px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--text-2)" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>What the operator can do in this version</h2>
+<ul class="c-2" style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.35">
+<li style="padding: 7px 10px; border-radius: var(--r-m); border: 1px solid var(--amber-400); color: var(--amber-400); font-weight: 700">See the cards during a hand, because it knows the seed that fixes the deck.</li>
+<li style="padding: 7px 10px; border-radius: var(--r-m); border: 1px solid var(--amber-400); color: var(--amber-400); font-weight: 700">Stop or stall a hand before it settles, so it could drop a hand it does not like. A hand cannot be voided while a betting turn is open: each open turn must first be timed out, which checks or folds that player. After the waiting time the hand can be voided and the chips in it go back.</li>
+<li><b style="color: var(--text)">Choose the deck in a hand where it controls a seat.</b> It can pick that seat's seed after seeing the others. You cannot tell from the chain which seats are the operator's: the BOT label is set by the server. A seat it controls plays knowing every card.</li>
+<li><b style="color: var(--text)">Serve this page.</b> The page creates your seed and your session key, and that key signs your buy-ins and actions at tables. A dishonest page could make your seed predictable and so choose the deck.</li>
+<li><b style="color: var(--text)">Delay your action</b> until the turn timer folds you (or checks, if that is free).</li>
+<li><b style="color: var(--text)">Pause</b> deposits, new buy-ins and new hands.</li>
+<li><b style="color: var(--text)">Block a flagged wallet</b> from depositing or buying in.</li>
+<li><b style="color: var(--text)">Remove a seat</b> between hands. The stack goes to that player's lobby balance.</li>
+<li><b style="color: var(--text)">Change the blinds</b> within limits, with or without the players' vote.</li>
+<li><b style="color: var(--text)">Run house bots,</b> which are labeled BOT.</li>
+</ul>
+</section>
+
+<section class="tp-panel" aria-labelledby="h-cannot" style="padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<h2 class="t-h2" id="h-cannot" style="display: flex; align-items: center; gap: 10px; font-size: 19px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--text-2)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 8.5 7 7"/><path d="m15.5 8.5-7 7"/></svg>What the operator cannot do</h2>
+<ul class="c-2" style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; font-size: 14px">
+<li><b style="color: var(--text)">Name a winner or write a payout.</b> There is no payout list; the contract ranks the hands.</li>
+<li><b style="color: var(--text)">Choose the cards of a hand in which it controls no seat,</b> as long as the page it serves creates your seed honestly. You cannot verify either from the chain today. It commits to its seed before the players' seeds are known. It can still abandon the hand.</li>
+<li><b style="color: var(--text)">Block you from leaving or withdrawing.</b> A pause or a flag never does. A leave asked for during a hand takes effect after that hand. Until then anyone, the operator included, can time out your turns at once, without waiting for the turn timer, which checks or folds for you, and chips already bet stay in the pot.</li>
+<li><b style="color: var(--text)">Send a withdrawal elsewhere.</b> It goes only to your own wallet.</li>
+</ul>
+<p class="c-2" style="font-size: 13px; line-height: 1.4; padding-top: 10px; border-top: 1px solid var(--line)">If the table server stops, anyone can time out each open turn (that player checks or folds) and, after a waiting time, void the hand. Chips return only once the hand is voided.</p>
+</section>
+
+</div>
+
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 16px; align-items: stretch">
+
+<section class="tp-panel" aria-labelledby="h-check" style="padding: 16px 20px; display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 10px 24px; align-content: start;border-color: var(--line-strong)">
+<div style="grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 16px">
+<h2 class="t-h2" id="h-check">Check a hand yourself</h2>
+<span class="tp-tag">Sample data.</span>
+</div>
+
+<ol class="c-2" style="margin: 0; padding: 0 0 0 20px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.4">
+<li>Find hand <b style="color: var(--text)">1,198</b> at <b style="color: var(--text)">Table 3</b> in My hands.</li>
+<li>Open its settle transaction. It is where the server reveals its seed to the contract.</li>
+<li>While it is the last hand, open Receipt at the table and press Verify deck. Your browser rebuilds the deck from the revealed seeds and compares it with the cards shown.</li>
+<li>Verify deck checks the board and the cards that were shown against the revealed seeds. It does not check the betting, the payout or how the seeds were chosen. The betting and the payout can be read from the hand's transactions on the chain explorer.</li>
+</ol>
+
+<div class="tp-well" style="padding: 14px 16px; display: flex; flex-direction: column; gap: 8px">
+<div class="tp-kv"><span>Settle transaction</span><span class="t-num">0x9c41…a7e2</span></div>
+<div class="tp-kv"><span>Revealed seed</span><span class="t-num">0x5be0…31c8</span></div>
+<a href="#" style="min-height: 44px; display: inline-flex; align-items: center; gap: 8px; color: var(--tel-400); font-size: 14px; font-weight: 650">View on the chain explorer<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a>
+<a href="HandHistory.dc.html" class="tp-btn">Open my hands</a>
+</div>
+<p class="c-3" style="grid-column: 1 / -1; font-size: 13px">A hand that was voided does not appear in My hands. Its transactions are still on the chain.</p>
+</section>
+
+<section class="tp-panel" aria-labelledby="h-wrong" style="padding: 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px"><h2 class="t-h2" id="h-wrong" style="font-size: 19px">Something looks wrong?</h2><span class="tp-tag">Proposed, not built</span></div>
+<p class="c-2" style="font-size: 14px">Note the hand id and report it.</p>
+<button class="tp-btn">Report a hand</button>
+</section>
+
+</div>
+
+</main>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
