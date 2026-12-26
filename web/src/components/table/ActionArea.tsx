@@ -35,6 +35,8 @@ export interface ActionAreaProps {
   blocked?: string | null;
   /** The hand log: docked in the band's left corner, where it cannot cover a seat. */
   log?: ((open: boolean) => ReactNode) | null;
+  /** A signed-out visitor's short hand log, over what the band says. */
+  watchLog?: ReactNode;
   /** The name of my hand from my hole cards and the board ("Pair of kings"), or null. */
   ownHandName?: string | null;
   /** Opens the list of hand kinds; with it the hand's name is a button. */
@@ -78,6 +80,12 @@ function TimeLeft({ deadlineMs, nowMs }: { deadlineMs: number; nowMs: number }) 
   return <>{secondsLeft === 0 ? ": the clock ran out, waiting for the chain to move the hand on" : `, ${secondsLeft}s left`}</>;
 }
 
+/** An upright phone's seconds, at the end of the hand's line. The turn line says them to screen readers. */
+function SecondsLeft({ deadlineMs, nowMs }: { deadlineMs: number; nowMs: number }) {
+  const left = Math.ceil(Math.max(0, deadlineMs - useLocalNow(nowMs, true)) / 1000);
+  return <span className={styles.turnSeconds} aria-hidden="true" data-testid="turn-seconds">{left} s</span>;
+}
+
 /** The bar on the band's top edge; it runs on my turn only (`deadlineMs` is null otherwise). */
 function ClockBar({ deadlineMs, totalMs }: { deadlineMs: number | null; totalMs: number }) {
   return deadlineMs === null ? <div className={styles.clockBar} aria-hidden="true" /> : <RunningClockBar key={`${deadlineMs}:${totalMs}`} deadlineMs={deadlineMs} totalMs={totalMs} />;
@@ -96,7 +104,7 @@ function LiveTurnHint({ deadlineMs, totalMs, ...hint }: Omit<TurnHintProps, "tim
 }
 
 /** The bottom band: the turn line, the clock bar and, on the player's own turn only, the action bar. Its height never changes. */
-export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal = null, refusalSeq = 0, blocked = null, log = null, ownHandName = null, onHandRanks, resultShowing = false, resultVoided = false, result = null, afterHand = null, units = "tel", explain = false, onHideTips = () => undefined, practice = false, onAct }: ActionAreaProps) {
+export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal = null, refusalSeq = 0, blocked = null, log = null, watchLog = null, ownHandName = null, onHandRanks, resultShowing = false, resultVoided = false, result = null, afterHand = null, units = "tel", explain = false, onHideTips = () => undefined, practice = false, onAct }: ActionAreaProps) {
   const hand = state.hand;
   const turn = hand?.turn ?? null;
   const mine = turn !== null && mySeat === turn.seat;
@@ -251,6 +259,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
         log(false)
       ) : null}
       <div className={styles.actionMain}>
+        {watchLog}
         {/* On my turn the plate says it already: the line stays for screen readers, and the action bar's status line takes its place.
             On a phone the lit seat says whose turn it is, so only a stack that cannot play is said in words. */}
         <p className={mine || (portrait && !(cannotCover && !betweenHands)) ? "sr-only" : styles.turnLine} data-testid="turn-indicator" data-seat={turn ? turn.seat : ""}>
@@ -277,7 +286,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
               ? STAGE_TEXT[hand.stage]
               : "Waiting for the next hand."}
         </p>
-        {portrait && dealtIn && !betweenHands ? <div className={styles.handLine}>{yourHand}{flat ? null : hintFor("help")}</div> : !column && dealtIn ? yourHand : null}
+        {portrait && dealtIn && !betweenHands ? <div className={styles.handLine}>{yourHand}{flat ? null : hintFor("help")}{!flat && mine && turn && !received && !practice ? <SecondsLeft deadlineMs={turnDeadlineMs(turn)} nowMs={nowMs} /> : null}</div> : !column && dealtIn ? yourHand : null}
         {mine && turn && hand ? (
           <ActionBar
             key={`${hand.handId}:${turn.seq}`}

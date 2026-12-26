@@ -1045,11 +1045,11 @@ Owner: "we need to explore tronbet where people can mine another token 'ante'. r
 
 The owner answered: build all of the proposal in order; accept one emphasized home action and a visible phone tab bar; state the operator-seat limit plainly on the site; color goes toward more felt green and warmer, richer surfaces, with 3-4 versions to choose between.
 
-- [ ] Color: four versions as artboards (`docs/design/canvas/project/Color{A,B,C,D}*.dc.html`: home, lobby, phone table, color guide each), on a canvas for the owner to pick. Check: `node docs/design/shot.mjs <Name>` prints `overflowX=0 errors=0`; text contrast at least 4.5:1.
-- [ ] Color: after the owner picks, tokens in `web/src/app/globals.css`, the brand guide `docs/design/brand/README.md`, and the tests that pin color.
+- [x] Color: four versions as artboards (`docs/design/canvas/project/Color{A,B,C,D}*.dc.html`: home, lobby, phone table, color guide each), on a canvas for the owner to pick. Check: `node docs/design/shot.mjs <Name>` prints `overflowX=0 errors=0`; text contrast at least 4.5:1.
+- [ ] Color: the owner picked C, "Felt and wood", on 2026-12-26, with felt on the table's controls. Tokens in `web/src/app/globals.css`, the brand guide `docs/design/brand/README.md`, and the tests that pin color.
 - [x] Site wording: landing, table banner, About page and FAQ state what the operator can do wherever it controls a seat (PLAN §3.5 limit). Branch `proposal-build-1`.
-- [ ] Build 1: phone table redraw (`web/src/components/table/`). Check: `npm run adiri:table:play:fork -- --guest` prints `Layout: 0 problems`.
-- [ ] Build 2: watch a table signed out.
+- [x] Build 1 (branch `proposal-build-2`): phone table redraw (`web/src/components/table/`). Check: `npm run adiri:table:play:fork -- --guest` prints `Layout: 0 problems`.
+- [x] Build 2 (branch `proposal-build-2`): watch a table signed out, with a "Watch" link on the lobby's running tables.
 - [x] Build 3: "How a hand is checked" page (`/how-a-hand-is-checked`). Branch `proposal-build-1`.
 - [x] Build 4: phone leaderboard and the money panel's network line. Branch `proposal-build-1`.
 - [ ] Build 4b: limits, session reminder and take-a-break controls. **Not built on purpose: nothing would enforce them and `/terms` says the site has none. Needs the enforcement first (roadmap, phase 5).**

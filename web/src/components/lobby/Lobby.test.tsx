@@ -57,6 +57,34 @@ describe("Lobby with one table", () => {
     }
   });
 
+  for (const [what, table, me] of [
+    ["a signed-out visitor", lobbyTable(1, 2), null],
+    // The fixture's second seat is bob's, so the player here who is not seated has another name.
+    ["a signed-in player", lobbyTable(1, 2), { ...ME, profile: { ...ME.profile!, username: "zoe" } }],
+    ["a full table", lobbyTable(1, 6), null],
+    ["a table waiting for players", lobbyTable(1, 1, { status: "idle" }), null],
+  ] as const) {
+    it(`gives a row a quiet Watch link to the table, for ${what}`, async () => {
+      await show([table], me);
+      const watch = row(1).getByRole("link", { name: "Watch Table 1" });
+      expect(watch.textContent).toBe("Watch");
+      expect(watch.getAttribute("href")).toBe("/table/1");
+      expect(watch.className).not.toContain("primary");
+    });
+  }
+
+  for (const [what, table, me] of [
+    ["a stopped table", lobbyTable(1, 2, { status: "stopped" }), null],
+    ["a halted table", lobbyTable(1, 2, { status: "halted" }), null],
+    ["a table still opening", lobbyTable(1, 0, { status: "starting" }), null],
+    ["the player seated there, who has Return to their seat", lobbyTable(1, 2, { held: [{ seat: 3, username: "bob" }] }), ME],
+  ] as const) {
+    it(`has no Watch link for ${what}`, async () => {
+      await show([table], me);
+      expect(row(1).queryByRole("link", { name: "Watch Table 1" })).toBeNull();
+    });
+  }
+
   it("draws every seat of the selected table, and the pot of a hand in play", async () => {
     await show([lobbyTable(1, 2, { handInPlay: true, pot: (3n * TEL).toString() })]);
     expect(aside().getAllByRole("listitem")).toHaveLength(6);

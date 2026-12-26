@@ -41,17 +41,61 @@ export interface TopBarProps extends BarStatusProps {
   notes?: ReactNode;
   /** The shown hand is over and its result is on the table: the status reads "Between hands", not "Hand in play". */
   resultShowing?: boolean;
+  /** An upright phone: the lobby balance stands in the Cashier button, and the menu and chat are PhoneCorners on the felt, not in the bar. */
+  phone?: boolean;
+  onOpenCashier?: () => void;
+}
+
+const chatLabel = (unread: number): string => `Chat${unread === 0 ? "" : `, ${unread} unread`}`;
+
+/** The button that opens and closes the drawer. */
+function DrawerToggle({ open, onToggle, className, label, children }: { open: boolean; onToggle: (open: boolean) => void; className: string; label?: string; children: ReactNode }) {
+  // The target of a toggle press is decided when the press starts, so an effect that flips the drawer before the click lands cannot undo it.
+  const gesture = useRef<boolean | null>(null);
+  return (
+    <button type="button" className={className} aria-label={label} onPointerDown={() => { gesture.current = !open; }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") gesture.current = !open; }} onClick={() => { onToggle(gesture.current ?? !open); gesture.current = null; }} aria-expanded={open} aria-controls="table-drawer" data-testid="toggle-drawer">
+      {children}
+    </button>
+  );
+}
+
+const MenuIcon = () => (
+  <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+    <path d="M4 7h16M4 12h16M4 17h16" />
+  </svg>
+);
+
+/** An upright phone's Chat and Menu buttons, on the top corners of the felt's room. */
+export function PhoneCorners({ drawerOpen, onToggleDrawer, chat = null }: Pick<TopBarProps, "drawerOpen" | "onToggleDrawer" | "chat">) {
+  return (
+    <>
+      {chat ? (
+        <button type="button" className={`${styles.corner} ${styles.cornerLeft}`} onClick={chat.onToggle} aria-label={chatLabel(chat.unread)} aria-expanded={chat.open} aria-controls="table-drawer" data-hotkeys="off" data-testid="open-chat">
+          <span className={styles.chatIcon}>
+            <ChatIcon size={18} />
+            <ChatBadge count={chat.unread} />
+          </span>
+          Chat
+        </button>
+      ) : null}
+      <DrawerToggle open={drawerOpen} onToggle={onToggleDrawer} className={`${styles.corner} ${styles.cornerRight}`} label="Table menu">
+        <MenuIcon />
+        Menu
+      </DrawerToggle>
+    </>
+  );
 }
 
 /** The one bar of the table page: back, table name and stakes on the left; account, key, balance, cashier, settings and Leave table on the right (UI-DESIGN 5.6). */
-export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onLeave, onOpenSettings, chat = null, muted = false, onToggleMuted, notes = null, resultShowing = false, ...status }: TopBarProps) {
+export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onLeave, onOpenSettings, chat = null, muted = false, onToggleMuted, notes = null, resultShowing = false, phone = false, onOpenCashier, ...status }: TopBarProps) {
   const hand = state?.hand ?? null;
   const fee = feeText(state?.rules);
   const full = useWindowAtLeast(FULL_BAR_PX);
   const unread = chat?.unread ?? 0;
-  const unreadText = unread === 0 ? "" : `, ${unread} unread`;
-  // The target of a toggle press is decided when the press starts, so an effect that flips the drawer before the click lands cannot undo it.
-  const gesture = useRef<boolean | null>(null);
+  const name = <h1 className={styles.tableName}>Table {tableId}</h1>;
+  // An upright phone's second line: the stakes while a hand is in play, and otherwise the status in words.
+  const inPlay = state?.status === "running" && hand !== null && !resultShowing;
+  const said = phone && state !== null && !inPlay;
   return (
     <header className={styles.topBar} data-testid="top-bar">
       <Link href="/" className={`tp-iconbtn ${styles.backLink}`} aria-label="Back to the home page" data-testid="back-link">
@@ -61,19 +105,21 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
       </Link>
       <div className={styles.topTitle}>
         <div className={styles.titleLine}>
-          <h1 className={styles.tableName}>Table {tableId}</h1>
+          {name}
           <div className={styles.notes}>{notes}</div>
         </div>
         <div className={`t-small c-3 ${styles.metaRow}`}>
           {/* The head (blinds, fee) never shrinks: a price the player must read before sitting is never the part that is cut. */}
           <span className={styles.metaHead} data-testid="table-meta-head">
-            {state ? (
+            {/* Seated on an upright phone there is no width for the stakes beside a status, so the status stands alone. */}
+            {state && !(said && seated) ? (
               <>
-                <span className={styles.metaGame}>{`No-limit hold'em · ${state.rules.maxSeats} seats · `}</span>
+                {phone ? null : <span className={styles.metaGame}>{`No-limit hold'em · ${state.rules.maxSeats} seats · `}</span>}
                 <Term id="blinds" hit="down">{`${unitText(state.rules.smallBlind)} / ${unitText(state.rules.bigBlind)} ${unitName()}`}</Term>
               </>
             ) : null}
-            {fee ? (
+            {/* A seated upright phone's second line is the stakes alone; whoever has yet to sit still reads the fee. */}
+            {fee && !(phone && seated) ? (
               <>
                 {" · "}
                 <span data-testid="hand-fee">
@@ -83,9 +129,10 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
               </>
             ) : null}
           </span>
-          <span className={styles.metaTail} data-testid="table-meta-tail">
+          {/* On an upright phone the felt tells the hand's number: here it is read out, not drawn, and so is "Hand in play". */}
+          <span className={phone ? (said ? styles.metaSaid : "sr-only") : styles.metaTail} data-testid="table-meta-tail">
             {hand ? (
-              <span title={`Hand ${hand.handId}`}>
+              <span title={`Hand ${hand.handId}`} className={said ? "sr-only" : undefined}>
                 {" · Hand #"}
                 <span className="sr-only" data-testid="hand-number">{hand.handId}</span>
                 <span aria-hidden="true">{hand.handId.slice(-HAND_DIGITS_SHOWN)}</span>
@@ -95,7 +142,7 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
             )}
             {state ? (
               <>
-                {" · "}
+                {said ? <span className="sr-only">{" · "}</span> : " · "}
                 <span data-testid="table-status">{statusWords(state.status, hand !== null && !resultShowing)}</span>
               </>
             ) : null}
@@ -104,17 +151,25 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
       </div>
       <div className={styles.topRight}>
         {full ? <BarStatus {...status} /> : null}
-        <button type="button" className={full ? "tp-btn small" : `tp-iconbtn ${styles.menuBtn}`} aria-label={full ? undefined : "Table menu"} onPointerDown={() => { gesture.current = !drawerOpen; }} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") gesture.current = !drawerOpen; }} onClick={() => { onToggleDrawer(gesture.current ?? !drawerOpen); gesture.current = null; }} aria-expanded={drawerOpen} aria-controls="table-drawer" data-testid="toggle-drawer">
-          {full ? (
-            "Cashier"
-          ) : (
-            <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <path d="M4 7h16M4 12h16M4 17h16" />
-            </svg>
-          )}
-        </button>
-        {chat ? (
-          <button type="button" className={`${full ? "tp-btn small quiet" : "tp-iconbtn"} ${styles.chatBtn}`} onClick={chat.onToggle} aria-label={`Chat${unreadText}`} aria-expanded={chat.open} aria-controls="table-drawer" data-hotkeys="off" data-testid="open-chat">
+        {phone ? (
+          status.me?.profile && onOpenCashier ? (
+            <button type="button" className={`tp-btn small quiet ${styles.cashierBtn}`} onClick={onOpenCashier} data-testid="open-cashier">
+              Cashier
+              {status.lobby !== null ? (
+                <span className={styles.barLobby} title="Lobby balance" data-testid="bar-lobby-balance">
+                  <span className="sr-only">Lobby </span>
+                  {unitText(status.lobby)}
+                </span>
+              ) : null}
+            </button>
+          ) : null
+        ) : (
+          <DrawerToggle open={drawerOpen} onToggle={onToggleDrawer} className={full ? "tp-btn small" : `tp-iconbtn ${styles.menuBtn}`} label={full ? undefined : "Table menu"}>
+            {full ? "Cashier" : <MenuIcon />}
+          </DrawerToggle>
+        )}
+        {chat && !phone ? (
+          <button type="button" className={`${full ? "tp-btn small quiet" : "tp-iconbtn"} ${styles.chatBtn}`} onClick={chat.onToggle} aria-label={chatLabel(unread)}aria-expanded={chat.open} aria-controls="table-drawer" data-hotkeys="off" data-testid="open-chat">
             <span className={styles.chatIcon}>
               <ChatIcon size={full ? 16 : 18} />
               <ChatBadge count={unread} />
@@ -133,7 +188,7 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
         ) : null}
         {seated ? (
           <>
-            <span className={styles.sep} aria-hidden="true" />
+            {phone ? null : <span className={styles.sep} aria-hidden="true" />}
             <button type="button" className="tp-btn small quiet" onClick={onLeave} data-exit="enabled" data-testid="leave-table">
               Leave table
             </button>

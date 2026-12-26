@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   betBox, boardBox, bubbleBox, bubbleOverRevealed, chatDockBox, boxesIntersect, COMPACT_LOG_H, compactLogBox, compactLogRowsHeight, deckBox, fitStage, heroCardsBox, heroNoteBox, insideStage, LAYOUTS, MAX_STAGE_SCALE, MIN_TEXT_FIT, opponentCards,
-  portraitBand, potBox, potChipsBox, potSplitBox, remainingPotsBox, resultRowPlan, revealedCards, seatPlateBox, tagBox, tagPlace, textFit, WIN_LIFT, type Box, type Layout, type LayoutName,
+  isLowPort, LOW_PORT, LOW_PORT_MAX_W, widePort, portraitStage, portraitBand, potBox, potChipsBox, potSplitBox, remainingPotsBox, resultRowPlan, revealedCards, seatPlateBox, tagBox, tagPlace, textFit, WIN_LIFT, type Box, type Layout, type LayoutName,
 } from "./layout";
 
 const NAMES: LayoutName[] = ["land", "port", "short"];
@@ -28,9 +28,10 @@ function expectClear(parts: readonly Part[], L: Layout, where: string): void {
   });
 }
 
-/** Every case of a stage shape, a text size, a card size and a seated or watching viewer. */
+/** Every case of a stage shape, a text size, a card size and a seated or watching viewer. The low upright oval has one card size. */
 function eachCase(run: (L: Layout, name: LayoutName, fit: number, cs: (typeof SIZES)[number], seated: boolean) => void): void {
   for (const name of NAMES) for (const fit of FITS[name]) for (const cs of SIZES) for (const seated of [true, false]) run(LAYOUTS[name], name, fit, cs, seated);
+  for (const fit of FITS.port) for (const seated of [true, false]) run(LOW_PORT, "port", fit, "s", seated);
 }
 
 /** A seat's cards lie on its own plate's edge (and on the narrow stage on its avatar), so they may touch it but nothing else. */
@@ -183,12 +184,82 @@ describe("text on the stage stays readable", () => {
 });
 
 describe("the phone's action area", () => {
-  it("holds the player's turn and the waiting player's queue in the same height, at most 230px", () => {
+  it("holds the player's turn and the waiting player's queue in the same height, at most 190px", () => {
     const { turn, queue, height } = portraitBand();
-    expect(height).toBe(200);
+    expect(height).toBe(188);
     expect(turn).toBeLessThanOrEqual(height);
     expect(queue).toBeLessThanOrEqual(height);
-    expect(height).toBeLessThanOrEqual(230);
+    expect(height).toBeLessThanOrEqual(190);
+  });
+});
+
+describe("the upright phone's table", () => {
+  const L = LAYOUTS.port;
+  const TOP_BAR = 102;
+  const RAIL = 22;
+  const felt = { x: L.table.l + RAIL, y: L.table.t + RAIL, w: L.table.w - 2 * RAIL, h: L.table.h - 2 * RAIL };
+  /** Inside the stadium-shaped felt: within the radius of the straight middle line of the oval. */
+  const onFelt = (x: number, y: number): boolean => {
+    const r = felt.w / 2;
+    const cy = Math.min(felt.y + felt.h - r, Math.max(felt.y + r, y));
+    return Math.hypot(x - (felt.x + r), y - cy) <= r;
+  };
+
+  it("is a tall oval that takes the full width, with larger hero and board cards", () => {
+    expect([L.w, L.h]).toEqual([390, 580]);
+    expect(felt.w).toBeGreaterThanOrEqual(0.86 * L.w);
+    const { s } = fitStage(390, 844 - TOP_BAR - portraitBand().height, L);
+    expect((felt.h * s) / 844).toBeGreaterThanOrEqual(0.55);
+    // Five board cards of 56 px and four 6 px gaps; the hero's card is 84 px of the stage, about 76 on the screen under the chat line.
+    expect(boardBox(L, "m").w).toBe(5 * 56 + 4 * 6);
+    expect(56 * s).toBeGreaterThanOrEqual(52);
+    expect(84 * s).toBeGreaterThanOrEqual(76);
+  });
+
+  it.each([[360, 640], [390, 844], [430, 932]] as const)("keeps the seats apart and the hero's cards inside the oval at %i x %i", (w, h) => {
+    const fit = textFit("port", fitStage(w, h - TOP_BAR - portraitBand().height, L).s);
+    const plates = L.seats.map((at, k) => seatPlateBox(L, at, k === 0, fit));
+    plates.forEach((a, i) => plates.slice(i + 1).forEach((b, j) => expect(boxesIntersect(a, b), `seat ${i} over seat ${i + 1 + j}`).toBe(false)));
+    for (const cs of SIZES) {
+      const cards = heroCardsBox(L, cs);
+      for (const [x, y] of [[cards.x, cards.y], [cards.x + cards.w, cards.y], [cards.x, cards.y + cards.h], [cards.x + cards.w, cards.y + cards.h]] as const) {
+        expect(onFelt(x, y), `hero cards ${cs} corner ${x},${y}`).toBe(true);
+      }
+    }
+  });
+});
+
+describe("the upright phone's low oval", () => {
+  // The room under a 75 px top chrome and over the 188 px control block.
+  const room = (screen: number) => screen - 75 - portraitBand().height;
+
+  it("is drawn only where the tall one's text would be too small", () => {
+    expect(portraitStage(390, room(844))).toBe(LAYOUTS.port);
+    expect(isLowPort(portraitStage(390, room(664)))).toBe(true);
+    expect(isLowPort(portraitStage(360, room(640)))).toBe(true);
+    expect([LOW_PORT.w, LOW_PORT.h]).toEqual([390, 530]);
+  });
+
+  it("takes the width a low room leaves at its sides, with every seat, bet and button still on the stage", () => {
+    expect(portraitStage(390, room(664)).w).toBeGreaterThan(LOW_PORT.w);
+    expect(portraitStage(320, room(568)).w).toBeLessThanOrEqual(LOW_PORT_MAX_W);
+    expect(widePort(LOW_PORT.w)).toBe(LOW_PORT);
+    for (const width of [450, LOW_PORT_MAX_W]) {
+      const L = widePort(width);
+      expect([L.w, L.h, L.table.w]).toEqual([width, LOW_PORT.h, width - LOW_PORT.w + LOW_PORT.table.w]);
+      for (const points of [L.seats, L.bets, L.dealer]) for (const [x, y] of points) expect(insideStage({ x, y, w: 0, h: 0 }, L)).toBe(true);
+      // Mirror images stay mirror images.
+      for (const [left, right] of [[1, 5], [2, 4]] as const) expect(L.seats[left]![0] + L.seats[right]![0]).toBeCloseTo(width, 5);
+    }
+  });
+
+  // How large the text is drawn is measured in the browser (e2e/table-phone.spec.ts); here, that each rule uses the stage's real scale.
+  it("sizes the plate, tag, bet and pot text from the stage's real scale, which has no floor", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/app/table/lamplight.css", "utf8");
+    const rules = css.split("\n").filter((line) => /^\.tp-stage\.portrait[^{]*(\.name|\.stack|\.t-small|\.tp-act|\.amt|\.label|\.total)\s*\{[^}]*font-size/.test(line));
+    expect(rules.length).toBeGreaterThanOrEqual(8);
+    for (const rule of rules) expect(rule).toMatch(/calc\(11\.[12]px \/ var\(--read,/);
   });
 });
 

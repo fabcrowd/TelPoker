@@ -1,8 +1,8 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { MyAccount, PublicTableState, TableStatus } from "@telcoinpoker/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { tableState } from "../../lib/table/fixtures";
-import { TopBar, type TopBarProps } from "./TopBar";
+import { PhoneCorners, TopBar, type TopBarProps } from "./TopBar";
 
 const HAND = "1797909827885";
 const hand = { handId: HAND, stage: "betting" as const, buttonSeat: 0, street: 0, board: [], pot: "0", betToMatch: "0", turn: null };
@@ -57,6 +57,42 @@ describe("the one bar", () => {
     expect(screen.getByTestId("back-link")).toBeTruthy();
     expect(screen.getByTestId("leave-table")).toBeTruthy();
     for (const id of ["key-chip", "topbar-lobby-balance", "open-settings", "header-account"]) expect(screen.queryByTestId(id)).toBeNull();
+  });
+});
+
+describe("the bar of an upright phone", () => {
+  beforeEach(() => vi.stubGlobal("innerWidth", 390));
+
+  it("has the name over the lobby balance, and Cashier and Leave table as buttons", () => {
+    const onOpenCashier = vi.fn();
+    const onLeave = vi.fn();
+    render(bar({ phone: true, onOpenCashier, onLeave }));
+    expect(screen.getByTestId("bar-lobby-balance").textContent).toContain("5.00");
+    fireEvent.click(screen.getByTestId("open-cashier"));
+    fireEvent.click(screen.getByTestId("leave-table"));
+    expect([onOpenCashier.mock.calls.length, onLeave.mock.calls.length]).toEqual([1, 1]);
+    // The menu and the chat stand on the corners of the felt instead (PhoneCorners).
+    for (const id of ["toggle-drawer", "open-chat"]) expect(screen.queryByTestId(id)).toBeNull();
+  });
+
+  it("offers no Cashier to a visitor", () => {
+    render(bar({ phone: true, onOpenCashier: () => {}, me: null, lobby: null, seated: false }));
+    for (const id of ["open-cashier", "leave-table", "bar-lobby-balance"]) expect(screen.queryByTestId(id)).toBeNull();
+  });
+
+  it("puts a labeled Chat button with its badge and a Menu button on the felt", () => {
+    const onToggle = vi.fn();
+    const onToggleDrawer = vi.fn();
+    render(<PhoneCorners drawerOpen={false} onToggleDrawer={onToggleDrawer} chat={{ open: false, unread: 3, onToggle }} />);
+    const chat = screen.getByTestId("open-chat");
+    expect(chat.textContent).toContain("Chat");
+    expect(chat.getAttribute("aria-label")).toBe("Chat, 3 unread");
+    fireEvent.click(chat);
+    const menu = screen.getByTestId("toggle-drawer");
+    expect([menu.textContent, menu.getAttribute("aria-label")]).toEqual(["Menu", "Table menu"]);
+    fireEvent.click(menu);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(onToggleDrawer).toHaveBeenCalledWith(true);
   });
 });
 

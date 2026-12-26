@@ -3,7 +3,7 @@
 import type { HandResultView } from "@telcoinpoker/shared";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import type { ActionTracker } from "../../lib/table/actionLog";
-import { dealCard, deckOffset } from "../../lib/table/dealCard";
+import { dealCard, deckOffset, type RevealChain } from "../../lib/table/dealCard";
 import { dur, motionMult, TIMES } from "../../lib/table/motion";
 import { bettingClosed, runoutPlan, runoutStep } from "../../lib/table/runout";
 import { holeDealt } from "../../lib/table/shownCards";
@@ -26,6 +26,8 @@ export function useCardMotion(stageRef: RefObject<HTMLElement | null>, tracker: 
   /** Cards that still move or wait. A press on the felt finishes them. */
   const moving = useRef<Array<() => void>>([]);
   const waiting = useRef<Array<() => void>>([]);
+  /** The board's cards open one after the other, also across streets. */
+  const boardChain = useRef<RevealChain>({ gapMs: 0, last: null });
 
   const finish = (list: RefObject<Array<() => void>>): void => {
     list.current.forEach((done) => done());
@@ -70,11 +72,12 @@ export function useCardMotion(stageRef: RefObject<HTMLElement | null>, tracker: 
     const deck = stage.querySelector('[data-testid="deck"]');
     const step = result?.handId === hand.handId ? null : runoutStep(before, state);
     const plan = step === null ? null : runoutPlan(step.from, step.to, step.tabled);
+    boardChain.current.gapMs = dur(TIMES.boardStagger);
     fresh.forEach((card, k) => {
       const flyMs = dur(TIMES.dealFly);
       const turnAtMs = plan === null ? dur(k * TIMES.boardStagger) + flyMs : (plan.cards.find((c) => c.index === from + k)?.turnAt ?? 0);
       const startMs = plan === null ? turnAtMs - flyMs : turnAtMs - plan.sweatMs;
-      (plan === null ? moving : waiting).current.push(dealCard(card, { from: deckOffset(stage, deck, card), startMs, flyMs, turnAtMs, turnMs: dur(TIMES.cardTurn), onTurn: () => sound.card(0) }));
+      (plan === null ? moving : waiting).current.push(dealCard(card, { from: deckOffset(stage, deck, card), startMs, flyMs, turnAtMs, turnMs: dur(TIMES.cardTurn), onTurn: () => sound.card(0), chain: boardChain.current }));
     });
   }, [tracker]); // eslint-disable-line react-hooks/exhaustive-deps
 

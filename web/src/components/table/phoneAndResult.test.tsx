@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emptyTracker, trackState } from "../../lib/table/actionLog";
 import { tableState } from "../../lib/table/fixtures";
 import { potWinners, seatOutcome } from "../../lib/table/heldResult";
-import { FLAT_QUERY, LAYOUTS, MIN_TEXT_FIT, PORTRAIT_BAND, PORTRAIT_MAX_PX } from "../../lib/table/layout";
+import { FLAT_QUERY, LAYOUTS, MIN_TEXT_FIT, PORTRAIT_BAND, PORTRAIT_MAX_PX, UPRIGHT_QUERY } from "../../lib/table/layout";
 import { forceReducedMotion } from "../../lib/table/motion";
 import { handSummary, resultLines } from "../../lib/table/resultLines";
 import { DEFAULT_SETTINGS } from "../../lib/table/settings";
@@ -209,6 +209,47 @@ describe("focus rings on the dark table page", () => {
     for (const ink of ["ink-900", "ink-850", "ink-800", "ink-750", "ink-700", "ink-600"]) {
       expect((luminance(token("brass-300")) + 0.05) / (luminance(token(ink)) + 0.05), ink).toBeGreaterThanOrEqual(3);
     }
+  });
+});
+
+describe("the upright phone's controls", () => {
+  const turnState = live({ hand: handOf({ turn: turnOf(0, NOW + 14_000) }) });
+
+  it("shows the seconds left beside the hand's name on my turn", () => {
+    vi.stubGlobal("innerWidth", 390);
+    render(area(turnState));
+    expect(screen.getByTestId("turn-seconds").textContent).toBe("14 s");
+  });
+
+  it("shows no seconds line on a wide screen", () => {
+    vi.stubGlobal("innerWidth", 1440);
+    render(area(turnState));
+    expect(screen.queryByTestId("turn-seconds")).toBeNull();
+  });
+
+  it("has the presets on one row and the amount and the slider on the next", () => {
+    const lamplight = css("src/app/table/lamplight.css");
+    const phone = lamplight.slice(lamplight.indexOf(`@media ${UPRIGHT_QUERY} {`));
+    expect(phone).toContain(".tp-presets { order: 0; flex: 1 1 100%;");
+    expect(phone).toContain(".tp-preset { flex: 1 1 0; min-width: 0;");
+    expect(phone).toContain(".tp-slider { order: 2;");
+    expect(lamplight).toContain(".tp-stage.portrait { --c-board: 56px; --c-hero: 84px; --c-opp: 28px; }");
+  });
+});
+
+describe("the upright phone's hand number while the result shows", () => {
+  const hole = { handId: "4", seat: 0, cards: [12, 25], salt: "0x11" } as unknown as NonNullable<StageProps["hole"]>;
+  it.each([
+    ["watching, the hand still in the state", live(), null],
+    ["watching, the state has dropped the hand", live({ hand: null }), null],
+    ["seated, with cards", live(), hole],
+  ] as const)("is drawn once when %s", (_what, state, mine) => {
+    render(<Stage {...stageProps} layoutName="port" mySeat={mine ? 0 : null} hole={mine} state={state} result={resultOf()} />);
+    expect(screen.getAllByTestId("felt-hand").map((e) => e.textContent?.trim().startsWith("Hand 4"))).toEqual([true]);
+  });
+  it("gives way to the next hand's number", () => {
+    render(<Stage {...stageProps} layoutName="port" mySeat={null} state={live({ hand: handOf({ handId: "5" }) })} result={resultOf()} />);
+    expect(screen.getByTestId("felt-hand").textContent).toContain("Hand 5");
   });
 });
 

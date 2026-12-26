@@ -41,7 +41,6 @@ import { verifyDeckOnChain } from "../../lib/table/verifyDeck";
 import chatStyles from "../chat/Chat.module.css";
 import { ChatPanel } from "../chat/ChatPanel";
 import { connectedText } from "../chat/connectedText";
-import { ChatGlance } from "../chat/ChatGlance";
 import { useChatRoom } from "../chat/useChatRoom";
 import { useSpeech } from "../../lib/chat/useSpeech";
 import { ActionArea, type ActionAreaProps } from "./ActionArea";
@@ -54,6 +53,7 @@ import { LiveExits } from "./Exits";
 import { HandRanks } from "./HandRanks";
 import { InviteFriend } from "./InviteFriend";
 import { ActionLog } from "./ActionLog";
+import { WatchLog, WatchStep } from "./Watching";
 import { MuteButton, useMuted } from "./MuteButton";
 import { NoSuchTable } from "./NoSuchTable";
 import { SessionKeyPrompt } from "./SessionKeyPrompt";
@@ -65,7 +65,7 @@ import { Stage } from "./Stage";
 import styles from "./Table.module.css";
 import { TableLoading } from "./TableLoading";
 import { Ticker } from "./Ticker";
-import { TopBar } from "./TopBar";
+import { PhoneCorners, TopBar } from "./TopBar";
 import { TopUpBar, TopUpPanel } from "./TopUp";
 import { TxList } from "./TxList";
 import { useSeatClaim } from "./useSeatClaim";
@@ -602,13 +602,10 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   };
   const switchButton = () => walletButton(switching, askToSwitch, "switch-network", "tp-btn chain", "Switch network");
   const stepPrompt = !session.me ? (
-    <span className={styles.pickBar}>
-      {signInButton("Sign in with your wallet")}
-      <span>{botsWait ? "to take a seat. Bots join when you sit." : "to take a seat."}</span>
-      <Link href="/login">Sign-in page</Link>
+    <WatchStep botsWait={botsWait} className={styles.pickBar!} button={signInButton("Sign in to play")}>
       {session.provider ? null : <Link href="/practice">Try a practice hand</Link>}
-    </span>
-  ) : session.me.profile && !session.chainOk ? (
+    </WatchStep>
+  ) :session.me.profile && !session.chainOk ? (
     <span className={styles.pickBar}>
       Your wallet is not on {session.networkName}.
       {switchButton()}
@@ -659,11 +656,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         {signInButton("Connect your wallet")}
       </span>
     ) : !session.me ? (
-      <span className={styles.signInBar}>
-        <span>{botsWait ? "Sign in to sit; bots join." : "Sign in to take a seat."}</span>
-        <Link href="/login">Sign-in page</Link>
-        {signInButton("Sign in with your wallet")}
-      </span>
+      <WatchStep botsWait={botsWait} className={styles.signInBar!} button={signInButton("Sign in to play")} />
     ) : !session.me.profile ? (
       <p data-testid="needs-profile">
         Pick a username and country to sit at a table. <Link href="/welcome">Finish setup</Link>
@@ -674,10 +667,22 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         {switchButton()}
       </span>
     );
+  // A signed-out visitor on an upright phone follows the hand under the felt: the log has no column there.
+  const watchLog = stepInBand && !flat && needsAccountStep && !session.me && !remembered ? <WatchLog tracker={spoken} amounts={logAmounts} /> : null;
   // On a bot's seat the sit panel asks for the seat, so it says that instead of "sit".
   const claimingSeat = sitSeat !== null && rawState?.claims !== undefined && rawState.seats.some((s) => s.seat === sitSeat && s.bot);
   const connectionText =`${socket.connected ? "Connected to the table." : "Connecting to the table..."} ${account ? `Wallet connected${socket.authed ? " and session key proven" : ""}.` : "Watching as a spectator."}`;
   const barStatus = { me: session.me, lobby: session.lobby, decision: session.decision, keyExpiry: session.keyExpiry ?? null, onRenewKey: askForKey };
+  const upright = portrait && !flat;
+  // A seated player on an upright phone can still act, so the account step is a strip over the felt's room, never a card on the felt.
+  const stepStrip = upright && mySeat !== null && needsAccountStep;
+  const howButton = (className: string) => (
+    <button type="button" className={className} onClick={openTrustFacts} data-testid="how-it-works">
+      How this table works
+    </button>
+  );
+  const drawerShown = drawerOpen && (!fullBar || drawerTab === "cashier");
+  const barChat = chat.phase === "on" ? { open: chatOpen, unread, onToggle: onToggleChat } : null;
 
   return (
     <>
@@ -689,20 +694,20 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
             state={state}
             seated={mySeat !== null}
             resultShowing={result !== null && state?.hand != null && state.hand.handId === result.handId}
-            drawerOpen={drawerOpen && (!fullBar || drawerTab === "cashier")}
+            drawerOpen={drawerShown}
             onToggleDrawer={onToggleDrawer}
             nowSeconds={Math.floor(nowMs / 1000)}
             onOpenSettings={openSettings}
-            chat={chat.phase === "on" ? { open: chatOpen, unread, onToggle: onToggleChat } : null}
+            chat={barChat}
+            phone={upright}
+            onOpenCashier={() => openDrawerAt("cashier")}
             muted={muted}
             onToggleMuted={toggleMuted}
             onLeave={onLeave}
             notes={
               <>
                 <TestnetBanner />
-                <button type="button" className={styles.howLink} onClick={openTrustFacts} data-testid="how-it-works">
-                  How this table works
-                </button>
+                {upright ? null : howButton(styles.howLink!)}
                 <span className={styles.connection} title={connectionText} data-testid="connection-state" data-state={connectState}>
                   {socket.connected ? "Connected" : "Connecting..."}
                 </span>
@@ -714,10 +719,10 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
       <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`} data-testid="table-main">
         <div className={styles.mainHead}>
           {votes !== null && !noTable ? <VoteBar votes={votes} me={username} onCast={onCastVote} /> : null}
-          {/* The chat line gives way to the vote bar (Votes.module.css). On a phone on its side the bar's chat button has to do. */}
-          {portrait && !flat && chatGlance ? (
-            <div className={chatStyles.ticker}>
-              <ChatGlance {...chatGlance} testId="chat-ticker" />
+          {stepStrip ? (
+            <div className={styles.netStrip} data-testid="network-strip">
+              <span>Your wallet is not on {session.networkName}.</span>
+              {switchButton()}
             </div>
           ) : null}
         </div>
@@ -761,6 +766,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
           ) : (
             <TableLoading />
           )}
+          {upright ? <PhoneCorners drawerOpen={drawerShown} onToggleDrawer={onToggleDrawer} chat={barChat} /> : null}
           {noTable ? null : <ConnectionCard phase={phase} seated={mySeat !== null} configError={configError} onRetry={configError !== null ? reloadConfig : socket.reconnect} />}
           {halted ? (
             <p className={`${styles.notice} ${styles.noticeWarn}`} role="alert" data-testid="table-halted">
@@ -811,7 +817,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
               hidden={cashierOpen}
             />
           ) : null}
-          {!stepInBand && !promptInBand && needsAccountStep ? (
+          {!stepInBand && !promptInBand && !stepStrip && needsAccountStep ? (
             <div className={`tp-panel-raised ${styles.prompt}`}>
               {!session.me && remembered ? (
                 <>
@@ -839,7 +845,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} watchLog={watchLog} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} data-testid={accountStep === null ? undefined : "action-band"}>
@@ -863,6 +869,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
             <>
               <Ticker everyMs={KEY_CLOCK_TICK_MS}>{(nowMs) => <BarStatus {...barStatus} nowSeconds={Math.floor(nowMs / 1000)} />}</Ticker>
               <MuteButton muted={muted} onToggle={toggleMuted} />
+              {upright ? howButton(`${styles.howLink} ${styles.drawerHow}`) : null}
             </>
           )
         }
