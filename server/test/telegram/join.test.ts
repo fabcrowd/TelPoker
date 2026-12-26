@@ -70,6 +70,38 @@ describe("join requests", () => {
     expect(h.of("declineChatJoinRequest")).toEqual([]);
   });
 
+  const START = `https://t.me/${BOT_USER.username}?start=menu`;
+
+  it("shows the help bot's start button in the question's own message, after the approval", async () => {
+    const { h, right } = await setup();
+    await h.send(tap(right));
+    expect(h.of("editMessageText")).toEqual([
+      { chat_id: MEMBER.id, message_id: 7001, text: "Welcome to the group. Press the button, then Start, and I can answer your questions here.", reply_markup: expect.anything() },
+    ]);
+    expect(buttons(h.of("editMessageText")[0]!)).toEqual([{ text: "Start the help bot", url: START }]);
+    expect(h.methods().indexOf("approveChatJoinRequest")).toBeLessThan(h.methods().indexOf("editMessageText"));
+    expect(h.sent()).toHaveLength(1);
+  });
+
+  it.each(["wrong", "late", "failed approval"])("shows no button after a %s", async (outcome) => {
+    const h = harness({ answer: (method) => (outcome === "failed approval" && method === "approveChatJoinRequest" ? { ok: false, error_code: 400, description: "x" } : undefined) });
+    const { right, wrong } = await setup(h);
+    if (outcome === "late") await h.clock.advance(240_000);
+    else await h.send(tap(outcome === "wrong" ? wrong : right));
+    expect(h.of("editMessageText")).toHaveLength(1);
+    expect(buttons(h.of("editMessageText")[0]!)).toEqual([]);
+  });
+
+  it("keeps the approval when the welcome cannot be shown", async () => {
+    const h = harness({ answer: (method) => (method === "editMessageText" ? { ok: false, error_code: 400, description: "x" } : undefined) });
+    const { right } = await setup(h);
+    await h.send(tap(right));
+    await h.clock.advance(300_000);
+    expect(h.of("approveChatJoinRequest")).toHaveLength(1);
+    expect(h.of("declineChatJoinRequest")).toEqual([]);
+    expect(h.lines).toHaveLength(1);
+  });
+
   it("declines a wrong tap and takes no second tap", async () => {
     const { h, right, wrong } = await setup();
     await h.send(tap(wrong));
@@ -195,7 +227,21 @@ describe("join-check texts", () => {
     const texts = h.calls.flatMap((c) => (typeof c.payload.text === "string" ? [c.payload.text] : []));
     expect(texts.length).toBeGreaterThan(5);
     for (const text of texts) expect(text).not.toMatch(BAD);
-    for (const payload of h.sent()) for (const b of buttons(payload)) expect(Object.keys(b).sort()).toEqual(["callback_data", "text"]);
+    // The one link: this bot's own start link, on the message edited after an approval.
+    let approved = false;
+    const links: string[] = [];
+    for (const { method, payload } of h.calls) {
+      approved ||= method === "approveChatJoinRequest";
+      for (const b of buttons(payload)) {
+        const keys = Object.keys(b).sort();
+        if (keys.includes("callback_data")) expect(keys).toEqual(["callback_data", "text"]);
+        else {
+          expect({ method, approved, keys }).toEqual({ method: "editMessageText", approved: true, keys: ["text", "url"] });
+          links.push(b.url!);
+        }
+      }
+    }
+    expect(links).toEqual([`https://t.me/${BOT_USER.username}?start=menu`]);
   });
 
   it("does nothing while no group id is set", async () => {

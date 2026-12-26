@@ -28,9 +28,23 @@ export const SITE_TEXT = "The pages of the site:";
 
 export const API_DOWN_TEXT = "The site did not answer. Try again in a minute.";
 
-/** Said in the group, where the bot gives no answers itself. */
-export const sentText = (name: string): string => `${name}, I sent you the answer in a private chat.`;
-export const PRIVATE_ONLY_TEXT = "I answer in a private chat. Tap the button, then Start.";
+/** Said in the group, where the bot gives no answers itself. `mention` is HTML, escaped by the caller; null for no person. */
+export const sentText = (mention: string): string => `${mention}, check your DMs for more information.`;
+export const privateOnlyText = (mention: string | null): string => `${mention === null ? "" : `${mention}, `}I answer in your DMs. Tap More topics, then Start.`;
+export const MORE_TOPICS = "More topics";
+export const PLAY_NOW = "Play now";
+export const CHECK_DMS_TEXT = "Check your DMs.";
+export const WAIT_SECOND_TEXT = "Wait a second, then tap again.";
+export const WAIT_SECONDS_TEXT = "Wait a few seconds, then tap again.";
+
+/** A table alert. No player is named: a player on the site did not agree to be named in Telegram. House bots are not counted. */
+export function tableAlertText({ name, players, free, botSeats }: { name: string; players: number; free: number; botSeats: number }): string {
+  const note = "Test chips have no value.";
+  if (free + botSeats === 0) return `${name} is full now.\n${note}`;
+  const open = free > 0 ? `${free} ${free === 1 ? "seat is" : "seats are"} open` : `${botSeats} bot ${botSeats === 1 ? "seat" : "seats"} can be taken`;
+  const lead = players === 1 ? `A player just sat down at ${name}. ${open}.` : `A player just joined ${name}. ${players} players are seated and ${open}.`;
+  return `${lead}\n${note}`;
+}
 
 export const LINK_NOTICE = "Only text and photos here. Links to other sites and forwarded messages are removed.";
 export const FLOOD_NOTICE = "Too many messages at once. You can write again in 10 minutes.";

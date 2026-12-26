@@ -3,6 +3,7 @@ import { ADIRI_FAUCET_URL } from "@telcoinpoker/shared";
 import { Bot, type BotConfig, type BotError, type Context } from "grammy";
 import type { Logger } from "../bot/log";
 import { createDirectory } from "./admins";
+import { startTableAlerts } from "./alerts";
 import { createSiteApi } from "./api";
 import { createChallenge } from "./challenge";
 import { systemClock, type Clock } from "./clock";
@@ -25,6 +26,8 @@ export interface BotDeps {
   botInfo?: BotConfig<Context>["botInfo"];
   /** Takes over work the update loop does not wait for. Each such task handles its own errors. */
   detach?: (work: Promise<void>) => void;
+  /** Given: the table alerts run until it aborts. */
+  signal?: AbortSignal;
 }
 
 /** The hosts whose links may stay: the site, the explorer, the faucet and the listed extras. */
@@ -33,7 +36,7 @@ function linkHosts(env: TelegramEnv): Set<string> {
   return new Set([...urls.map((url) => new URL(url).hostname), ...env.allowedHosts]);
 }
 
-export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = systemClock, botInfo, detach = (work) => void work }: BotDeps): Bot {
+export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = systemClock, botInfo, detach = (work) => void work, signal }: BotDeps): Bot {
   const bot = new Bot(env.token, botInfo ? { botInfo } : {});
   const onError = (error: BotError): void => log.error({ ...describeError(error.error), updateId: error.ctx.update.update_id }, "an update could not be handled");
   bot.catch(onError);
@@ -50,6 +53,11 @@ export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = sy
     registerHygiene(safe, { groupId, hosts: linkHosts(env), directory, notify, limit, clock, log });
     if (adminChatId !== null) registerReport(safe, { groupId, adminChatId, notify, limit, log });
   }
-  registerHelp(safe, { env, api: createSiteApi(env.apiOrigin, fetcher, clock), limit, notify, detach, log });
+  const site = createSiteApi(env.apiOrigin, fetcher, clock);
+  registerHelp(safe, { env, api: site, limit, notify, detach, log });
+  if (signal && groupId !== null && env.tableAlerts) {
+    const stop = startTableAlerts({ api: bot.api, site, groupId, webOrigin: env.webOrigin, clock, log });
+    signal.addEventListener("abort", stop, { once: true });
+  }
   return bot;
 }

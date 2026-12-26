@@ -22,6 +22,11 @@ const ROUTES = {
 const SITE_PAGE = /^(\/|\/about|\/terms|\/leaderboard|\/login|\/table\/\d+|\/players\/[A-Za-z0-9_]+)$/;
 /** Far enough apart that no limit is in the way. */
 const GAP_MS = 3_000;
+/** A person the bot cannot write to. */
+const closed: Options = {
+  routes: ROUTES,
+  answer: (method, payload) => (method === "sendMessage" && payload.chat_id > 0 ? { ok: false, error_code: 403, description: "Forbidden" } : undefined),
+};
 
 /** The names the bot registers, plus a player's name, plus a typed question with several answers. */
 async function asked(): Promise<string[]> {
@@ -76,9 +81,9 @@ describe("every callback button", () => {
   it("under an old group message opens the private chat at what the tap shows", async () => {
     const { tapped } = await walk();
     for (const [data, edited] of tapped) {
-      const h = harness();
+      const h = harness(closed);
       await h.send(tap(data, MEMBER, groupChat()));
-      expect(h.methods(), data).toEqual(["answerCallbackQuery"]);
+      expect(h.of("answerCallbackQuery"), data).toHaveLength(1);
       expect(content(await start(payloadIn(h.of("answerCallbackQuery")[0]!.url))), data).toEqual(content(edited));
     }
   });
@@ -90,7 +95,8 @@ describe("every URL button", () => {
     await h.clock.advance(GAP_MS);
     await h.send(inGroup("/rules"));
     const urls = shown(h).flatMap((p) => buttons(p).flatMap((b) => (b.url ? [b.url] : [])));
-    expect(urls).toContain(BOT_LINK);
+    // The group notice's second button leads to the lobby.
+    expect(buttons(h.last())[1]).toEqual({ text: "Play now", url: `${WEB}/` });
     for (const url of urls) {
       if (url === ADIRI_FAUCET_URL || url === BOT_LINK) continue;
       expect(url.startsWith(`${WEB}/`), url).toBe(true);
@@ -99,16 +105,15 @@ describe("every URL button", () => {
   });
 
   it("with a start link gives what the command gives", async () => {
-    const closed: Options = {
-      routes: ROUTES,
-      answer: (method, payload) => (method === "sendMessage" && payload.chat_id > 0 ? { ok: false, error_code: 403, description: "Forbidden" } : undefined),
-    };
     for (const command of (await asked()).filter((text) => text.startsWith("/"))) {
       const h = harness(closed);
       await h.send(inGroup(command));
+      // "More topics" under the group notice: the tap is answered with the start link of what was asked.
+      await h.clock.advance(GAP_MS);
+      await h.send(tap(buttons(h.last())[0]!.callback_data!, MEMBER, groupChat()));
       const direct = harness({ routes: ROUTES });
       await direct.send(message(command));
-      expect(content(await start(payloadIn(buttons(h.last())[0]!.url!))), command).toEqual(content(direct.last()));
+      expect(content(await start(payloadIn(h.of("answerCallbackQuery")[0]!.url))), command).toEqual(content(direct.last()));
     }
   });
 });
@@ -119,7 +124,7 @@ describe("a tap that could seem dead", () => {
     await h.send(tap(data));
     expect(h.of("answerCallbackQuery")).toHaveLength(1);
     expect(h.of("editMessageText")[0]!.text).toBe(TOPICS_TEXT);
-    const old = harness();
+    const old = harness(closed);
     await old.send(tap(data, MEMBER, groupChat()));
     expect(old.of("answerCallbackQuery")[0]!.url).toBe(`${BOT_LINK}?start=menu`);
   });

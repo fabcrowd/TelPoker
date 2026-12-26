@@ -42,11 +42,15 @@ describe("the menu in a private chat", () => {
 
 describe("All topics under an old message in the group", () => {
   it("opens the private chat at the topic list, also right after another tap", async () => {
-    const h = harness();
+    // A person the bot cannot write to yet.
+    let started = false;
+    const h = harness({ answer: (method, payload) => (!started && method === "sendMessage" && payload.chat_id > 0 ? { ok: false, error_code: 403, description: "Forbidden" } : undefined) });
     await h.send(tap(`t:${TOPICS[0].id}`, MEMBER, groupChat()));
     await h.clock.advance(GAP_MS);
     await h.send(tap("m", MEMBER, groupChat()));
     expect(h.of("answerCallbackQuery").at(-1)).toEqual({ callback_query_id: "cb", url: `https://t.me/${BOT_USER.username}?start=menu` });
+    started = true;
+    await h.clock.advance(GAP_MS);
     await h.send(message("/start menu"));
     expect(data(h.last())).toEqual(TOPICS.map((t) => `t:${t.id}`));
   });

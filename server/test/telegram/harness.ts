@@ -60,6 +60,8 @@ export interface Options {
   during?: (method: string) => Promise<void> | void;
   /** Replaces the fake fetch. */
   fetch?: typeof fetch;
+  /** Given: the table alerts run until it aborts. */
+  signal?: AbortSignal;
 }
 
 export function env(overrides: Partial<TelegramEnv> = {}): TelegramEnv {
@@ -70,6 +72,7 @@ export function env(overrides: Partial<TelegramEnv> = {}): TelegramEnv {
     groupId: GROUP,
     adminChatId: ADMIN_CHAT,
     allowedHosts: [],
+    tableAlerts: true,
     network: loadTelcoinNetwork({ TELCOIN_NETWORK: "adiri" }),
     ...overrides,
   };
@@ -91,7 +94,7 @@ export function harness(options: Options = {}) {
   }) as typeof fetch;
   const log = createLogger((line) => void lines.push(line));
   const work: Promise<void>[] = [];
-  const bot = createTelegramBot({ env: env(options.env), log, fetch: options.fetch ?? fakeFetch, clock, botInfo: BOT_USER as never, detach: (task) => void work.push(task) });
+  const bot = createTelegramBot({ env: env(options.env), log, fetch: options.fetch ?? fakeFetch, clock, botInfo: BOT_USER as never, detach: (task) => void work.push(task), signal: options.signal });
   const transformer: Transformer = async (_prev, method, payload) => {
     const sent = (payload ?? {}) as Record<string, any>;
     calls.push({ method, payload: sent });

@@ -5,7 +5,7 @@ import { JOIN_TEXT, safeName } from "../../src/telegram/challenge";
 import { FIELD_SETS } from "../../src/telegram/hygiene";
 import { createAnswerLimit } from "../../src/telegram/limits";
 import { createStrikes } from "../../src/telegram/strikes";
-import { ADMIN, BOT_USER, buttons, FakeClock, groupChat, harness, inGroup, MEMBER, message, privateChat, tap, type Harness } from "./harness";
+import { ADMIN, ADMIN_CHAT, BOT_USER, buttons, FakeClock, groupChat, harness, inGroup, MEMBER, message, privateChat, tap, type Harness } from "./harness";
 
 const NAMES: Record<string, string> = { spade: "♠", heart: "♥", diamond: "♦", club: "♣", star: "★", circle: "●" };
 const member = (status: string, extra: object = {}, user: object = MEMBER) => ({ status, user, ...extra });
@@ -48,17 +48,17 @@ describe("command answers are limited", () => {
     expect(h.sent().filter((p) => p.text.includes("Group rules"))).toHaveLength(15);
   });
 
-  it("in private: one per half second and 30 a minute", async () => {
+  it("in private: one per second and 30 a minute", async () => {
     const h = harness();
     await h.send(message("/rules"));
-    await h.clock.advance(499);
+    await h.clock.advance(999);
     await h.send(message("/rules"));
     expect(h.sent()).toHaveLength(1);
     await h.clock.advance(1);
     await h.send(message("/rules"));
     expect(h.sent()).toHaveLength(2);
     for (let i = 0; i < 35; i++) {
-      await h.clock.advance(500);
+      await h.clock.advance(1_000);
       await h.send(message("/rules"));
     }
     expect(h.sent()).toHaveLength(30);
@@ -234,23 +234,35 @@ describe("only text and photos of a member may stay", () => {
 describe("button taps are limited", () => {
   const person = (id: number) => ({ id, is_bot: false, first_name: "p" });
 
-  it("in the group: not limited, since a tap is only answered", async () => {
+  it("in the group: every tap is answered once, a person gets one page a second and the group ten notices a minute", async () => {
     const h = harness();
     for (let i = 0; i < 100; i++) await h.send(tap("m", MEMBER, groupChat()));
     for (let id = 2000; id < 2014; id++) await h.send(tap("a:bots", person(id), groupChat()));
     expect(h.of("editMessageText")).toHaveLength(0);
     expect(h.of("answerCallbackQuery")).toHaveLength(114);
-    expect(h.sent()).toEqual([]);
+    expect(h.sent().filter((p) => p.chat_id > 0)).toHaveLength(15);
+    expect(h.sent().filter((p) => p.chat_id < 0)).toHaveLength(10);
   });
 
-  it("in private: one per half second", async () => {
+  it("in private: one per second, and the refused tap is told so", async () => {
     const h = harness();
     await h.send(tap("m"));
+    await h.clock.advance(999);
     await h.send(tap("a:bots"));
     expect(h.of("editMessageText")).toHaveLength(1);
-    await h.clock.advance(500);
+    expect(lastAlert(h)).toBe("Wait a second, then tap again.");
+    await h.clock.advance(1);
     await h.send(tap("a:bots"));
     expect(h.of("editMessageText")).toHaveLength(2);
+  });
+
+  it("in the admins' chat, which keeps the group's limit: the wait is longer and is said so", async () => {
+    const h = harness();
+    await h.send(tap("m", ADMIN, groupChat(ADMIN_CHAT)));
+    await h.clock.advance(1_000);
+    await h.send(tap("a:bots", ADMIN, groupChat(ADMIN_CHAT)));
+    expect(h.of("editMessageText")).toHaveLength(1);
+    expect(lastAlert(h)).toBe("Wait a few seconds, then tap again.");
   });
 });
 

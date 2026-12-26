@@ -19,6 +19,25 @@ const ROUTES = {
 };
 const COMMANDS = ["/start", "/help", "/faq", "/tables", "/status", "/chips", "/network", "/top", "/player Mia_1", "/player", "/rules", "/scam", "/site", "/report", "zzz", "bots and session key"];
 
+/** The table alerts in all their forms: one player, more players, a bot seat to take, and full. */
+async function alerts() {
+  const table = (bots: boolean[]) => ({
+    id: 1, name: "Table 1", smallBlind: "1", bigBlind: "2", minBuyIn: "3", maxBuyIn: "4", maxSeats: 3,
+    seats: bots.map((bot, seat) => ({ seat, bot })), status: "running", claims: [],
+  });
+  let seats: boolean[] = [];
+  const stop = new AbortController();
+  const h = harness({ routes: { "/api/tables": () => ok([table(seats)]) }, signal: stop.signal });
+  await h.clock.advance(0);
+  for (const next of [[false], [false, false], [false, true, true], [false, false, false]]) {
+    seats = next;
+    await h.clock.advance(20_000);
+  }
+  stop.abort();
+  expect(h.calls.map((c) => c.method)).toEqual(["sendMessage", "editMessageText", "editMessageText", "editMessageText"]);
+  return h.calls;
+}
+
 /** Every message and description the bot can send, with the button labels that go with it. */
 async function everything(): Promise<string[]> {
   const h = harness({ routes: ROUTES });
@@ -39,7 +58,7 @@ async function everything(): Promise<string[]> {
   await h.send({ chat_join_request: { chat: groupChat(), from: MEMBER, user_chat_id: MEMBER.id, date: 0 } });
   await h.clock.advance(300_000);
   await configureBot(h.bot.api, env());
-  return h.calls.flatMap(({ payload }) => {
+  return [...h.calls, ...(await alerts())].flatMap(({ payload }) => {
     const texts = [payload.text, payload.description, payload.short_description].filter((t): t is string => typeof t === "string");
     const labels = buttons(payload).map((b) => b.text);
     const commands = ((payload.commands ?? []) as { description: string }[]).map((c) => c.description);

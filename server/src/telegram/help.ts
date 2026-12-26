@@ -14,7 +14,7 @@ import { matchQuestion } from "./match";
 import type { Notify } from "./notices";
 import { chipsText, networkText, playerText, shownTables, statusText, tablesText, topText } from "./render";
 import { SITE_PATHS } from "./sitePaths";
-import { API_DOWN_TEXT, NO_MATCH_TEXT, PRIVATE_ONLY_TEXT, RULES_TEXT, SCAM_TEXT, sentText, SITE_TEXT, START_TEXT, TOPICS_TEXT, withValueNote } from "./texts";
+import { API_DOWN_TEXT, CHECK_DMS_TEXT, MORE_TOPICS, NO_MATCH_TEXT, PLAY_NOW, privateOnlyText, RULES_TEXT, SCAM_TEXT, sentText, SITE_TEXT, START_TEXT, TOPICS_TEXT, WAIT_SECOND_TEXT, WAIT_SECONDS_TEXT, withValueNote } from "./texts";
 
 // What may follow t.me/<bot>?start=
 const DEEP_LINK = "faq_";
@@ -22,6 +22,10 @@ const TOPIC_LINK = "topic_";
 const MENU_LINK = "menu";
 const COMMAND_LINK = "cmd_";
 const PLAYER_LINK = "player_";
+/** A button in the group that carries a start payload: Telegram does not say when a URL button is tapped, so it cannot be one. */
+const PAGE_DATA = "p:";
+/** Telegram's limit for a button's data. */
+const MAX_DATA_BYTES = 64;
 /** Telegram's rule for a start payload. */
 const PAYLOAD = /^[A-Za-z0-9_-]{1,64}$/;
 /** Commands that wait for the site's API at the same time. */
@@ -121,17 +125,35 @@ export function registerHelp(bot: Composer<Context>, { env, api, limit, notify, 
   const isPerson = (ctx: Context): boolean => ctx.msg?.sender_chat === undefined && ctx.from?.is_bot === false;
   const botLink = (ctx: Context): string => `https://t.me/${ctx.me.username}`;
 
-  const notice = async (ctx: Context, text: string, label: string, url: string): Promise<void> => {
-    if (ctx.chat && admit(ctx)) await notify(ctx.chat.id, text, new InlineKeyboard().url(label, url));
+  /** A person as a notice addresses them, so that Telegram notifies them. HTML. */
+  const mention = (user: NonNullable<Context["from"]>): string =>
+    user.username ? `@${escapeHtml(user.username)}` : `<a href="tg://user?id=${user.id}">${escapeHtml(safeName(user.first_name))}</a>`;
+  const groupNotice = (chatId: number, text: string, payload: string): Promise<boolean> => {
+    const data = `${PAGE_DATA}${payload}`;
+    const keyboard = new InlineKeyboard().text(MORE_TOPICS, Buffer.byteLength(data) <= MAX_DATA_BYTES ? data : `${PAGE_DATA}${MENU_LINK}`).url(PLAY_NOW, site(SITE_PATHS.home));
+    return notify(chatId, text, keyboard, "HTML");
   };
-  const askToOpen = (ctx: Context, payload: string): Promise<void> => notice(ctx, PRIVATE_ONLY_TEXT, "Open the bot", `${botLink(ctx)}?start=${payload}`);
-  /** The answer goes to the person alone; the group only hears that it did, or how to open the private chat. */
-  const answerPrivately = async (ctx: Context, message: Message, payload: string): Promise<void> => {
+  /**
+   * The way to the answer for somebody the bot cannot write to. Held back by the group's cap alone, since without it they get
+   * nothing. Says whether it was posted.
+   */
+  const askToOpen = async (ctx: Context, payload: string): Promise<boolean> =>
+    ctx.chat !== undefined && limit.admitNotice(ctx.chat.id) && groupNotice(ctx.chat.id, privateOnlyText(ctx.from && isPerson(ctx) ? mention(ctx.from) : null), payload);
+  const sendTo = (ctx: Context, userId: number, message: Message): Promise<boolean> =>
+    attempt(log, "a direct message could not be sent", () => ctx.api.sendMessage(userId, noted(message), options(message.keyboard)));
+  const tellSent = async (ctx: Context): Promise<void> => {
+    if (ctx.chat && ctx.from && admit(ctx)) await groupNotice(ctx.chat.id, sentText(mention(ctx.from)), MENU_LINK);
+  };
+  /**
+   * The answer goes to the person alone; the group only hears that it did, or how to open the private chat. False: neither
+   * reached them, so their command is left where it is.
+   */
+  const answerPrivately = async (ctx: Context, message: Message, payload: string): Promise<boolean> => {
     const person = ctx.from;
-    if (person === undefined) return;
-    const sent = await attempt(log, "a direct message could not be sent", () => ctx.api.sendMessage(person.id, noted(message), options(message.keyboard)));
-    if (sent) await notice(ctx, sentText(safeName(person.first_name)), "Open the chat", botLink(ctx));
-    else await askToOpen(ctx, payload);
+    if (person === undefined) return false;
+    if (!(await sendTo(ctx, person.id, message))) return askToOpen(ctx, payload);
+    await tellSent(ctx);
+    return true;
   };
 
   const bodies = new Map<string, Body>();
@@ -146,12 +168,10 @@ export function registerHelp(bot: Composer<Context>, { env, api, limit, notify, 
       const remove = () => attempt(log, "a command could not be deleted", () => ctx.deleteMessage());
       const payload = payloadFor(name, ctx.match);
       if (!isPerson(ctx)) {
-        await askToOpen(ctx, payload);
-        await remove();
+        if (await askToOpen(ctx, payload)) await remove();
       } else if (ctx.from && admitPrivately(ctx.from.id)) {
         await body(async (message) => {
-          await answerPrivately(ctx, message, payload);
-          await remove();
+          if (await answerPrivately(ctx, message, payload)) await remove();
         }, ctx.match);
       } else {
         await remove();
@@ -248,15 +268,36 @@ export function registerHelp(bot: Composer<Context>, { env, api, limit, notify, 
     const [kind, id] = (ctx.callbackQuery.data ?? "").split(":");
     // A failed answer (the tap is too old, say after a restart) must not keep the page from showing.
     const acknowledge = (other?: { text?: string; url?: string }) => attempt(log, "a tap could not be answered", () => ctx.answerCallbackQuery(other));
-    // A button under an old message in the group opens the private chat at the same page. One call, so no limit.
+    // Under a message in the group the page goes to the tapper alone. Each tap is answered once, whatever fails.
     if (inGroup(ctx)) {
-      const wanted = kind === "a" ? `${DEEP_LINK}${id}` : `${TOPIC_LINK}${id}`;
-      await acknowledge({ url: `${botLink(ctx)}?start=${linked(wanted) ? wanted : MENU_LINK}` });
+      const named = kind === "a" ? `${DEEP_LINK}${id}` : kind === "t" ? `${TOPIC_LINK}${id}` : "";
+      const payload = `${kind}:` === PAGE_DATA && PAYLOAD.test(id ?? "") ? (id as string) : linked(named) ? named : MENU_LINK;
+      if (!admitPrivately(ctx.from.id)) {
+        await acknowledge({ text: WAIT_SECOND_TEXT });
+        return;
+      }
+      let answered = false;
+      const once = async (other?: { text?: string; url?: string }): Promise<void> => {
+        if (answered) return;
+        answered = true;
+        await acknowledge(other);
+      };
+      try {
+        await start(async (message) => {
+          if (!(await sendTo(ctx, ctx.from.id, message))) return once({ url: `${botLink(ctx)}?start=${payload}` });
+          await once({ text: CHECK_DMS_TEXT });
+          await tellSent(ctx);
+        }, payload);
+      } catch (error) {
+        await once();
+        throw error;
+      }
       return;
     }
     // A tap costs an edit, so it counts like a command; over the limit it is only answered.
     if (!admit(ctx)) {
-      await acknowledge({ text: "Wait a few seconds, then tap again." });
+      // Outside a private chat the group's limit holds, and its wait is longer.
+      await acknowledge({ text: ctx.chat?.type === "private" ? WAIT_SECOND_TEXT : WAIT_SECONDS_TEXT });
       return;
     }
     await acknowledge();

@@ -6,10 +6,35 @@ export const GROUP_PERSON_GAP_MS = 10_000;
 export const GROUP_MESSAGES_PER_MINUTE = 20;
 export const GROUP_RESERVE_PER_MINUTE = 10;
 export const GROUP_ANSWERS_PER_MINUTE = GROUP_MESSAGES_PER_MINUTE - GROUP_RESERVE_PER_MINUTE;
-export const PRIVATE_GAP_MS = 500;
+export const PRIVATE_GAP_MS = 1_000;
 export const PRIVATE_ANSWERS_PER_MINUTE = 30;
 const MINUTE_MS = 60_000;
 const MAX_PEOPLE = 5_000;
+
+/** New alerts in the group, of every kind together. An edit or a deletion of one notifies nobody and is not counted. */
+export const ALERTS_PER_HOUR = 3;
+export const ALERTS_PER_DAY = 12;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+export interface AlertCap {
+  /** Whether one more alert may go out now. */
+  allows(): boolean;
+  /** Counts one that went out. */
+  count(): void;
+}
+
+export function createAlertCap(clock: Clock): AlertCap {
+  let sent: number[] = [];
+  return {
+    allows() {
+      const now = clock.now();
+      sent = sent.filter((at) => now - at < DAY_MS);
+      return sent.length < ALERTS_PER_DAY && sent.filter((at) => now - at < HOUR_MS).length < ALERTS_PER_HOUR;
+    },
+    count: () => void sent.push(clock.now()),
+  };
+}
 
 export interface AnswerLimit {
   /** Whether this person gets an answer now; an answer let through is counted. */

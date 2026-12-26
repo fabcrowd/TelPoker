@@ -8,6 +8,12 @@ describe("settings", () => {
     expect(parseTelegramEnv(GOOD)).toMatchObject({ token: "123:abc", apiOrigin: "https://api.example", webOrigin: "https://site.example", groupId: null, adminChatId: null, allowedHosts: [], network: { chainId: 2017 } });
   });
 
+  it("switches the table alerts on unless they are set to off", () => {
+    expect(parseTelegramEnv(GOOD).tableAlerts).toBe(true);
+    expect(parseTelegramEnv({ ...GOOD, TELEGRAM_TABLE_ALERTS: "on" }).tableAlerts).toBe(true);
+    expect(parseTelegramEnv({ ...GOOD, TELEGRAM_TABLE_ALERTS: " off " }).tableAlerts).toBe(false);
+  });
+
   it("reads the optional values", () => {
     const env = parseTelegramEnv({ ...GOOD, TELEGRAM_GROUP_ID: "-1001", TELEGRAM_ADMIN_CHAT_ID: " -1002 ", TELEGRAM_ALLOWED_HOSTS: "Docs.example, github.com," });
     expect(env).toMatchObject({ groupId: -1001, adminChatId: -1002, allowedHosts: ["docs.example", "github.com"] });
@@ -23,6 +29,7 @@ describe("settings", () => {
     ["TELCOIN_NETWORK", "mainnet"],
     ["TELCOIN_NETWORK", "secret-value"],
     ["TELCOIN_NETWORK", ""],
+    ["TELEGRAM_TABLE_ALERTS", "secret-value"],
   ])("names %s and never its value: %j", (key, value) => {
     let message = "";
     try {

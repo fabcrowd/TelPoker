@@ -18,8 +18,11 @@ const tableSchema = z.object({
   minBuyIn: wei,
   maxBuyIn: wei,
   maxSeats: z.number().int(),
-  seats: z.array(z.object({ bot: z.boolean() })),
+  seats: z.array(z.object({ bot: z.boolean(), seat: z.number().int().optional() })),
   status: z.string(),
+  // Absent from an older server.
+  held: z.array(z.object({ seat: z.number().int() })).optional(),
+  claims: z.array(z.number().int()).optional(),
 });
 // The claim's `available` and `networkLimited` speak of the caller's address, here the bot's server, so they are not read.
 const faucetSchema = z.object({ enabled: z.boolean(), amountWei: wei });

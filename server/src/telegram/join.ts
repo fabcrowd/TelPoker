@@ -74,8 +74,8 @@ export function registerJoin(bot: Composer<Context>, { groupId, adminChatId, api
     return waiting;
   };
 
-  const closePrompt = async ({ prompt }: Question, text: string): Promise<void> => {
-    await attempt(log, "a question could not be closed", () => api.editMessageText(prompt.chatId, prompt.messageId, text));
+  const closePrompt = async ({ prompt }: Question, text: string, keyboard?: InlineKeyboard): Promise<void> => {
+    await attempt(log, "a question could not be closed", () => api.editMessageText(prompt.chatId, prompt.messageId, text, keyboard ? { reply_markup: keyboard } : {}));
   };
 
   /** Marks the question answered. Done before the first await, so that a timer cannot act on it meanwhile. */
@@ -84,11 +84,13 @@ export function registerJoin(bot: Composer<Context>, { groupId, adminChatId, api
     remember(q, false);
   };
 
-  const finish = async (q: Question, outcome: Outcome): Promise<void> => {
+  const finish = async (q: Question, outcome: Outcome, botUsername?: string): Promise<void> => {
     claim(q);
     if (outcome === "pass") {
       const approved = await attempt(log, "a join request could not be approved", () => api.approveChatJoinRequest(groupId, q.userId));
-      await closePrompt(q, approved ? JOIN_TEXT.welcome : JOIN_TEXT.gone);
+      // Telegram lets the bot write to them only after they press Start, so the new member is shown how.
+      if (approved) await closePrompt(q, JOIN_TEXT.start, new InlineKeyboard().url(JOIN_TEXT.startButton, `https://t.me/${botUsername}?start=menu`));
+      else await closePrompt(q, JOIN_TEXT.gone);
       return;
     }
     let gone = false;
@@ -179,6 +181,6 @@ export function registerJoin(bot: Composer<Context>, { groupId, adminChatId, api
     const outcome: Outcome = clock.now() >= tap.expiry * 1000 ? "late" : tap.right ? "pass" : "wrong";
     claim(question);
     await attempt(log, "a tap could not be answered", () => ctx.answerCallbackQuery({ text: outcome === "pass" ? JOIN_TEXT.welcome : JOIN_TEXT[outcome] }));
-    await finish(question, outcome);
+    await finish(question, outcome, ctx.me.username);
   });
 }

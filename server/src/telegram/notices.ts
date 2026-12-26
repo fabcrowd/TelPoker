@@ -6,13 +6,17 @@ import { attempt } from "./errors";
 
 const SHOWN_MS = 30_000;
 
-export type Notify = (chatId: number, text: string, keyboard?: InlineKeyboard) => Promise<void>;
+/** Says whether the notice was posted. With "HTML" the text is markup, and its caller has escaped every name in it. */
+export type Notify = (chatId: number, text: string, keyboard?: InlineKeyboard, parseMode?: "HTML") => Promise<boolean>;
 
 export function createNotify(api: Api, clock: Clock, log: Logger): Notify {
-  return async (chatId, text, keyboard) => {
-    await attempt(log, "a notice could not be sent", async () => {
-      const sent = await api.sendMessage(chatId, text, { link_preview_options: { is_disabled: true }, ...(keyboard ? { reply_markup: keyboard } : {}) });
+  return (chatId, text, keyboard, parseMode) =>
+    attempt(log, "a notice could not be sent", async () => {
+      const sent = await api.sendMessage(chatId, text, {
+        link_preview_options: { is_disabled: true },
+        ...(keyboard ? { reply_markup: keyboard } : {}),
+        ...(parseMode ? { parse_mode: parseMode } : {}),
+      });
       clock.setTimeout(() => attempt(log, "a notice could not be deleted", () => api.deleteMessage(chatId, sent.message_id)), SHOWN_MS);
     });
-  };
 }
