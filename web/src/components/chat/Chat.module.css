@@ -37,7 +37,7 @@
 .problem:empty { display: none; }
 .note { font-size: 13px; line-height: 19px; color: var(--text-2); }
 .join { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 650; color: var(--brass-300); }
-.textButton { min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--brass-300); font: inherit; font-weight: 650; cursor: pointer; }
+.textButton { min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--brass-300); font: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .textButton:hover { color: var(--text); }
 .rule { font-size: 12px; line-height: 17px; color: var(--text-3); }
 

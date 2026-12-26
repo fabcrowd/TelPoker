@@ -167,6 +167,8 @@ describe("contrast on the dark site", () => {
   it.each([
     ["globals", ".btn-secondary", ".btn-secondary:hover"],
     ["lamplight", ".tp-btn", ".tp-btn:hover"],
+    // "Min / 60 BB / Max" in the buy-in and top-up sheets.
+    ["lamplight", ".tp-preset", ".tp-preset:hover"],
     ["lobby", ".btn", ".btn:hover"],
     ["chat", ".send", ".send:hover"],
     ["chat", ".small", ".small:hover"],
@@ -199,6 +201,22 @@ describe("contrast on the dark site", () => {
   ] as const)("%s %s is the link color %s, readable on the ground, the felt and the marked rows", (sheet, selector, color) => {
     expect(declared(sheets[sheet], selector, "color")).toBe(color);
     for (const surface of [...PAGE_SURFACES, "var(--ink-750)", "var(--ink-700)"]) expect(contrast(color, surface), surface).toBeGreaterThanOrEqual(TEXT_MIN);
+  });
+
+  it("keeps the presets of the hand's action bar in felt with the felt line, hovered too", () => {
+    const bar = ".tp-actionbar .tp-preset, .tp-actionbar .tp-iconbtn";
+    expect(declared(sheets.lamplight, bar, "background")).toBe("var(--ink-750)");
+    expect(declared(sheets.lamplight, bar, "border-color")).toBe("var(--line-strong)");
+    expect(declared(sheets.lamplight, bar, "color")).toBe("var(--text)");
+    expect(sheets.lamplight).toContain("\n.tp-actionbar { --line-strong: var(--felt-line); }");
+    // The hover's wood weighs as much as the bar's rule, so the bar's rule wins only by standing later.
+    expect(sheets.lamplight.indexOf(`\n${bar} {`)).toBeGreaterThan(sheets.lamplight.indexOf("\n.tp-preset:hover {"));
+  });
+
+  // It stands inside running text, and its gold is close to the text color.
+  it("underlines the chat's button that is drawn as a link", () => {
+    expect(declared(sheets.chat, ".textButton", "text-decoration")).toBe("underline");
+    expect(declared(sheets.chat, ".textButton", "text-underline-offset")).toBe("3px");
   });
 
   it("draws a focus ring of at least 3:1 on every surface a control stands on", () => {

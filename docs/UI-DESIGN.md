@@ -55,8 +55,8 @@ The values of the app live in `web/src/app/globals.css` as custom properties ("F
 | Raised | `--ink-700` | `#103e46` | Toasts and pop-ups |
 | Hover | `--ink-600` | `#12454d` | Tags and tracks |
 | Line | `--line` | `#1f5a62` | Dividers inside felt |
-| Rim | `--line-strong` (`--brass-700`) | `#8f6a26` | Borders of panels and tags |
-| Felt line | `--felt-line` | `#5f9ea4` | Borders of form fields, checkboxes, switches, slider tracks, buttons with no fill, the action controls and presets in the action area, and portraits |
+| Rim | `--line-strong` (`--brass-700`) | `#8f6a26` | Borders of panels and tags, and of the table's icon buttons outside its action area and drawer |
+| Felt line | `--felt-line` | `#5f9ea4` | Borders of form fields, checkboxes, switches, slider tracks, buttons with no fill, the action controls and presets in the action area, the icon buttons of the action area and the drawer, and portraits |
 | Text | `--text` | `#f3ead7` | Primary text |
 | Text 2 | `--text-2` | `#d6cbb4` | Secondary text |
 | Text 3 | `--text-3` | `#bcb39f` | Labels |

@@ -274,7 +274,8 @@
 .tp-key { position: absolute; top: 7px; right: 9px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 5px; border: 1px solid currentColor; opacity: 0.55; font-size: 11px; font-weight: 700; letter-spacing: 0; display: inline-flex; align-items: center; justify-content: center; }
 .tp-sizing { display: flex; align-items: center; gap: 8px; }
 .tp-sizing > .tp-iconbtn, .tp-sizing > .tp-input { flex: none; }
-.tp-preset { min-width: 56px; min-height: 44px; padding: 0 10px; border-radius: var(--r-m); border: 1px solid var(--line-strong); background: var(--ink-800); color: var(--text-2); font-weight: 700; font-size: 14px; font-stretch: 92%; }
+.tp-preset { min-width: 56px; min-height: 44px; padding: 0 10px; border-radius: var(--r-m); border: 1px solid var(--brass-500); background: var(--wood-600); color: var(--text); font-weight: 700; font-size: 14px; font-stretch: 92%; }
+.tp-preset:hover { background: var(--wood-500); }
 .tp-preset.on { border-color: var(--brass-500); color: var(--brass-300); background: rgba(233, 180, 76, 0.1); }
 /* --at (0 to 1) is the thumb's place; the thumb stays inside the track, as the range input's own thumb does. */
 .tp-slider { position: relative; flex: 1 1 160px; min-width: 90px; height: 44px; display: flex; align-items: center; --mid: calc(13px + (100% - 26px) * var(--at, 0)); }
