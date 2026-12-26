@@ -269,7 +269,7 @@
 .sheet { width: min(100%, 460px); padding: 16px 18px calc(16px + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; display: flex; flex-direction: column; gap: 10px; }
 .quick { display: flex; gap: 8px; }
 
-/* ---------- Narrow windows and phones: the portrait stage, the drawer as a bottom sheet ---------- */
+/* ---------- Narrow windows and phones: the portrait stage, the drawer as a sheet from the top ---------- */
 /* The game and the player's name go first, so the blinds and the fee stay whole beside the bar's buttons. */
 @media (max-width: 1359px) {
   .metaGame { display: none; }
@@ -287,12 +287,17 @@
 }
 /* 1100 px is FULL_BAR_PX of BarStatus.tsx less one: below it the bar has a menu button and the drawer is a sheet. */
 @media (max-width: 1100px) {
-  .drawer { position: fixed; z-index: 40; left: 0; right: 0; bottom: 0; width: 100%; max-height: 85dvh; border-left: 0; border-top: 1px solid var(--line-strong); border-radius: var(--r-xl) var(--r-xl) 0 0; box-shadow: var(--shadow-3); }
-  .drawerBody { padding-bottom: calc(14px + env(safe-area-inset-bottom)); }
+  /* It folds down from the top and stops above the phone's action controls (188 px, .actionArea below). On a short window it keeps
+     420 px, or 85 % of the window if that is less, so the cashier stays usable. Chat.module.css sizes its list by the same height. */
+  .drawer { position: fixed; z-index: 40; left: 0; right: 0; top: 0; width: 100%; max-height: min(85dvh, max(420px, 100dvh - 188px - env(safe-area-inset-bottom))); padding-top: env(safe-area-inset-top); border-left: 0; border-bottom: 1px solid var(--line-strong); border-radius: 0 0 var(--r-xl) var(--r-xl); box-shadow: var(--shadow-3); animation: tp-drawer-down 200ms var(--ease-out); }
+  /* The drawer stands beside .main, not inside it, so lamplight.css's .mode-off rule does not reach it. */
+  :global(.mode-off) ~ .drawer { animation: none; }
   .drawerClose { width: 44px; height: 44px; }
   .shell { grid-template-columns: minmax(0, 1fr); }
   .sep { display: none; }
 }
+@keyframes tp-drawer-down { from { transform: translateY(-100%); } }
+@media (prefers-reduced-motion: reduce) { .drawer { animation: none; } }
 /* Too narrow for the notes beside the buttons: the stakes and the notes take a line each under them. */
 @media (max-width: 760px) {
   .topBar { flex-wrap: wrap; gap: 4px 8px; padding: 5px 10px; }

@@ -89,6 +89,11 @@ test.describe("the folds of the table drawer on a phone", () => {
       await page.getByTestId("toggle-drawer").tap();
 
       await page.getByTestId("drawer-tab-help").tap();
+      // The sheet hangs from the top edge and leaves the action controls uncovered. Polled: it slides down as it opens.
+      const sheet = page.getByTestId("table-drawer");
+      await expect.poll(async () => (await sheet.boundingBox())!.y).toBe(0);
+      const opened = (await sheet.boundingBox())!;
+      expect(opened.y + opened.height).toBeLessThanOrEqual((await page.getByTestId("action-band").boundingBox())!.y + TOLERANCE_PX);
       for (const id of ["leave-direct", "time-out-turn", "void-hand", "force-exit", "invite-friend", "trust-note"]) await expect(page.getByTestId(id)).toBeVisible();
       await openEveryFold(page, "drawer-panel-help", 2);
       await expectNoSidewaysScroll(page, "Help with every fold open");

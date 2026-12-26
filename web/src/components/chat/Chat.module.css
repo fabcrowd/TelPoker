@@ -43,7 +43,8 @@
 
 /* In the drawer the list takes the height the window leaves, between a few messages and a long column. */
 .drawer .list { height: clamp(170px, calc(100dvh - 330px), 620px); }
-@media (max-width: 1100px) { .drawer .list { height: clamp(150px, calc(85dvh - 380px), 420px); } }
+/* There the drawer is a sheet from the top: its height (.drawer in Table.module.css) less what stands around the list. */
+@media (max-width: 1100px) { .drawer .list { height: clamp(100px, calc(min(85dvh, max(420px, 100dvh - 188px - env(safe-area-inset-bottom))) - 380px - env(safe-area-inset-top)), 420px); } }
 
 @media (max-width: 900px), (pointer: coarse) {
   .head { min-height: 44px; }

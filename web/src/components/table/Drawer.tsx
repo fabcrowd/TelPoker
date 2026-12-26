@@ -38,7 +38,7 @@ export interface DrawerProps {
   panels: Record<Exclude<DrawerTab, "chat" | "votes">, ReactNode> & { chat?: ReactNode; votes?: ReactNode };
 }
 
-/** The side drawer: docked beside the room on a wide window, a sheet from the bottom on a narrow one. Every panel stays mounted, so a typed amount or a deck verdict survives a tab change. */
+/** The side drawer: docked beside the room on a wide window, a sheet that folds down from the top on a narrow one. Every panel stays mounted, so a typed amount or a deck verdict survives a tab change. */
 export function Drawer({ open, tab, onTab, onClose, status = null, label = "Cashier, chat, receipt, votes, settings and help", panels }: DrawerProps) {
   const tabs = TABS.filter((t) => panels[t.id] !== undefined);
   function onTabKey(event: KeyboardEvent<HTMLDivElement>): void {
