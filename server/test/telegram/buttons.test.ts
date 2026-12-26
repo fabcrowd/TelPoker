@@ -19,7 +19,7 @@ const ROUTES = {
   "/api/players/Mia_1": ok({ player: { username: "Mia_1", country: "US", memberSince: "2026-12-01T00:00:00.000Z", bot: false }, stats: STATS }),
   "/readyz": { body: { ok: true, database: true, tables: [] } },
 };
-const SITE_PAGE = /^(\/|\/about|\/terms|\/leaderboard|\/login|\/table\/\d+|\/players\/[A-Za-z0-9_]+)$/;
+const SITE_PAGE = /^(\/|\/about|\/terms|\/leaderboard|\/login|\/practice|\/table\/\d+|\/players\/[A-Za-z0-9_]+)$/;
 /** Far enough apart that no limit is in the way. */
 const GAP_MS = 3_000;
 /** A person the bot cannot write to. */

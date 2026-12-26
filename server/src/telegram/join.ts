@@ -46,7 +46,7 @@ type Outcome = "pass" | "wrong" | "late";
 
 type MemberState = NonNullable<Context["chatMember"]>["new_chat_member"];
 
-const inChat = (m: MemberState): boolean => m.status === "member" || m.status === "administrator" || m.status === "creator" || (m.status === "restricted" && m.is_member);
+export const inChat =(m: MemberState): boolean => m.status === "member" || m.status === "administrator" || m.status === "creator" || (m.status === "restricted" && m.is_member);
 
 export function registerJoin(bot: Composer<Context>, { groupId, adminChatId, api, challenge, directory, clock, log }: JoinDeps): void {
   const pending = new Map<number, Waiting>();
@@ -89,7 +89,7 @@ export function registerJoin(bot: Composer<Context>, { groupId, adminChatId, api
     if (outcome === "pass") {
       const approved = await attempt(log, "a join request could not be approved", () => api.approveChatJoinRequest(groupId, q.userId));
       // Telegram lets the bot write to them only after they press Start, so the new member is shown how.
-      if (approved) await closePrompt(q, JOIN_TEXT.start, new InlineKeyboard().url(JOIN_TEXT.startButton, `https://t.me/${botUsername}?start=menu`));
+      if (approved) await closePrompt(q, JOIN_TEXT.start, new InlineKeyboard().url(JOIN_TEXT.startButton, `https://t.me/${botUsername}?start=welcome`));
       else await closePrompt(q, JOIN_TEXT.gone);
       return;
     }

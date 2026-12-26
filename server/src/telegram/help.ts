@@ -14,12 +14,13 @@ import { matchQuestion } from "./match";
 import type { Notify } from "./notices";
 import { chipsText, networkText, playerText, shownTables, statusText, tablesText, topText } from "./render";
 import { SITE_PATHS } from "./sitePaths";
-import { API_DOWN_TEXT, CHECK_DMS_TEXT, MORE_TOPICS, NO_MATCH_TEXT, PLAY_NOW, privateOnlyText, RULES_TEXT, SCAM_TEXT, sentText, SITE_TEXT, START_TEXT, TOPICS_TEXT, WAIT_SECOND_TEXT, WAIT_SECONDS_TEXT, withValueNote } from "./texts";
+import { API_DOWN_TEXT, CHECK_DMS_TEXT, MORE_TOPICS, NO_MATCH_TEXT, PLAY_NOW, PRACTICE_HAND, privateOnlyText, RULES_TEXT, SCAM_TEXT, sentText, SITE_TEXT, START_TEXT, TOPICS_TEXT, WAIT_SECOND_TEXT, WAIT_SECONDS_TEXT, welcomeText, withValueNote } from "./texts";
 
 // What may follow t.me/<bot>?start=
 const DEEP_LINK = "faq_";
 const TOPIC_LINK = "topic_";
 const MENU_LINK = "menu";
+export const WELCOME_LINK = "welcome";
 const COMMAND_LINK = "cmd_";
 const PLAYER_LINK = "player_";
 /** A button in the group that carries a start payload: Telegram does not say when a URL button is tapped, so it cannot be one. */
@@ -50,6 +51,10 @@ interface Message {
 type Send = (message: Message) => Promise<unknown>;
 /** What a command does with the words after it. */
 type Body = (send: Send, typed: string) => unknown;
+
+/** A person as a message in the group addresses them, so that Telegram notifies them. HTML. */
+export const mention = (user: { id: number; first_name: string; username?: string }): string =>
+  user.username ? `@${escapeHtml(user.username)}` : `<a href="tg://user?id=${user.id}">${escapeHtml(safeName(user.first_name))}</a>`;
 
 export function registerHelp(bot: Composer<Context>, { env, api, limit, notify, detach, log }: HelpDeps): void {
   const site = (path: string): string => `${env.webOrigin}${path}`;
@@ -93,9 +98,15 @@ export function registerHelp(bot: Composer<Context>, { env, api, limit, notify, 
     list.keyboard?.text("All topics", "m");
     return list;
   };
+  const welcome = (): Message => {
+    const keyboard = new InlineKeyboard().url(PLAY_NOW, site(SITE_PATHS.home)).url(PRACTICE_HAND, site(SITE_PATHS.practice)).row();
+    for (const topic of TOPICS) keyboard.text(topic.title, `t:${topic.id}`).row();
+    return { text: welcomeText(env.webOrigin), keyboard };
+  };
   /** The page a start payload names, or null. */
   const linked = (payload: string): Message | null => {
     if (payload === MENU_LINK) return topics(TOPICS_TEXT);
+    if (payload === WELCOME_LINK) return welcome();
     if (payload.startsWith(DEEP_LINK)) {
       const wanted = ANSWERS.find((a) => a.id === payload.slice(DEEP_LINK.length));
       return wanted ? answer(wanted) : null;
@@ -125,9 +136,6 @@ export function registerHelp(bot: Composer<Context>, { env, api, limit, notify, 
   const isPerson = (ctx: Context): boolean => ctx.msg?.sender_chat === undefined && ctx.from?.is_bot === false;
   const botLink = (ctx: Context): string => `https://t.me/${ctx.me.username}`;
 
-  /** A person as a notice addresses them, so that Telegram notifies them. HTML. */
-  const mention = (user: NonNullable<Context["from"]>): string =>
-    user.username ? `@${escapeHtml(user.username)}` : `<a href="tg://user?id=${user.id}">${escapeHtml(safeName(user.first_name))}</a>`;
   const groupNotice = (chatId: number, text: string, payload: string): Promise<boolean> => {
     const data = `${PAGE_DATA}${payload}`;
     const keyboard = new InlineKeyboard().text(MORE_TOPICS, Buffer.byteLength(data) <= MAX_DATA_BYTES ? data : `${PAGE_DATA}${MENU_LINK}`).url(PLAY_NOW, site(SITE_PATHS.home));
@@ -219,7 +227,8 @@ export function registerHelp(bot: Composer<Context>, { env, api, limit, notify, 
     }
     return send(topics(START_TEXT));
   };
-  command("start", start);
+  // A bare /start is somebody's first word to the bot.
+  command("start", (send, payload) => start(send, payload || WELCOME_LINK));
   command("help", start);
   command("faq", (send) => send(topics(TOPICS_TEXT)));
   command("rules", (send) => send({ text: RULES_TEXT }));

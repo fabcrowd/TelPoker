@@ -16,6 +16,7 @@ import { createAnswerLimit } from "./limits";
 import { createNotify } from "./notices";
 import { registerReport } from "./report";
 import { registerRooms } from "./rooms";
+import { registerWelcome } from "./welcome";
 
 export interface BotDeps {
   env: TelegramEnv;
@@ -49,6 +50,7 @@ export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = sy
   registerRooms(safe, { groupId, adminChatId, log });
   if (groupId !== null) {
     const directory = createDirectory(bot.api, clock, log);
+    registerWelcome(safe, { groupId, webOrigin: env.webOrigin, api: bot.api, limit, clock, detach, log });
     registerJoin(safe, { groupId, adminChatId, api: bot.api, challenge: createChallenge(env.token), directory, clock, log });
     registerHygiene(safe, { groupId, hosts: linkHosts(env), directory, notify, limit, clock, log });
     if (adminChatId !== null) registerReport(safe, { groupId, adminChatId, notify, limit, log });

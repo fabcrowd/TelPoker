@@ -294,7 +294,7 @@ describe("notices count against the group's cap", () => {
     await h.send(inGroup("/rules", {}, { from: person(3000) }));
     expect(h.sent()).toHaveLength(11);
     expect(h.last().chat_id).toBe(3000);
-    for (let i = 0; i < 6; i++) await h.send(inGroup("hi", {}, { from: person(4000) }));
+    for (let i = 0; i < 11; i++) await h.send(inGroup("hi", {}, { from: person(4000) }));
     expect(h.of("restrictChatMember")).toHaveLength(1);
     expect(h.sent()).toHaveLength(11);
     await h.send(request());

@@ -70,13 +70,13 @@ describe("join requests", () => {
     expect(h.of("declineChatJoinRequest")).toEqual([]);
   });
 
-  const START = `https://t.me/${BOT_USER.username}?start=menu`;
+  const START = `https://t.me/${BOT_USER.username}?start=welcome`;
 
   it("shows the help bot's start button in the question's own message, after the approval", async () => {
     const { h, right } = await setup();
     await h.send(tap(right));
     expect(h.of("editMessageText")).toEqual([
-      { chat_id: MEMBER.id, message_id: 7001, text: "Welcome to the group. Press the button, then Start, and I can answer your questions here.", reply_markup: expect.anything() },
+      { chat_id: MEMBER.id, message_id: 7001, text: "You are in. Welcome to TelcoinPoker!\nPress the button, then Start: I will show you how to get to a table and answer your questions here.", reply_markup: expect.anything() },
     ]);
     expect(buttons(h.of("editMessageText")[0]!)).toEqual([{ text: "Start the help bot", url: START }]);
     expect(h.methods().indexOf("approveChatJoinRequest")).toBeLessThan(h.methods().indexOf("editMessageText"));
@@ -174,6 +174,7 @@ describe("join requests", () => {
 
 describe("a join without a request", () => {
   const WARN = /Approve new members/;
+  const toOthers = (h: Harness) => h.sent().filter((p) => p.chat_id !== GROUP);
   const lines = (h: Harness) => h.lines.filter((line) => WARN.test(line));
   const actions = (h: Harness) => ["restrictChatMember", "banChatMember", "unbanChatMember", "deleteMessage"].flatMap((method) => h.of(method));
 
@@ -185,8 +186,9 @@ describe("a join without a request", () => {
     await h.send(change(member("left"), member("member"), {}, MEMBER));
     expect(lines(h)).toHaveLength(1);
     expect(lines(h)[0]).toContain('"level":"warn"');
-    expect(h.sent().map((p) => p.chat_id)).toEqual([ADMIN_CHAT]);
-    expect(h.last().text).toMatch(WARN);
+    // Besides the welcome in the group (welcome.test.ts).
+    expect(toOthers(h).map((p) => p.chat_id)).toEqual([ADMIN_CHAT]);
+    expect(toOthers(h)[0]!.text).toMatch(WARN);
     expect(actions(h)).toEqual([]);
   });
 
@@ -194,7 +196,7 @@ describe("a join without a request", () => {
     const h = harness({ env: { adminChatId: null } });
     await h.send(joined());
     expect(lines(h)).toHaveLength(1);
-    expect(h.sent()).toEqual([]);
+    expect(toOthers(h)).toEqual([]);
   });
 
   it("says nothing of a person who was approved, added by an admin or a bot", async () => {
@@ -206,7 +208,7 @@ describe("a join without a request", () => {
     await h.send(change(member("left"), member("member"), {}, { id: 1087968824, is_bot: true, first_name: "Group" }));
     await h.send(joined({}, { id: 77, is_bot: true, first_name: "other" }));
     expect(lines(h)).toEqual([]);
-    expect(h.sent()).toEqual([]);
+    expect(toOthers(h)).toEqual([]);
   });
 });
 
@@ -224,7 +226,8 @@ describe("join-check texts", () => {
     await h.send(tap("j.x.y.z"));
     await h.send(request({ id: 503, is_bot: false, first_name: "Y" }));
     await h.send(tap(question(h).wrong, { id: 503, is_bot: false, first_name: "Y" }));
-    const texts = h.calls.flatMap((c) => (typeof c.payload.text === "string" ? [c.payload.text] : []));
+    // Without the welcome posted in the group, which gives the website and is not the join check's (welcome.test.ts).
+    const texts = h.calls.flatMap((c) => (typeof c.payload.text === "string" && !(c.method === "sendMessage" && c.payload.chat_id === GROUP) ? [c.payload.text] : []));
     expect(texts.length).toBeGreaterThan(5);
     for (const text of texts) expect(text).not.toMatch(BAD);
     // The one link: this bot's own start link, on the message edited after an approval.
@@ -232,6 +235,8 @@ describe("join-check texts", () => {
     const links: string[] = [];
     for (const { method, payload } of h.calls) {
       approved ||= method === "approveChatJoinRequest";
+      // The welcome posted in the group is not the join check's (welcome.test.ts).
+      if (method === "sendMessage" && payload.chat_id === GROUP) continue;
       for (const b of buttons(payload)) {
         const keys = Object.keys(b).sort();
         if (keys.includes("callback_data")) expect(keys).toEqual(["callback_data", "text"]);
@@ -241,7 +246,7 @@ describe("join-check texts", () => {
         }
       }
     }
-    expect(links).toEqual([`https://t.me/${BOT_USER.username}?start=menu`]);
+    expect(links).toEqual([`https://t.me/${BOT_USER.username}?start=welcome`]);
   });
 
   it("does nothing while no group id is set", async () => {

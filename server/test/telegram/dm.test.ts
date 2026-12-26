@@ -240,7 +240,7 @@ describe("start payloads", () => {
     expect(buttons(h.last()).map((b) => b.callback_data)).toEqual(TOPICS.map((t) => `t:${t.id}`));
   });
 
-  it.each(["cmd_start","topic_nope", "faq_nope", "cmd_nope", "cmd_constructor", "cmd_report", "nonsense"])("%s gives the start menu", async (payload) => {
+  it.each(["topic_nope","faq_nope", "cmd_nope", "cmd_constructor", "cmd_report", "nonsense"])("%s gives the start menu", async (payload) => {
     const h = await start(payload);
     expect(h.last().text).toContain("I help with TelcoinPoker");
     expect(buttons(h.last()).map((b) => b.callback_data)).toEqual(TOPICS.map((t) => `t:${t.id}`));

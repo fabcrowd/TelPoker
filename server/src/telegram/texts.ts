@@ -6,6 +6,34 @@ export const START_TEXT = `I help with TelcoinPoker, a poker room on a test netw
 ${NEVER_FIRST}
 Pick a topic. In a private chat you can also type your question.`;
 
+const PURPOSE = "This is the group for TelcoinPoker, free no-limit hold'em on a test network. Come here to find players for a table, get help, report problems and share ideas.";
+
+/** What a new member gets in private: the steps to a seat, in the site's order and with its names. */
+export const welcomeText = (origin: string): string => `<b>Welcome to TelcoinPoker</b>
+${PURPOSE}
+Play at ${origin}
+Test chips have no value.
+
+<b>Get to a seat</b>
+1. Open the site, connect a wallet and press Add Adiri to my wallet.
+2. Sign in and claim your free test chips.
+3. Pick a table, add chips in its Cashier and sit down at a free seat.
+
+New to poker or no wallet yet? Try a practice hand first.
+
+<b>Stay safe</b>
+${NEVER_FIRST} Nobody asks you in Telegram for a seed phrase, a code or a wallet connection.`;
+
+export const PRACTICE_HAND = "Practice hand";
+export const HOW_TO_PLAY = "How to play";
+
+/** Posted in the group when somebody becomes a member. `mention` is HTML, escaped by the caller. */
+export const groupWelcomeText = (mention: string, origin: string): string =>
+  `Welcome, ${mention}!
+${PURPOSE}
+Play at ${origin}
+Test chips have no value. ${NEVER_FIRST}`;
+
 export const TOPICS_TEXT = "Pick a topic. Chips have no value.";
 
 export const NO_MATCH_TEXT = "I have no answer to that. Pick a topic. Chips have no value.";

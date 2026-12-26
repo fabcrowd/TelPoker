@@ -11,7 +11,7 @@ const data = (payload: Record<string, any>) => buttons(payload).map((b) => b.cal
 describe("the menu in a private chat", () => {
   it.each(TOPICS)("walks every question of $id and back with All topics", async (topic) => {
     const h = harness();
-    await h.send(message("/start"));
+    await h.send(message("/help"));
     expect(data(h.last())).toEqual(TOPICS.map((t) => `t:${t.id}`));
     const press = async (button: string): Promise<Record<string, any>> => {
       const before = h.of("editMessageText").length;
