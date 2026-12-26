@@ -17,7 +17,7 @@ import { ChipStack } from "./ChipStack";
 import { BrandLockup } from "../../app/BrandMark";
 import type { CommitmentCheck } from "../../lib/table/commitment";
 import { turnDeadlineMs } from "../../lib/table/fee";
-import { boardBox, bubbleOverRevealed,CHAT_DOCK_MAX_SEATS, chatDockBox, compactLogBox, feltMarkPx, remainingPotsBox, resultRowPlan, revealShift, fitStage, LAYOUTS, LOW_PORT, portraitStage, seatSlots, slotOf, tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
+import { boardBox, bubbleOverRevealed,CHAT_DOCK_MAX_SEATS, chatDockBox, compactLogBox, feltMarkPx, remainingPotsBox, resultRowPlan, revealShift, fitStage, isLowPort, LAYOUTS, portraitStage, seatSlots, slotOf, tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
 import type { TableSettings } from "../../lib/table/settings";
 import type { OwnHole } from "../../lib/table/useTableSocket";
 import { CompactLog } from "./ActionLog";
@@ -115,7 +115,8 @@ function useFit(layoutName: LayoutName) {
       const { width, height } = room.getBoundingClientRect();
       if (width <= 0 || height <= 0) return;
       const L = layoutName === "port" ? portraitStage(width, height) : LAYOUTS[layoutName];
-      setFit({ L, fit: fitStage(width, height, L) });
+      // The widened low oval is a new object each time: keep the one already drawn when its width has not moved.
+      setFit((was) => ({ L: was.L.w === L.w && was.L.h === L.h ? was.L : L, fit: fitStage(width, height, L) }));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -123,14 +124,14 @@ function useFit(layoutName: LayoutName) {
     return () => observer.disconnect();
   }, [layoutName]);
   // Before the first measure of a new layout name the old one's design is not drawn.
-  const L = layoutName === "port" && measured === LOW_PORT ? LOW_PORT : LAYOUTS[layoutName];
+  const L = layoutName === "port" && isLowPort(measured) ? measured : LAYOUTS[layoutName];
   return { roomRef, fit, L };
 }
 
 export function Stage(props: StageProps) {
   const { state, mySeat, hole, commitment, result, settings, layoutName, nowMs } = props;
   const { roomRef, fit, L } = useFit(layoutName);
-  const cardSize = L === LOW_PORT ? "s" : settings.cards;
+  const cardSize = isLowPort(L) ? "s" : settings.cards;
   const textScale = textFit(layoutName, fit.s);
   const count = state.rules.maxSeats;
   const slots = seatSlots(L, count);
@@ -203,6 +204,7 @@ export function Stage(props: StageProps) {
   const splitPots = allIn && settled === null ? livePots(state.seats.filter((s) => s.inHand).map((s) => ({ committed: parseWeiString(s.committed), folded: s.folded, allIn: s.allIn }))).pots : [];
   const potSplit = potSplitText(splitPots, shownAmount);
   const tilt = layoutName === "land" && count <= 6 && settings.view === "seat";
+  const handLine = layoutName === "port" && !props.practice && hand !== null && settled === null ? `Hand ${/^\d+$/.test(hand.handId) ? BigInt(hand.handId).toLocaleString("en-US") : hand.handId}` : null;
 
   return (
     <div ref={roomRef} className={`tp-room ${styles.room}`}>
@@ -210,9 +212,10 @@ export function Stage(props: StageProps) {
         ref={stageRef}
         className={`tp-stage ${styles.stage} ${layoutName === "land" ? "" : "portrait"} ${layoutName === "short" ? "short" : ""}`}
         data-cs={cardSize}
+        data-low={layoutName === "port" && isLowPort(L) ? "true" : undefined}
         data-tight={layoutName === "land" && textScale < TIGHT_FIT ? "true" : undefined}
         data-testid="stage"
-        style={{ width: L.w, height: L.h, transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.s})`, ['--fit' as string]: textScale }}
+        style={{ width: L.w, height: L.h, transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.s})`, ['--fit' as string]: textScale, ['--read' as string]: layoutName === "port" ? fit.s : undefined }}
       >
         <div className={`tp-table-wrap ${tilt ? "" : "flat"}`} style={{ left: L.table.l, top: L.table.t, width: L.table.w, height: L.table.h }}>
           <div className="tp-table-plane">
@@ -395,6 +398,14 @@ export function Stage(props: StageProps) {
           if (!(settled && takenSince(settled, state.seats, s.seat)) && revealOf(state, settled, s.seat, mySeat, null) !== null && bubbleOverRevealed(L, at, side, cardSize, textScale)) return null;
           return <SpeechBubble key={`speech${said.id}`} message={said} layout={L} at={at} side={side} isHero={mySeat === s.seat} seatNo={s.seat} fit={textScale} onOpen={props.onOpenChat} />;
         })}
+        {/* An upright phone's felt names the live hand. A practice hand is on no chain, so it has no such line. */}
+        {handLine !== null && !ownHole ? (
+          <p className={`${styles.pos} ${styles.feltHand}`} style={place(L.hero)} data-testid="felt-hand">
+            {handLine}{" "}
+            <br />
+            recorded on chain
+          </p>
+        ) : null}
         {ownHole ? (
           <div className={`${styles.pos} ${styles.heroHand}`} style={place(L.hero)} data-testid="own-hole" data-check={props.practice ? undefined : (commitment ?? "pending")}>
             <div className={styles.heroCards}>
@@ -402,6 +413,11 @@ export function Stage(props: StageProps) {
                 <CardFace key={c} card={c} win={winning?.has(c)} dim={heroFolded || (winning !== null && !winning.has(c))} style={HERO_CARD_STYLES[i]} />
               ))}
             </div>
+            {handLine !== null ? (
+              <p className={`tp-tag ${styles.ownHandNo}`} data-testid="felt-hand">
+                {handLine}
+              </p>
+            ) : null}
             {props.practice ? null : commitment === "mismatch" ? (
               <p className={styles.commitBad} role="alert" data-testid="commitment-warning">
                 Warning: these cards do not match the commitment posted on chain for this hand. Do not trust this hand; leave or void it.

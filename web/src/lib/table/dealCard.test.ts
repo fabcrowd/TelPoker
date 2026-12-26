@@ -85,10 +85,26 @@ describe("the cards of one deal turn in a chain", () => {
     expect(openedAt[3]! - openedAt[2]!).toBeGreaterThanOrEqual(GAP_MS);
   });
 
+  it("opens every card by timer when no frame ever comes, as in a hidden tab", () => {
+    const { cards } = deal(3, { gapMs: GAP_MS, last: null });
+    vi.advanceTimersByTime(5000);
+    expect(open(cards)).toBe(3);
+    expect(frames.size).toBe(0);
+  });
+
+  it("does not wait for a frame in a tab that says it is hidden", () => {
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    const { cards } = deal(3, { gapMs: GAP_MS, last: null });
+    vi.advanceTimersByTime(FLY_MS + TURN_MS / 2 + 2 * GAP_MS + 2);
+    expect(open(cards)).toBe(3);
+    vi.restoreAllMocks();
+  });
+
   it.each([0, 1, 2])("shows every card at once when finished after %i paints, and nothing fires afterwards", (paints) => {
     const { cards, done, turned } = deal(3, { gapMs: GAP_MS, last: null });
     for (let k = 0; k < paints; k++) {
-      vi.advanceTimersByTime(500);
+      // Under the chain's wait for a frame, so each card moves on by its paint and not by the fallback.
+      vi.advanceTimersByTime(400);
       paint();
     }
     done.forEach((finish) => finish());

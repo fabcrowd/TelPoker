@@ -53,6 +53,7 @@ import { LiveExits } from "./Exits";
 import { HandRanks } from "./HandRanks";
 import { InviteFriend } from "./InviteFriend";
 import { ActionLog } from "./ActionLog";
+import { WatchLog, WatchStep } from "./Watching";
 import { MuteButton, useMuted } from "./MuteButton";
 import { NoSuchTable } from "./NoSuchTable";
 import { SessionKeyPrompt } from "./SessionKeyPrompt";
@@ -601,13 +602,10 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   };
   const switchButton = () => walletButton(switching, askToSwitch, "switch-network", "tp-btn chain", "Switch network");
   const stepPrompt = !session.me ? (
-    <span className={styles.pickBar}>
-      {signInButton("Sign in with your wallet")}
-      <span>{botsWait ? "to take a seat. Bots join when you sit." : "to take a seat."}</span>
-      <Link href="/login">Sign-in page</Link>
+    <WatchStep botsWait={botsWait} className={styles.pickBar!} button={signInButton("Sign in to play")}>
       {session.provider ? null : <Link href="/practice">Try a practice hand</Link>}
-    </span>
-  ) : session.me.profile && !session.chainOk ? (
+    </WatchStep>
+  ) :session.me.profile && !session.chainOk ? (
     <span className={styles.pickBar}>
       Your wallet is not on {session.networkName}.
       {switchButton()}
@@ -658,11 +656,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         {signInButton("Connect your wallet")}
       </span>
     ) : !session.me ? (
-      <span className={styles.signInBar}>
-        <span>{botsWait ? "Sign in to sit; bots join." : "Sign in to take a seat."}</span>
-        <Link href="/login">Sign-in page</Link>
-        {signInButton("Sign in with your wallet")}
-      </span>
+      <WatchStep botsWait={botsWait} className={styles.signInBar!} button={signInButton("Sign in to play")} />
     ) : !session.me.profile ? (
       <p data-testid="needs-profile">
         Pick a username and country to sit at a table. <Link href="/welcome">Finish setup</Link>
@@ -673,6 +667,8 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         {switchButton()}
       </span>
     );
+  // A signed-out visitor on an upright phone follows the hand under the felt: the log has no column there.
+  const watchLog = stepInBand && !flat && needsAccountStep && !session.me && !remembered ? <WatchLog tracker={spoken} amounts={logAmounts} /> : null;
   // On a bot's seat the sit panel asks for the seat, so it says that instead of "sit".
   const claimingSeat = sitSeat !== null && rawState?.claims !== undefined && rawState.seats.some((s) => s.seat === sitSeat && s.bot);
   const connectionText =`${socket.connected ? "Connected to the table." : "Connecting to the table..."} ${account ? `Wallet connected${socket.authed ? " and session key proven" : ""}.` : "Watching as a spectator."}`;
@@ -849,7 +845,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} watchLog={watchLog} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} data-testid={accountStep === null ? undefined : "action-band"}>

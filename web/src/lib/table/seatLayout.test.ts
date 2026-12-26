@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   betBox, boardBox, bubbleBox, bubbleOverRevealed, chatDockBox, boxesIntersect, COMPACT_LOG_H, compactLogBox, compactLogRowsHeight, deckBox, fitStage, heroCardsBox, heroNoteBox, insideStage, LAYOUTS, MAX_STAGE_SCALE, MIN_TEXT_FIT, opponentCards,
-  LOW_PORT, portraitStage, portraitBand, potBox, potChipsBox, potSplitBox, remainingPotsBox, resultRowPlan, revealedCards, seatPlateBox, tagBox, tagPlace, textFit, WIN_LIFT, type Box, type Layout, type LayoutName,
+  isLowPort, LOW_PORT, LOW_PORT_MAX_W, widePort, portraitStage, portraitBand, potBox, potChipsBox, potSplitBox, remainingPotsBox, resultRowPlan, revealedCards, seatPlateBox, tagBox, tagPlace, textFit, WIN_LIFT, type Box, type Layout, type LayoutName,
 } from "./layout";
 
 const NAMES: LayoutName[] = ["land", "port", "short"];
@@ -235,16 +235,31 @@ describe("the upright phone's low oval", () => {
 
   it("is drawn only where the tall one's text would be too small", () => {
     expect(portraitStage(390, room(844))).toBe(LAYOUTS.port);
-    expect(portraitStage(390, room(664))).toBe(LOW_PORT);
-    expect(portraitStage(360, room(640))).toBe(LOW_PORT);
+    expect(isLowPort(portraitStage(390, room(664)))).toBe(true);
+    expect(isLowPort(portraitStage(360, room(640)))).toBe(true);
     expect([LOW_PORT.w, LOW_PORT.h]).toEqual([390, 530]);
   });
 
-  // The smallest plate text is drawn at 11.2 / MIN_TEXT_FIT stage px times the scale.
-  it("draws the plates' text at 11px on a 390 x 664 screen, and near it at 360 x 640", () => {
-    const drawn = (w: number, h: number) => (11.2 / MIN_TEXT_FIT.port) * fitStage(w, room(h), LOW_PORT).s;
-    expect(drawn(390, 664)).toBeGreaterThanOrEqual(11);
-    expect(drawn(360, 640)).toBeGreaterThanOrEqual(10.5);
+  it("takes the width a low room leaves at its sides, with every seat, bet and button still on the stage", () => {
+    expect(portraitStage(390, room(664)).w).toBeGreaterThan(LOW_PORT.w);
+    expect(portraitStage(320, room(568)).w).toBeLessThanOrEqual(LOW_PORT_MAX_W);
+    expect(widePort(LOW_PORT.w)).toBe(LOW_PORT);
+    for (const width of [450, LOW_PORT_MAX_W]) {
+      const L = widePort(width);
+      expect([L.w, L.h, L.table.w]).toEqual([width, LOW_PORT.h, width - LOW_PORT.w + LOW_PORT.table.w]);
+      for (const points of [L.seats, L.bets, L.dealer]) for (const [x, y] of points) expect(insideStage({ x, y, w: 0, h: 0 }, L)).toBe(true);
+      // Mirror images stay mirror images.
+      for (const [left, right] of [[1, 5], [2, 4]] as const) expect(L.seats[left]![0] + L.seats[right]![0]).toBeCloseTo(width, 5);
+    }
+  });
+
+  // How large the text is drawn is measured in the browser (e2e/table-phone.spec.ts); here, that each rule uses the stage's real scale.
+  it("sizes the plate, tag, bet and pot text from the stage's real scale, which has no floor", async () => {
+    const { readFileSync } = await import("node:fs");
+    const css = readFileSync("src/app/table/lamplight.css", "utf8");
+    const rules = css.split("\n").filter((line) => /^\.tp-stage\.portrait[^{]*(\.name|\.stack|\.t-small|\.tp-act|\.amt|\.label|\.total)\s*\{[^}]*font-size/.test(line));
+    expect(rules.length).toBeGreaterThanOrEqual(8);
+    for (const rule of rules) expect(rule).toMatch(/calc\(11\.[12]px \/ var\(--read,/);
   });
 });
 

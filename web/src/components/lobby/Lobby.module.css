@@ -88,8 +88,12 @@
 .marks { display: inline-flex; gap: 3px; margin-right: 8px; vertical-align: 1px; }
 .marks i { width: 7px; height: 9px; border-radius: 2px; border: 1px solid var(--line-strong); }
 .marks i[data-taken="true"] { background: var(--text-2); border-color: var(--text-2); }
-.action { justify-self: end; }
+/* Watch stands under the row's own action: side by side the two do not fit the list at its narrowest. */
+.action { justify-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding: 9px 0; }
 .action .btn { min-width: 72px; }
+/* Watching takes no seat: a lighter button under the row's own. */
+.action .btn.watch { background: none; border-color: var(--line); color: var(--text-2); }
+.action .btn.watch:hover { background: var(--ink-600); color: var(--text); }
 .off { font-size: 13px; font-weight: 600; color: var(--text-3); white-space: nowrap; }
 /* A full table with a bot seat: the words wrap above the button, so the column stays narrow. */
 .takeable { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; max-width: 130px; font-size: 13px; font-weight: 600; line-height: 1.25; text-align: right; color: var(--text-3); }
@@ -176,7 +180,7 @@
   .cell[data-area="hands"] { grid-area: hands; }
   .cellLabel { position: static; width: auto; height: auto; clip-path: none; }
   .cell[data-area="seats"] .cellLabel { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
-  .action { grid-area: action; }
+  .action { grid-area: action; padding: 0; }
   .action .btn { min-width: 88px; }
   .rowPreview { display: block; grid-area: preview; }
   .rowPreview .preview { padding: 0; border: 0; background: none; }

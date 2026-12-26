@@ -163,10 +163,10 @@ describe("the settings' segmented controls", () => {
 });
 
 describe("press areas on a phone", () => {
-  it("are 44 px for the pill's Receipt, the sign-in page link and How this table works", () => {
+  it("are 44 px for the pill's Receipt, the watcher's way to other tables and How this table works", () => {
     const module = moduleCss();
     expect(module).toContain(".receiptInRow::after { content: \"\"; position: absolute; left: -8px; right: -8px; top: 50%; height: calc(44px / var(--fit, 1));");
-    expect(module).toContain(".signInBar > a[href=\"/login\"]::after { content: \"\"; position: absolute; left: 0; right: 0; bottom: -3px; height: 44px; }");
+    expect(module).toContain(".signInBar > a[data-testid=\"other-tables\"] { flex: 2 1 0; min-height: 44px; }");
     // Anchored to the bar's bottom edge, so it stays off the chat line under the bar.
     expect(module).toContain(".notes .howLink::after { top: auto; bottom: -5px; translate: none; }");
   });

@@ -67,9 +67,47 @@ export const LOW_PORT: Layout = {
   pot: [195, 157], board: [195, 229], hero: [195, 362], lamp: [195, 360],
 };
 
-/** The upright phone's stage for its room: the tall oval, or the low one where the tall one's height would draw its text under its readable size. */
-export const portraitStage = (width: number, height: number): Layout => (height / LAYOUTS.port.h < Math.min(width / LAYOUTS.port.w, PORT_LOW_UNDER) ? LOW_PORT : LAYOUTS.port);
+/**
+ * The upright phone's stage for its room: the tall oval, or the low one where the tall one's height would draw its text under its readable
+ * size. A low room has width to spare at both sides, which the low oval takes: its text is then large against the stage.
+ */
+export const portraitStage = (width: number, height: number): Layout =>
+  height / LAYOUTS.port.h < Math.min(width / LAYOUTS.port.w, PORT_LOW_UNDER) ? widePort(Math.round((width / height) * LOW_PORT.h)) : LAYOUTS.port;
 const PORT_LOW_UNDER = 0.75;
+/** The widest the low oval is drawn, in stage px. */
+export const LOW_PORT_MAX_W = 560;
+
+/** The low oval at another width: the side seats and their bets move apart, everything else stays in the middle. */
+export function widePort(width: number): Layout {
+  const w = Math.max(LOW_PORT.w, Math.min(LOW_PORT_MAX_W, width));
+  const extra = w - LOW_PORT.w;
+  if (extra === 0) return LOW_PORT;
+  const middle = ([x, y]: Point): Point => [x + extra / 2, y];
+  // A side point keeps its distance to its own edge, plus `inward` of the new width.
+  const spread = (inward: number) => (p: Point): Point => (p[0] === LOW_PORT.w / 2 ? middle(p) : [p[0] < LOW_PORT.w / 2 ? p[0] + extra * inward : p[0] + extra * (1 - inward), p[1]]);
+  return {
+    ...LOW_PORT,
+    w,
+    table: { ...LOW_PORT.table, w: LOW_PORT.table.w + extra },
+    seats: LOW_PORT.seats.map(spread(SIDE_SEAT_INWARD)),
+    // Wider, the low oval is also drawn smaller, so its bets are taller against it: they stand a little further apart.
+    bets: LOW_PORT.bets.map((p, seat) => {
+      const [x, y] = seat === 3 ? middle(p) : spread(SIDE_BET_INWARD)(p);
+      return [x, y + (WIDE_BET_DROP[seat] ?? 0)] as Point;
+    }),
+    // The plates grow wider than their seats move in, so the dealer button moves in further to stay clear of them.
+    dealer: LOW_PORT.dealer.map((p, seat) => (seat === 3 ? middle(p) : spread(SIDE_DEALER_INWARD)(p))),
+    deck: middle(LOW_PORT.deck), pot: middle(LOW_PORT.pot), board: middle(LOW_PORT.board), hero: middle(LOW_PORT.hero), name: middle(LOW_PORT.name), lamp: middle(LOW_PORT.lamp),
+  };
+}
+/** How much of the widened oval's extra width a side seat, and a side bet, moves towards the middle. */
+const SIDE_SEAT_INWARD = 0.13;
+const SIDE_BET_INWARD = 0.31;
+const SIDE_DEALER_INWARD = 0.26;
+/** By seat, how much lower a bet stands on the widened low oval. */
+const WIDE_BET_DROP = [2, 2, 6, 0, 6, 2] as const;
+/** The low oval at any width. */
+export const isLowPort = (layout: Pick<Layout, "h">): boolean => layout.h === LOW_PORT.h;
 
 export interface SeatSlots {
   seats: Point[];
@@ -269,8 +307,8 @@ const HERO_LIFT = 8;
 const HERO_CLEARANCE = 6;
 const BOARD_CLEARANCE = 8;
 const POT_BOX = { land: { w: 122, h: 60 }, port: { w: 82, h: 42 }, short: { w: 82, h: 42 } } as const;
-/** The stage widths tell the three designs apart: every box below takes only the layout. */
-const stageName = (layout: Pick<Layout, "w">): LayoutName => (layout.w > 600 ? "land" : layout.w > 400 ? "short" : "port");
+/** The stage sizes tell the three designs apart: every box below takes only the layout. The widened low oval is told by its height. */
+const stageName = (layout: Pick<Layout, "w"> & { h?: number }): LayoutName => (layout.w > 600 ? "land" : layout.w > 400 && layout.h !== LOW_PORT.h ? "short" : "port");
 const sizes = (layout: Pick<Layout, "w">, cs: CardSize = "l") => CARD_W[stageName(layout)][cs];
 
 export function boardBox(layout: Pick<Layout, "board" | "w">, cs: CardSize = "l"): Box {

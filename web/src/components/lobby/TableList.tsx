@@ -98,6 +98,9 @@ export function TableList({ tables, listed, selected, onSelect, username, quickI
               </Cell>
               <span className={styles.action}>
                 <RowAction table={table} seated={hasSeatFor(table, username)} />
+                <Link href={`/table/${table.id}`} className={`${styles.btn} ${styles.watch}`} aria-label={`Watch ${table.name}`}>
+                  Watch
+                </Link>
               </span>
               {on ? (
                 <div className={styles.rowPreview}>

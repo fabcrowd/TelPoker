@@ -93,6 +93,9 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
   const full = useWindowAtLeast(FULL_BAR_PX);
   const unread = chat?.unread ?? 0;
   const name = <h1 className={styles.tableName}>Table {tableId}</h1>;
+  // An upright phone's second line: the stakes while a hand is in play, and otherwise the status in words.
+  const inPlay = state?.status === "running" && hand !== null && !resultShowing;
+  const said = phone && state !== null && !inPlay;
   return (
     <header className={styles.topBar} data-testid="top-bar">
       <Link href="/" className={`tp-iconbtn ${styles.backLink}`} aria-label="Back to the home page" data-testid="back-link">
@@ -108,7 +111,8 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
         <div className={`t-small c-3 ${styles.metaRow}`}>
           {/* The head (blinds, fee) never shrinks: a price the player must read before sitting is never the part that is cut. */}
           <span className={styles.metaHead} data-testid="table-meta-head">
-            {state ? (
+            {/* Seated on an upright phone there is no width for the stakes beside a status, so the status stands alone. */}
+            {state && !(said && seated) ? (
               <>
                 {phone ? null : <span className={styles.metaGame}>{`No-limit hold'em · ${state.rules.maxSeats} seats · `}</span>}
                 <Term id="blinds" hit="down">{`${unitText(state.rules.smallBlind)} / ${unitText(state.rules.bigBlind)} ${unitName()}`}</Term>
@@ -125,10 +129,10 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
               </>
             ) : null}
           </span>
-          {/* On an upright phone the felt tells the hand's state: the number and the status are read out, not drawn. */}
-          <span className={phone ? "sr-only" : styles.metaTail} data-testid="table-meta-tail">
+          {/* On an upright phone the felt tells the hand's number: here it is read out, not drawn, and so is "Hand in play". */}
+          <span className={phone ? (said ? styles.metaSaid : "sr-only") : styles.metaTail} data-testid="table-meta-tail">
             {hand ? (
-              <span title={`Hand ${hand.handId}`}>
+              <span title={`Hand ${hand.handId}`} className={said ? "sr-only" : undefined}>
                 {" · Hand #"}
                 <span className="sr-only" data-testid="hand-number">{hand.handId}</span>
                 <span aria-hidden="true">{hand.handId.slice(-HAND_DIGITS_SHOWN)}</span>
@@ -138,7 +142,7 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
             )}
             {state ? (
               <>
-                {" · "}
+                {said ? <span className="sr-only">{" · "}</span> : " · "}
                 <span data-testid="table-status">{statusWords(state.status, hand !== null && !resultShowing)}</span>
               </>
             ) : null}

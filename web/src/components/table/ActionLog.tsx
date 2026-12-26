@@ -14,6 +14,8 @@ function ActionText({ tag, amounts }: { tag: Extract<LogEntry, { type: "action" 
   return <span title={tagLabel(tag, exactLabel)}>{tagLabel(tag, (wei) => amountText(wei, amounts).text)}</span>;
 }
 
+export { Entries as LogEntries };
+
 function Entries({ entries, amounts }: { entries: LogEntry[]; amounts?: AmountContext }) {
   return (
     <ol className={styles.logList}>

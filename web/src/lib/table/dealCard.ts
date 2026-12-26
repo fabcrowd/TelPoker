@@ -32,6 +32,8 @@ export function deckOffset(stage: HTMLElement, deck: Element | null, card: HTMLE
 }
 
 const TURN = "perspective(600px)";
+/** How long a chained card waits for the frame that paints the card ahead of it before it goes on without one. */
+const PAINT_WAIT_MS = 250;
 
 /**
  * One card from the dealer: it slides face down from the deck to its place and then turns over. The markup already holds the face, so
@@ -104,11 +106,20 @@ export function dealCard(card: HTMLElement, o: DealCardOptions): () => void {
       else {
         previous(() => {
           if (over) return;
-          // A frame callback runs before its paint and a timer set in it after that paint, so the gap starts from what was seen.
-          frame = requestAnimationFrame(() => {
+          let went = false;
+          const go = (): void => {
+            if (went) return;
+            went = true;
+            clearTimeout(fallback);
+            if (frame !== null) cancelAnimationFrame(frame);
             const notBefore = Date.now() + chain.gapMs;
             timers.push(setTimeout(() => turn(notBefore), Math.max(0, due - Date.now())));
-          });
+          };
+          // A hidden tab gets no frames, and nobody sees it paint: there the card goes on by timer.
+          const fallback = setTimeout(go, document.hidden ? 0 : PAINT_WAIT_MS);
+          timers.push(fallback);
+          // A frame callback runs before its paint and a timer set in it after that paint, so the gap starts from what was seen.
+          if (!document.hidden) frame = requestAnimationFrame(go);
         });
       }
     }
