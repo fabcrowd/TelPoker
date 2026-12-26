@@ -3,7 +3,7 @@ import { ANSWERS, TOPICS } from "../../src/telegram/answers";
 import { matchQuestion } from "../../src/telegram/match";
 import { escapeHtml } from "../../src/telegram/html";
 import { SITE_PATHS } from "../../src/telegram/sitePaths";
-import { buttons, groupChat, harness, inGroup, message, tap, WEB, BOT_USER } from "./harness";
+import { buttons, groupChat, harness, inGroup, message, tap, WEB, BOT_USER, MEMBER } from "./harness";
 
 const TABLE = {
   id: 3,
@@ -220,10 +220,11 @@ describe("free text", () => {
     await h.send(inGroup("how do I get chips"));
     await h.send(inGroup("how do I get chips", { reply_to_message: { message_id: 1, date: 0, chat: groupChat(), from: { id: 5, is_bot: false, first_name: "o" }, text: "hi" } }));
     expect(h.sent()).toEqual([]);
+    const answers = () => h.sent().filter((p) => p.chat_id === MEMBER.id);
     await h.send(inGroup("how do I get chips", { reply_to_message: { message_id: 1, date: 0, chat: groupChat(), from: BOT_USER, text: "hi" } }));
-    expect(h.last().text).toContain("How do I get chips to play?");
+    expect(answers().at(-1)!.text).toContain("How do I get chips to play?");
     await h.clock.advance(11_000);
     await h.send(inGroup("/rules"));
-    expect(h.sent()).toHaveLength(2);
+    expect(answers()).toHaveLength(2);
   });
 });

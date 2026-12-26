@@ -32,8 +32,10 @@ async function everything(): Promise<string[]> {
   }
   await h.send(inGroup("evil.example", { entities: [{ type: "url", offset: 0, length: 12 }] }));
   for (let i = 0; i < 6; i++) await h.send(inGroup("hi"));
+  await h.clock.advance(60_000);
+  await h.send(inGroup("/rules"));
   await h.send(inGroup("/report"));
-  await h.send(inGroup("/report", { reply_to_message: { message_id: 4, date: 0, chat: groupChat(), from: MEMBER, text: "x" } }));
+  await h.send(inGroup("/report",{ reply_to_message: { message_id: 4, date: 0, chat: groupChat(), from: MEMBER, text: "x" } }));
   await h.send({ chat_join_request: { chat: groupChat(), from: MEMBER, user_chat_id: MEMBER.id, date: 0 } });
   await h.clock.advance(300_000);
   await configureBot(h.bot.api, env());

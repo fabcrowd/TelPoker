@@ -28,6 +28,10 @@ export const SITE_TEXT = "The pages of the site:";
 
 export const API_DOWN_TEXT = "The site did not answer. Try again in a minute.";
 
+/** Said in the group, where the bot gives no answers itself. */
+export const sentText = (name: string): string => `${name}, I sent you the answer in a private chat.`;
+export const PRIVATE_ONLY_TEXT = "I answer in a private chat. Tap the button, then Start.";
+
 export const LINK_NOTICE = "Only text and photos here. Links to other sites and forwarded messages are removed.";
 export const FLOOD_NOTICE = "Too many messages at once. You can write again in 10 minutes.";
 

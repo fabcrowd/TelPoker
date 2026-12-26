@@ -42,14 +42,14 @@ export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = sy
   const { groupId, adminChatId } = env;
 
   const limit = createAnswerLimit(clock);
+  const notify = createNotify(bot.api, clock, log);
   registerRooms(safe, { groupId, adminChatId, log });
   if (groupId !== null) {
     const directory = createDirectory(bot.api, clock, log);
-    const notify = createNotify(bot.api, clock, log);
     registerJoin(safe, { groupId, adminChatId, api: bot.api, challenge: createChallenge(env.token), directory, clock, log });
     registerHygiene(safe, { groupId, hosts: linkHosts(env), directory, notify, limit, clock, log });
     if (adminChatId !== null) registerReport(safe, { groupId, adminChatId, notify, limit, log });
   }
-  registerHelp(safe, { env, api: createSiteApi(env.apiOrigin, fetcher, clock), limit, detach, log });
+  registerHelp(safe, { env, api: createSiteApi(env.apiOrigin, fetcher, clock), limit, notify, detach, log });
   return bot;
 }
