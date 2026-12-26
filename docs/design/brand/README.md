@@ -28,43 +28,46 @@ The two paths of the mark (`MARK_SHADE`, the body; `MARK_LIGHT`, the lid and the
 
 ## Color
 
-Felt and wood, the two materials of a poker table. Wood is the room, felt is every surface you read or use, cream is the text and the bright brass is the one thing to press. The tokens live in `web/src/app/globals.css`.
+Felt and wood, the two materials of a poker table. Wood is the room and its ordinary buttons, felt is every panel you read and every field you fill in, cream is the text, a solid fill of bright brass is the one main thing to press and a brass word is a link. The tokens live in `web/src/app/globals.css`.
 
 ### Wood: the ground
 
-Use it for the page and the bars that stand on it. Never fill a card, a list or a form with wood.
+Use it for the page, the bars that stand on it and the ordinary button. Never fill a card, a list or a form with wood.
+
+An ordinary button, one with a label that is not the screen's main action, is `--wood-600` with a `--brass-500` edge and `--text` words, and `--wood-500` under the pointer. It is the same on the ground, on a bar and on a felt panel, so it never reads as part of the panel.
 
 | Token | Hex | Job |
 |---|---|---|
 | `--ink-950` | `#100b09` | Footer ground |
 | `--ink-900` | `#18100c` | Page ground, with a faint grain (`--grain`) |
 | `--wood-800` | `#251a15` | Header, table top bar, tab bar |
-| `--wood-600` | `#3d2c22` | Edges and rules on wood. Never the only edge of a control: it is too faint |
+| `--wood-600` | `#3d2c22` | Edges and rules on wood, and the fill of an ordinary button. Never the only edge of a control: it is too faint |
+| `--wood-500` | `#4d382b` | An ordinary button under the pointer |
 
 The browser bar and the installed app take the wood ground, `--ink-900`. The app icons and the share image keep their own dark ground.
 
 ### Felt: panels and controls, and the table
 
-Use it for everything that stands on the wood. Never use it for the page ground, the header or the footer.
+Use it for the panels and fields that stand on the wood, and for the table. Never use it for the page ground, the header, the footer or an ordinary button.
 
 | Token | Hex | Job |
 |---|---|---|
 | `--ink-850` | `#08262c` | Wells inside felt: inputs, chat lists, seat plates, Fold |
 | `--ink-800` | `#0d3239` | Panels, cards, menus, dialogs, the table's control block |
 | `--ink-750` | `#0f3a42` | A marked or hovered row |
-| `--ink-700` | `#103e46` | Secondary buttons |
-| `--ink-600` | `#12454d` | A hovered button, a chosen segment or tab, tags and tracks |
+| `--ink-700` | `#103e46` | Toasts and pop-ups, hovered menu items and icon buttons |
+| `--ink-600` | `#12454d` | A hovered row button with no fill ("Watch"), a chosen segment or tab, tags and tracks |
 | `--line` | `#1f5a62` | Dividers and the edges of wells, lists and keys, on felt and on the ground. Never the border of a control |
-| `--felt-line` | `#5f9ea4` | Edges of form fields, the box of the table's pre-action buttons, switches, slider and progress tracks, seat marks and choices, of quiet buttons with no fill (a row's "Watch"), of controls in the table's control block, and of portraits at the table. A native checkbox sets no edge of its own: the browser draws it. At least 3:1 on the felt surfaces above. Never a fill or text |
+| `--felt-line` | `#5f9ea4` | Edges of form fields, the box of the table's pre-action buttons, switches, slider and progress tracks, seat marks and choices, of quiet buttons with no fill (a row's "Watch"), of the action controls and presets in the table's control block, of the table's icon buttons in that block and the drawer, and of portraits at the table. A native checkbox sets no edge of its own: the browser draws it. At least 3:1 on the felt surfaces above. Never a fill or text |
 | `--felt-mid` | `#17636c` | The playing felt, with `--felt-hi` and `--felt-lo`. A player may pick another table felt |
 
 ### Brass rim
 
-`--brass-700`, `#8f6a26`, reached as `--line-strong`: the thin border of panels, tags, and labelled buttons that also have a fill of their own, whose label identifies them. It also edges flags, key caps, step icons, the portraits of the lobby's preview, the loading table, the hover mark of a contents list, the pinned leaderboard row and the drawing of the lamp. It is under 3:1 on the panel felts (`--ink-800` 2.78, `--ink-750` 2.50, `--ink-700` 2.37, `--ink-600` 2.15), so it is never the only edge of a field, box, switch or track. It is 3.22 on the darkest felt well, `--ink-850`, where seat plates use it, and 3.81 on the wooden page ground, `--ink-900`. Never text and never a fill.
+`--brass-700`, `#8f6a26`, reached as `--line-strong`: the thin border of panels and tags, and of the table's icon buttons outside its control block and drawer. It also edges flags, key caps, step icons, the portraits of the lobby's preview, the loading table, the hover mark of a contents list, the pinned leaderboard row and the drawing of the lamp. It is under 3:1 on the panel felts (`--ink-800` 2.78, `--ink-750` 2.50, `--ink-700` 2.37, `--ink-600` 2.15), so it is never the only edge of a field, box, switch or track. It is 3.22 on the darkest felt well, `--ink-850`, where seat plates use it, and 3.81 on the wooden page ground, `--ink-900`. Never text and never a fill.
 
 ### Bright brass
 
-`--brass-500` `#e9b44c` and `--brass-300` `#f6d48a`. One main action per screen, plus the jobs listed below.
+`--brass-500` `#e9b44c` and `--brass-300` `#f6d48a`. One solid brass button per screen, for the main action, plus the jobs listed below.
 
 ### Cream: the text
 
@@ -80,23 +83,25 @@ Never a large background.
 
 | Token | Hex | Job |
 |---|---|---|
-| `--tel-400` | `#4cc2ff` | Chain links, links in text, a switched-on or chosen control, and Call (in its deeper blue, `--tel-600`) |
+| `--tel-400` | `#4cc2ff` | Things on chain, a switched-on or chosen control, and Call (in its deeper blue, `--tel-600`). Never a text link |
 | `--amber-400` | `#f2c14e` | The testnet note, warnings, waiting. Never a button |
 | `--mint-400` | `#5bd6a0` | A win, a finished step |
 | `--coral-400` | `#ff7a6b` | A loss, an error |
 
-Brass is the one warm accent. The bright brass appears on most screens in the logo, one button and the inlay under the current page.
+Brass is the one warm accent. The bright brass appears on most screens in the logo, one solid button, the edges of the other buttons, the links and the inlay under the current page.
 
-Outside the table, the bright brass has five jobs and no other:
+Outside the table, the bright brass has seven jobs and no other:
 
 - **The logo:** the mark, its body `--brass-500`, its lid and stem `--brass-300`. The name beside it stays `--text`, and the print on the felt stays one ink.
 
-- **The main action:** the one filled brass button of a screen. No other button is filled with brass. A secondary button is quiet, felt `--ink-700` with a brass-rim `--line-strong` edge: the header's "Sign in", a row's "Sit", "Quick seat", the chat's "Send". A quiet button with no fill, such as a row's "Watch", takes a `--felt-line` edge, and so does every control without a label that stands on felt. The table's icon buttons on the wooden bar and the room behind the table keep the rim, which is over 3:1 on wood. Three buttons of the table are outlined in bright brass. "Sit" on an empty seat is an offer and not the main action. Several seats show it at once, so it fills only under the pointer or focus. The key chip reading "Renew session key" (short: "Renew") says that the session key needs renewal, and pressing it renews the key. The chip has the same outline, but is not a button, when the key has under an hour left. The chosen bet preset is outlined to say which preset set the raise amount, until the player changes it by hand. The landing section has one brass action, "Take a seat", and two quiet ones. Signed out, the lobby's "Open table" further down `/` is brass too, below the first screen.
+- **The main action:** the one filled brass button of a screen. No other button is filled with brass.
+- **The edge of an ordinary button:** `--brass-500` around the wood fill: the header's "Sign in", a row's "Sit", "Quick seat", the chat's "Send", the labelled buttons of the table's bar and, on an upright phone, its "Chat" and "Menu" corners. A quiet button with no fill, such as a row's "Watch", takes a `--felt-line` edge, and so does every control without a label that stands on felt. The table's icon buttons on the wooden bar and the room behind the table keep the rim, which is over 3:1 on wood. At the table three other controls are outlined in bright brass. "Sit" on an empty seat has no fill: it is an offer and not the main action. Several seats show it at once, so it fills only under the pointer or focus. The key chip reading "Renew session key" (short: "Renew") says that the session key needs renewal, and pressing it renews the key. The chip has the same outline, but is not a button, when the key has under an hour left. The chosen bet preset is outlined to say which preset set the raise amount, until the player changes it by hand. The landing section has one brass action, "Take a seat", and two quiet ones. Signed out, the lobby's "Open table" further down `/` is brass too, below the first screen.
+- **A text link:** `--brass-300`, and `--text` under the pointer. So are the buttons drawn as links. A link keeps its underline, and so does the chat's "Show everyone" button, which stands in running text. A username in the leaderboard is `--text` and turns `--brass-300` with an underline under the pointer. Links drawn as buttons or as navigation keep their own colors.
 - **The current page or item:** the inlay (`--inlay`, 2 px, `--brass-500`) under a header link, beside a menu item, under an entry of a contents list, beside the chosen row of the lobby's table list. The words stay `--text`.
 - **The focus ring:** `--brass-300`, on every control.
 - **A drawing of the table or the lamp:** the landing scene, the lamp of the error pages, the rail of the account head, the small table of the lobby's preview.
 
-Text, icons and row tints are never brass, and the only brass border apart from those jobs is the rim. A caution or the testnet note is `--amber-400`, a finished step `--mint-400`, a link `--tel-400`, and a highlight that needs no color is `--text` on `--ink-750`. Two checks hold the site to this: `web/src/brandRoles.test.ts` reads every style file outside the table, and `web/e2e/brand.spec.ts` counts the brass buttons of each page in a browser. `web/src/app/contrast.test.ts` pins the values of the ink, wood, line, rim and cream tokens (`--ink-950` to `--ink-600`, `--wood-800`, `--wood-600`, `--line`, `--felt-line`, `--brass-700`, `--text` to `--text-3`), and holds text and focus rings to their contrast and the edges of the controls and marks it lists to 3:1. It does not pin the bright brass, TEL blue, mint, amber, coral or `--felt-mid`. `web/e2e/brand.spec.ts` pins `--brass-500` and `--brass-300` as colors on the drawn page. No test pins the values of TEL blue, mint, amber, coral or `--felt-mid`. The table itself follows `docs/UI-DESIGN.md` 3.1, where brass is also the pot, the bet and the seat whose turn it is.
+Apart from those jobs, text, icons and row tints are never brass, and the only other brass border is the rim. A caution or the testnet note is `--amber-400`, a finished step `--mint-400`, and a highlight that needs no color is `--text` on `--ink-750`. Two checks hold the site to this: `web/src/brandRoles.test.ts` reads every style file outside the table (and every style file for a blue link), and `web/e2e/brand.spec.ts` counts the solid brass buttons of each page in a browser. `web/src/app/contrast.test.ts` pins the values of the ink, wood, line, rim and cream tokens (`--ink-950` to `--ink-600`, `--wood-800`, `--wood-600`, `--wood-500`, `--line`, `--felt-line`, `--brass-700`, `--text` to `--text-3`), and holds text and focus rings to their contrast and the edges of the controls and marks it lists to 3:1. It does not pin the bright brass, TEL blue, mint, amber, coral or `--felt-mid`. `web/e2e/brand.spec.ts` pins `--brass-500` and `--brass-300` as colors on the drawn page. No test pins the values of TEL blue, mint, amber, coral or `--felt-mid`. The table itself follows `docs/UI-DESIGN.md` 3.1, where brass is also the pot, the bet and the seat whose turn it is.
 
 ## Type
 

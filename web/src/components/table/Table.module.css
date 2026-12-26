@@ -26,9 +26,9 @@
 .metaHead [data-term]::before { content: ""; position: absolute; inset: 0; z-index: 2; }
 .topBar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 56px; padding: 5px 20px; background: var(--wood-800); border-bottom: 1px solid var(--wood-600); }
 .topBar .backLink { flex: none; width: 36px; height: 36px; }
-/* The bar is wood, and its buttons are felt with the brass rim. */
-.topBar :global(.tp-btn.quiet) { background: var(--ink-700); border-color: var(--line-strong); color: var(--text); }
-.topBar :global(.tp-btn.quiet:hover) { background: var(--ink-600); }
+/* The bar is wood, and its buttons are a lighter wood with a gold edge. */
+.topBar :global(.tp-btn.quiet) { background: var(--wood-600); border-color: var(--brass-500); color: var(--text); }
+.topBar :global(.tp-btn.quiet:hover) { background: var(--wood-500); }
 .topTitle { min-width: 0; flex: 1; }
 .titleLine { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .notes { flex: 0 1 auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -508,7 +508,7 @@
   /* The waiting player's queue fills the room under the hand's name. */
   .actionHint:has(> .preRow) { align-content: stretch; align-items: stretch; }
   .actionHint > .preRow { align-self: stretch; align-items: stretch; grid-auto-rows: minmax(44px, 1fr); }
-  .corner { position: absolute; top: 2px; z-index: 5; width: 48px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; border: 1px solid var(--felt-line); border-radius: var(--r-m); background: var(--ink-800); color: var(--text); font-size: 11px; font-weight: 700; line-height: 13px; cursor: pointer; }
+  .corner { position: absolute; top: 2px; z-index: 5; width: 48px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; border: 1px solid var(--brass-500); border-radius: var(--r-m); background: var(--wood-600); color: var(--text); font-size: 11px; font-weight: 700; line-height: 13px; cursor: pointer; }
   .cornerLeft { left: 4px; }
   .cornerRight { right: 4px; }
   .actionArea[data-seated] .clockBar { left: 12px; right: 12px; top: 3px; width: auto; height: 4px; border-radius: 2px; }
