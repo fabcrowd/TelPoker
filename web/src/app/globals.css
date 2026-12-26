@@ -122,6 +122,13 @@ body:has(> .site-footer) > .page { flex: 1 0 auto; width: 100%; }
 @media (max-width: 900px) { .layout-table { grid-template-columns: 1fr; } }
 .warn { background: #2b1512; border: 1px solid var(--coral-600); border-radius: var(--r-m); padding: 10px 14px; color: var(--text); font-weight: 500; }
 @media (max-width: 700px) { .page { padding: 28px 16px; } }
+/* The phone's tab bar (components/nav/TabBar.tsx) is fixed over the window's bottom: the page ends above it. :where keeps
+   this weaker than the lobby's rule, which adds the chat bar's height to it (Chat.module.css). */
+@media (max-width: 520px) {
+  /* The height is named on the root, so that what focus or an anchor scrolls into view also stops above the bar. */
+  html:where(:has([data-tab-bar])) { --tab-bar: calc(56px + env(safe-area-inset-bottom)); scroll-padding-bottom: var(--tab-bar); }
+  body:where(:has(> [data-tab-bar])) { padding-bottom: var(--tab-bar); }
+}
 
 /* A fold (components/Fold.tsx): a full-width summary row to tap, with a chevron that turns. The ring is :focus-visible above. */
 .fold { border-bottom: 1px solid var(--line); scroll-margin-top: 16px; }

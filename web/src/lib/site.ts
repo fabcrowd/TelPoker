@@ -15,7 +15,7 @@ export const GROUND_COLOR = "#0b0f12";
 export const OG_IMAGE = { url: "/og.png", width: 1200, height: 630, alt: "TelcoinPoker: no-limit hold'em on the Adiri testnet. A brass lamp in the shape of a spade lights two cards on a poker table." };
 
 /** The pages a search engine should list. */
-export const INDEXED_PATHS = ["/", "/leaderboard", "/help", "/learn", "/practice", "/about", "/terms"];
+export const INDEXED_PATHS = ["/", "/leaderboard", "/help", "/learn", "/practice", "/about", "/how-a-hand-is-checked", "/terms"];
 
 /** Each page's own search description, 110 to 160 characters. app/siteMetadata.test.ts pins them. */
 export const PAGE_DESCRIPTIONS = {
@@ -26,6 +26,7 @@ export const PAGE_DESCRIPTIONS = {
   about: "What TelcoinPoker is, how a hand works on chain, what chips on the test network are, and what you have to trust the operator with.",
   terms: "The terms for using the TelcoinPoker testnet: test tokens only, no warranty, public hand data, and balances that can be lost.",
   login: "Sign in to TelcoinPoker with your wallet to get a seat on the test network. One signature opens your account, with no password and no transaction.",
+  handCheck: "What the contract decides in a hand on the Adiri test network, what the operator can and cannot do, and how to check a hand yourself.",
   notFound: "There is no page at this address. TelcoinPoker is a no-limit hold'em room on the Adiri test network, played with free chips that have no value.",
 };
 

@@ -208,7 +208,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
         q: "Can the operator see my cards?",
         a: (
           <p>
-            Yes. The operator can see live cards in v1. It cannot choose who wins: the contract ranks the hands. <Link href="/about#trust">Read what you have to trust</Link>.
+            Yes. The operator can see live cards in v1. It can drop a hand before it settles and, at a table with house bots, choose the deck. Read <Link href="/how-a-hand-is-checked">how a hand is checked</Link>.
           </p>
         ),
       },
@@ -217,7 +217,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
         q: "How do I check a hand?",
         a: (
           <p>
-            Open Receipt and press Verify deck. Your browser rebuilds the deck from the revealed seeds and compares it with the cards shown. The contracts are <a href={PROJECT_URL}>on GitHub</a>.
+            Open Receipt and press Verify deck. Your browser rebuilds the deck and checks the board and the shown cards against the revealed seeds. The contracts are <a href={PROJECT_URL}>on GitHub</a>.
           </p>
         ),
       },
@@ -243,7 +243,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
       {
         id: "q-table-stops",
         q: "What if the table stops while I am seated?",
-        a: <p>Open Help in the drawer. Under “If the table stops” you can leave from your own wallet, without the table server. A stuck hand can be voided after a waiting time, and every chip in it goes back.</p>,
+        a: <p>Open Help in the drawer. Under “If the table stops” you can leave from your own wallet, without the table server. A stuck hand can be voided after a waiting time, once open turns are timed out. Every chip in it then goes back.</p>,
       },
     ],
   },

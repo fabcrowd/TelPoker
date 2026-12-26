@@ -24,6 +24,7 @@ const COLUMNS: readonly { title: string; links: readonly { href: string; label: 
       { href: "/help#questions", label: "Common questions" },
       { href: "/help#setup", label: "Check my setup" },
       { href: "/about", label: "How it works" },
+      { href: "/how-a-hand-is-checked", label: "How a hand is checked" },
       { href: COMMUNITY_URL, label: "Telegram group" },
     ],
   },

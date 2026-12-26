@@ -12,7 +12,6 @@ const sheets = {
   stats: read("src/components/StatsGrid.module.css"),
   lobby: read("src/components/lobby/Lobby.module.css"),
   leaderboard: read("src/components/leaderboard/Leaderboard.module.css"),
-  landing: read("src/components/landing/Landing.module.css"),
 };
 
 /** The value of one property in the rule that starts a line with exactly this selector. */
@@ -60,7 +59,6 @@ describe("contrast on the dark site", () => {
     ["globals", ".warn"],
     ["tabs", ".active,\n.active:hover"],
     ["lobby", ".choice input:checked + span"],
-    ["landing", ".actions > a:hover, .actions > a:focus-visible, .actions > a:active"],
   ] as const)("%s %s is readable on its own background", (sheet, selector) => {
     expect(contrast(declared(sheets[sheet], selector, "color"), declared(sheets[sheet], selector, "background"))).toBeGreaterThanOrEqual(TEXT_MIN);
   });

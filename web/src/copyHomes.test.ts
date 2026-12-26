@@ -41,6 +41,8 @@ const IDEAS: readonly Idea[] = [
     pattern: /hash of the server|add their own seeds|reveals? (its|the) seed|deck\b[^.]{0,30}\bfrom (all )?(those |the )?(revealed )?seeds/i,
     homes: [
       "app/about/",
+      // The page for checking a hand says where the seed is revealed and what Verify deck rebuilds.
+      "app/how-a-hand-is-checked/",
       // Passing mention: what the Verify deck button does.
       "components/faq/Faq.tsx",
     ],
@@ -73,7 +75,8 @@ const IDEAS: readonly Idea[] = [
     idea: "what to do if the server stops",
     // What can be done, not the words "if the server stops": a heading over a link to the answer is not a restatement.
     pattern: /can (be )?void|void the hand|leave from your own wallet/i,
-    homes: ["components/table/Exits.tsx", "components/faq/Faq.tsx"],
+    // The page for checking a hand states it as a limit: what the operator can and cannot do to a hand that stalls.
+    homes: ["components/table/Exits.tsx", "components/faq/Faq.tsx", "app/how-a-hand-is-checked/"],
   },
   {
     idea: "what the claim is",
@@ -126,6 +129,8 @@ const IDEAS: readonly Idea[] = [
     pattern: /operator runs (them|the bots)|\bhouse bots?\b|tables have bots|labell?ed as (a )?bots?\b|bots? (that )?(join|leaves? when)/i,
     homes: [
       "app/about/",
+      // What the operator can do with the seats it controls, house bots among them.
+      "app/how-a-hand-is-checked/",
       "components/faq/Faq.tsx",
       // The label on a bot's own profile, as the lobby labels its seat.
       "app/players/[username]/page.tsx",

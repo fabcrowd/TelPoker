@@ -285,6 +285,27 @@ describe("the common questions", () => {
     expect(text).not.toMatch(/provably|trustless|gasless|instant|cannot see|real money|licen[cs]ed/i);
   });
 
+  it("say what the operator can do to a hand, and link to how a hand is checked", async () => {
+    await show(null);
+    const cards = answer("Can the operator see my cards?");
+    expect(cards.querySelector("div")?.textContent).toBe(
+      "Yes. The operator can see live cards in v1. It can drop a hand before it settles and, at a table with house bots, choose the deck. Read how a hand is checked.",
+    );
+    expect(within(cards).getByRole("link", { name: "how a hand is checked", hidden: true }).getAttribute("href")).toBe("/how-a-hand-is-checked");
+  });
+
+  it("say that Verify deck checks the board and the shown cards against the revealed seeds", async () => {
+    await show(null);
+    expect(answer("How do I check a hand?").textContent).toContain("checks the board and the shown cards against the revealed seeds.");
+  });
+
+  it("say that open turns are timed out before a stuck hand can be voided", async () => {
+    await show(null);
+    expect(answer("What if the table stops while I am seated?").textContent).toContain(
+      "A stuck hand can be voided after a waiting time, once open turns are timed out. Every chip in it then goes back.",
+    );
+  });
+
   it("are not there for another chain, where the testnet words would be wrong", async () => {
     await show(null, 2018);
     expect(document.querySelector("#questions")).toBeNull();

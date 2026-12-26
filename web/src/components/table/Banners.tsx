@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 /** The four trust facts of UI-DESIGN 11.1, word for word. They are never softened. */
 export const TRUST_FACTS = [
   "The operator can see live cards in v1.",
@@ -24,7 +26,10 @@ export function TrustFacts() {
         ))}
       </ul>
       <p className="t-small c-3">
-        The contract, not the operator, ranks the hands and pays the pot. You can always leave, and if the operator stops, you can exit without it.
+        The contract ranks the hands and pays the pot of every hand that settles. You can always leave, and if the operator stops, you can exit without it.{" "}
+        <Link href="/how-a-hand-is-checked" target="_blank" rel="noopener">
+          What the operator can do
+        </Link>
       </p>
     </section>
   );

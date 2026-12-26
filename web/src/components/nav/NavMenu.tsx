@@ -9,8 +9,6 @@ export interface NavMenuLink {
   href: string;
   label: string;
   current?: boolean;
-  /** Listed only on a narrow window, where the bar has no room for the link itself. */
-  narrowOnly?: boolean;
 }
 
 interface NavMenuProps {
@@ -18,8 +16,6 @@ interface NavMenuProps {
   links: readonly NavMenuLink[];
   /** One of the menu's pages is the one shown. */
   current?: boolean;
-  /** The page shown is one that only a narrow window lists here, so the button is marked there alone. */
-  currentNarrow?: boolean;
   buttonClassName?: string;
   testId?: string;
   /** What comes under the links: a button that is no link. */
@@ -27,7 +23,7 @@ interface NavMenuProps {
 }
 
 /** The disclosure pattern for site navigation: a button that shows a list of links. It is not an ARIA menu, so Tab moves through it as usual. */
-export function NavMenu({ label, links, current = false, currentNarrow = false, buttonClassName = "", testId, children }: NavMenuProps) {
+export function NavMenu({ label, links, current = false, buttonClassName = "", testId, children }: NavMenuProps) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -70,7 +66,6 @@ export function NavMenu({ label, links, current = false, currentNarrow = false, 
         aria-expanded={open}
         aria-controls={listId}
         data-current={current || undefined}
-        data-current-narrow={currentNarrow || undefined}
         data-testid={testId}
         onClick={() => setOpen(!open)}
       >
@@ -79,7 +74,7 @@ export function NavMenu({ label, links, current = false, currentNarrow = false, 
       </button>
       <ul id={listId} className={styles.list} hidden={!open}>
         {links.map((link) => (
-          <li key={link.href} className={link.narrowOnly ? styles.narrowOnly : undefined}>
+          <li key={link.href}>
             <Link href={link.href} className={styles.item} aria-current={link.current ? "page" : undefined} onClick={() => setOpen(false)}>
               {link.label}
             </Link>

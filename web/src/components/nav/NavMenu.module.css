@@ -11,7 +11,3 @@
 .item:hover, .list button:hover { background: var(--ink-700); color: var(--text); }
 .item[aria-current] { color: var(--text); box-shadow: inset var(--inlay) 0 0 var(--brass-500); }
 .list p { max-width: 24ch; margin: 0; padding: 0 12px 8px; font-size: 13px; }
-/* The same width as in Header.module.css, under which these links leave the bar for the Help menu. */
-@media not all and (max-width: 520px) { .narrowOnly { display: none; } }
-/* In the narrow window, a line parts them from the menu's own links. */
-@media (max-width: 520px) { .narrowOnly + li:not(.narrowOnly) { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--line-strong); } }

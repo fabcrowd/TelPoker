@@ -1,10 +1,10 @@
-import type { LobbyTableView } from "@telcoinpoker/shared";
+import { ADIRI_PRESET_ENV, type LobbyTableView } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { EMPTY_VALUE } from "../../lib/format";
 import type { Balances } from "../../lib/lobby/load";
 import { stackAtTables } from "../../lib/lobby/tables";
 import { balanceText, exactLabel } from "../../lib/table/amounts";
-import { unitName } from "../../lib/unit";
+import { showsChips, unitName } from "../../lib/unit";
 import styles from "./Lobby.module.css";
 
 export interface MoneyPanelProps {
@@ -38,6 +38,7 @@ export function MoneyPanel({ balances: known, lost, username, tables, tablesLost
       <p role="status" className={styles.sub}>
         {lost ? "The lobby and wallet balances cannot be read from the chain right now. Trying again." : null}
       </p>
+      <NetworkLine />
     </section>
   );
 }
@@ -60,8 +61,14 @@ export function CashierPanel({ table }: { table: number }) {
       <Link href={`/table/${table}`} className={styles.btn}>
         Open the cashier
       </Link>
+      <NetworkLine />
     </section>
   );
+}
+
+/** Where deposits and withdrawals work. Chips are shown on the test network only, so without them nothing is claimed. */
+function NetworkLine() {
+  return showsChips() ? <p className={styles.sub}>{`Works on the ${ADIRI_PRESET_ENV.TELCOIN_CHAIN_NAME} only. Your wallet is asked to switch if it is on another network.`}</p> : null;
 }
 
 export function SignInPanel() {

@@ -26,6 +26,7 @@ const SLACK = 1;
 /** The room left between the landing's buttons and the chat bar, so that a browser's own bars do not hide them at once. */
 const CHAT_CLEARANCE_PX = 12;
 const MIN_HEADER_GAP_PX = 10;
+const MIN_TAB_PX = 44;
 /** The widest gap between the stacked hero's words and its picture, and what may be left under the picture. */
 const HERO_GAP_PX = 30;
 const HERO_UNDER_PICTURE_PX = 4;
@@ -126,6 +127,27 @@ for (const viewport of [...PHONES, ...SIDEWAYS_PHONES]) {
 
     if (sideways) return;
 
+    test("the tab bar is on screen, its tabs are tall enough to tap, and it covers no footer link", async ({ page }) => {
+      await page.goto("/");
+      const bar = page.getByRole("navigation", { name: "Tabs" });
+      await expect(bar).toBeVisible();
+      await page.evaluate(async () => void (await document.fonts.ready));
+      const tabs = await bar.getByRole("link").all();
+      expect(tabs).toHaveLength(4);
+      for (const tab of tabs) expect((await box(tab)).height, "a tab's height").toBeGreaterThanOrEqual(MIN_TAB_PX);
+      const top = (await box(bar)).y;
+      const chat = await box(page.getByTestId("lobby-chat"));
+      expect(chat.y + chat.height, "the chat bar stands on the tab bar").toBeLessThanOrEqual(top + SLACK);
+
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      const links = await page.getByRole("contentinfo").getByRole("link").all();
+      expect(links.length, "footer links").toBeGreaterThan(0);
+      for (const link of links) {
+        const { y, height } = await box(link);
+        expect(y + height, "a footer link ends above the tab bar").toBeLessThanOrEqual(top + SLACK);
+      }
+    });
+
     test("the leaderboard breaks no name and no figure", async ({ page }) => {
       await page.goto("/leaderboard");
       const row = page.getByTestId("leaderboard-row").first();
@@ -173,6 +195,13 @@ for (const viewport of [...PHONES, ...SIDEWAYS_PHONES]) {
         ),
       );
       expect((player?.left ?? 0) - (rank?.right ?? 0), "gap between the Rank and Player headers").toBeGreaterThanOrEqual(MIN_HEADER_GAP_PX);
+
+      // Rank, player, one number: a compact row that is still a full tap target.
+      const whole = await box(row);
+      expect(whole.height, "row height").toBeLessThanOrEqual(52 + SLACK);
+      expect(whole.height, "row height").toBeGreaterThanOrEqual(44);
+      const drawn = await row.locator("th > div > span:last-child").boundingBox();
+      expect(drawn?.width ?? 0, "width of the values that are only read out").toBeLessThanOrEqual(1);
     });
 
     // The "You" tag sits in the same place, so this covers its row too.
@@ -212,3 +241,40 @@ for (const viewport of [...PHONES, ...SIDEWAYS_PHONES]) {
     }
   });
 }
+
+test.describe("what is pinned above the tab bar at 390x844", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  const tabBarTop = async (page: Page): Promise<number> => (await box(page.getByRole("navigation", { name: "Tabs" }))).y;
+
+  test("the leaderboard's pinned row of the player ends above it", async ({ page }) => {
+    await page.goto("/leaderboard");
+    const rows = page.getByTestId("leaderboard-row");
+    await expect(rows.first()).toBeVisible();
+    await page.evaluate(async () => void (await document.fonts.ready));
+    // The seed ranks no signed-in player below the list, so the test adds the pinned row as LeaderboardTable renders it: in its own body.
+    await rows.first().evaluate((el) => {
+      const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]);
+      const className = rules.map((rule) => /^\.([\w-]*pinned[\w-]*)$/.exec((rule as CSSStyleRule).selectorText ?? "")?.[1]).find(Boolean);
+      if (!className) throw new Error("the page has no style for the pinned row");
+      const row = el.cloneNode(true) as HTMLElement;
+      row.classList.add(className);
+      row.dataset.testid = "leaderboard-you";
+      const body = document.createElement("tbody");
+      body.append(row);
+      el.closest("table")?.append(body);
+    });
+
+    const { y, height } = await box(page.getByTestId("leaderboard-you"));
+    expect(y + height, "the pinned row ends above the tab bar").toBeLessThanOrEqual((await tabBarTop(page)) + SLACK);
+  });
+
+  test("the opened lobby chat ends above it", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("lobby-chat-open").click();
+    await expect(page.getByTestId("lobby-chat-close")).toBeVisible();
+    const { y, height } = await box(page.getByTestId("lobby-chat"));
+    expect(y + height, "the chat panel ends above the tab bar").toBeLessThanOrEqual((await tabBarTop(page)) + SLACK);
+    expect(y, "the chat panel's top is on screen").toBeGreaterThanOrEqual(0);
+  });
+});

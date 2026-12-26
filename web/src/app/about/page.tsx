@@ -88,6 +88,9 @@ const SECTIONS: readonly InfoSection[] = [
           sit down when a visitor sits and leave when no visitor is seated.
         </p>
         <p>The operator can see live cards in v1. That holds at those tables as at any other.</p>
+        <p>
+          <Link href="/how-a-hand-is-checked">The operator can choose decks there</Link>.
+        </p>
       </>
     ),
   },

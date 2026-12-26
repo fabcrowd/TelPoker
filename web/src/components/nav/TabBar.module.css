@@ -1,0 +1,14 @@
+/* The phone's bottom tab bar. Its height is --tab-bar in globals.css, which whatever is pinned to the window's bottom stands on. */
+.bar { display: none; }
+/* The same width as in Header.module.css, under which the header drops its two links. */
+@media (max-width: 520px) {
+  .bar { position: fixed; z-index: 30; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: var(--tab-bar); padding-bottom: env(safe-area-inset-bottom); border-top: 1px solid var(--line); background: var(--ink-850); }
+}
+.tab { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 44px; color: var(--text-2); font-size: 12px; line-height: 16px; font-weight: 600; text-decoration: none; }
+.tab:hover { color: var(--text); }
+.tab[aria-current] { color: var(--text); font-weight: 800; }
+/* The header's inlay, on the bar's top edge. */
+.tab[aria-current]::before { content: ""; position: absolute; top: -1px; right: var(--space-2); left: var(--space-2); height: var(--inlay); background: var(--brass-500); }
+/* Inside the bar, where the ring is not cut by the window's edge. */
+.tab:focus-visible { outline-offset: -3px; }
+.icon { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

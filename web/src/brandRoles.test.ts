@@ -26,7 +26,6 @@ const ALLOWED_RULES: Readonly<Record<string, readonly { selector: string; role: 
   ],
   "app/Header.module.css": [
     { selector: ".link[aria-current]::after, .link[data-current]::after", role: "current" },
-    { selector: ".link[data-current-narrow]::after", role: "current" },
   ],
   "components/account/FeltPanel.module.css": [{ selector: ".table", role: "drawing" }],
   "components/chat/Chat.module.css": [
@@ -36,8 +35,6 @@ const ALLOWED_RULES: Readonly<Record<string, readonly { selector: string; role: 
   "components/leaderboard/Leaderboard.module.css": [{ selector: ".name a:focus-visible", role: "focus" }],
   "components/account/PortraitEditor.module.css": [{ selector: ".option input:focus-visible + .face", role: "focus" }],
   "components/landing/Landing.module.css": [
-    // The landing's three ways on are quiet at rest; the one the player picks is the main action.
-    { selector: ".actions > a:hover, .actions > a:focus-visible, .actions > a:active", role: "primary" },
     { selector: ".pulse", role: "drawing" },
   ],
   "components/learn/Learn.module.css": [{ selector: ".contents a[aria-current]", role: "current" }],
@@ -53,6 +50,7 @@ const ALLOWED_RULES: Readonly<Record<string, readonly { selector: string; role: 
     { selector: '.seat[data-mine="true"] .face', role: "drawing" },
   ],
   "components/nav/NavMenu.module.css": [{ selector: '.item[aria-current]', role: "current" }],
+  "components/nav/TabBar.module.css": [{ selector: ".tab[aria-current]::before", role: "current" }],
 };
 
 /** Code files that use brass, beyond the excluded drawings, each with its role: the logo's mark, or a drawing. */

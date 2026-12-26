@@ -227,10 +227,10 @@ async function asKnownPlayer(page: Page): Promise<void> {
   knownCookies = await page.context().cookies();
 }
 
-/** At this width and under, Cash games and Leaderboard stand in the Help menu (Header.module.css). */
+/** At this width and under, Cash games and Leaderboard leave the header for the tab bar (Header.module.css, TabBar.module.css). */
 const MENU_LINKS_MAX_PX = 520;
 const MIN_NAME_PX = 15;
-/** The site menu's button: Menu where it holds the site's main pages, Help where the bar does. */
+/** The site menu's button: Menu in a narrow window, Help where the bar holds the site's main pages. */
 const siteMenuName = (width: number): string => (width <= MENU_LINKS_MAX_PX ? "Menu" : "Help");
 
 /** The header's items, the logo with its name first, stand in one row inside the window. */
@@ -317,11 +317,10 @@ for (const width of [360, 390, 520, 521, 601, 701, 1440]) {
       await expectHeaderInOneRow(page, page.getByTestId("header-sign-in"), minHit);
       await pictureHeader(page, testInfo.outputPath(`header-signed-out-${width}.png`));
       const help = page.getByRole("banner").getByRole("button", { name: siteMenuName(width), exact: true });
-      // The closed menu shows the current page's mark only where it holds that page's link.
+      // The leaderboard is none of the menu's pages: a narrow window marks it on the tab bar.
       const mark = await help.evaluate((el) => getComputedStyle(el, "::after").content);
-      expect(mark !== "none", "the closed menu button is marked").toBe(width <= MENU_LINKS_MAX_PX);
+      expect(mark, "the closed menu button is not marked").toBe("none");
       await expectMenuInWindow(page, help, "Check my setup", pageMinHit);
-      if (width <= MENU_LINKS_MAX_PX) await expectMenuInWindow(page, help, "Leaderboard", pageMinHit);
     });
     test("shows the name to a player on one row, and the account menu opens inside the window", async ({ page }, testInfo) => {
       await asPlayer(page);
@@ -343,17 +342,15 @@ for (const width of [360, 390, 520, 521, 601, 701, 1440]) {
     });
     test("marks the current page inside the open menu", async ({ page }, testInfo) => {
       await asPlayer(page);
-      await page.goto("/leaderboard");
+      await page.goto("/learn");
       const header = page.getByRole("banner");
       await header.getByRole("button", { name: "Menu", exact: true }).click();
       const links = header.getByRole("navigation", { name: "Main" }).getByRole("link");
-      await expect(links).toHaveText(["Cash games", "Leaderboard", "How to play", "Practice table", "Common questions", "Check my setup", "How it works", "Terms"]);
-      const current = header.getByRole("link", { name: "Leaderboard" });
+      await expect(links).toHaveText(["How to play", "Practice table", "Common questions", "Check my setup", "How it works", "How a hand is checked", "Terms"]);
+      const current = header.getByRole("link", { name: "How to play" });
       await expect(current).toHaveAttribute("aria-current", "page");
       await expect(current).toHaveCSS("box-shadow", /inset/);
-      await expect(header.getByRole("link", { name: "Cash games" })).not.toHaveAttribute("aria-current");
-      // The line between the site's pages and the help pages.
-      await expect(header.getByRole("listitem").filter({ hasText: "How to play" })).toHaveCSS("border-top-width", "1px");
+      await expect(header.getByRole("link", { name: "Terms" })).not.toHaveAttribute("aria-current");
       await page.screenshot({ path: testInfo.outputPath("menu-open-360.png") });
     });
   });

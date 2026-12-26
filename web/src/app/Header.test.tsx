@@ -65,27 +65,15 @@ describe("Header", () => {
     expect(labels(helpButton())).toEqual(["Menu", "Help"]);
   });
 
-  it.each([
-    ["/", "Cash games"],
-    ["/leaderboard", "Leaderboard"],
-  ])("marks the current page's item inside the site menu at %s", (path, expected) => {
-    show(path);
-    fireEvent.click(helpButton());
-    const list = document.getElementById(helpButton().getAttribute("aria-controls") ?? "") as HTMLElement;
-    expect(within(list).getAllByRole("link").filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent)).toEqual([expected]);
-  });
-
-  it("lists how to play, the practice table, the questions, the setup check, how it works and the terms under Help", () => {
+  it("lists only help and info pages under Help, not the pages the phone's tab bar holds", () => {
     show("/");
     expect(entries(helpButton())).toEqual([
-      // Shown in a narrow window only, where the bar has no room for them (measured in e2e/site-layout.spec.ts).
-      ["Cash games", "/"],
-      ["Leaderboard", "/leaderboard"],
       ["How to play", "/learn"],
       ["Practice table", "/practice"],
       ["Common questions", "/help#questions"],
       ["Check my setup", "/help#setup"],
       ["How it works", "/about"],
+      ["How a hand is checked", "/how-a-hand-is-checked"],
       ["Terms", "/terms"],
     ]);
   });
@@ -100,20 +88,15 @@ describe("Header", () => {
     expect(currentLinks()).toEqual(expected);
   });
 
-  it.each(["/help", "/about", "/terms", "/learn", "/practice"])("marks the Help menu at %s", (path) => {
+  it.each(["/help", "/about", "/terms", "/learn", "/practice", "/how-a-hand-is-checked"])("marks the Help menu at %s", (path) => {
     show(path);
     expect(helpButton().hasAttribute("data-current")).toBe(true);
   });
 
-  // The stylesheet shows this second mark in a narrow window only (measured in e2e/site-layout.spec.ts).
-  it.each(["/", "/leaderboard"])("marks the site menu for a narrow window only at %s", (path) => {
+  // The tab bar marks these two on a phone, so the menu's button carries nothing for them.
+  it.each(["/", "/leaderboard"])("leaves the site menu unmarked at %s", (path) => {
     show(path);
-    expect(helpButton().hasAttribute("data-current-narrow")).toBe(true);
     expect(helpButton().hasAttribute("data-current")).toBe(false);
-  });
-
-  it.each(["/help", "/players/river_fox", null])("puts no narrow-window mark on the site menu at %s", (path) => {
-    show(path);
     expect(helpButton().hasAttribute("data-current-narrow")).toBe(false);
   });
 

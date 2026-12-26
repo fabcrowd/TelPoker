@@ -5,6 +5,9 @@ import { createProfile, freshName, signIn } from "./account";
 // The brand guide (docs/design/brand/README.md), measured in a browser. src/brandRoles.test.ts reads the style files;
 // this file sees what only a drawn page shows: how many brass buttons a screen has, and the computed ink, ring and type.
 const BRASS = "rgb(233, 180, 76)"; // --brass-500
+const BRASS_HOVER = "rgb(239, 194, 102)"; // --brass-400
+const QUIET = "rgb(26, 35, 41)"; // --ink-700
+const QUIET_HOVER = "rgb(35, 46, 53)"; // --ink-600
 const RING = "rgb(246, 212, 138)"; // --brass-300
 const TEXT = "rgb(242, 245, 247)"; // --text
 const PAGES = ["/", "/login", "/leaderboard", "/learn", "/help", "/about", "/terms"];
@@ -38,10 +41,10 @@ async function settle(page: Page, path: string): Promise<void> {
   await page.evaluate(() => document.fonts.ready);
 }
 
-/** Waits until the hovered action is brass and the others show their at-rest color. The button's background transition is 90 ms, so a screenshot taken at once catches the fade. */
-async function waitForActionColors(page: Page, hovered: string | null, rest: Record<string, string>): Promise<void> {
+/** Waits until the hovered action shows its hover color and the others their at-rest color. The button's background transition is 90 ms, so a screenshot taken at once catches the fade. */
+async function waitForActionColors(page: Page, hovered: { name: string; color: string } | null, rest: Record<string, string>): Promise<void> {
   for (const name of LANDING_ACTION_NAMES) {
-    const want = name === hovered ? BRASS : rest[name]!;
+    const want = name === hovered?.name ? hovered.color : rest[name]!;
     await expect(page.getByTestId("landing").getByRole("link", { name, exact: true })).toHaveCSS("background-color", want);
   }
 }
@@ -62,9 +65,9 @@ async function snapActionsRow(page: Page, testInfo: TestInfo, row: Locator, file
 
 test.describe("brass is one button a screen", () => {
   // The one filled brass button of each page, by its words. A page listed with none has no main action of its own.
-  // The landing on / fills only the action the visitor points at or presses, so nothing there is brass at rest.
+  // The landing on / has one brass action and two quiet ones.
   const MAIN_ACTION: Record<string, string[]> = {
-    "/": [],
+    "/": ["Take a seat"],
     "/login": ["Sign in with your wallet"],
     "/leaderboard": [],
     "/learn": ["Try a practice hand"],
@@ -84,21 +87,28 @@ test.describe("brass is one button a screen", () => {
     });
   }
 
-  test("the landing's three actions: none is brass at rest, and the one picked is the only one", async ({ page }) => {
+  test("the landing's three actions: only Take a seat is brass, and pointing at or pressing a quiet one does not fill it", async ({ page }) => {
     await page.setViewportSize(DESKTOP);
+    // No color transition, so that a fill that should not be there cannot hide behind the fade.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await settle(page, "/");
-    const names = ["Take a seat", "Try a practice hand", "How it works"];
+    const [seat, ...quiet] = LANDING_ACTION_NAMES as [string, ...string[]];
+    const names = [seat, ...quiet];
     const link = (name: string) => page.getByTestId("landing").getByRole("link", { name, exact: true });
     const brass = async () => (await page.evaluate(filledWith, BRASS)).map((button) => button.name);
 
-    for (const name of names) {
+    await expect.poll(brass, "at rest").toEqual([seat]);
+    for (const name of quiet) {
       await link(name).hover();
-      await expect.poll(brass, `${name}: hover`).toEqual([name]);
+      await expect(link(name), `${name}: hover`).toHaveCSS("background-color", QUIET_HOVER);
+      await expect.poll(brass, `${name}: hover`).toEqual([seat]);
     }
+    await link(seat).hover();
+    await expect(link(seat), `${seat}: hover`).toHaveCSS("background-color", BRASS_HOVER);
 
     // Pressed and keyboard focus are forced one at a time, so that the pointer's hover cannot stand in for them.
     await page.mouse.move(0, 0);
-    await expect.poll(brass).toEqual([]);
+    await expect.poll(brass).toEqual([seat]);
     const cdp = await page.context().newCDPSession(page);
     await cdp.send("DOM.enable");
     await cdp.send("CSS.enable");
@@ -108,9 +118,9 @@ test.describe("brass is one button a screen", () => {
     for (const [i, nodeId] of nodeIds.entries()) {
       for (const state of ["active", "focus-visible"]) {
         await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [state] });
-        await expect.poll(brass, `${names[i]}: ${state}`).toEqual([names[i]]);
+        await expect.poll(brass, `${names[i]}: ${state}`).toEqual([seat]);
         await cdp.send("CSS.forcePseudoState", { nodeId, forcedPseudoClasses: [] });
-        await expect.poll(brass).toEqual([]);
+        await expect.poll(brass).toEqual([seat]);
       }
     }
   });
@@ -124,15 +134,16 @@ test.describe("brass is one button a screen", () => {
     await page.mouse.move(0, 0);
     const rest: Record<string, string> = {};
     for (const name of LANDING_ACTION_NAMES) rest[name] = await link(name).evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(LANDING_ACTION_NAMES.map((name) => rest[name])).toEqual([BRASS, QUIET, QUIET]);
     await waitForActionColors(page, null, rest);
     await snapActionsRow(page, testInfo, row, "actions-rest.png");
 
     await link(LANDING_ACTION_NAMES[0]!).hover();
-    await waitForActionColors(page, LANDING_ACTION_NAMES[0]!, rest);
+    await waitForActionColors(page, { name: LANDING_ACTION_NAMES[0]!, color: BRASS_HOVER }, rest);
     await snapActionsRow(page, testInfo, row, "actions-hover-1.png");
 
     await link(LANDING_ACTION_NAMES[2]!).hover();
-    await waitForActionColors(page, LANDING_ACTION_NAMES[2]!, rest);
+    await waitForActionColors(page, { name: LANDING_ACTION_NAMES[2]!, color: QUIET_HOVER }, rest);
     await snapActionsRow(page, testInfo, row, "actions-hover-3.png");
   });
 
@@ -154,14 +165,14 @@ test.describe("brass is one button a screen", () => {
     });
   }
 
-  test("a visitor's home page with tables: only the lobby's action is brass, below the first screen", async ({ page }) => {
+  test("a visitor's home page with tables: the first screen has only Take a seat in brass, and the lobby's action is below it", async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     await page.route("**/api/tables", (route) => route.fulfill({ json: { success: true, data: TABLES } }));
     await settle(page, "/");
     await expect(page.getByTestId("lobby-row-2")).toBeVisible();
     const filled = await page.evaluate(filledWith, BRASS);
-    expect(filled.map((button) => button.name)).toEqual(["Open table"]);
-    expect(filled.filter((button) => button.top < DESKTOP.height).length, JSON.stringify(filled)).toBe(0);
+    expect(filled.map((button) => button.name)).toEqual(["Take a seat", "Open table"]);
+    expect(filled.filter((button) => button.top < DESKTOP.height).map((button) => button.name), JSON.stringify(filled)).toEqual(["Take a seat"]);
   });
 
   test("signed in, a lobby with tables: Open table is the one, and the chosen row carries the inlay", async ({ page }) => {
