@@ -14,6 +14,8 @@ export const ALERT_POLL_GAP_MS = 20_000;
 /** At most one new alert per table in this time. */
 export const ALERT_TABLE_GAP_MS = 30 * 60_000;
 const MAX_NAME_CHARS = 32;
+/** Telegram lets a bot delete its own message for this long. */
+const DELETE_LIMIT_MS = 48 * 60 * 60_000;
 
 export interface TableAlertDeps {
   api: Api;
@@ -27,8 +29,15 @@ export interface TableAlertDeps {
 interface Kept {
   /** Real players at the last read. Undefined: not listed then, so there is nothing to compare with. */
   players?: number;
-  alert?: { messageId: number; text: string };
+  /** `shows`: the numbers in the message, in the words an edit would use. */
+  alert?: { messageId: number; shows: string; at: number };
   sentAt?: number;
+}
+
+/** An alert that is to be deleted and is still there. */
+interface Doomed {
+  sentAt: number;
+  logged: boolean;
 }
 
 /** A name as an alert repeats it: letters, digits and spaces only, so that it can carry no link or mention. */
@@ -50,6 +59,8 @@ function seating(table: ApiTable): { open: boolean; players: number; free: numbe
 /** The message was deleted by a person, or is too old to be changed. */
 const gone = (error: unknown): boolean => error instanceof GrammyError && /message to edit not found|message can't be edited|MESSAGE_ID_INVALID/.test(error.description);
 const unchanged = (error: unknown): boolean => error instanceof GrammyError && error.description.includes("message is not modified");
+/** A delete that no later try can do. */
+const undeletable = (error: unknown): boolean => error instanceof GrammyError && /message to delete not found|message can't be deleted|MESSAGE_ID_INVALID/.test(error.description);
 
 /** Starts reading the tables. Returns what stops it. */
 export function startTableAlerts({ api, site, groupId, webOrigin, clock, log }: TableAlertDeps): () => void {
@@ -59,11 +70,26 @@ export function startTableAlerts({ api, site, groupId, webOrigin, clock, log }: 
   let failing = false;
   let cancel = (): void => undefined;
 
+  const doomed = new Map<number, Doomed>();
+  /** A delete that fails is tried again at each read, until Telegram would refuse it anyway. */
+  const discard = async (messageId: number, message: Doomed): Promise<void> => {
+    try {
+      await api.deleteMessage(groupId, messageId);
+    } catch (error) {
+      if (!message.logged) log.warn(describeError(error), "a table alert could not be deleted");
+      message.logged = true;
+      if (!undeletable(error) && clock.now() - message.sentAt < DELETE_LIMIT_MS) return;
+    }
+    doomed.delete(messageId);
+  };
+
   const remove = async (kept: Kept): Promise<void> => {
     const { alert } = kept;
     if (alert === undefined) return;
     kept.alert = undefined;
-    await attempt(log, "a table alert could not be deleted", () => api.deleteMessage(groupId, alert.messageId));
+    const message = { sentAt: alert.at, logged: false };
+    doomed.set(alert.messageId, message);
+    await discard(alert.messageId, message);
   };
 
   const mayAnnounce = (kept: Kept): boolean => cap.allows() && (kept.sentAt === undefined || clock.now() - kept.sentAt >= ALERT_TABLE_GAP_MS);
@@ -77,7 +103,8 @@ export function startTableAlerts({ api, site, groupId, webOrigin, clock, log }: 
     if (!open || players === 0) return remove(kept);
 
     const name = cleanName(table);
-    const text = tableAlertText({ name, players, free, botSeats });
+    const numbers = { name, players, free, botSeats };
+    const shows = tableAlertText({ ...numbers, fresh: false });
     const joinable = free + botSeats > 0;
     const options = {
       link_preview_options: { is_disabled: true },
@@ -87,30 +114,36 @@ export function startTableAlerts({ api, site, groupId, webOrigin, clock, log }: 
     if (before !== undefined && players > before && joinable && mayAnnounce(kept)) {
       // A send that fails uses up neither the table's time nor the group's count.
       const done = await attempt(log, "a table alert could not be sent", async () => {
-        const message = await api.sendMessage(groupId, text, options);
+        const message = await api.sendMessage(groupId, tableAlertText({ ...numbers, fresh: true }), options);
         await remove(kept);
-        kept.alert = { messageId: message.message_id, text };
         kept.sentAt = clock.now();
+        kept.alert = { messageId: message.message_id, shows, at: kept.sentAt };
         cap.count();
       });
       if (done) return;
+      // The old count stays, so that the next read tries again while the count is still higher.
+      kept.players = before;
     }
 
     const { alert } = kept;
-    if (alert === undefined || alert.text === text) return;
+    if (alert === undefined || alert.shows === shows) return;
     await attempt(log, "a table alert could not be edited", async () => {
       try {
-        await api.editMessageText(groupId, alert.messageId, text, options);
+        await api.editMessageText(groupId, alert.messageId, shows, options);
       } catch (error) {
         if (gone(error)) kept.alert = undefined;
         if (!unchanged(error)) throw error;
       }
-      alert.text = text;
+      alert.shows = shows;
     });
   };
 
   const poll = async (): Promise<void> => {
     try {
+      for (const [messageId, message] of doomed) {
+        if (stopped) return;
+        await discard(messageId, message);
+      }
       const listed = await site.tables();
       failing = false;
       for (const table of listed) {

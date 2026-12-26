@@ -134,11 +134,15 @@ export function registerHelp(bot: Composer<Context>, { env, api, limit, notify, 
     return notify(chatId, text, keyboard, "HTML");
   };
   /**
-   * The way to the answer for somebody the bot cannot write to. Held back by the group's cap alone, since without it they get
-   * nothing. Says whether it was posted.
+   * The way to the answer for somebody the bot cannot write to. Held back by the group's cap and by the sender's own notice
+   * while it is on screen. Says whether such a notice is there.
    */
-  const askToOpen = async (ctx: Context, payload: string): Promise<boolean> =>
-    ctx.chat !== undefined && limit.admitNotice(ctx.chat.id) && groupNotice(ctx.chat.id, privateOnlyText(ctx.from && isPerson(ctx) ? mention(ctx.from) : null), payload);
+  const askToOpen = async (ctx: Context, payload: string): Promise<boolean> => {
+    const chatId = ctx.chat?.id;
+    if (chatId === undefined) return false;
+    const sender = ctx.msg?.sender_chat?.id ?? ctx.from?.id ?? 0;
+    return limit.askNotice(chatId, sender, () => groupNotice(chatId, privateOnlyText(ctx.from && isPerson(ctx) ? mention(ctx.from) : null), payload));
+  };
   const sendTo = (ctx: Context, userId: number, message: Message): Promise<boolean> =>
     attempt(log, "a direct message could not be sent", () => ctx.api.sendMessage(userId, noted(message), options(message.keyboard)));
   const tellSent = async (ctx: Context): Promise<void> => {

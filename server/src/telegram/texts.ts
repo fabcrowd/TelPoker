@@ -37,12 +37,17 @@ export const CHECK_DMS_TEXT = "Check your DMs.";
 export const WAIT_SECOND_TEXT = "Wait a second, then tap again.";
 export const WAIT_SECONDS_TEXT = "Wait a few seconds, then tap again.";
 
-/** A table alert. No player is named: a player on the site did not agree to be named in Telegram. House bots are not counted. */
-export function tableAlertText({ name, players, free, botSeats }: { name: string; players: number; free: number; botSeats: number }): string {
+/**
+ * A table alert. No player is named: a player on the site did not agree to be named in Telegram. House bots are not counted.
+ * Only a `fresh` alert says that somebody just came: an edit can follow a player who left.
+ */
+export function tableAlertText({ name, players, free, botSeats, fresh }: { name: string; players: number; free: number; botSeats: number; fresh: boolean }): string {
   const note = "Test chips have no value.";
   if (free + botSeats === 0) return `${name} is full now.\n${note}`;
   const open = free > 0 ? `${free} ${free === 1 ? "seat is" : "seats are"} open` : `${botSeats} bot ${botSeats === 1 ? "seat" : "seats"} can be taken`;
-  const lead = players === 1 ? `A player just sat down at ${name}. ${open}.` : `A player just joined ${name}. ${players} players are seated and ${open}.`;
+  const seated = `${players} ${players === 1 ? "player is" : "players are"} seated and ${open}.`;
+  if (!fresh) return `${name}: ${seated}\n${note}`;
+  const lead = players === 1 ? `A player just sat down at ${name}. ${open}.` : `A player just joined ${name}. ${seated}`;
   return `${lead}\n${note}`;
 }
 

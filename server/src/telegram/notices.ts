@@ -4,7 +4,7 @@ import type { Logger } from "../bot/log";
 import type { Clock } from "./clock";
 import { attempt } from "./errors";
 
-const SHOWN_MS = 30_000;
+export const SHOWN_MS = 30_000;
 
 /** Says whether the notice was posted. With "HTML" the text is markup, and its caller has escaped every name in it. */
 export type Notify = (chatId: number, text: string, keyboard?: InlineKeyboard, parseMode?: "HTML") => Promise<boolean>;

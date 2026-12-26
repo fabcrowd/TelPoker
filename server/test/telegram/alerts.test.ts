@@ -76,7 +76,7 @@ describe("when an alert is sent", () => {
     await r.now(table([person(0), person(1), person(2), person(3)]));
     expect(r.h.sent()).toHaveLength(1);
     expect(r.edits()).toHaveLength(1);
-    expect(r.edits()[0]).toMatchObject({ chat_id: GROUP, message_id: 7001, text: "A player just joined Table 1. 4 players are seated and 2 seats are open.\nTest chips have no value." });
+    expect(r.edits()[0]).toMatchObject({ chat_id: GROUP, message_id: 7001, text: "Table 1: 4 players are seated and 2 seats are open.\nTest chips have no value." });
     expect(buttons(r.edits()[0]!)).toHaveLength(1);
   });
 
@@ -136,7 +136,7 @@ describe("when an alert is sent", () => {
     await r.now(table([person(0)]));
     await r.now(table([person(0), bot(1), bot(2)]));
     expect(r.h.sent()).toHaveLength(1);
-    expect(r.edits()[0]!.text).toBe("A player just sat down at Table 1. 3 seats are open.\nTest chips have no value.");
+    expect(r.edits()[0]!.text).toBe("Table 1: 1 player is seated and 3 seats are open.\nTest chips have no value.");
   });
 
   it("does not count a held seat that nobody sits in as open", async () => {
@@ -163,7 +163,57 @@ describe("when an alert is sent", () => {
     expect(r.h.last().text).toBe("A player just sat down at Table 1. 4 bot seats can be taken.\nTest chips have no value.");
     expect(buttons(r.h.last())).toHaveLength(1);
     await r.now(table([person(0), bot(1), bot(2), bot(3), bot(4), bot(5)], { claims: [2, 3, 4, 5] }));
-    expect(r.edits().at(-1)!.text).toBe("A player just sat down at Table 1. 1 bot seat can be taken.\nTest chips have no value.");
+    expect(r.edits().at(-1)!.text).toBe("Table 1: 1 player is seated and 1 bot seat can be taken.\nTest chips have no value.");
+  });
+
+  it("never says that somebody just came when somebody left", async () => {
+    const r = await room();
+    await r.now(table([0, 1, 2].map(person)));
+    await r.wait(2 * POLL_MS);
+    // The same numbers as the new alert said: nothing to edit, whatever the words.
+    expect(r.h.methods()).toEqual(["sendMessage"]);
+    await r.now(table([0, 1, 2, 3, 4].map(person)));
+    await r.now(table([person(0)]));
+    expect(r.edits().map((e) => e.text)).toEqual([
+      "Table 1: 5 players are seated and 1 seat is open.\nTest chips have no value.",
+      "Table 1: 1 player is seated and 5 seats are open.\nTest chips have no value.",
+    ]);
+  });
+});
+
+describe("a send that fails", () => {
+  const failing = () => {
+    const state = { fail: true };
+    const answer: Options["answer"] = (method) => (method === "sendMessage" && state.fail ? { ok: false, error_code: 429, description: "Too Many Requests" } : undefined);
+    return { state, answer };
+  };
+
+  it("is tried again at the next read while the count is still higher", async () => {
+    const { state, answer } = failing();
+    const r = await room([table()], { answer });
+    await r.now(table([person(0)]));
+    state.fail = false;
+    await r.wait(POLL_MS);
+    await r.wait(POLL_MS);
+    expect(r.h.sent()).toHaveLength(2);
+    expect(r.h.last().text).toBe(ONE);
+  });
+
+  it("is not tried again once the player has left", async () => {
+    const { state, answer } = failing();
+    const r = await room([table()], { answer });
+    await r.now(table([person(0)]));
+    state.fail = false;
+    await r.now(table());
+    expect(r.h.sent()).toHaveLength(1);
+  });
+
+  it("is another thing than an arrival the caps held back, which is not tried again", async () => {
+    const tables = (seats: Seat[]) => [1, 2, 3, 4].map((id) => table(seats, { id, name: `Table ${id}` }));
+    const r = await room(tables([]));
+    await r.now(...tables([person(0)]));
+    await r.wait(2 * 60 * MINUTE_MS);
+    expect(r.h.sent()).toHaveLength(3);
   });
 });
 
@@ -240,12 +290,52 @@ describe("the alert afterwards", () => {
     expect(r.edits()).toEqual([]);
   });
 
-  it("only logs a failed delete", async () => {
-    const r = await room([table()], { answer: (method) => (method === "deleteMessage" ? { ok: false, error_code: 400, description: "Bad Request: message can't be deleted" } : undefined) });
+  const refused = (description: string, state = { fail: true }): Options => ({
+    answer: (method) => (method === "deleteMessage" && state.fail ? { ok: false, error_code: 400, description } : undefined),
+  });
+
+  it.each(["Bad Request: message can't be deleted", "Bad Request: message to delete not found"])("only logs, and asks once, after: %s", async (description) => {
+    const r = await room([table()], refused(description));
     await r.now(table([person(0)]));
     await r.now(table());
-    await r.wait(POLL_MS);
+    await r.wait(3 * POLL_MS);
     expect(r.deletes()).toHaveLength(1);
+    expect(r.h.lines).toHaveLength(1);
+  });
+
+  it("tries a failed delete again at each read until it works, and logs it once", async () => {
+    const state = { fail: true };
+    const r = await room([table()], refused("Too Many Requests", state));
+    await r.now(table([person(0)]));
+    await r.now(table());
+    await r.wait(2 * POLL_MS);
+    expect(r.deletes()).toHaveLength(3);
+    state.fail = false;
+    await r.wait(3 * POLL_MS);
+    expect(r.deletes()).toHaveLength(4);
+    expect(r.h.lines).toHaveLength(1);
+  });
+
+  it("does not lose the older alert that a new one replaces", async () => {
+    const state = { fail: true };
+    const r = await room([table()], refused("Too Many Requests", state));
+    await r.now(table([person(0)]));
+    await r.wait(30 * MINUTE_MS);
+    await r.now(table([person(0), person(1)]));
+    state.fail = false;
+    await r.wait(3 * POLL_MS);
+    expect(r.deletes()).toEqual(Array(2).fill({ chat_id: GROUP, message_id: 7001 }));
+  });
+
+  it("gives a delete up after the 48 hours in which Telegram allows it", async () => {
+    const r = await room([table()], refused("Too Many Requests"));
+    await r.now(table([person(0)]));
+    await r.now(table());
+    await r.wait(48 * 60 * MINUTE_MS);
+    const tried = r.deletes().length;
+    expect(tried).toBeGreaterThan(100);
+    await r.wait(10 * POLL_MS);
+    expect(r.deletes()).toHaveLength(tried);
     expect(r.h.lines).toHaveLength(1);
   });
 });

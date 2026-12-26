@@ -164,13 +164,49 @@ describe("when neither the answer nor the notice can be posted", () => {
     expect(h.of("deleteMessage")).toEqual([]);
   });
 
-  it("gives the same person the notice again inside 10 seconds", async () => {
+  it("says nothing new while the person's notice is still there, and removes the command", async () => {
     const h = harness(closed);
     await h.send(inGroup("/rules"));
-    await h.clock.advance(1_000);
+    await h.clock.advance(28_999);
+    await h.send(inGroup("/rules"));
+    expect(toGroup(h).map((p) => p.text)).toEqual([CLOSED]);
+    // Both commands are removed, and so is the first notice later.
+    expect(h.of("deleteMessage")).toHaveLength(2);
+    await h.clock.advance(1_001);
     await h.send(inGroup("/rules"));
     expect(toGroup(h).map((p) => p.text)).toEqual([CLOSED, CLOSED]);
-    expect(h.of("deleteMessage")).toHaveLength(2);
+  });
+
+  it("does not let one person who never started the bot take all the group's notices", async () => {
+    const h = harness(closed);
+    for (let i = 0; i < 20; i++) {
+      await h.send(inGroup("/help"));
+      await h.clock.advance(6_000);
+    }
+    expect(toGroup(h)).toHaveLength(4);
+    await h.send(inGroup("/rules", {}, { from: person(2000) }));
+    expect(toGroup(h)).toHaveLength(5);
+  });
+
+  it("keys the wait of a sender that is no person by its chat", async () => {
+    const h = harness();
+    const asChat = (id: number) => inGroup("/rules", { sender_chat: { id, type: "channel", title: "c" } }, { from: anonymous });
+    await h.send(asChat(-100500));
+    await h.send(asChat(-100500));
+    await h.send(asChat(-100600));
+    expect(toGroup(h)).toHaveLength(2);
+  });
+
+  it("starts no wait when the notice could not be sent", async () => {
+    let fail = true;
+    const h = harness({ answer: (method, payload) => (method === "sendMessage" && (payload.chat_id > 0 || fail) ? { ok: false, error_code: 403, description: "Forbidden" } : undefined) });
+    await h.send(inGroup("/rules"));
+    expect(h.of("deleteMessage")).toEqual([]);
+    fail = false;
+    await h.clock.advance(1_000);
+    await h.send(inGroup("/rules"));
+    expect(toGroup(h)).toHaveLength(2);
+    expect(h.of("deleteMessage")).toHaveLength(1);
   });
 });
 
