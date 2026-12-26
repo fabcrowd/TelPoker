@@ -167,6 +167,32 @@ describe("a large pot", () => {
     expect(r.h.sent()).toHaveLength(2);
   });
 
+  const lost: [string, Options][] = [
+    [
+      "the network fails",
+      {
+        during: (method) => {
+          if (method === "sendMessage") throw new Error("socket hang up");
+        },
+      },
+    ],
+    ["Telegram answers a server error", { answer: () => ({ ok: false, error_code: 502, description: "Bad Gateway" }) }],
+  ];
+
+  it.each(lost)("counts a send that may have arrived: %s", async (_what, options) => {
+    const r = await room([table()], options);
+    await r.now(table([pot("1")]));
+    await r.now(table([pot("1"), pot("2")]));
+    expect(r.h.sent()).toHaveLength(1);
+  });
+
+  it.each([400, 429])("does not count a send that Telegram refused with %i", async (code) => {
+    const r = await room([table()], { answer: () => ({ ok: false, error_code: code, description: "no" }) });
+    await r.now(table([pot("1")]));
+    await r.now(table([pot("1"), pot("2")]));
+    expect(r.h.sent()).toHaveLength(2);
+  });
+
   it("stops at shutdown", async () => {
     const r = await room();
     r.stop.abort();

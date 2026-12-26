@@ -4,7 +4,7 @@ import { GrammyError, InlineKeyboard, type Api } from "grammy";
 import type { Logger } from "../bot/log";
 import type { ApiTable, SiteApi } from "./api";
 import type { Clock } from "./clock";
-import { attempt, describeError } from "./errors";
+import { attempt, describeError, refused } from "./errors";
 import { createAlertCap } from "./limits";
 import { SITE_PATHS } from "./sitePaths";
 import { tableAlertText } from "./texts";
@@ -116,9 +116,16 @@ export function startTableAlerts({ api, site, groupId, webOrigin, clock, log, se
     };
 
     if (before !== undefined && players > before && joinable && mayAnnounce(kept)) {
-      // A send that fails uses up neither the table's time nor the group's count.
+      // A send that Telegram refused uses up neither the table's time nor the group's count. One whose outcome is unknown may
+      // have arrived, so it uses up both.
       const done = await attempt(log, "a table alert could not be sent", async () => {
-        const message = await api.sendMessage(groupId, tableAlertText({ ...numbers, fresh: true }), options);
+        const message = await api.sendMessage(groupId, tableAlertText({ ...numbers, fresh: true }), options).catch((error: unknown) => {
+          if (!refused(error)) {
+            kept.sentAt = clock.now();
+            cap.count();
+          }
+          throw error;
+        });
         await remove(kept);
         kept.sentAt = clock.now();
         kept.alert = { messageId: message.message_id, shows, at: kept.sentAt };

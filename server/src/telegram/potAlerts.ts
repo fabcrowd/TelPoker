@@ -5,7 +5,7 @@ import type { Logger } from "../bot/log";
 import { cleanName, seating } from "./alerts";
 import type { ApiTable } from "./api";
 import type { Clock } from "./clock";
-import { attempt } from "./errors";
+import { describeError, refused } from "./errors";
 import { createAlertCap, POT_ALERTS_PER_DAY, POT_ALERTS_PER_HOUR } from "./limits";
 import { potAlertText } from "./render";
 import { SITE_PATHS } from "./sitePaths";
@@ -49,13 +49,16 @@ export function createPotAlerts({ api, groupId, webOrigin, clock, log }: PotAler
     const name = cleanName(table);
     const { open, free, botSeats } = seating(table);
     const label = `${open && free + botSeats > 0 ? "Join" : "Watch"} ${name}`;
-    // A send that fails uses up no cap and is not tried again.
-    await attempt(log, "a pot alert could not be sent", async () => {
+    // A send that fails is not tried again. It counts unless Telegram refused it: it may have arrived.
+    try {
       await api.sendMessage(groupId, potAlertText(name, pot, table.bigBlind), {
         link_preview_options: { is_disabled: true },
         reply_markup: new InlineKeyboard().url(label, `${webOrigin}${SITE_PATHS.table(table.id)}`),
       });
-      cap.count();
-    });
+    } catch (error) {
+      log.warn(describeError(error), "a pot alert could not be sent");
+      if (refused(error)) return;
+    }
+    cap.count();
   };
 }

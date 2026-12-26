@@ -1,9 +1,9 @@
 // A group post at set times. Nothing is kept across a restart: the next time comes from the clock and only ever moves
 // forward, so a start after it waits for the following one and nothing is posted twice.
-import { GrammyError, InlineKeyboard, type Api } from "grammy";
+import { InlineKeyboard, type Api } from "grammy";
 import type { Logger } from "../bot/log";
 import type { Clock } from "./clock";
-import { describeError } from "./errors";
+import { describeError, refused } from "./errors";
 
 export const RETRY_GAP_MS = 10 * 60_000;
 export const MAX_RETRIES = 6;
@@ -20,9 +20,6 @@ export interface ScheduledPost {
   /** The message as plain text with its one button, or null for no post this time. It throws when the site cannot be read. */
   compose: () => Promise<{ text: string; button: string; url: string } | null>;
 }
-
-/** Telegram said no. A timeout, a network error or a server error leaves open whether the message arrived. */
-const refused = (error: unknown): boolean => error instanceof GrammyError && error.error_code < 500;
 
 /** Starts waiting for the next time. Returns what stops it. */
 export function startScheduledPost({ api, groupId, clock, log, what, nextAt, compose }: ScheduledPost): () => void {
