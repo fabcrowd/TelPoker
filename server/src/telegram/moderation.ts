@@ -73,20 +73,28 @@ function cleanReason(words: string[]): string {
 const named = (user: { id: number; first_name: string }): string => `${safeName(user.first_name)} (${user.id})`;
 
 /**
- * The words of a command sent as a reply to `replied`. Null: it names somebody else too, by a mention or a numeric id, and
- * it is not clear who is meant. An id has 5 digits or more, so that "/warn 3 times" stays a reason.
+ * The words of a command sent as a reply to `replied`. Null: it points at somebody else too, by an @username, a mention or
+ * a numeric id anywhere in it, and it is not clear who is meant. An id has 5 digits or more, so that "/warn 3 times" stays a
+ * reason.
  */
 function replyWords(ctx: CommandContext<Context>, replied: User): string[] | null {
   const { text, entities = [] } = ctx.msg;
   let rest = text;
+  // From the end, so that the offsets before stay right.
   for (const entity of [...entities].reverse()) {
-    if (entity.type !== "text_mention") continue;
-    if (entity.user.id !== replied.id) return null;
-    rest = rest.slice(0, entity.offset) + rest.slice(entity.offset + entity.length);
+    const { offset, length } = entity;
+    if (entity.type !== "text_mention" && entity.type !== "mention") continue;
+    const same = entity.type === "text_mention" ? entity.user.id === replied.id : text.slice(offset + 1, offset + length).toLowerCase() === replied.username?.toLowerCase();
+    if (!same) return null;
+    rest = rest.slice(0, offset) + rest.slice(offset + length);
   }
-  const words = rest.slice(entities[0]?.length ?? 0).split(/\s+/).filter(Boolean);
-  if (!/^[1-9][0-9]{4,}$/.test(words[0] ?? "")) return words;
-  return Number(words[0]) === replied.id ? words.slice(1) : null;
+  let another = false;
+  // The command itself, with its @bot suffix, is cut off first.
+  rest = rest.slice(entities[0]?.length ?? 0).replace(/(?<![\p{L}\p{N}])[0-9]{5,}(?![\p{L}\p{N}])/gu, (id) => {
+    another ||= Number(id) !== replied.id;
+    return "";
+  });
+  return another ? null : rest.split(/\s+/).filter(Boolean);
 }
 
 export function registerModeration(bot: Composer<Context>, { groupId, adminLog, warnings, guard, raid, notify, limit, withdraw, clock, log }: ModerationDeps): void {

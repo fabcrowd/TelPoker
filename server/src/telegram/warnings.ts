@@ -3,8 +3,7 @@
 import type { Api } from "grammy";
 import type { Logger } from "../bot/log";
 import type { Clock } from "./clock";
-import { attempt, describeError } from "./errors";
-import { MUTED } from "./permissions";
+import { mute, type Muting } from "./mute";
 
 export const WARN_LIMIT = 3;
 export const WARN_MUTE_SECONDS = 24 * 3_600;
@@ -14,7 +13,7 @@ const MAX_PEOPLE = 5_000;
 export interface Warned {
   count: number;
   /** "failed": the mute the third warning asks for could not be set. "kept": a longer mute was left as it is. */
-  mute: "none" | "done" | "failed" | "kept";
+  mute: "none" | Muting;
 }
 
 export interface Warnings {
@@ -38,28 +37,12 @@ export function createWarnings(api: Api, groupId: number, clock: Clock, log: Log
     people.set(userId, times);
   };
 
-  /** The status is looked at first: restricting a banned person may lift the ban, and a longer mute is not shortened. */
-  const mute = async (userId: number): Promise<"done" | "failed" | "kept"> => {
-    const until = Math.floor(clock.now() / 1000) + WARN_MUTE_SECONDS;
-    let member;
-    try {
-      member = await api.getChatMember(groupId, userId);
-    } catch (error) {
-      log.warn(describeError(error), "a warned person's status could not be read");
-      return "failed";
-    }
-    if (member.status === "restricted" && !member.can_send_messages && (member.until_date === 0 || member.until_date > until)) return "kept";
-    // What a restriction does to a person who is not in the group is not documented, so none is set.
-    if (member.status === "kicked" || member.status === "left" || (member.status === "restricted" && !member.is_member)) return "failed";
-    return (await attempt(log, "a warned person could not be muted", () => api.restrictChatMember(groupId, userId, MUTED, { until_date: until }))) ? "done" : "failed";
-  };
-
   return {
     async warn(userId) {
       const times = [...current(userId), clock.now()].slice(-WARN_LIMIT);
       keep(userId, times);
       if (times.length < WARN_LIMIT) return { count: times.length, mute: "none" };
-      const result = await mute(userId);
+      const result = await mute({ api, groupId, clock, log }, userId, WARN_MUTE_SECONDS);
       if (result !== "failed") keep(userId, []);
       return { count: times.length, mute: result };
     },

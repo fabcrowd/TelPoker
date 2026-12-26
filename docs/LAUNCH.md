@@ -450,7 +450,7 @@ The site's community group on Telegram is served by one bot that we wrote (`serv
 - `/kick` (they may ask to join again), `/ban`, `/unban` (also `/unban <id>`), `/del`
 - `/raid on`, `/raid off` (no reply needed)
 
-Words after the person and the time are the reason, which the admins' chat gets. A reply that names a second person does nothing, a forwarded command is ignored, and `/mute`, `/unmute` and `/warn` answer "Use /unban first" for a banned person.
+Words after the person and the time are the reason, which the admins' chat gets. A reply that also points at a second person (an `@username`, a mention or an id) does nothing, a forwarded command is ignored, and `/mute`, `/unmute` and `/warn` answer "Use /unban first" for a banned person.
 
 A possible scam text is **only reported**: the admins' group gets a copy and one line, the message stays in the group and nobody is warned or muted. Look at it, then reply `/del` or `/ban` in the group, or send `/ban <id>`. A text that the link rules remove gets no copy. What the bot does on its own (scam reports, look-alike names, raid mode when more than 15 different people ask to join in 60 seconds, known spammers) is in PLAN §3.16. All of it is reported to the admins' group, so set `TELEGRAM_ADMIN_CHAT_ID`.
 

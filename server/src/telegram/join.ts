@@ -59,7 +59,7 @@ export const inChat = (m: MemberState): boolean => m.status === "member" || m.st
 
 /**
  * Takes back a person's open question or running check and declines their request, so that no tap approves them and no
- * question follows. Does nothing for a person who is not asking. For whoever bans.
+ * question follows. The decline is tried also when no question is known, since a restart forgets them. For whoever bans.
  */
 export type Withdraw = (userId: number) => Promise<void>;
 
@@ -239,8 +239,13 @@ export function registerJoin(bot: Composer<Context>, { groupId, adminChatId, api
   return async (userId) => {
     const checked = checking.delete(userId);
     const waiting = close(userId);
-    if (!checked && waiting === undefined) return;
-    await attempt(log, "a join request could not be declined", () => api.declineChatJoinRequest(groupId, userId));
+    try {
+      await api.declineChatJoinRequest(groupId, userId);
+    } catch (error) {
+      // For a person who is not known to be asking, "there is no such request" is the usual answer.
+      const none = !checked && waiting === undefined && error instanceof GrammyError && error.error_code === 400;
+      if (!none) log.warn(describeError(error), "a join request could not be declined");
+    }
     if (waiting) await closePrompt(waiting, JOIN_TEXT.gone);
   };
 }

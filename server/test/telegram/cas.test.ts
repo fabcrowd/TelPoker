@@ -227,6 +227,12 @@ describe("a ban while a request is open", () => {
     expect(h.of("editMessageText")).toHaveLength(1);
   });
 
+  it("by CAS after a restart, which has forgotten the question", async () => {
+    const { h } = cas();
+    await h.send(inGroup("hi", {}, { from: EVE }));
+    expect(h.of("declineChatJoinRequest")).toEqual([{ chat_id: GROUP, user_id: EVE.id }]);
+  });
+
   it("by CAS, when a later check finds the person listed", async () => {
     let answers = 0;
     const { h } = cas(() => (++answers === 1 ? new Response("no", { status: 500 }) : Response.json(listedBody)));

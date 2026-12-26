@@ -13,7 +13,7 @@ import { createFlood, MUTE_SECONDS } from "./flood";
 import type { AnswerLimit } from "./limits";
 import { isAllowedLink, linksIn, mentionsAnotherBot, type Entity } from "./links";
 import type { Notify } from "./notices";
-import { MUTED } from "./permissions";
+import { mute } from "./mute";
 import type { OnScam } from "./scamguard";
 import { FLOOD_NOTICE, LINK_NOTICE } from "./texts";
 
@@ -89,8 +89,8 @@ export function registerHygiene(bot: Composer<Context>, { groupId, hosts, direct
     // A channel cannot be restricted, and its messages are deleted anyway.
     const flooding = channel || ctx.editedMessage ? "ok" : flood.hit(senderId, message.media_group_id);
     if (flooding === "flood") {
-      const until = Math.floor(clock.now() / 1000) + MUTE_SECONDS;
-      if (await attempt(log, "a flooding person could not be muted", () => ctx.api.restrictChatMember(groupId, senderId, MUTED, { until_date: until }))) {
+      // Only for the message that starts the flood: the ones after it are "muted".
+      if ((await mute({ api: ctx.api, groupId, clock, log }, senderId, MUTE_SECONDS)) === "done") {
         if (limit.admitNotice(groupId)) await notify(groupId, FLOOD_NOTICE);
       }
     }

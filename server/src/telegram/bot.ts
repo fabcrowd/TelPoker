@@ -69,7 +69,7 @@ export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = sy
     const lookalikes = createLookalikes(groupId, directory, adminLog);
     const onScam = createScamGuard({ groupId, adminChatId, api: bot.api, adminLog, directory, clock, log });
     registerWelcome(safe, { groupId, webOrigin: env.webOrigin, api: bot.api, limit, guard, clock, detach, log });
-    withdraw = registerJoin(safe,{ groupId, adminChatId, api: bot.api, challenge: createChallenge(env.token), directory, guard, raid, lookalikes, detach, clock, log });
+    withdraw = registerJoin(safe, { groupId, adminChatId, api: bot.api, challenge: createChallenge(env.token), directory, guard, raid, lookalikes, detach, clock, log });
     registerFirstMessageCheck(safe, { groupId, guard, directory, detach, clock, log });
     registerHygiene(safe, { groupId, hosts: linkHosts(env), directory, notify, limit, onScam, clock, log });
     registerModeration(safe, { groupId, adminLog, warnings, guard, raid, notify, limit, withdraw, clock, log });

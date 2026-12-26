@@ -214,6 +214,35 @@ describe("a reply that names somebody else", () => {
     expect(inChatOf(h, GROUP)).toEqual(["You replied to one person and named another. Do one of the two."]);
   });
 
+  const tagged = (text: string, username: string) => {
+    const offset = text.indexOf(`@${username}`, text.indexOf(" "));
+    return { entities: [{ type: "bot_command", offset: 0, length: text.indexOf(" ") }, { type: "mention", offset, length: username.length + 1 }] };
+  };
+  const MIA_K = { ...MIA, username: "Mia" };
+
+  it.each([
+    ["/ban @otto", tagged("/ban @otto", "otto")],
+    ["/del @otto", tagged("/del @otto", "otto")],
+    ["/mute 10m 77777", {}],
+    ["/ban 55555 and 77777, spam", {}],
+    ["/ban spam, 77777.", {}],
+    ["/del spam 77777", {}],
+  ])("does nothing with %s", async (text, extra) => {
+    const h = bot();
+    await command(h, text, { ...quoted(MIA_K), ...extra });
+    expect(actions(h)).toEqual([]);
+    expect(h.of("deleteMessage").map((p) => p.message_id)).not.toContain(42);
+    expect(inChatOf(h, GROUP)).toEqual(["You replied to one person and named another. Do one of the two."]);
+  });
+
+  it.each(["ban", "del"])("lets /%s name the replied person again, by @username or with the command's own suffix", async (name) => {
+    const h = bot();
+    await command(h, `/${name} @mia`, { ...quoted(MIA_K), ...tagged(`/${name} @mia`, "mia") });
+    await command(h, `/${name}@${BOT_USER.username} spam`, quoted(MIA_K));
+    expect(name === "ban" ? h.of("banChatMember") : h.of("deleteMessage").filter((p) => p.message_id === 42)).toHaveLength(2);
+    expect(inChatOf(h, ADMIN_CHAT).at(-1)).toContain("Reason: spam.");
+  });
+
   it("takes the same person named twice, and times and counts as before", async () => {
     const h = bot();
     await command(h, "/ban 55555", quoted(MIA));
@@ -314,10 +343,17 @@ describe("a ban of a person who is asking to join", () => {
     expect(h.of("declineChatJoinRequest")).toHaveLength(1);
   });
 
-  it("declines nothing for a person who is not asking", async () => {
+  it.each(["/ban 500", "/kick 500"])("%s declines also a request from before a restart", async (text) => {
     const h = bot();
+    await command(h, text, {});
+    expect(h.of("declineChatJoinRequest")).toEqual([{ chat_id: GROUP, user_id: MEMBER.id }]);
+  });
+
+  it("says nothing in the log when there was no request", async () => {
+    const h = bot({}, (method) => (method === "declineChatJoinRequest" ? { ok: false, error_code: 400, description: "Bad Request: HIDE_REQUESTER_MISSING" } : undefined));
     await command(h, "/ban");
-    expect(h.of("declineChatJoinRequest")).toEqual([]);
+    expect(h.of("declineChatJoinRequest")).toHaveLength(1);
+    expect(h.lines).toEqual([]);
   });
 });
 
