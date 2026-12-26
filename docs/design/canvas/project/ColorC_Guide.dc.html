@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Color guide C: Felt and wood</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+/* Felt and wood (version C) */
+:root{
+--wood-900:#150f0c;--wood-800:#251a15;--wood-700:#31231b;--wood-600:#3d2c22;
+--felt-900:#08262c;--felt-800:#0d3239;--felt-700:#12454d;--felt-600:#17636c;--felt-rule:#1f5a62;--felt-line:#5f9ea4;--felt-hi:#1c6f78;
+--brass-700:#8f6a26;--cream:#f3ead7;--cream-2:#d6cbb4;--cream-3:#bcb39f;
+--line:#3d2c22;--line-strong:#8f6a26;--text:#f3ead7;--text-2:#d6cbb4;--text-3:#bcb39f;
+}
+.tp{background:repeating-linear-gradient(179deg,rgba(255,205,160,.028) 0 1px,transparent 1px 7px),repeating-linear-gradient(181deg,rgba(0,0,0,.2) 0 2px,transparent 2px 17px),#18100c}
+.tp .tp-panel{background:repeating-linear-gradient(45deg,rgba(255,255,255,.018) 0 1px,transparent 1px 3px),repeating-linear-gradient(-45deg,rgba(0,0,0,.05) 0 1px,transparent 1px 3px),linear-gradient(180deg,#12454d,#0d3239);border:1px solid #8f6a26;box-shadow:0 0 0 3px #3d2c22,0 6px 16px rgba(0,0,0,.45);overflow:hidden}
+.tp h2{margin:0;padding:8px 14px;background:#17636c;border-bottom:1px solid #8f6a26;font-size:14px;font-weight:750}
+.tp h3{font-size:12px;font-weight:700;color:#d6cbb4}
+.col{display:flex;flex-direction:column;min-height:0}
+.e{display:grid;grid-template-columns:38px minmax(0,1fr);gap:10px;padding:5px 14px;border-top:1px solid #1f5a62;font-size:11.5px;line-height:1.32;color:#d6cbb4}
+.e:first-of-type{border-top:0}
+.e i{display:block;width:38px;height:38px;margin-top:2px;border-radius:6px;border:1px solid #bcb39f}
+.e b{color:#f3ead7;font-size:12.5px}
+.e em{font-style:normal;font-weight:750;color:#f3ead7}
+.ex{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.ex>div{display:flex;flex-direction:column;gap:4px}
+.demo{height:58px;display:flex;align-items:center;justify-content:center;gap:8px;border-radius:8px;border:1px solid #1f5a62}
+.cap{font-size:11.5px;line-height:1.3;color:#d6cbb4}
+.cap b{color:#f3ead7}
+.fig{width:100%;border-collapse:collapse;font-size:11.5px}
+.fig td{padding:1.5px 0;border-top:1px solid #1f5a62;color:#d6cbb4}
+.fig td+td{text-align:right;color:#f3ead7;font-weight:750}
+</style>
+</helmet>
+<div class="tp" data-screen="color-c-guide" style="width: 1440px; height: 900px; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<header style="height: 78px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 0 24px; background: #251a15; border-bottom: 1px solid #3d2c22">
+<div>
+<h1 style="margin: 0; font-size: 26px; line-height: 1.15; font-weight: 800; font-stretch: 112%">Version C: Felt and wood</h1>
+<p style="font-size: 13.5px; color: #d6cbb4">The two materials of a poker table. Wood is the room, felt is every surface you read or use, and brass is the one thing to press.</p>
+</div>
+<div style="text-align: right; font-size: 12px; font-weight: 650; flex: none"><div style="color: #f2c14e">Test network. Chips have no value.</div><div style="color: #d6cbb4">Sample data.</div></div>
+</header>
+
+<main style="flex: 1; min-height: 0; display: grid; grid-template-columns: 462px 462px minmax(0, 1fr); gap: 16px; padding: 16px 24px">
+
+<div class="col" style="gap: 12px">
+<section class="tp-panel" aria-label="Wood">
+<h2>Wood: the room</h2>
+<div class="e"><i style="background: #150f0c"></i><div><b>wood-900 · #150f0c</b><br><em>Use it for:</em> page ground with a faint grain, test network strip.<br><em>Never:</em> the fill of a card, list or form.</div></div>
+<div class="e"><i style="background: #251a15"></i><div><b>wood-800 · #251a15</b><br><em>Use it for:</em> header, footer, outlined buttons on the ground.<br><em>Never:</em> a panel that sits inside felt.</div></div>
+<div class="e"><i style="background: #31231b"></i><div><b>wood-700 · #31231b</b><br><em>Use it for:</em> hover on wood, buttons in the header.<br><em>Never:</em> text.</div></div>
+<div class="e"><i style="background: #3d2c22"></i><div><b>wood-600 · #3d2c22</b><br><em>Use it for:</em> the 3 px wooden surround of a felt panel, edges on wood.<br><em>Never:</em> the only border of a control (too faint).</div></div>
+</section>
+<section class="tp-panel" aria-label="Felt">
+<h2>Felt: every surface you use</h2>
+<div class="e"><i style="background: linear-gradient(180deg, #12454d, #0d3239)"></i><div><b>felt-700 · #12454d to felt-800 · #0d3239</b><br><em>Use it for:</em> panels, cards, lobby rows, the action tray.<br><em>Never:</em> the page ground, header or footer.</div></div>
+<div class="e"><i style="background: #08262c"></i><div><b>felt-900 · #08262c</b><br><em>Use it for:</em> wells inside felt: inputs, seat plates, opened rows.<br><em>Never:</em> directly on wood without a brass rim.</div></div>
+<div class="e"><i style="background: #17636c"></i><div><b>felt-600 · #17636c</b><br><em>Use it for:</em> title bands, table heads, the row you last played.<br><em>Never:</em> with secondary text or blue links. Cream only.</div></div>
+<div class="e"><i style="background: #1c6f78"></i><div><b>felt-hi · #1c6f78</b><br><em>Use it for:</em> the lamp on the playing felt.<br><em>Never:</em> a panel or a button.</div></div>
+<div class="e"><i style="background: #1f5a62"></i><div><b>felt-rule · #1f5a62</b><br><em>Use it for:</em> dividers inside felt.<br><em>Never:</em> the border of a control.</div></div>
+<div class="e"><i style="background: #5f9ea4"></i><div><b>felt-line · #5f9ea4</b><br><em>Use it for:</em> borders of buttons and inputs on felt.<br><em>Never:</em> a fill, or text.</div></div>
+</section>
+</div>
+
+<div class="col" style="gap: 12px">
+<section class="tp-panel" aria-label="Cream and brass">
+<h2>Cream is the text, brass is the action</h2>
+<div class="e"><i style="background: #f3ead7"></i><div><b>cream · #f3ead7</b><br><em>Use it for:</em> headings, numbers, names on wood and felt.<br><em>Never:</em> a large background.</div></div>
+<div class="e"><i style="background: #d6cbb4"></i><div><b>cream-2 · #d6cbb4</b><br><em>Use it for:</em> body and secondary text.<br><em>Never:</em> text on felt-600.</div></div>
+<div class="e"><i style="background: #bcb39f"></i><div><b>cream-3 · #bcb39f</b><br><em>Use it for:</em> labels, hints, placeholders.<br><em>Never:</em> text on felt-600, or a key amount.</div></div>
+<div class="e"><i style="background: #e9b44c"></i><div><b>brass-500 · #e9b44c, text #1a1206</b><br><em>Use it for:</em> the one filled button of a screen, the logo mark.<br><em>Never:</em> a second button, a row tint, a band.</div></div>
+<div class="e"><i style="background: #f6d48a"></i><div><b>brass-300 · #f6d48a</b><br><em>Use it for:</em> the logo lid, your own turn (line, timer, words).<br><em>Never:</em> a fill behind text.</div></div>
+<div class="e"><i style="background: #8f6a26"></i><div><b>brass-700 · #8f6a26</b><br><em>Use it for:</em> the thin rim of felt panels, button borders on wood.<br><em>Never:</em> text, or a button border on felt.</div></div>
+</section>
+<section class="tp-panel" aria-label="Signals and cards">
+<h2>Signals and cards, always with a word or a shape</h2>
+<div class="e"><i style="background: #f2c14e"></i><div><b>amber · #f2c14e</b><br><em>Use it for:</em> test network notice, waiting, table full.<br><em>Never:</em> decoration or a button.</div></div>
+<div class="e"><i style="background: #4cc2ff"></i><div><b>tel-400 · #4cc2ff</b><br><em>Use it for:</em> links and chain facts, on wood and dark felt.<br><em>Never:</em> on felt-600, where a link is cream and underlined.</div></div>
+<div class="e"><i style="background: linear-gradient(90deg, #5bd6a0 50%, #ff7a6b 50%)"></i><div><b>mint · #5bd6a0, coral · #ff7a6b</b><br><em>Use it for:</em> win and loss, with a label.<br><em>Never:</em> coral text on felt-700 or lighter.</div></div>
+<div class="e"><i style="background: #fbfaf6"></i><div><b>card face · #fbfaf6</b><br><em>Use it for:</em> playing cards, with four suit colors.<br><em>Never:</em> a panel or a page.</div></div>
+</section>
+</div>
+
+<div class="col" style="gap: 12px">
+<section class="tp-panel" aria-label="Proportion">
+<h2>Proportion of a page</h2>
+<div style="padding: 8px 14px 10px; display: flex; flex-direction: column; gap: 6px">
+<div role="img" aria-label="Wood 40 percent, felt 57 percent, brass 3 percent at most" style="display: flex; height: 30px; border-radius: 6px; overflow: hidden; border: 1px solid #bcb39f; font-size: 12px; font-weight: 750">
+<span style="flex: 40; display: flex; align-items: center; justify-content: center; background: #251a15">Wood 40%</span>
+<span style="flex: 57; display: flex; align-items: center; justify-content: center; background: #17636c">Felt 57%</span>
+<span style="flex: 3; background: #e9b44c"></span>
+</div>
+<p class="cap">Brass is at most 3%. Cream is the text and is not counted as a surface. A phone table is mostly playing felt and wood rail.</p>
+</div>
+</section>
+
+<section class="tp-panel" aria-label="Do and do not">
+<h2>Do and don't</h2>
+<div style="padding: 8px 14px 10px; display: flex; flex-direction: column; gap: 8px">
+<div class="ex">
+<div><div class="demo" style="background: #0d3239; border-color: #8f6a26; --card-w: 30px"><span class="tp-card s"><span class="rk">A</span></span><span class="tp-card h"><span class="rk">10</span></span></div><p class="cap"><b>Do:</b> put ivory cards on dark felt.</p></div>
+<div><div class="demo" style="background: #bcb39f; --card-w: 30px"><span class="tp-card s"><span class="rk">A</span></span><span class="tp-card h"><span class="rk">10</span></span></div><p class="cap"><b>Don't:</b> put cards on a pale surface.</p></div>
+</div>
+<div class="ex">
+<div><div class="demo" style="background: #17636c; justify-content: space-between; padding: 0 10px; font-size: 12px"><b>10 / 20</b><span>You last played this</span></div><p class="cap"><b>Do:</b> tint a row felt-600 and say why in words.</p></div>
+<div><div class="demo" style="background: #6b5128; justify-content: space-between; padding: 0 10px; font-size: 12px"><b>10 / 20</b></div><p class="cap"><b>Don't:</b> tint a row with brass or leave it unlabeled.</p></div>
+</div>
+<div class="ex">
+<div><div class="demo" style="background: #0d3239"><span style="padding: 7px 12px; border-radius: 8px; background: #e9b44c; color: #1a1206; font-size: 12px; font-weight: 750">Seat me</span><span style="padding: 7px 12px; border-radius: 8px; border: 1px solid #5f9ea4; background: #08262c; font-size: 12px; font-weight: 700">Watch</span></div><p class="cap"><b>Do:</b> one brass button, the rest outlined.</p></div>
+<div><div class="demo" style="background: #0d3239"><span style="padding: 7px 12px; border-radius: 8px; background: #e9b44c; color: #1a1206; font-size: 12px; font-weight: 750">Seat me</span><span style="padding: 7px 12px; border-radius: 8px; background: #e9b44c; color: #1a1206; font-size: 12px; font-weight: 750">Watch</span></div><p class="cap"><b>Don't:</b> two brass buttons on one screen. This one is wrong on purpose.</p></div>
+</div>
+</div>
+</section>
+
+<section class="tp-panel" aria-label="Contrast">
+<h2>Contrast of the main pairs</h2>
+<div style="padding: 4px 14px 8px">
+<table class="fig">
+<tbody>
+<tr><td>cream on wood-900 ground</td><td>15.7 : 1</td></tr>
+<tr><td>cream on felt-700</td><td>8.9 : 1</td></tr>
+<tr><td>cream on felt-600</td><td>5.8 : 1</td></tr>
+<tr><td>cream-2 on felt-700</td><td>6.6 : 1</td></tr>
+<tr><td>cream-3 on felt-700 (lowest cream text)</td><td>5.1 : 1</td></tr>
+<tr><td>cream on felt-hi (pot label)</td><td>4.9 : 1</td></tr>
+<tr><td>#1a1206 on brass-500</td><td>9.8 : 1</td></tr>
+<tr><td>tel-400 on felt-700</td><td>5.3 : 1</td></tr>
+<tr><td>amber on felt-700</td><td>6.3 : 1</td></tr>
+<tr><td>felt-line border on felt-700</td><td>3.5 : 1</td></tr>
+<tr><td>brass-700 border on wood-800</td><td>3.4 : 1</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+</div>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Next: home, signed out</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+/* Version D, classic green baize */
+.tp{--ink-950:#050e09;--ink-900:#07130d;--ink-850:#0a1c12;--ink-800:#0c2217;--ink-750:#0f2a1c;--ink-700:#11301f;--ink-600:#183d28;--line:#1f4a33;--line-strong:#5f9a78;--text:#f3ecdc;--text-2:#d3dccd;--text-3:#a9bfae;--felt-hi:#27855a;--felt-mid:#1c6b45;--felt-lo:#0f3d28;--felt-900:#0a2a1c;--cream:#f3ecdc;--cream-2:#e9dfc8;--cream-line:#cdbf9d;--cream-edge:#7d6e48;--paper-ink:#14201a;--wine-600:#7a2331;--card-face:#f8f2e3;--card-edge:#cdbf9d}
+.tp .paper{--text:#14201a;--text-2:#35443a;--text-3:#4f5c51;--line:#cdbf9d;--line-strong:#7d6e48;--ink-850:#e9dfc8;--ink-700:#e9dfc8;--ink-600:#dfd3b8;--tel-400:#155a8e;--amber-400:#7a4f00;background:var(--cream);color:var(--paper-ink);border-color:var(--cream-line)}
+.tp .paper a:not(.tp-btn){color:#155a8e}
+.tp .tp-btn.quiet,.tp .tp-iconbtn,.tp .paper .tp-btn{border-color:var(--line-strong)}
+.tp .paper .tp-btn.felt-btn{background:var(--felt-mid);border-color:var(--felt-lo);color:var(--cream)}
+.tp .paper thead th,.tp .paper thead th span{background:var(--felt-900);color:var(--cream)}
+.tp .paper tbody tr:nth-child(even)>*{background:var(--cream-2)}
+.tp .paper .tp-table-data td{border-bottom-color:var(--cream-line)}
+.tp .tp-nav a.on{background:var(--wine-600);color:var(--cream);box-shadow:inset 0 -3px 0 var(--cream)}
+.tp .tp-card:not(.back):not(.slot){background:linear-gradient(180deg,#fffdf7,var(--card-face))}
+.tp .tp-card.slot{border-color:rgba(243,236,220,.4)}
+.tp .tp-inlay{border-color:var(--cream);opacity:.4}
+.tp .tp-plate{background:var(--ink-900)}
+.tp .tp-btn.hero-act{background:var(--felt-lo);border-color:var(--text-2);color:var(--text)}
+.tp .tp-btn.hero-act:hover,.tp .tp-btn.hero-act:active{border-color:var(--brass-500);color:var(--brass-300)}
+</style>
+</helmet>
+<div class="tp" data-screen="next-home-out" style="width: 1440px; height: 900px; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<div style="height: 28px; flex: none; display: flex; align-items: center; justify-content: center; background: var(--ink-950); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 650; color: var(--amber-400)">Test network. Chips have no value.</div>
+
+<header style="height: 60px; flex: none; display: flex; align-items: center; gap: 28px; padding: 0 130px; background: var(--felt-lo); border-bottom: 3px solid var(--felt-hi)">
+<a href="NextHomeOut.dc.html" class="tp-brand" style="min-height: 44px"><svg viewBox="4 4 56 56" aria-hidden="true" focusable="false" style="width: 30px; height: 30px"><path fill="var(--brass-500)" d="M12.26 20.94C9.71 23.81 8 27.18 8 31.5C8 39 12 47 19.5 47C23.9 47 29.4 43.5 32 37.5C34.6 43.5 40.1 47 44.5 47C52 47 56 39 56 31.5C56 27.18 54.29 23.81 51.74 20.94L32 32Z"/><path fill="var(--brass-300)" d="M32 4C28.28 9.89 19.96 13.66 14.16 19.01L32 29L49.84 19.01C44.04 13.66 35.72 9.89 32 4ZM30.7 45.6L33.3 45.6L44 60L20 60Z"/></svg>TelcoinPoker</a>
+<nav class="tp-nav" aria-label="Main">
+<a href="NextHomeOut.dc.html" class="on" aria-current="page">Cash games</a>
+<a href="#">Practice</a>
+<a href="NextLeaderboard.dc.html">Leaderboard</a>
+<a href="SiteMap.dc.html">How it works</a>
+</nav>
+<div style="margin-left: auto; display: flex; align-items: center; gap: 10px">
+<button type="button" class="tp-iconbtn" aria-label="Player chat"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></button>
+<a href="HeaderStates.dc.html" class="tp-btn">Sign in</a>
+</div>
+</header>
+
+<main style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; padding: 18px 130px 18px; background: repeating-linear-gradient(45deg, rgba(255,255,255,0.018) 0 1px, rgba(255,255,255,0) 1px 3px), repeating-linear-gradient(-45deg, rgba(0,0,0,0.05) 0 1px, rgba(0,0,0,0) 1px 3px), linear-gradient(180deg, #1c6b45 0px, #175c3b 454px, #cdbf9d 454px, #cdbf9d 457px, #07130d 457px)">
+
+<section aria-label="Hero" style="flex: none; height: 430px; display: grid; grid-template-columns: 492px minmax(0, 1fr); gap: 32px">
+
+<div style="display: flex; flex-direction: column; justify-content: center; gap: 16px">
+<h1 class="t-display">Poker you can check on chain</h1>
+<p class="t-body c-2" style="font-size: 17px">Six-seat no-limit hold'em on a test network, with every hand recorded on chain.</p>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 4px">
+<a href="NextHomeOut.dc.html" class="tp-btn primary" style="min-height: 52px; padding: 0 8px">Take a seat</a>
+<a href="#" class="tp-btn hero-act" style="min-height: 52px; padding: 0 8px">Try a practice hand</a>
+<a href="SiteMap.dc.html" class="tp-btn hero-act" style="min-height: 52px; padding: 0 8px">How it works</a>
+</div>
+<p class="t-small c-2">You need a wallet only to take a seat.</p>
+</div>
+
+<figure class="tp-panel" style="margin: 0; display: flex; flex-direction: column; overflow: hidden; background: var(--felt-900); border-color: var(--cream-line)">
+<figcaption class="paper" style="flex: none; height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line)">
+<span style="display: inline-flex; align-items: baseline; gap: 10px"><b style="font-size: 14px">Watching table 1</b><span class="t-small c-3">5 / 10 chips &middot; 5 of 6 seated</span></span>
+<a href="#" style="min-height: 44px; min-width: 64px; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px">Watch</a>
+</figcaption>
+<div role="img" aria-label="Table 1. Pot 240 chips. Board: ace of spades, ten of hearts, seven of diamonds, two of clubs. Seats: Aroha, Mika, Juniper (BOT), Sven, Lena_K, and one open seat." style="position: relative; width: 100%; height: 380px; background: radial-gradient(ellipse 70% 62% at 50% 46%, #11301f, #07130d 78%)">
+
+<div style="position: absolute; left: 90px; right: 90px; top: 34px; bottom: 34px">
+<div class="tp-rail" style="box-shadow: 0 14px 30px rgba(0,0,0,0.5), inset 0 2px 0 rgba(255,255,255,0.09)"></div>
+<div class="tp-inlay" style="inset: 7px"></div>
+<div class="tp-felt" style="inset: 14px"></div>
+</div>
+
+<div style="position: absolute; left: 0; right: 0; top: 108px; display: flex; flex-direction: column; align-items: center; gap: 12px">
+<div style="display: flex; align-items: baseline; gap: 8px"><span style="font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #ffffff">Pot</span><span class="t-num" style="font-size: 24px; color: #ffffff">240</span><span style="font-size: 12px; color: #ffffff">chips</span></div>
+<div style="display: flex; gap: 6px; --card-w: 46px">
+<span class="tp-card s"><span class="rk">A</span><svg class="pip" viewBox="0 0 24 24"><path d="M12 2C12 2 3 9.600000 3 14.300000 3 17 5.100000 19 7.600000 19c1.500000 0 2.800000-.7 3.600000-1.800000L9.800000 22h4.400000l-1.400000-4.800000c.8 1.100000 2.100000 1.800000 3.600000 1.800000 2.500000 0 4.600000-2 4.600000-4.700000C21 9.600000 12 2 12 2z"/></svg></span>
+<span class="tp-card h"><span class="rk">10</span><svg class="pip" viewBox="0 0 24 24"><path d="M12 21C5 15.5 2.5 12 2.5 8.5 2.5 5.7 4.7 3.5 7.4 3.5c1.9 0 3.6 1.1 4.6 2.8 1-1.7 2.700000-2.8 4.6-2.8 2.700000 0 4.9 2.2 4.9 5 0 3.5-2.5 7-9.5 12.5z"/></svg></span>
+<span class="tp-card d"><span class="rk">7</span><svg class="pip" viewBox="0 0 24 24"><path d="M12 2l7.5 10L12 22 4.5 12z"/></svg></span>
+<span class="tp-card c"><span class="rk">2</span><svg class="pip" viewBox="0 0 24 24"><path d="M12 2a4.4 4.4 0 0 0-3.4 7.2A4.4 4.4 0 1 0 11 16.6L9.8 22h4.4L13 16.6a4.4 4.4 0 1 0 2.4-7.4A4.4 4.4 0 0 0 12 2z"/></svg></span>
+<span class="tp-card slot"></span>
+</div>
+</div>
+
+<div class="tp-plate" style="position: absolute; width: 124px; padding: 5px 8px; left: 50%; top: 34px; transform: translate(-50%, -50%)"><div class="name" style="color: var(--text)">Aroha</div><div class="stack" style="font-size: 15px">980</div></div>
+<div class="tp-plate" style="position: absolute; width: 124px; padding: 5px 8px; left: 108px; top: 108px; transform: translate(-50%, -50%)"><div class="name" style="color: var(--text)">Mika</div><div class="stack" style="font-size: 15px">640</div></div>
+<div class="tp-plate" style="position: absolute; width: 124px; padding: 5px 8px; left: calc(100% - 108px); top: 108px; transform: translate(-50%, -50%)"><div class="name" style="color: var(--text); display: flex; align-items: center; justify-content: center; gap: 6px">Juniper<span class="tp-tag tel" style="height: 18px; padding: 0 5px; font-size: 11px">BOT</span></div><div class="stack" style="font-size: 15px">1,000</div></div>
+<div class="tp-plate" style="position: absolute; width: 124px; padding: 5px 8px; left: 108px; top: 272px; transform: translate(-50%, -50%)"><div class="name" style="color: var(--text)">Sven</div><div class="stack" style="font-size: 15px">1,215</div></div>
+<div class="tp-plate" style="position: absolute; width: 124px; padding: 5px 8px; left: calc(100% - 108px); top: 272px; transform: translate(-50%, -50%)"><div class="name" style="color: var(--text)">Lena_K</div><div class="stack" style="font-size: 15px">870</div></div>
+<div class="tp-plate" style="position: absolute; width: 124px; padding: 11px 8px; left: 50%; top: 346px; transform: translate(-50%, -50%); border-style: dashed; border-color: var(--line-strong); background: var(--ink-900)"><div class="name">Open seat</div></div>
+</div>
+</figure>
+</section>
+
+<section class="tp-panel paper" aria-label="Cash game tables" style="flex: none; overflow: hidden">
+<table class="tp-table-data" style="table-layout: fixed">
+<thead><tr><th scope="col" style="width: 210px; padding-left: 20px">Stakes (chips)</th><th scope="col" style="width: 220px">Buy-in (chips)</th><th scope="col" style="width: 160px">Seated</th><th scope="col">House bots</th><th scope="col" style="width: 290px"><span style="position: absolute; width: 1px; height: 1px; overflow: hidden">Actions</span><span class="c-2" style="display: block; text-align: right; font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none">Sample data.</span></th></tr></thead>
+<tbody>
+<tr><th scope="row" class="t-num" style="padding: 0 14px 0 20px; text-align: left; font-size: 17px; border-bottom: 1px solid var(--cream-line)">5 / 10</th><td>200 to 1,000</td><td style="color: var(--text)">7 of 12</td><td>one table with bots, one without</td><td><div style="display: flex; justify-content: flex-end; gap: 8px; padding-right: 2px"><button type="button" class="tp-btn quiet" aria-expanded="false" style="font-size: 14px">Pick a table<svg width="12" height="12" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m2 3.5 3 3 3-3"/></svg></button><a href="NextHomeOut.dc.html" class="tp-btn felt-btn" style="min-width: 110px">Seat me</a></div></td></tr>
+<tr><th scope="row" class="t-num" style="padding: 0 14px 0 20px; text-align: left; font-size: 17px; border-bottom: 1px solid var(--cream-line)">10 / 20</th><td>400 to 2,000</td><td style="color: var(--text)">9 of 12</td><td>one table with bots, one without</td><td><div style="display: flex; justify-content: flex-end; gap: 8px; padding-right: 2px"><button type="button" class="tp-btn quiet" aria-expanded="false" style="font-size: 14px">Pick a table<svg width="12" height="12" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m2 3.5 3 3 3-3"/></svg></button><a href="NextHomeOut.dc.html" class="tp-btn felt-btn" style="min-width: 110px">Seat me</a></div></td></tr>
+<tr><th scope="row" class="t-num" style="padding: 0 14px 0 20px; text-align: left; font-size: 17px; border-bottom: 1px solid var(--cream-line)">25 / 50</th><td>1,000 to 5,000</td><td style="color: var(--text)">11 of 12</td><td>one table with bots, one without</td><td><div style="display: flex; justify-content: flex-end; gap: 8px; padding-right: 2px"><button type="button" class="tp-btn quiet" aria-expanded="false" style="font-size: 14px">Pick a table<svg width="12" height="12" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m2 3.5 3 3 3-3"/></svg></button><a href="NextHomeOut.dc.html" class="tp-btn felt-btn" style="min-width: 110px">Seat me</a></div></td></tr>
+<tr><th scope="row" class="t-num" style="padding: 0 14px 0 20px; text-align: left; font-size: 17px; border-bottom: 0">50 / 100</th><td>2,000 to 10,000</td><td style="color: var(--text)">4 of 12</td><td>one table with bots, one without</td><td><div style="display: flex; justify-content: flex-end; gap: 8px; padding-right: 2px"><button type="button" class="tp-btn quiet" aria-expanded="false" style="font-size: 14px">Pick a table<svg width="12" height="12" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><path d="m2 3.5 3 3 3-3"/></svg></button><a href="NextHomeOut.dc.html" class="tp-btn felt-btn" style="min-width: 110px">Seat me</a></div></td></tr>
+</tbody>
+</table>
+</section>
+
+<ul class="tp-panel" aria-label="Before you play" style="background: var(--felt-lo); border-color: var(--felt-hi); flex: none;list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr)">
+<li style="display: flex"><a href="SiteMap.dc.html" style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 12px; font-size: 14px; color: var(--text-2); text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="m9 15 2 2 4-4"/></svg>The contract decides the winner</a></li>
+<li style="display: flex; border-left: 1px solid var(--felt-hi)"><a href="SiteMap.dc.html" style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 12px; font-size: 14px; color: var(--text-2); text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>Leaving and cashing out cannot be blocked</a></li>
+<li style="display: flex; border-left: 1px solid var(--felt-hi)"><a href="SiteMap.dc.html" style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 12px; font-size: 14px; color: var(--text-2); text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>In this version the operator can see cards</a></li>
+<li style="display: flex; border-left: 1px solid var(--felt-hi)"><a href="SiteMap.dc.html" style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 52px; padding: 0 12px; font-size: 14px; color: var(--text-2); text-decoration: none"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4"/><path d="M9 13v2"/><path d="M15 13v2"/></svg>House bots are labeled</a></li>
+</ul>
+
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

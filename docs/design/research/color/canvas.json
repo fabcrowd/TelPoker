@@ -1,0 +1,29 @@
+{"v":3,"createdOnFiles":{"v":1,"at":"2026-12-26T12:00:00Z"},"title":"Four color versions to choose between","launch":{"view":"canvas"},"pages":[],"boards":{
+"ColorA_Home.dc.html":{"x":0,"y":0,"w":1440,"h":900,"title":"A · Home"},
+"ColorA_Lobby.dc.html":{"x":1520,"y":0,"w":1440,"h":900,"title":"A · Lobby"},
+"ColorA_PhoneTable.dc.html":{"x":3040,"y":0,"w":390,"h":844,"title":"A · Phone table"},
+"ColorA_Guide.dc.html":{"x":3510,"y":0,"w":1440,"h":900,"title":"A · Color guide"},
+"ColorB_Home.dc.html":{"x":0,"y":1140,"w":1440,"h":900,"title":"B · Home"},
+"ColorB_Lobby.dc.html":{"x":1520,"y":1140,"w":1440,"h":900,"title":"B · Lobby"},
+"ColorB_PhoneTable.dc.html":{"x":3040,"y":1140,"w":390,"h":844,"title":"B · Phone table"},
+"ColorB_Guide.dc.html":{"x":3510,"y":1140,"w":1440,"h":900,"title":"B · Color guide"},
+"ColorC_Home.dc.html":{"x":0,"y":2280,"w":1440,"h":900,"title":"C · Home"},
+"ColorC_Lobby.dc.html":{"x":1520,"y":2280,"w":1440,"h":900,"title":"C · Lobby"},
+"ColorC_PhoneTable.dc.html":{"x":3040,"y":2280,"w":390,"h":844,"title":"C · Phone table"},
+"ColorC_Guide.dc.html":{"x":3510,"y":2280,"w":1440,"h":900,"title":"C · Color guide"},
+"ColorD_Home.dc.html":{"x":0,"y":3420,"w":1440,"h":900,"title":"D · Home"},
+"ColorD_Lobby.dc.html":{"x":1520,"y":3420,"w":1440,"h":900,"title":"D · Lobby"},
+"ColorD_PhoneTable.dc.html":{"x":3040,"y":3420,"w":390,"h":844,"title":"D · Phone table"},
+"ColorD_Guide.dc.html":{"x":3510,"y":3420,"w":1440,"h":900,"title":"D · Color guide"}
+},"order":["ColorA_Home.dc.html","ColorA_Lobby.dc.html","ColorA_PhoneTable.dc.html","ColorA_Guide.dc.html","ColorB_Home.dc.html","ColorB_Lobby.dc.html","ColorB_PhoneTable.dc.html","ColorB_Guide.dc.html","ColorC_Home.dc.html","ColorC_Lobby.dc.html","ColorC_PhoneTable.dc.html","ColorC_Guide.dc.html","ColorD_Home.dc.html","ColorD_Lobby.dc.html","ColorD_PhoneTable.dc.html","ColorD_Guide.dc.html"],"notes":{
+"t_color":{"x":0,"y":-480,"text":"Four color versions to choose between","kind":"title1","maxW":4950},
+"s_intro":{"x":0,"y":-360,"w":900,"text":"Same screens, same content. Gold stays the one action color in every version. Nothing here is built. Sample data.","color":"gray"},
+"t_a":{"x":0,"y":-180,"text":"A. Felt room","kind":"title1","maxW":720},
+"s_a":{"x":800,"y":-200,"w":900,"text":"The whole site sits on deep teal felt, with wood only as thin lines. The most green. Weak point: the drawn table and the page are nearly the same green, so the table stands out less; its felt would need a brighter step.","color":"gray"},
+"t_b":{"x":0,"y":960,"text":"B. Warm lamplight","kind":"title1","maxW":720},
+"s_b":{"x":800,"y":940,"w":900,"text":"Warm wood-brown surfaces and cream text replace the cold blacks. Green appears only on tables, so the table glows against the room. In this version the felt is classic green, not teal. The calmest of the four.","color":"gray"},
+"t_c":{"x":0,"y":2100,"text":"C. Felt and wood","kind":"title1","maxW":720},
+"s_c":{"x":800,"y":2080,"w":900,"text":"Dark wood ground with teal felt panels set into it and thin brass rims. The most colorful, and the only one that uses wood, felt and brass on every page. Weak point: with every panel in felt, the drawn table is less special.","color":"gray"},
+"t_d":{"x":0,"y":3240,"text":"D. Classic green baize","kind":"title1","maxW":720},
+"s_d":{"x":800,"y":3220,"w":900,"text":"True card-room green, cream paper panels with dark text, and one wine-red marker for the current page. The only version with light areas. It breaks today's rule of one filled button per screen: the green 'Seat me' buttons are filled too, so it would need a new button rule.","color":"gray"}
+},"designSystems":[]}
