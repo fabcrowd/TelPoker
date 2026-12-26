@@ -20,24 +20,25 @@
 .more { flex: none; display: grid; place-items: center; width: 32px; height: 32px; margin-left: auto; padding: 0; border: 0; border-radius: var(--r-s); background: none; color: var(--text-3); cursor: pointer; }
 .more:hover { color: var(--text); background: var(--ink-700); }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.small { min-height: 36px; max-width: 100%; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--ink-700); color: var(--text); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
-.small:hover { background: var(--ink-600); }
+.small { min-height: 36px; max-width: 100%; padding: 0 12px; border: 1px solid var(--brass-500); border-radius: var(--r-m); background: var(--wood-600); color: var(--text); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
+.small:hover { background: var(--wood-500); }
 
 .composer { display: flex; flex-direction: column; gap: 6px; }
 .line { display: flex; gap: 8px; }
 /* 16 px: iPhones zoom the page into a field with smaller text. */
 .input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--felt-line); border-radius: var(--r-m); background: var(--ink-850); color: var(--text); font: inherit; font-size: 16px; }
 .input::placeholder { color: var(--text-3); }
-.send { flex: none; min-height: 44px; padding: 0 18px; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--ink-700); color: var(--text); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; }
-.send:hover { background: var(--ink-600); }
+.send { flex: none; min-height: 44px; padding: 0 18px; border: 1px solid var(--brass-500); border-radius: var(--r-m); background: var(--wood-600); color: var(--text); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; }
+.send:hover { background: var(--wood-500); }
 .send[aria-disabled="true"] { opacity: 0.45; cursor: default; }
 .count { font-size: 12px; color: var(--text-3); text-align: right; font-variant-numeric: tabular-nums; }
 .count[data-over="true"] { color: var(--coral-400); }
 .problem { font-size: 13px; font-weight: 600; color: var(--coral-400); }
 .problem:empty { display: none; }
 .note { font-size: 13px; line-height: 19px; color: var(--text-2); }
-.join { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 650; color: var(--tel-400); }
-.textButton { min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--tel-400); font: inherit; font-weight: 650; cursor: pointer; }
+.join { display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; font-weight: 650; color: var(--brass-300); }
+.textButton { min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--brass-300); font: inherit; font-weight: 650; cursor: pointer; }
+.textButton:hover { color: var(--text); }
 .rule { font-size: 12px; line-height: 17px; color: var(--text-3); }
 
 /* In the drawer the list takes the height the window leaves, between a few messages and a long column. */

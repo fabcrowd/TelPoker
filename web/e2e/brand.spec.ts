@@ -6,8 +6,8 @@ import { createProfile, freshName, signIn } from "./account";
 // this file sees what only a drawn page shows: how many brass buttons a screen has, and the computed ink, ring and type.
 const BRASS = "rgb(233, 180, 76)"; // --brass-500
 const BRASS_HOVER = "rgb(239, 194, 102)"; // --brass-400
-const QUIET = "rgb(16, 62, 70)"; // --ink-700
-const QUIET_HOVER = "rgb(18, 69, 77)"; // --ink-600
+const QUIET = "rgb(61, 44, 34)"; // --wood-600
+const QUIET_HOVER = "rgb(77, 56, 43)"; // --wood-500
 const RING = "rgb(246, 212, 138)"; // --brass-300
 const TEXT = "rgb(243, 234, 215)"; // --text
 const PAGES = ["/", "/login", "/leaderboard", "/learn", "/help", "/about", "/terms"];

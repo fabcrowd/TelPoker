@@ -18,6 +18,7 @@ const sheets = {
   chat: read("src/components/chat/Chat.module.css"),
   portrait: read("src/components/account/PortraitEditor.module.css"),
   getStarted: read("src/components/onboarding/GetStarted.module.css"),
+  practice: read("src/components/practice/Practice.module.css"),
 };
 
 /** The value of one property in the rule that starts a line with exactly this selector. */
@@ -62,6 +63,7 @@ const PALETTE = {
   "--ink-600": "#12454d",
   "--wood-800": "#251a15",
   "--wood-600": "#3d2c22",
+  "--wood-500": "#4d382b",
   "--line": "#1f5a62",
   "--felt-line": "#5f9ea4",
   "--brass-700": "#8f6a26",
@@ -76,7 +78,7 @@ describe("contrast on the dark site", () => {
   });
 
   // Hovered and marked rows are a lighter felt, where the status colors have the least room.
-  it.each(["var(--text)", "var(--text-2)", "var(--text-3)", "var(--coral-400)", "var(--mint-400)", "var(--amber-400)", "var(--tel-400)"])("%s is readable on a marked row and a button", (color) => {
+  it.each(["var(--text)", "var(--text-2)", "var(--text-3)", "var(--coral-400)", "var(--mint-400)", "var(--amber-400)", "var(--tel-400)", "var(--brass-300)"])("%s is readable on a marked row and a button", (color) => {
     for (const surface of ["var(--ink-750)", "var(--ink-700)"]) expect(contrast(color, surface), surface).toBeGreaterThanOrEqual(TEXT_MIN);
   });
 
@@ -158,6 +160,45 @@ describe("contrast on the dark site", () => {
     ["table", "  .corner", "table", ".actionArea"],
   ] as const)("%s %s has an edge of at least 3:1 on %s %s", (sheet, selector, behindSheet, behind) => {
     expect(contrast(edge(sheets[sheet], selector), declared(sheets[behindSheet], behind, "background"))).toBeGreaterThanOrEqual(BOUNDARY_MIN);
+  });
+
+  // Ordinary (not main) labelled buttons: wood, so that they do not read as the felt panel they stand on, with a gold edge.
+  const PHONE_CORNER = ["table", "  .corner", null] as const;
+  it.each([
+    ["globals", ".btn-secondary", ".btn-secondary:hover"],
+    ["lamplight", ".tp-btn", ".tp-btn:hover"],
+    ["lobby", ".btn", ".btn:hover"],
+    ["chat", ".send", ".send:hover"],
+    ["chat", ".small", ".small:hover"],
+    ["table", ".topBar :global(.tp-btn.quiet)", ".topBar :global(.tp-btn.quiet:hover)"],
+    ["practice", ".bar :global(.tp-btn.quiet)", ".bar :global(.tp-btn.quiet:hover)"],
+    PHONE_CORNER,
+  ] as const)("%s %s is wood with a gold edge and readable words, at rest and hovered", (sheet, selector, hover) => {
+    const text = declared(sheets[sheet], selector, "color");
+    expect(declared(sheets[sheet], selector, "background")).toBe("var(--wood-600)");
+    expect(contrast(text, "var(--wood-600)")).toBeGreaterThanOrEqual(TEXT_MIN);
+    const gold = edge(sheets[sheet], selector);
+    expect(gold).toBe("var(--brass-500)");
+    for (const ground of ["var(--ink-800)", "var(--ink-850)", "var(--ink-900)", "var(--wood-800)"]) expect(contrast(gold, ground), ground).toBeGreaterThanOrEqual(BOUNDARY_MIN);
+    if (hover === null) return;
+    expect(declared(sheets[sheet], hover, "background")).toBe("var(--wood-500)");
+    expect(contrast(text, "var(--wood-500)")).toBeGreaterThanOrEqual(TEXT_MIN);
+  });
+
+  // Text links, and the buttons drawn as links: light gold, cream under the pointer.
+  it.each([
+    ["globals", "a", "var(--brass-300)"],
+    ["globals", "a:hover", "var(--text)"],
+    ["lobby", ".link", "var(--brass-300)"],
+    ["lobby", ".link:hover", "var(--text)"],
+    ["chat", ".join", "var(--brass-300)"],
+    ["chat", ".textButton", "var(--brass-300)"],
+    ["chat", ".textButton:hover", "var(--text)"],
+    ["term", ".more", "var(--brass-300)"],
+    ["leaderboard", ".name a:hover", "var(--brass-300)"],
+  ] as const)("%s %s is the link color %s, readable on the ground, the felt and the marked rows", (sheet, selector, color) => {
+    expect(declared(sheets[sheet], selector, "color")).toBe(color);
+    for (const surface of [...PAGE_SURFACES, "var(--ink-750)", "var(--ink-700)"]) expect(contrast(color, surface), surface).toBeGreaterThanOrEqual(TEXT_MIN);
   });
 
   it("draws a focus ring of at least 3:1 on every surface a control stands on", () => {

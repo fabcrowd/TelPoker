@@ -51,16 +51,17 @@ The values of the app live in `web/src/app/globals.css` as custom properties ("F
 | Well | `--ink-850` | `#08262c` | Inputs, seat plates, Fold |
 | Panel | `--ink-800` | `#0d3239` | Cards, drawers, tables of data, the action area |
 | Marked row | `--ink-750` | `#0f3a42` | Hovered and marked rows |
-| Raised | `--ink-700` | `#103e46` | Buttons |
-| Hover | `--ink-600` | `#12454d` | A hovered button, tags and tracks |
+| Button | `--wood-600` / `--wood-500` | `#3d2c22` / `#4d382b` | An ordinary button, at rest and hovered, with a `--brass-500` edge |
+| Raised | `--ink-700` | `#103e46` | Toasts and pop-ups |
+| Hover | `--ink-600` | `#12454d` | Tags and tracks |
 | Line | `--line` | `#1f5a62` | Dividers inside felt |
-| Rim | `--line-strong` (`--brass-700`) | `#8f6a26` | Borders of panels, tags and buttons with a fill of their own |
-| Felt line | `--felt-line` | `#5f9ea4` | Borders of form fields, checkboxes, switches, slider tracks, buttons with no fill, controls in the action area, and portraits |
+| Rim | `--line-strong` (`--brass-700`) | `#8f6a26` | Borders of panels and tags |
+| Felt line | `--felt-line` | `#5f9ea4` | Borders of form fields, checkboxes, switches, slider tracks, buttons with no fill, the action controls and presets in the action area, and portraits |
 | Text | `--text` | `#f3ead7` | Primary text |
 | Text 2 | `--text-2` | `#d6cbb4` | Secondary text |
 | Text 3 | `--text-3` | `#bcb39f` | Labels |
-| Brass | `--brass-500` | `#e9b44c` | The one warm accent: the pot, the primary action (bet and raise), the seat whose turn it is |
-| TEL blue | `--tel-600` / `--tel-400` | `#1c76b8` / `#4cc2ff` | Anything on chain, the call button, links |
+| Brass | `--brass-500` | `#e9b44c` | The one warm accent: the pot, the primary action (bet and raise), the seat whose turn it is, the edge of an ordinary button, and (as `--brass-300`) text links |
+| TEL blue | `--tel-600` / `--tel-400` | `#1c76b8` / `#4cc2ff` | Anything on chain, the call button. Never a text link |
 | Final | `--mint-400` | `#5bd6a0` | A transaction that is final, success |
 | Warning | `--amber-400` | `#f2c14e` | Needs attention |
 | Danger | `--coral-400` | `#ff7a6b` | Errors, the last five seconds of the clock, all-in tags |

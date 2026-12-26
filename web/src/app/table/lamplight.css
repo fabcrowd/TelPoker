@@ -47,11 +47,11 @@
 .tp-btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   min-height: 44px; padding: 0 18px; border-radius: var(--r-m);
-  border: 1px solid var(--line-strong); background: var(--ink-700); color: var(--text);
+  border: 1px solid var(--brass-500); background: var(--wood-600); color: var(--text);
   font-weight: 650; font-size: 15px; text-decoration: none; white-space: nowrap;
   transition: transform var(--t-tap) var(--ease-out), background var(--t-tap) linear;
 }
-.tp-btn:hover { background: var(--ink-600); color: var(--text); }
+.tp-btn:hover { background: var(--wood-500); color: var(--text); }
 .tp-btn:active { transform: translateY(1px) scale(0.985); }
 .tp-btn:focus-visible { outline: 2px solid var(--tel-300); outline-offset: 2px; }
 .tp-btn.primary { background: var(--brass-500); border-color: var(--brass-300); color: var(--text-on-brass); }

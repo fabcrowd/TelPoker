@@ -1,12 +1,13 @@
-// Brass is the one warm accent (docs/design/brand/README.md, "Color"). Outside the poker table bright brass has five
-// roles only: the page's main action, the inlay that marks the current page or item, the focus ring, a drawing of a
-// table or the lamp, and the mark of the logo. A new use of brass fails here until it is listed with its role.
+// Brass is the one warm accent (docs/design/brand/README.md, "Color"). Outside the poker table bright brass has seven
+// roles only: the page's main action, the edge of an ordinary button, the words of a text link, the inlay that marks the
+// current page or item, the focus ring, a drawing of a table or the lamp, and the mark of the logo. A new use of brass
+// fails here until it is listed with its role.
 // The dark brass, --brass-700, is also the rim of panels and controls, and reaches them as --line-strong.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
-type Role = "primary" | "current" | "focus" | "drawing" | "logo";
+type Role = "primary" | "edge" | "link" | "current" | "focus" | "drawing" | "logo";
 
 const SRC = __dirname;
 /**
@@ -24,6 +25,8 @@ const ALLOWED_RULES: Readonly<Record<string, readonly { selector: string; role: 
     { selector: ".btn", role: "primary" },
     { selector: ".btn:hover", role: "primary" },
     { selector: ".skip-link:focus, .skip-link:focus-visible", role: "primary" },
+    { selector: ".btn-secondary", role: "edge" },
+    { selector: "a", role: "link" },
   ],
   "app/Header.module.css": [
     { selector: ".link[aria-current]::after, .link[data-current]::after", role: "current" },
@@ -32,8 +35,16 @@ const ALLOWED_RULES: Readonly<Record<string, readonly { selector: string; role: 
   "components/chat/Chat.module.css": [
     { selector: ".chat :focus-visible", role: "focus" },
     { selector: ".glance:focus-visible, .felt:focus-visible, .close:focus-visible, .title:focus-visible", role: "focus" },
+    { selector: ".small", role: "edge" },
+    { selector: ".send", role: "edge" },
+    { selector: ".join", role: "link" },
+    { selector: ".textButton", role: "link" },
   ],
-  "components/leaderboard/Leaderboard.module.css": [{ selector: ".name a:focus-visible", role: "focus" }],
+  "components/leaderboard/Leaderboard.module.css": [
+    { selector: ".name a:focus-visible", role: "focus" },
+    { selector: ".name a:hover", role: "link" },
+  ],
+  "components/practice/Practice.module.css": [{ selector: ".bar :global(.tp-btn.quiet)", role: "edge" }],
   "components/account/PortraitEditor.module.css": [{ selector: ".option input:focus-visible + .face", role: "focus" }],
   "components/landing/Landing.module.css": [
     { selector: ".pulse", role: "drawing" },
@@ -45,6 +56,8 @@ const ALLOWED_RULES: Readonly<Record<string, readonly { selector: string; role: 
     { selector: ".choice input:focus-visible + span", role: "focus" },
     { selector: ".btn.primary", role: "primary" },
     { selector: ".btn.primary:hover", role: "primary" },
+    { selector: ".btn", role: "edge" },
+    { selector: ".link", role: "link" },
     { selector: '.row[data-selected="true"]', role: "current" },
     // The small table of the preview panel.
     { selector: ".potValue", role: "drawing" },
@@ -130,7 +143,30 @@ const codeFound = FILES.filter(({ name }) => !name.endsWith(".css") && BRASS.tes
 
 const listed = (use: Use): boolean => (ALLOWED_RULES[use.file] ?? []).some((rule) => rule.selector === use.selector);
 
-describe("brass keeps to its five roles", () => {
+/** A rule for an `a`, or for a link or a button drawn as one by its class name. */
+const LINK_SELECTOR = /(?:^|[\s>+~,(])a(?![\w-])|\.(?:link|join|textButton|more|foldLink|howLink)(?![\w-])/;
+
+describe("brass keeps to its seven roles", () => {
+  // The scan takes every style file, the table's too: a link is not blue anywhere.
+  it("draws no link in TEL blue", () => {
+    const links = sources(SRC)
+      .filter((path) => path.endsWith(".css"))
+      .flatMap((path) => cssDeclarations(relative(SRC, path).replaceAll("\\", "/"), read(path)))
+      .filter((use) => LINK_SELECTOR.test(use.selector) && use.declaration.startsWith("color:"));
+    // A scan that finds no link would guard nothing.
+    expect(links.length).toBeGreaterThan(0);
+    expect(links.filter((use) => use.declaration.includes("--tel-")).map((use) => `${use.file} | ${use.selector} | ${use.declaration}`)).toEqual([]);
+  });
+
+  it("uses brass only as the border in an ordinary button's rule, and only as the words in a link's", () => {
+    const property: Partial<Record<Role, RegExp>> = { edge: /^border(-color)?:/, link: /^color:/ };
+    const wrong = cssFound.filter((use) => {
+      const role = (ALLOWED_RULES[use.file] ?? []).find((rule) => rule.selector === use.selector)?.role;
+      return role !== undefined && property[role] !== undefined && !property[role].test(use.declaration);
+    });
+    expect(wrong.map((use) => `${use.file} | ${use.selector} | ${use.declaration}`)).toEqual([]);
+  });
+
   it("is used in no rule that is not listed", () => {
     expect(cssFound.filter((use) => !listed(use)).map((use) => `${use.file} | ${use.selector} | ${use.declaration}`)).toEqual([]);
   });
