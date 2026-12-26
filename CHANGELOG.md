@@ -1,0 +1,56 @@
+# Changelog
+
+Notable changes, newest first. Each date lists what was added, changed, fixed and removed. The live commit of each day is in `tasks/handoff.md`.
+
+## 2026-12-26
+
+### Added
+
+- "How a hand is checked" page (`/how-a-hand-is-checked`): what the contract decides, what the operator can and cannot do, and how to check a hand yourself. Linked from the landing, the table banner, About, the FAQ and the header's help menu.
+- A bottom tab bar on phones, 520 px and narrower: Tables, Practice, Leaderboard, Account. Hidden on the table and practice pages.
+- Watching a table without signing in: "You are watching", one gold "Sign in to play" that signs in at the table, "Other tables", and on an upright phone the last three lines of the hand log. Running tables in the lobby have a "Watch" link.
+- Color version C, "Felt and wood": wood page ground, teal felt panels and controls, brass-700 rims, cream text, bright gold for the one main action. The table page's control block and seat plates are felt, a step darker than the table's own felt.
+- Felt-line edges for every control and mark without its own text (fields, selects, the pre-action box, toggles, slider track, progress segments, empty-seat marks, icon-only buttons on felt).
+- Rules tests: `contrast.test.ts` asserts 3:1 for those edges; `brandRoles.test.ts` reads inline styles and fallback forms; `web/src/lib/table/dealCard.test.ts` covers the card chain.
+- Phone leaderboard rows (rank, player, one number; 52 px). The money panel names the network it works on.
+- The hand number on the felt, during a hand and during its result.
+- `CHANGELOG.md` and `tasks/lessons.md`.
+
+### Changed
+
+- The landing has one gold action, "Take a seat"; the other two are secondary.
+- The landing, the table banner, About and the FAQ say what the operator can do wherever it controls a seat: it can choose the deck, and it can drop a hand before it settles. The earlier wording ("the operator cannot choose the winner or the deck") overstated the trust the contract gives.
+- The upright phone table is redrawn: one top bar and a slim test-network line (about 69 px), an oval that fills the room, a 188 px control block (timer, one preset row, one amount row with the slider, three equal buttons that carry the amount), Cashier and Leave table in the bar, Chat and Menu on the felt.
+- The wrong-network notice for a seated player is a strip under the bar, no longer over the player's cards.
+- Short screens get a lower, wider oval; seat, bet and pot text has an 11 px floor that does not shrink with the table.
+- On phones the chat line above the felt is gone; the Chat button's badge carries new messages.
+- The bar's second line shows the stakes during a hand and the table's status otherwise.
+- Board cards turn in a chain: each waits for the paint of the card before it. A 250 ms timer takes over in a hidden tab.
+- Money and network copy: the money panel names the Adiri testnet and says that the wallet is asked to switch.
+- Site colors: the surface, line and text tokens of `web/src/app/globals.css` take color version C. `GROUND_COLOR` in `web/src/lib/site.ts` (the browser bar and the manifest) is the wood ground.
+- The brand guide's color section is rewritten for version C and checked sentence by sentence against the code.
+- Page-shape budgets for `/about`, `/leaderboard`, `/help`, `/login`, `/terms` were raised by a tenth of a screen to fit the tab bar and one footer link; no word budget was raised.
+
+### Fixed
+
+- A flop could show two cards open in one paint on a slow device.
+- Between hands, the bar's second line overlapped the test-network notice (found by the real-hand fork run, not by the browser tests).
+- Seat text could fall under 11 px on small phones, and the tests allowed it.
+- On a phone the About page scrolled sideways: the whole corrected sentence was one link that did not wrap.
+- The lobby offered "Watch" on stopped and halted tables and beside "Return to your seat".
+- `main` was red for one unit test after pull request 101 was merged on a failed check: the sentence "bots join when you sit" moved into `Watching.tsx`, and the one-home-per-idea test did not list that file (pull request 102).
+
+### Removed
+
+- The chat ticker on upright phones (replaced by the Chat button's badge).
+- The three equally styled home actions.
+
+### Not built
+
+- Limits, a session reminder and take-a-break controls. Nothing in the product would enforce them, and `/terms` says the site has none.
+
+## 2026-12-25
+
+- Design research on poker and gambling sites: round 1, from articles, was rejected by the owner; round 2, from first-hand captures of real pages, replaced it (`docs/design/research/`). Four color versions (`docs/design/canvas/project/Color*.dc.html`).
+- Hand history on the account page; the Telegram group and bot; the admin dashboard and pass NFT; the table votes; the eight six-seat tables with house bots and without.
+- Deployed commit `bc1ac93` (web, server, admin, bots).
