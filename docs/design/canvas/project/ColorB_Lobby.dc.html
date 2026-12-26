@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Color B, warm lamplight: lobby</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+/* Version B, "Warm lamplight": palette override, loaded after tp.css */
+:root,.tp{--ink-950:#0d0907;--ink-900:#120d0a;--ink-850:#17100d;--ink-800:#1d1511;--ink-750:#241a14;--ink-700:#2a1f18;--ink-600:#3d2c22;--line:#4a382b;--line-strong:#8f735a;
+--text:#f4ecdd;--cream:#f4ecdd;--text-2:#cfbfa8;--text-3:#b29e87;
+--wood-800:#33241b;--wood-700:#3d2c22;--brass-line:rgba(246,212,138,.30);--lamp:rgba(255,190,110,.16);--link:#e6c29a;
+--felt-hi:#23754d;--felt-mid:#1c6b45;--felt-lo:#0f4029;--rail-hi:#6e4c34;--rail-mid:#48301f;--rail-lo:#24170f}
+a{color:var(--link)}a:hover{color:var(--cream)}
+.tp .tp-panel{background:linear-gradient(180deg,#261b15 0,#1d1511 96px);border-color:var(--line);box-shadow:inset 0 1px 0 var(--brass-line)}
+.tp .tp-btn{background:var(--ink-700);border-color:var(--line-strong)}
+.tp .tp-btn:hover{background:var(--ink-600)}
+.tp .tp-btn.quiet{background:transparent;border-color:var(--line-strong)}
+.tp .tp-btn.primary{background:var(--brass-500);border-color:var(--brass-300);color:var(--text-on-brass)}
+.tp .tp-nav a.on{background:var(--ink-700);box-shadow:inset 0 -2px 0 var(--brass-line)}
+.tp .tp-balance{color:var(--brass-300)}
+.tp .tp-kv .t-num{color:var(--brass-300)}
+.tp .tp-input{background:var(--ink-950);border-color:var(--line-strong)}
+.tp h2,.tp h1{color:var(--cream)}
+/* The six-seat preview: the one place the lobby shows felt */
+.tp .seats{justify-content:center;gap:4px!important;width:220px;height:42px;padding:0 6px;border-radius:21px;border:3px solid var(--rail-hi);background:linear-gradient(180deg,var(--felt-mid),var(--felt-lo))}
+.tp .seats i{background:var(--cream)!important}
+.tp .seats i.free{background:transparent!important;border-color:var(--cream)!important}
+.tp .seats span{border-color:var(--cream)!important;color:var(--cream)!important}
+</style>
+</helmet>
+<div class="tp" data-screen="color-b-lobby" style="background: radial-gradient(ellipse 70% 70% at 36% 6%, rgba(255,190,110,0.16), rgba(255,190,110,0) 75%), #120d0a; width: 1440px; height: 900px; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<div style="height: 28px; flex: none; display: flex; align-items: center; justify-content: center; gap: 8px; background: var(--ink-950); border-bottom: 1px solid var(--line); font-size: 12px; font-weight: 650; color: var(--amber-400)"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--amber-400)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/></svg>Test network. Chips have no value.</div>
+
+<header style="height: 64px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 24px; background: linear-gradient(180deg, var(--wood-800), #251a15); border-bottom: 1px solid var(--brass-line)">
+<div style="display: flex; align-items: center; gap: 24px">
+<a href="NextLobby.dc.html" class="tp-brand"><svg viewBox="4 4 56 56" width="28" height="28" aria-hidden="true" focusable="false" style="width: 28px; height: 28px"><path fill="var(--brass-500)" d="M12.26 20.94C9.71 23.81 8 27.18 8 31.5C8 39 12 47 19.5 47C23.9 47 29.4 43.5 32 37.5C34.6 43.5 40.1 47 44.5 47C52 47 56 39 56 31.5C56 27.18 54.29 23.81 51.74 20.94L32 32Z"/><path fill="var(--brass-300)" d="M32 4C28.28 9.89 19.96 13.66 14.16 19.01L32 29L49.84 19.01C44.04 13.66 35.72 9.89 32 4ZM30.7 45.6L33.3 45.6L44 60L20 60Z"/></svg>TelcoinPoker</a>
+<nav class="tp-nav" aria-label="Main">
+<a href="NextLobby.dc.html" class="on" aria-current="page">Cash games</a><a href="#">Practice</a><a href="NextLeaderboard.dc.html">Leaderboard</a>
+</nav>
+</div>
+<div style="display: flex; align-items: center; gap: 20px">
+<nav aria-label="Your account, river_fox" style="display: flex; align-items: center; gap: 2px; padding: 2px 4px 2px 12px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--ink-900)">
+<span style="display: inline-flex; align-items: center; gap: 8px; margin-right: 6px; font-size: 14px; font-weight: 700"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>river_fox</span>
+<span class="tp-nav"><a href="HandHistory.dc.html">My hands</a><a href="NextMoney.dc.html">Money</a><a href="NextLimits.dc.html">Limits</a></span>
+</nav>
+<div style="display: flex; flex-direction: column; align-items: flex-end"><span class="t-micro">Lobby balance</span><span class="tp-balance" style="font-size: 20px; line-height: 1.2">4,200<span class="unit">chips</span></span></div>
+</div>
+</header>
+
+<main style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; padding: 20px 24px">
+
+<div style="display: flex; flex-direction: column; gap: 12px; min-width: 0">
+
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
+<h1 class="t-h1">Cash games</h1>
+<div role="group" aria-label="Filter tables" style="display: flex; gap: 8px">
+<button class="tp-btn quiet" aria-pressed="false"><span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 4px; border: 2px solid var(--line-strong)"></span>With bots</button>
+<button class="tp-btn quiet" aria-pressed="false"><span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 4px; border: 2px solid var(--line-strong)"></span>No bots</button>
+<button class="tp-btn quiet" aria-pressed="false"><span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 4px; border: 2px solid var(--line-strong)"></span>Has a free seat</button>
+</div>
+</div>
+
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 16px"><p class="t-small c-2">House bots fill empty seats at the tables with bots. They are labeled BOT and never chat.</p><p class="t-small c-2" style="flex: none">Sample data.</p></div>
+
+<div style="display: grid; grid-template-columns: 180px 220px minmax(0, 1fr) 130px 120px; gap: 16px; padding: 6px 18px; border-bottom: 1px solid var(--brass-line)" class="t-micro"><span>Stake (chips)</span><span>Buy-in (chips)</span><span>Seated, both tables</span><span></span><span></span></div>
+
+<ul style="list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+
+<li class="tp-panel" style="display: grid; grid-template-columns: 180px 220px minmax(0, 1fr) 130px 120px; align-items: center; gap: 16px; padding: 12px 17px">
+<span class="t-num" style="font-size: 22px">5 / 10</span>
+<span class="t-num c-2" style="font-size: 16px">200 – 1,000</span>
+<span class="c-2" style="font-size: 14px">3 players · 4 BOT</span>
+<button class="tp-btn quiet" aria-expanded="false">Tables<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<button class="tp-btn">Seat me</button>
+</li>
+
+<li class="tp-panel" style="display: grid; grid-template-columns: 180px 220px minmax(0, 1fr) 130px 120px; align-items: center; gap: 16px; padding: 12px 17px; border-color: var(--line-strong); background: linear-gradient(90deg, #3d2c22, #2a1f18)">
+<span style="display: flex; flex-direction: column"><span class="t-num" style="font-size: 22px; line-height: 1.2">10 / 20</span><span class="t-small c-3">You last played this</span></span>
+<span class="t-num c-2" style="font-size: 16px">400 – 2,000</span>
+<span class="c-2" style="font-size: 14px">6 players · 3 BOT</span>
+<button class="tp-btn quiet" aria-expanded="false">Tables<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<button class="tp-btn primary">Seat me</button>
+</li>
+
+<li class="tp-panel" style="border-color: var(--line-strong); overflow: hidden">
+<div style="display: grid; grid-template-columns: 180px 220px minmax(0, 1fr) 130px 120px; align-items: center; gap: 16px; padding: 12px 17px">
+<span class="t-num" style="font-size: 22px">25 / 50</span>
+<span class="t-num c-2" style="font-size: 16px">1,000 – 5,000</span>
+<span class="c-2" style="font-size: 14px">8 players · 3 BOT</span>
+<button class="tp-btn" aria-expanded="true">Tables<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></button>
+<button class="tp-btn">Seat me</button>
+</div>
+
+<div style="display: grid; grid-template-columns: 180px 220px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 14px 17px; border-top: 1px solid var(--line); background: var(--ink-950)">
+<span style="display: flex; flex-direction: column"><span class="t-h3">Table 5</span><span class="t-small c-3">bots fill empty seats</span></span>
+<span class="seats" style="display: flex; align-items: center; gap: 6px" role="img" aria-label="Six seats: 2 players, 3 bots, 1 free">
+<i style="width: 24px; height: 24px; border-radius: 50%; background: var(--text-2)"></i>
+<i style="width: 24px; height: 24px; border-radius: 50%; background: var(--text-2)"></i>
+<span style="width: 34px; height: 22px; border-radius: 5px; border: 1.5px solid var(--text-3); font-size: 11px; font-weight: 800; color: var(--text-2); display: inline-flex; align-items: center; justify-content: center">BOT</span>
+<span style="width: 34px; height: 22px; border-radius: 5px; border: 1.5px solid var(--text-3); font-size: 11px; font-weight: 800; color: var(--text-2); display: inline-flex; align-items: center; justify-content: center">BOT</span>
+<span style="width: 34px; height: 22px; border-radius: 5px; border: 1.5px solid var(--text-3); font-size: 11px; font-weight: 800; color: var(--text-2); display: inline-flex; align-items: center; justify-content: center">BOT</span>
+<i class="free" style="width: 24px; height: 24px; border-radius: 50%; border: 2px dashed var(--text-3)"></i>
+</span>
+<span class="c-2" style="font-size: 14px">2 players · 3 BOT · 1 free</span>
+<span style="display: flex; gap: 8px; justify-content: flex-end"><button class="tp-btn" style="width: 200px">Choose seat</button><button class="tp-btn quiet" style="width: 90px">Watch</button></span>
+</div>
+
+<div style="display: grid; grid-template-columns: 180px 220px minmax(0, 1fr) auto; align-items: center; gap: 16px; padding: 14px 17px; border-top: 1px solid var(--line); background: var(--ink-950)">
+<span style="display: flex; flex-direction: column"><span class="t-h3">Table 6</span><span class="t-small c-3">no bots</span></span>
+<span class="seats" style="display: flex; align-items: center; gap: 6px" role="img" aria-label="Six seats, all taken by players">
+<i style="width: 24px; height: 24px; border-radius: 50%; background: var(--text-2)"></i>
+<i style="width: 24px; height: 24px; border-radius: 50%; background: var(--text-2)"></i>
+<i style="width: 24px; height: 24px; border-radius: 50%; background: var(--text-2)"></i>
+<i style="width: 24px; height: 24px; border-radius: 50%; background: var(--text-2)"></i>
+<i style="width: 24px; height: 24px; border-radius: 50%; background: var(--text-2)"></i>
+<i style="width: 24px; height: 24px; border-radius: 50%; background: var(--text-2)"></i>
+</span>
+<span style="font-size: 14px; color: var(--amber-400); font-weight: 650">6 players · table full</span>
+<span style="display: flex; gap: 8px; justify-content: flex-end"><button class="tp-btn" style="width: 200px">Join waitlist (2 waiting)</button><button class="tp-btn quiet" style="width: 90px">Watch</button></span>
+</div>
+</li>
+
+<li class="tp-panel" style="display: grid; grid-template-columns: 180px 220px minmax(0, 1fr) 130px 120px; align-items: center; gap: 16px; padding: 12px 17px">
+<span class="t-num" style="font-size: 22px">50 / 100</span>
+<span class="t-num c-2" style="font-size: 16px">2,000 – 10,000</span>
+<span class="c-2" style="font-size: 14px">1 player · 3 BOT</span>
+<button class="tp-btn quiet" aria-expanded="false">Tables<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+<button class="tp-btn">Seat me</button>
+</li>
+</ul>
+
+<div style="display: flex; align-items: center; gap: 18px; margin-top: 4px" class="t-small c-3">
+<span style="display: inline-flex; align-items: center; gap: 6px"><i style="width: 14px; height: 14px; border-radius: 50%; background: var(--text-2)"></i>Taken</span>
+<span style="display: inline-flex; align-items: center; gap: 6px"><i style="width: 14px; height: 14px; border-radius: 50%; border: 2px dashed var(--text-3)"></i>Free</span>
+<span>"Seat me" picks the fullest table that has a free seat. You confirm the buy-in first.</span>
+</div>
+
+</div>
+
+<aside style="display: flex; flex-direction: column; gap: 12px; min-height: 0">
+
+<section class="tp-panel" aria-labelledby="seat-h" style="border-color: var(--line-strong); padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<h2 class="t-h3" id="seat-h">Your seat</h2>
+<div class="tp-kv"><span>Table</span><span>Table 3 · 10 / 20</span></div>
+<div class="tp-kv"><span>Stack</span><span class="t-num">1,840 chips</span></div>
+<a href="NextTable.dc.html" class="tp-btn">Return to table</a>
+</section>
+
+<section class="tp-panel" aria-labelledby="money-h" style="padding: 16px; display: flex; flex-direction: column; gap: 10px">
+<h2 class="t-h3" id="money-h">Money</h2>
+<div class="tp-kv"><span>Lobby balance</span><span class="t-num">4,200 chips</span></div>
+<div class="tp-kv"><span>At tables</span><span class="t-num">1,840 chips</span></div>
+<div style="display: flex; gap: 8px"><a href="NextMoney.dc.html" class="tp-btn quiet" style="flex: 1; color: var(--tel-400)">Deposit</a><a href="NextMoney.dc.html" class="tp-btn quiet" style="flex: 1; color: var(--tel-400)">Withdraw</a></div>
+</section>
+
+<section class="tp-panel" aria-labelledby="chat-h" style="flex: 1; min-height: 0; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<h2 class="t-h3" id="chat-h">Player chat</h2>
+<div style="flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; font-size: 13px; color: var(--text-2)">
+<p><b style="color: var(--text)">Mika</b> Anyone up for the 10 / 20 table without bots?</p>
+<p><b style="color: var(--text)">Sven</b> Give me two minutes.</p>
+<p><b style="color: var(--text)">Lena_K</b> I am on the 25 / 50 waitlist.</p>
+</div>
+<div style="display: flex; gap: 8px; align-items: flex-end">
+<label class="tp-field" for="chat-in" style="flex: 1; min-width: 0">Message<input id="chat-in" class="tp-input" placeholder="Say something" style="width: 100%"></label>
+<button class="tp-btn quiet">Send</button>
+</div>
+</section>
+
+</aside>
+</main>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
