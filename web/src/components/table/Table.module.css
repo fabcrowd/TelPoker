@@ -227,6 +227,8 @@
 /* ---------- Drawer and its sections ---------- */
 .drawer { width: 380px; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--ink-800); border-left: 1px solid var(--line-strong); outline: none; }
 .drawerClosed { display: none; }
+/* An icon button has no words, and on felt the brass rim is too faint to be its only edge. */
+.drawer :global(.tp-iconbtn) { border-color: var(--felt-line); }
 .drawerHead { flex: none; padding: 0 14px; border-bottom: 1px solid var(--line); }
 .drawerStatus { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-top: 8px; }
 .drawerTabs { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

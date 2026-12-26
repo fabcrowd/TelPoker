@@ -17,6 +17,7 @@ const sheets = {
   term: read("src/components/table/Term.module.css"),
   chat: read("src/components/chat/Chat.module.css"),
   portrait: read("src/components/account/PortraitEditor.module.css"),
+  getStarted: read("src/components/onboarding/GetStarted.module.css"),
 };
 
 /** The value of one property in the rule that starts a line with exactly this selector. */
@@ -132,7 +133,7 @@ describe("contrast on the dark site", () => {
     throw new Error(`${selector} draws no edge`);
   }
 
-  // Controls whose edge is all that sets them apart from the surface they stand on (WCAG 1.4.11).
+  // Controls and marks whose edge is all that sets them apart from the surface they stand on (WCAG 1.4.11).
   it.each([
     ["globals", ".input, .select", "globals", ".card"],
     ["lamplight", ".tp-input", "lamplight", ".tp-panel"],
@@ -149,6 +150,10 @@ describe("contrast on the dark site", () => {
     ["lobby", ".action .btn.watch", "lobby", ".panel"],
     ["lobby", ".action .btn.watch", "lobby", '.row[data-selected="true"]'],
     ["portrait", ".face", "globals", ".card"],
+    ["getStarted", ".segment", "getStarted", ".box"],
+    ["lobby", ".marks i", "lobby", ".panel"],
+    ["lobby", ".marks i", "lobby", '.row[data-selected="true"]'],
+    ["table", ".drawer :global(.tp-iconbtn)", "table", ".drawer"],
     ["term", ".help", "lamplight", ".tp-panel"],
     ["table", "  .corner", "table", ".actionArea"],
   ] as const)("%s %s has an edge of at least 3:1 on %s %s", (sheet, selector, behindSheet, behind) => {
