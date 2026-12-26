@@ -61,6 +61,9 @@ export function createChallenge(token: string): Challenge {
 export const JOIN_TEXT = {
   request: (target: string): string => `Tap the ${target} to join the TelcoinPoker group. You have 4 minutes.`,
   welcome: "Correct. Welcome to the group.",
+  /** The question's message after an approval, with the one link the join check sends: this bot's own start link. */
+  start: "You are in. Welcome to TelcoinPoker!\nPress the button, then Start: I will show you how to get to a table and answer your questions here.",
+  startButton: "Start the help bot",
   wrong: "That was not the right one.",
   late: "The time is over.",
   gone: "This question is no longer open.",

@@ -1,8 +1,8 @@
-// More than 5 messages in 15 s is a flood. Kept in memory; an album counts once.
+// More than 10 messages in 15 s is a flood. Kept in memory; an album counts once.
 import type { Clock } from "./clock";
 
 const WINDOW_MS = 15_000;
-const MAX_MESSAGES = 5;
+const MAX_MESSAGES = 10;
 export const MUTE_SECONDS = 600;
 const MAX_PEOPLE = 5_000;
 

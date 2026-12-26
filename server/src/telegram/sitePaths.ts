@@ -5,6 +5,7 @@ export const SITE_PATHS = {
   terms: "/terms",
   leaderboard: "/leaderboard",
   login: "/login",
+  practice: "/practice",
   table: (id: number): string => `/table/${id}`,
   player: (username: string): string => `/players/${encodeURIComponent(username)}`,
 } as const;

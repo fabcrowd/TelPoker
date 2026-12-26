@@ -27,7 +27,8 @@ process.on("uncaughtException", (error) => {
 });
 
 const env = load();
-const bot = createTelegramBot({ env, log });
+const shutdown = new AbortController();
+const bot = createTelegramBot({ env, log, signal: shutdown.signal });
 await configureBot(bot.api, env, log);
 
 const running = bot
@@ -41,6 +42,7 @@ let stopping = false;
 const stop = async (): Promise<void> => {
   if (stopping) return;
   stopping = true;
+  shutdown.abort();
   // Waits for the update in hand; the limit covers a stop while Telegram cannot be reached.
   const limit = new Promise<void>((resolve) => setTimeout(resolve, STOP_LIMIT_MS).unref());
   await Promise.race([

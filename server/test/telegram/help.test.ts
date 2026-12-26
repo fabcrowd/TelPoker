@@ -3,7 +3,7 @@ import { ANSWERS, TOPICS } from "../../src/telegram/answers";
 import { matchQuestion } from "../../src/telegram/match";
 import { escapeHtml } from "../../src/telegram/html";
 import { SITE_PATHS } from "../../src/telegram/sitePaths";
-import { buttons, groupChat, harness, inGroup, message, tap, WEB, BOT_USER } from "./harness";
+import { buttons, groupChat, harness, inGroup, message, tap, WEB, BOT_USER, MEMBER } from "./harness";
 
 const TABLE = {
   id: 3,
@@ -56,7 +56,8 @@ describe("answers", () => {
 
   it("keeps every site page in one map, with no other page", () => {
     expect(SITE_PATHS).toMatchObject({ home: "/", about: "/about", terms: "/terms", leaderboard: "/leaderboard", login: "/login" });
-    expect(Object.keys(SITE_PATHS).sort()).toEqual(["about", "home", "leaderboard", "login", "player", "table", "terms"]);
+    expect(Object.keys(SITE_PATHS).sort()).toEqual(["about", "home", "leaderboard", "login", "player", "practice", "table", "terms"]);
+    expect(SITE_PATHS.practice).toBe("/practice");
     expect([SITE_PATHS.table(3), SITE_PATHS.player("Mia_1")]).toEqual(["/table/3", "/players/Mia_1"]);
   });
 
@@ -85,7 +86,37 @@ it("escapes HTML", () => {
 });
 
 describe("commands", () => {
-  it.each(["/start", "/help", "/faq"])("%s shows the topics", async (command) => {
+  const WELCOME = `<b>Welcome to TelcoinPoker</b>
+This is the group for TelcoinPoker, free no-limit hold'em on a test network. Come here to find players for a table, get help, report problems and share ideas.
+Play at ${WEB}
+Test chips have no value.
+
+<b>Get to a seat</b>
+1. Open the site, connect a wallet and press Add Adiri to my wallet.
+2. Sign in and claim your free test chips.
+3. Pick a table, add chips in its Cashier and sit down at a free seat.
+
+New to poker or no wallet yet? Try a practice hand first.
+
+<b>Stay safe</b>
+Admins never message a person first. Nobody asks you in Telegram for a seed phrase, a code or a wallet connection.`;
+
+  it.each(["/start", "/start welcome", "/start cmd_start"])("%s shows the welcome, with the site and the topics", async (command) => {
+    const h = await run(command);
+    expect(h.last().text).toBe(WELCOME);
+    expect(h.last().parse_mode).toBe("HTML");
+    const rows = h.last().reply_markup.inline_keyboard;
+    expect(rows[0]).toEqual([{ text: "Play now", url: `${WEB}/` }, { text: "Practice hand", url: `${WEB}/practice` }]);
+    expect(rows.slice(1).flat().map((b: { callback_data?: string }) => b.callback_data).filter(Boolean)).toEqual(TOPICS.map((t) => `t:${t.id}`));
+  });
+
+  it("keeps /help and ?start=menu as they were", async () => {
+    expect((await run("/help")).last().text).toContain("I help with TelcoinPoker");
+    expect((await run("/start menu")).last().text).toBe("Pick a topic. Chips have no value.");
+    for (const command of ["/help", "/start menu"]) expect(buttons((await run(command)).last()).map((b) => b.callback_data)).toEqual(TOPICS.map((t) => `t:${t.id}`));
+  });
+
+  it.each(["/help", "/faq"])("%s shows the topics", async (command) => {
     const h = await run(command);
     expect(buttons(h.last()).map((b) => b.callback_data)).toEqual(TOPICS.map((t) => `t:${t.id}`));
     expect(h.last().link_preview_options).toEqual({ is_disabled: true });
@@ -220,10 +251,11 @@ describe("free text", () => {
     await h.send(inGroup("how do I get chips"));
     await h.send(inGroup("how do I get chips", { reply_to_message: { message_id: 1, date: 0, chat: groupChat(), from: { id: 5, is_bot: false, first_name: "o" }, text: "hi" } }));
     expect(h.sent()).toEqual([]);
+    const answers = () => h.sent().filter((p) => p.chat_id === MEMBER.id);
     await h.send(inGroup("how do I get chips", { reply_to_message: { message_id: 1, date: 0, chat: groupChat(), from: BOT_USER, text: "hi" } }));
-    expect(h.last().text).toContain("How do I get chips to play?");
+    expect(answers().at(-1)!.text).toContain("How do I get chips to play?");
     await h.clock.advance(11_000);
     await h.send(inGroup("/rules"));
-    expect(h.sent()).toHaveLength(2);
+    expect(answers()).toHaveLength(2);
   });
 });

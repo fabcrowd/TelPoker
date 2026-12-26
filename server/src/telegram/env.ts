@@ -19,6 +19,8 @@ export interface TelegramEnv {
   adminChatId: number | null;
   /** Link hosts allowed besides the site, the explorer and the faucet. */
   allowedHosts: string[];
+  /** Whether the group hears that a player sat down. Without a group there are no alerts. */
+  tableAlerts: boolean;
   network: TelcoinNetwork;
 }
 
@@ -76,6 +78,7 @@ export function parseTelegramEnv(env: Env): TelegramEnv {
     groupId: optional(env, "TELEGRAM_GROUP_ID", chatId, id),
     adminChatId: optional(env, "TELEGRAM_ADMIN_CHAT_ID", chatId, id),
     allowedHosts: optional(env, "TELEGRAM_ALLOWED_HOSTS", hosts, "must be a comma list of host names") ?? [],
+    tableAlerts: optional(env, "TELEGRAM_TABLE_ALERTS", z.enum(["on", "off"]), 'must be "on" or "off"') !== "off",
     network: testnet(env),
   };
 }

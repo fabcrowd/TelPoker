@@ -5,7 +5,7 @@ import { JOIN_TEXT, safeName } from "../../src/telegram/challenge";
 import { FIELD_SETS } from "../../src/telegram/hygiene";
 import { createAnswerLimit } from "../../src/telegram/limits";
 import { createStrikes } from "../../src/telegram/strikes";
-import { ADMIN, BOT_USER, buttons, FakeClock, groupChat, harness, inGroup, MEMBER, message, privateChat, tap, type Harness } from "./harness";
+import { ADMIN, ADMIN_CHAT, BOT_USER, buttons, FakeClock, groupChat, harness, inGroup, MEMBER, message, privateChat, tap, type Harness } from "./harness";
 
 const NAMES: Record<string, string> = { spade: "♠", heart: "♥", diamond: "♦", club: "♣", star: "★", circle: "●" };
 const member = (status: string, extra: object = {}, user: object = MEMBER) => ({ status, user, ...extra });
@@ -23,41 +23,48 @@ const lastAlert = (h: Harness): string => h.of("answerCallbackQuery").at(-1)!.te
 describe("command answers are limited", () => {
   const person = (id: number) => ({ id, is_bot: false, first_name: "p" });
 
-  it("in the group: one per person in 10 seconds", async () => {
+  const notices = (h: Harness) => h.sent().filter((p) => p.chat_id === groupChat().id);
+
+  it("in the group: one notice per person in 10 seconds", async () => {
     const h = harness();
     await h.send(inGroup("/rules"));
     await h.clock.advance(9_000);
     await h.send(inGroup("/rules"));
-    expect(h.sent()).toHaveLength(1);
+    expect(notices(h)).toHaveLength(1);
     await h.clock.advance(1_000);
     await h.send(inGroup("/rules"));
-    expect(h.sent()).toHaveLength(2);
+    expect(notices(h)).toHaveLength(2);
   });
 
-  it("in the group: ten a minute for everyone, which join requests do not count against", async () => {
+  it("in the group: ten notices a minute for everyone, which join requests do not count against", async () => {
     const h = harness();
     for (let id = 2000; id < 2014; id++) await h.send(inGroup("/rules", {}, { from: person(id) }));
-    expect(h.sent()).toHaveLength(10);
+    expect(notices(h)).toHaveLength(10);
     await h.send(request());
-    expect(h.sent()).toHaveLength(11);
+    expect(h.sent()).toHaveLength(25);
     await h.clock.advance(60_000);
     await h.send(inGroup("/rules", {}, { from: person(3000) }));
-    expect(h.sent().filter((p) => p.text.includes("Group rules"))).toHaveLength(11);
+    expect(notices(h)).toHaveLength(11);
+    expect(h.sent().filter((p) => p.text.includes("Group rules"))).toHaveLength(15);
   });
 
-  it("in private: one per 2 seconds and 20 a minute", async () => {
+  it("in private: one per second and 30 a minute", async () => {
     const h = harness();
     await h.send(message("/rules"));
+    await h.clock.advance(999);
     await h.send(message("/rules"));
     expect(h.sent()).toHaveLength(1);
-    for (let i = 0; i < 25; i++) {
-      await h.clock.advance(2_000);
+    await h.clock.advance(1);
+    await h.send(message("/rules"));
+    expect(h.sent()).toHaveLength(2);
+    for (let i = 0; i < 35; i++) {
+      await h.clock.advance(1_000);
       await h.send(message("/rules"));
     }
-    expect(h.sent()).toHaveLength(20);
+    expect(h.sent()).toHaveLength(30);
     await h.clock.advance(60_000);
     await h.send(message("/rules"));
-    expect(h.sent()).toHaveLength(21);
+    expect(h.sent()).toHaveLength(31);
   });
 });
 
@@ -209,35 +216,53 @@ describe("only text and photos of a member may stay", () => {
     ["a join as Telegram sends it", inGroup(null, { new_chat_members: [MEMBER], new_chat_member: MEMBER, new_chat_participant: MEMBER })],
     ["a leave as Telegram sends it", inGroup(null, { left_chat_member: MEMBER, left_chat_participant: MEMBER })],
     ["a service message with a field this code has never heard of", inGroup(null, { pinned_message: { message_id: 1 }, made_up_field: 1 })],
-    ["a command for this bot", inGroup("/rules@tp_help_bot", { entities: [{ type: "bot_command", offset: 0, length: 18 }] })],
     ["a pin", inGroup(null, { pinned_message: { message_id: 1 } })],
     ["a boost", inGroup(null, { boost_added: { boost_count: 1 } })],
   ])("keeps %s", async (_name, update) => {
     expect(await removed(update)).toBe(0);
+  });
+
+  // The help handler removes it after answering it, so the rules here must have let it through.
+  it("lets a command for this bot through", async () => {
+    const h = harness();
+    await h.send(inGroup("/rules@tp_help_bot", { entities: [{ type: "bot_command", offset: 0, length: 18 }] }));
+    expect(h.sent()[0]!.text).toContain("Group rules");
+    expect(h.sent().map((p) => p.text).join()).not.toContain("are removed");
   });
 });
 
 describe("button taps are limited", () => {
   const person = (id: number) => ({ id, is_bot: false, first_name: "p" });
 
-  it("in the group: by person and by the group's cap, answering the tap only", async () => {
+  it("in the group: every tap is answered once, a person gets one page a second and the group ten notices a minute", async () => {
     const h = harness();
     for (let i = 0; i < 100; i++) await h.send(tap("m", MEMBER, groupChat()));
-    expect(h.of("editMessageText")).toHaveLength(1);
-    expect(h.of("answerCallbackQuery")).toHaveLength(100);
-    expect(h.sent()).toEqual([]);
     for (let id = 2000; id < 2014; id++) await h.send(tap("a:bots", person(id), groupChat()));
-    expect(h.of("editMessageText")).toHaveLength(10);
+    expect(h.of("editMessageText")).toHaveLength(0);
+    expect(h.of("answerCallbackQuery")).toHaveLength(114);
+    expect(h.sent().filter((p) => p.chat_id > 0)).toHaveLength(15);
+    expect(h.sent().filter((p) => p.chat_id < 0)).toHaveLength(10);
   });
 
-  it("in private: one per 2 seconds", async () => {
+  it("in private: one per second, and the refused tap is told so", async () => {
     const h = harness();
     await h.send(tap("m"));
+    await h.clock.advance(999);
     await h.send(tap("a:bots"));
     expect(h.of("editMessageText")).toHaveLength(1);
-    await h.clock.advance(2_000);
+    expect(lastAlert(h)).toBe("Wait a second, then tap again.");
+    await h.clock.advance(1);
     await h.send(tap("a:bots"));
     expect(h.of("editMessageText")).toHaveLength(2);
+  });
+
+  it("in the admins' chat, which keeps the group's limit: the wait is longer and is said so", async () => {
+    const h = harness();
+    await h.send(tap("m", ADMIN, groupChat(ADMIN_CHAT)));
+    await h.clock.advance(1_000);
+    await h.send(tap("a:bots", ADMIN, groupChat(ADMIN_CHAT)));
+    expect(h.of("editMessageText")).toHaveLength(1);
+    expect(lastAlert(h)).toBe("Wait a few seconds, then tap again.");
   });
 });
 
@@ -265,13 +290,15 @@ describe("notices count against the group's cap", () => {
     for (let id = 2000; id < 2014; id++) await h.send(link(id));
     expect(h.of("deleteMessage")).toHaveLength(14);
     expect(h.sent()).toHaveLength(10);
+    // The answer goes out in private; its notice in the group is left out.
     await h.send(inGroup("/rules", {}, { from: person(3000) }));
-    expect(h.sent()).toHaveLength(10);
-    for (let i = 0; i < 6; i++) await h.send(inGroup("hi", {}, { from: person(4000) }));
-    expect(h.of("restrictChatMember")).toHaveLength(1);
-    expect(h.sent()).toHaveLength(10);
-    await h.send(request());
     expect(h.sent()).toHaveLength(11);
+    expect(h.last().chat_id).toBe(3000);
+    for (let i = 0; i < 11; i++) await h.send(inGroup("hi", {}, { from: person(4000) }));
+    expect(h.of("restrictChatMember")).toHaveLength(1);
+    expect(h.sent()).toHaveLength(11);
+    await h.send(request());
+    expect(h.sent()).toHaveLength(12);
   });
 });
 

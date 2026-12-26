@@ -106,11 +106,13 @@ describe("flood", () => {
     for (let i = 0; i < count; i++) await h.send(inGroup("hi", extra, from ? { from } : {}));
   };
 
-  it("mutes the sixth message in 15 seconds for 10 minutes, with one notice", async () => {
+  it("mutes the eleventh message in 15 seconds for 10 minutes, with one notice", async () => {
     const h = harness();
-    await burst(h, 5);
+    await burst(h, 10);
     expect(h.of("restrictChatMember")).toEqual([]);
-    await burst(h, 4);
+    await burst(h, 1);
+    expect(h.of("restrictChatMember")).toHaveLength(1);
+    await burst(h, 3);
     expect(h.of("restrictChatMember")).toHaveLength(1);
     expect(h.of("restrictChatMember")[0]).toMatchObject({ permissions: { can_send_messages: false }, until_date: Math.floor(h.clock.time / 1000) + 600 });
     expect(h.sent()).toHaveLength(1);
@@ -118,13 +120,13 @@ describe("flood", () => {
 
   it("allows a slower pace, one album and admins", async () => {
     const h = harness();
-    await burst(h, 5);
+    await burst(h, 10);
     await h.clock.advance(16_000);
-    await burst(h, 5);
+    await burst(h, 10);
     await h.clock.advance(16_000);
-    await burst(h, 8, { media_group_id: "album", photo: [] });
+    await burst(h, 13, { media_group_id: "album", photo: [] });
     await h.clock.advance(16_000);
-    await burst(h, 9, {}, ADMIN);
+    await burst(h, 14, {}, ADMIN);
     expect(h.of("restrictChatMember")).toEqual([]);
   });
 });
