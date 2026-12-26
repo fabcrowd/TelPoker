@@ -204,7 +204,9 @@ export function Stage(props: StageProps) {
   const splitPots = allIn && settled === null ? livePots(state.seats.filter((s) => s.inHand).map((s) => ({ committed: parseWeiString(s.committed), folded: s.folded, allIn: s.allIn }))).pots : [];
   const potSplit = potSplitText(splitPots, shownAmount);
   const tilt = layoutName === "land" && count <= 6 && settings.view === "seat";
-  const handLine = layoutName === "port" && !props.practice && hand !== null && settled === null ? `Hand ${/^\d+$/.test(hand.handId) ? BigInt(hand.handId).toLocaleString("en-US") : hand.handId}` : null;
+  // It stays while the hand's result shows, until the next hand opens: the bar of an upright phone never draws the number.
+  const namedHand = hand?.handId ?? settled?.handId ?? null;
+  const handLine = layoutName === "port" && !props.practice && namedHand !== null ? `Hand ${/^\d+$/.test(namedHand) ? BigInt(namedHand).toLocaleString("en-US") : namedHand}` : null;
 
   return (
     <div ref={roomRef} className={`tp-room ${styles.room}`}>

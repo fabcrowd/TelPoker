@@ -237,6 +237,22 @@ describe("the upright phone's controls", () => {
   });
 });
 
+describe("the upright phone's hand number while the result shows", () => {
+  const hole = { handId: "4", seat: 0, cards: [12, 25], salt: "0x11" } as unknown as NonNullable<StageProps["hole"]>;
+  it.each([
+    ["watching, the hand still in the state", live(), null],
+    ["watching, the state has dropped the hand", live({ hand: null }), null],
+    ["seated, with cards", live(), hole],
+  ] as const)("is drawn once when %s", (_what, state, mine) => {
+    render(<Stage {...stageProps} layoutName="port" mySeat={mine ? 0 : null} hole={mine} state={state} result={resultOf()} />);
+    expect(screen.getAllByTestId("felt-hand").map((e) => e.textContent?.trim().startsWith("Hand 4"))).toEqual([true]);
+  });
+  it("gives way to the next hand's number", () => {
+    render(<Stage {...stageProps} layoutName="port" mySeat={null} state={live({ hand: handOf({ handId: "5" }) })} result={resultOf()} />);
+    expect(screen.getByTestId("felt-hand").textContent).toContain("Hand 5");
+  });
+});
+
 describe("amounts in big blinds", () => {
   const bb = { ...DEFAULT_SETTINGS, units: "bb" as const };
   const state = live({ rules: { ...table.rules, smallBlind: w(1), bigBlind: w(2) }, hand: handOf({ pot: w(30) }), seats: seatsOf({ stack: w(200), streetBet: w(5) }, { stack: w(90) }) });

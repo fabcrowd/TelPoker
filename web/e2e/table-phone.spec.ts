@@ -250,6 +250,47 @@ test("signed out, upright: three lines of the hand under the felt, one brass but
   await context.close();
 });
 
+/** The live state with hand 77 settled: the hand is still in the state while its result shows. Two seats show their cards. */
+const settledState = (state: PublicTableState): PublicTableState => ({
+  ...state,
+  lastResult: {
+    handId: "77", voided: false, board: [0, 14, 28, 42, 4], rake: "0", uncalled: "0",
+    seats: state.seats.map((s) => ({ seat: s.seat, username: s.username, bot: false, folded: s.seat > 2, hole: s.seat > 2 ? null : [12 - s.seat, 25 - s.seat] as [number, number], committed: wei(4), payout: s.seat === 1 ? wei(24) : "0" })),
+    pots: [{ amount: wei(24), winners: [{ seat: 1, amount: wei(24) }] }],
+  },
+});
+
+/** The hand's number is drawn once, on the screen, clear of the plates, the board's cards, the pot and the result. */
+async function expectHandNumberWithResult(page: Page, size: Size): Promise<void> {
+  const where = `with the result at ${size.width}x${size.height}`;
+  await expect(page.getByTestId("result-line")).toBeVisible();
+  const number = page.getByTestId("felt-hand").filter({ visible: true });
+  await expect.soft(number, `the hand number ${where}`).toHaveCount(1, { timeout: 2000 });
+  if ((await number.count()) !== 1) return;
+  await expect.soft(number, `the hand number ${where}`).toContainText("Hand 77");
+  await expect.soft(number, `the hand number ${where}`).toBeInViewport({ ratio: 0.99 });
+  const line = (await number.boundingBox()) as Box;
+  for (const part of ["pot", "result-line", ...[0, 1, 2, 3, 4].map((i) => `board-card-${i}`), ...NAMES.map((_, seat) => `seat-${seat}-plate`)]) {
+    expect.soft(overlap(line, await boxOf(page, `[data-testid="${part}"]`)), `the hand number over ${part} ${where}`).toBeLessThanOrEqual(TOLERANCE_PX);
+  }
+}
+
+test("signed out, upright: the hand number stays on the felt while the result shows", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: PORTRAIT[0]!, hasTouch: true });
+  const page = await context.newPage();
+  const first = stateFor(null, 1);
+  const push = await scriptTable(page, first);
+  await page.goto("/table/1");
+  await expect(page.getByTestId("seat-1-plate")).toBeVisible();
+  push(settledState(first));
+  for (const size of [PORTRAIT[0]!, PORTRAIT[2]!]) {
+    await resize(page, size);
+    await shot(page, "result-watching", size);
+    await expectHandNumberWithResult(page, size);
+  }
+  await context.close();
+});
+
 test.describe("signed in", () => {
   let context: BrowserContext;
   let page: Page;
@@ -321,6 +362,19 @@ test.describe("signed in", () => {
       await shot(page, "waiting", size);
       const waiting = [await boxOf(page, FELT), await boxOf(page, BAND)];
       expect.soft(waiting, `felt and band stay put between turns ${where}`).toEqual(turn);
+    }
+  });
+
+  test("upright, a seated player keeps the hand number while the result shows", async () => {
+    await page.goto("/table/1");
+    await expect(page.getByTestId("seat-1-plate")).toBeVisible();
+    push(stateFor(me, 2));
+    await expect(page.getByTestId("own-hole")).toBeVisible();
+    push(settledState(stateFor(me, 2)));
+    for (const size of [PORTRAIT[0]!, PORTRAIT[2]!]) {
+      await resize(page, size);
+      await shot(page, "result-seated", size);
+      await expectHandNumberWithResult(page, size);
     }
   });
 
