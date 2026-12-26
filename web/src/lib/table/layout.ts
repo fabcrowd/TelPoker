@@ -32,13 +32,14 @@ export const LAYOUTS: Record<LayoutName, Layout> = {
     dealer: [[566, 640], [100, 398], [232, 87], [660, 34], [1208, 87], [1340, 398]],
     deck: [562, 219], pot: [720, 200], board: [720, 322], hero: [720, 522], name: [720, 238], lamp: [720, 480],
   },
+  // A tall oval the width of the screen: the hero's cards lie low inside it, the board above them.
   port: {
-    w: 390, h: 560, table: { l: 22, t: 18, w: 346, h: 524 },
-    seats: [[195, 512], [42, 353], [42, 143], [195, 46], [348, 143], [348, 353]],
+    w: 390, h: 580, table: { l: 4, t: 14, w: 382, h: 552 },
+    seats: [[195, 533], [42, 390], [42, 145], [195, 46], [348, 145], [348, 390]],
     side: ["c", "l", "l", "t", "r", "r"],
-    bets: [[195, 288], [100, 288], [118, 159], [252.6, 104], [272, 159], [290, 288]],
-    dealer: [[60, 512], [96, 378], [100, 76], [252, 20], [290, 76], [294, 378]],
-    deck: [132, 60], pot: [195, 152], board: [195, 235], hero: [195, 382], name: [195, 90], lamp: [195, 380],
+    bets: [[195, 312], [100, 312], [118, 162], [252.6, 128], [272, 162], [290, 312]],
+    dealer: [[60, 533], [96, 415], [100, 78], [252, 20], [294, 76], [294, 415]],
+    deck: [132, 60], pot: [195, 166], board: [195, 246], hero: [195, 402], name: [195, 90], lamp: [195, 400],
   },
   // Drawn close to 1:1 beside the action column (FLAT_QUERY). The viewer's cards stand right of their plate: there is no height above it.
   short: {
@@ -50,6 +51,25 @@ export const LAYOUTS: Record<LayoutName, Layout> = {
     deck: [184, 64], pot: [280, 152], board: [280, 220], hero: [420, 336], name: [280, 90], lamp: [280, 310],
   },
 };
+
+/**
+ * The upright phone's oval for a room too short for the tall one: the same width and the same pieces, set closer. Its cards are
+ * drawn at the small size whatever the card setting says.
+ */
+export const LOW_PORT: Layout = {
+  ...LAYOUTS.port,
+  // 530: a 390 x 664 screen under the top bar and over the controls draws the plates' text at 11px. A 360 x 640 one draws it at
+  // about 10.6px: no shorter oval holds every tag, bet and bubble apart (seatLayout.test.ts).
+  h: 530, table: { l: 4, t: 14, w: 382, h: 502 },
+  seats: [[195, 486], [42, 345], [42, 132], [195, 44], [348, 132], [348, 345]],
+  bets: [[195, 278], [100, 278], [118, 150], [256.5, 121], [272, 150], [290, 278]],
+  dealer: [[60, 486], [96, 372], [100, 80], [252, 20], [294, 76], [294, 372]],
+  pot: [195, 157], board: [195, 229], hero: [195, 362], lamp: [195, 360],
+};
+
+/** The upright phone's stage for its room: the tall oval, or the low one where the tall one's height would draw its text under its readable size. */
+export const portraitStage = (width: number, height: number): Layout => (height / LAYOUTS.port.h < Math.min(width / LAYOUTS.port.w, PORT_LOW_UNDER) ? LOW_PORT : LAYOUTS.port);
+const PORT_LOW_UNDER = 0.75;
 
 export interface SeatSlots {
   seats: Point[];
@@ -175,12 +195,16 @@ export const FLAT_QUERY = "(max-width: 999px) and (max-height: 500px) and (orien
 /** Every window with a phone's layout, upright or on its side. */
 export const PHONE_QUERY = `(max-width: ${PORTRAIT_MAX_PX}px), ${FLAT_QUERY}`;
 
+/** A phone's layout held upright: PHONE_QUERY without FLAT_QUERY (the same query in Table.module.css and lamplight.css). */
+export const UPRIGHT_QUERY = `(max-width: ${PORTRAIT_MAX_PX}px) and (orientation: portrait), (max-width: ${PORTRAIT_MAX_PX}px) and (min-height: 501px)`;
+
 /**
- * The action area under the narrow stage, top to bottom: one line for the hand (a status message takes its place), the slider row, the
- * scrolling presets and the three buttons. While the player waits, the queue buttons (two rows) stand at the bottom of the same height.
+ * The action area under the narrow stage, top to bottom: the clock's line and one line for the hand with the seconds (a status message
+ * takes the hand's place), the presets, the amount row with the slider and the three buttons. While the player waits, the queue buttons
+ * (two rows) stand at the bottom of the same height.
  * These are the sizes of the "phone's action area" rules in Table.module.css and lamplight.css.
  */
-export const PORTRAIT_BAND = { minH: 200, border: 2, padTop: 6, padBottom: 8, gap: 6, line: 22, slider: 44, presets: 44, buttons: 52, queueButton: 44 } as const;
+export const PORTRAIT_BAND = { minH: 188, border: 2, padTop: 8, padBottom: 6, gap: 4, line: 20, slider: 44, presets: 44, buttons: 52, queueButton: 44 } as const;
 
 export interface PortraitBand {
   /** What the player's own turn needs, and what the waiting player's queue needs. The band is `minH` tall in both, so nothing jumps. */
@@ -231,11 +255,11 @@ export const compactLogRowsHeight = (actions: number, streets: number): number =
 
 /** Largest card widths the stage CSS uses (lamplight.css --c-board, --c-hero, --c-opp at their "l" size), per layout, so boxes hold at every card size. */
 const CARD_RATIO = 1.4;
-const BOARD_GAP = 10;
+const BOARD_GAP = { land: 10, port: 6, short: 10 } as const;
 export type CardSize = "s" | "m" | "l";
 const CARD_W = {
   land: { s: { board: 56, hero: 86, deck: 34 }, m: { board: 68, hero: 104, deck: 40 }, l: { board: 86, hero: 120, deck: 48 } },
-  port: { s: { board: 38, hero: 66, deck: 24 }, m: { board: 44, hero: 78, deck: 28 }, l: { board: 52, hero: 90, deck: 32 } },
+  port: { s: { board: 48, hero: 74, deck: 24 }, m: { board: 56, hero: 84, deck: 28 }, l: { board: 58, hero: 90, deck: 32 } },
   short: { s: { board: 32, hero: 40, deck: 22 }, m: { board: 36, hero: 46, deck: 24 }, l: { board: 40, hero: 52, deck: 26 } },
 } as const;
 /** The hero's two cards are fanned (-6deg and 5deg in Stage.tsx FAN), overlap by a quarter card, and lift 8px on hover (Table.module.css). */
@@ -251,7 +275,7 @@ const sizes = (layout: Pick<Layout, "w">, cs: CardSize = "l") => CARD_W[stageNam
 
 export function boardBox(layout: Pick<Layout, "board" | "w">, cs: CardSize = "l"): Box {
   const c = sizes(layout, cs).board;
-  const w = 5 * c + 4 * BOARD_GAP;
+  const w = 5 * c + 4 * BOARD_GAP[stageName(layout)];
   const h = c * CARD_RATIO;
   return { x: layout.board[0] - w / 2, y: layout.board[1] - h / 2, w, h };
 }
@@ -412,7 +436,8 @@ function cardsOrigin(layout: Pick<Layout, "w">, at: Point, side: Side, c: number
   // The short stage puts them left of the bottom plate: its tag stands on the right.
   if (side === "c") return [stageName(layout) === "short" ? plate.x - 6 - PAIR_W * c : right + 6, plate.y + 30];
   if (stageName(layout) !== "land" && side !== "t") return [side === "l" ? at[0] + 10 : at[0] - 10 - PAIR_W * c, plate.y - 6];
-  return [side === "r" ? plate.x + 12 - PAIR_W * c : right - 12, plate.y + 34];
+  // The upright phone's top cards reach less far over the plate, so an eight-figure stack is read whole.
+  return [side === "r" ? plate.x + 12 - PAIR_W * c : right - (stageName(layout) === "port" ? 6 : 12), plate.y + 34];
 }
 
 /** The two face-down cards at a seat. */

@@ -17,7 +17,7 @@ import { ChipStack } from "./ChipStack";
 import { BrandLockup } from "../../app/BrandMark";
 import type { CommitmentCheck } from "../../lib/table/commitment";
 import { turnDeadlineMs } from "../../lib/table/fee";
-import { boardBox, bubbleOverRevealed,CHAT_DOCK_MAX_SEATS, chatDockBox, compactLogBox, feltMarkPx, remainingPotsBox, resultRowPlan, revealShift, fitStage, LAYOUTS, seatSlots, slotOf, tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
+import { boardBox, bubbleOverRevealed,CHAT_DOCK_MAX_SEATS, chatDockBox, compactLogBox, feltMarkPx, remainingPotsBox, resultRowPlan, revealShift, fitStage, LAYOUTS, LOW_PORT, portraitStage, seatSlots, slotOf, tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
 import type { TableSettings } from "../../lib/table/settings";
 import type { OwnHole } from "../../lib/table/useTableSocket";
 import { CompactLog } from "./ActionLog";
@@ -107,27 +107,30 @@ const place = (p: readonly [number, number]): CSSProperties => ({ left: p[0], to
 /** Scales the fixed-size stage to the room it sits in. */
 function useFit(layoutName: LayoutName) {
   const roomRef = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState({ s: 1, x: 0, y: 0 });
+  const [{ L: measured, fit }, setFit] = useState({ L: LAYOUTS[layoutName], fit: { s: 1, x: 0, y: 0 } });
   useEffect(() => {
     const room = roomRef.current;
     if (!room) return;
-    const L = LAYOUTS[layoutName];
     const measure = (): void => {
       const { width, height } = room.getBoundingClientRect();
-      if (width > 0 && height > 0) setFit(fitStage(width, height, L));
+      if (width <= 0 || height <= 0) return;
+      const L = layoutName === "port" ? portraitStage(width, height) : LAYOUTS[layoutName];
+      setFit({ L, fit: fitStage(width, height, L) });
     };
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(room);
     return () => observer.disconnect();
   }, [layoutName]);
-  return { roomRef, fit };
+  // Before the first measure of a new layout name the old one's design is not drawn.
+  const L = layoutName === "port" && measured === LOW_PORT ? LOW_PORT : LAYOUTS[layoutName];
+  return { roomRef, fit, L };
 }
 
 export function Stage(props: StageProps) {
   const { state, mySeat, hole, commitment, result, settings, layoutName, nowMs } = props;
-  const L = LAYOUTS[layoutName];
-  const { roomRef, fit } = useFit(layoutName);
+  const { roomRef, fit, L } = useFit(layoutName);
+  const cardSize = L === LOW_PORT ? "s" : settings.cards;
   const textScale = textFit(layoutName, fit.s);
   const count = state.rules.maxSeats;
   const slots = seatSlots(L, count);
@@ -166,12 +169,12 @@ export function Stage(props: StageProps) {
   const lines = useMemo(() => (settled ? resultLines(settled, myResultSeat, (wei) => amountText(wei, { units: settings.units, bigBlind: state.rules.bigBlind }).text) : []), [settled, myResultSeat, settings.units, state.rules.bigBlind]);
   const telLines = useMemo(() => (settled && settings.units === "bb" ? resultLines(settled, myResultSeat) : lines), [settled, myResultSeat, settings.units, lines]);
   const winning = useMemo(() => (settled ? winningCards(settled) : null), [settled]);
-  const rowPlan = resultRowPlan(L, lines.length, settings.cards);
+  const rowPlan = resultRowPlan(L, lines.length, cardSize);
   // The upright phone's box is narrow (the side seats' revealed cards): a line that cannot fit beside "Receipt" takes two lines of its own,
   // from just under the board, ending above the viewer's cards at every card size (with large cards there is no room for the usual 6 px gap).
   const narrow = layoutName === "port";
   const tall = narrow && lines.some((line) => !fitsNarrowLine(line));
-  const board5 = boardBox(L, settings.cards);
+  const board5 = boardBox(L, cardSize);
   const tallTop = board5.y + board5.h + 1;
   const potCount = settled ? (readPots(settled)?.length ?? 1) : 1;
   const [linesShown, setLinesShown] = useState(0);
@@ -206,7 +209,7 @@ export function Stage(props: StageProps) {
       <div
         ref={stageRef}
         className={`tp-stage ${styles.stage} ${layoutName === "land" ? "" : "portrait"} ${layoutName === "short" ? "short" : ""}`}
-        data-cs={settings.cards}
+        data-cs={cardSize}
         data-tight={layoutName === "land" && textScale < TIGHT_FIT ? "true" : undefined}
         data-testid="stage"
         style={{ width: L.w, height: L.h, transform: `translate(${fit.x}px, ${fit.y}px) scale(${fit.s})`, ['--fit' as string]: textScale }}
@@ -337,7 +340,7 @@ export function Stage(props: StageProps) {
               seatNo={seatNo}
               at={at}
               side={side}
-              revealShift={revealShift(L, at, side, settings.cards, textScale)}
+              revealShift={revealShift(L, at, side, cardSize, textScale)}
               seat={seat}
               isHero={mySeat === seatNo}
               isTurn={isTurn}
@@ -365,7 +368,7 @@ export function Stage(props: StageProps) {
               action={tags?.[seatNo] ?? null}
               pendingAction={mySeat === seatNo ? props.pendingAction : undefined}
               tagPlace={tagPlace(L, at, side, mySeat === seatNo)}
-              tagAnchor={mySeat === seatNo ? undefined : tagAnchor(L, at, side, settings.cards, textScale, reveal !== null)}
+              tagAnchor={mySeat === seatNo ? undefined : tagAnchor(L, at, side, cardSize, textScale, reveal !== null)}
               shortTags={layoutName !== "land"}
               shownStack={seat && paid !== undefined ? (parseWeiString(seat.stack) + paid).toString() : undefined}
               reveal={reveal}
@@ -389,7 +392,7 @@ export function Stage(props: StageProps) {
           if (!said || !props.onOpenChat) return null;
           const at = slots.seats[slot(s.seat)] ?? L.pot;
           const side = slots.side[slot(s.seat)] ?? "c";
-          if (!(settled && takenSince(settled, state.seats, s.seat)) && revealOf(state, settled, s.seat, mySeat, null) !== null && bubbleOverRevealed(L, at, side, settings.cards, textScale)) return null;
+          if (!(settled && takenSince(settled, state.seats, s.seat)) && revealOf(state, settled, s.seat, mySeat, null) !== null && bubbleOverRevealed(L, at, side, cardSize, textScale)) return null;
           return <SpeechBubble key={`speech${said.id}`} message={said} layout={L} at={at} side={side} isHero={mySeat === s.seat} seatNo={s.seat} fit={textScale} onOpen={props.onOpenChat} />;
         })}
         {ownHole ? (

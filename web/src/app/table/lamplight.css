@@ -329,9 +329,9 @@
 .tp-stage { font-family: var(--font); font-variant-numeric: tabular-nums lining-nums; --c-board: 68px; --c-hero: 104px; --c-opp: 40px; }
 .tp-stage[data-cs="s"] { --c-board: 56px; --c-hero: 86px; --c-opp: 34px; }
 .tp-stage[data-cs="l"] { --c-board: 86px; --c-hero: 120px; --c-opp: 48px; }
-.tp-stage.portrait { --c-board: 44px; --c-hero: 78px; --c-opp: 28px; }
-.tp-stage.portrait[data-cs="s"] { --c-board: 38px; --c-hero: 66px; --c-opp: 24px; }
-.tp-stage.portrait[data-cs="l"] { --c-board: 52px; --c-hero: 90px; --c-opp: 32px; }
+.tp-stage.portrait { --c-board: 56px; --c-hero: 84px; --c-opp: 28px; }
+.tp-stage.portrait[data-cs="s"] { --c-board: 48px; --c-hero: 74px; --c-opp: 24px; }
+.tp-stage.portrait[data-cs="l"] { --c-board: 58px; --c-hero: 90px; --c-opp: 32px; }
 .tp-seat.is-hero { flex-direction: row; width: 250px; gap: 10px; z-index: 3; }
 .tp-seat.is-hero > .tp-avatar { width: 52px; height: 52px; flex: none; }
 .tp-seat.is-hero .tp-plate { flex: 1; text-align: left; }
@@ -441,6 +441,19 @@
   .tp .tp-action { min-height: 52px; height: 52px; padding: 0 4px; border-radius: var(--r-m); font-size: 14px; line-height: 1.2; }
   .tp-action small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
   .tp-action.confirm small, .tp-action .tp-key { display: none; }
+}
+
+/* The upright phone (UPRIGHT_QUERY in lib/table/layout.ts): all the presets on one row, then one row with the amount and the slider. */
+@media (max-width: 899px) and (orientation: portrait), (max-width: 899px) and (min-height: 501px) {
+  .tp-actionbar { gap: 4px; }
+  /* The amount and its share of the pot take a second line on a narrow button rather than being cut. */
+  .tp-action small { white-space: normal; line-height: 1.15; font-size: 11px; text-align: center; }
+  .tp-actionbar > .tp-actstatus { top: -24px; height: 20px; line-height: 20px; font-size: 13px; }
+  .tp-sizing { gap: 4px 6px; }
+  .tp-presets { order: 0; flex: 1 1 100%; overflow: visible; }
+  .tp-preset { flex: 1 1 0; min-width: 0; padding: 0 2px; font-size: 13px; }
+  .tp-sizing > .tp-iconbtn, .tp-sizing > .tp-input { order: 1; }
+  .tp-slider { order: 2; flex: 1 1 60px; min-width: 60px; }
 }
 
 /* A phone on its side (FLAT_QUERY in lib/table/layout.ts): the narrow stage's pieces with smaller cards on a low table, and the

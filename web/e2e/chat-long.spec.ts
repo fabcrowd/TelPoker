@@ -78,10 +78,15 @@ for (const message of MESSAGES) {
     await writer.goto("/table/1");
     const status = await writer.evaluate(async (text) => (await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) })).status, message.text);
     expect(status).toBeLessThan(300);
-    const line = writer.getByTestId("chat-newest");
+    // Upright, the newest message has no line above the felt: it is read in the chat the felt's Chat button opens.
+    const sent = writer.getByTestId("chat-message").filter({ hasText: [...message.text].slice(0, 12).join("") }).last();
     for (const phone of PHONES) {
       await writer.setViewportSize(phone);
-      await expect(line).toContainText([...message.text].slice(0, 12).join(""));
+      await writer.getByTestId("open-chat").tap();
+      await expect(sent).toBeVisible();
+      await expectAcross(sent, phone.width, `the message at ${phone.width} px`);
+      await writer.getByTestId("drawer-close").tap();
+      await expect(writer.getByTestId("drawer-panel-chat")).toBeHidden();
       await expect(writer.getByTestId("seat-1-plate")).toBeVisible();
       // The stage is scaled to its room in an effect, a moment after the window changes size.
       await expect
@@ -90,12 +95,11 @@ for (const message of MESSAGES) {
           return stage !== null && room !== null && stage.width <= room.width + EDGE_TOLERANCE_PX;
         })
         .toBe(true);
-      for (const id of ["chat-ticker", "table-main", "table-view", "stage", "action-band"]) {
+      for (const id of ["table-main", "table-view", "stage", "action-band"]) {
         await expectAcross(writer.getByTestId(id), phone.width, `${id} at ${phone.width} px`);
       }
       for (const { seat } of seats) await expectAcross(writer.getByTestId(`seat-${seat}-plate`), phone.width, `seat ${seat} at ${phone.width} px`);
-      const cut = await line.evaluate((e) => ({ overflow: getComputedStyle(e).textOverflow, hidden: e.scrollWidth > e.clientWidth }));
-      expect(cut, `the line is cut with an ellipsis at ${phone.width} px`).toEqual({ overflow: "ellipsis", hidden: true });
+      expect(await writer.evaluate(() => document.documentElement.scrollWidth), `no sideways scroll at ${phone.width} px`).toBeLessThanOrEqual(phone.width);
     }
   });
 }

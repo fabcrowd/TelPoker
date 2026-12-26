@@ -11,6 +11,15 @@ export interface DealCardOptions {
   turnMs: number;
   onLeave?: () => void;
   onTurn?: () => void;
+  /** Cards that share a chain never open in the same paint. */
+  chain?: RevealChain;
+}
+
+export interface RevealChain {
+  /** The least time between one card's opening being painted and the next one's opening. */
+  gapMs: number;
+  /** Calls back when the chain's last card lies open; null before its first card. */
+  last: ((then: () => void) => void) | null;
 }
 
 /** The distance from `card` to the middle of `deck`, in the stage's own pixels (the stage is scaled to its room). */
@@ -47,31 +56,68 @@ export function dealCard(card: HTMLElement, o: DealCardOptions): () => void {
     );
   }
   let back: HTMLElement | null = null;
+  let frame: number | null = null;
+  let over = false;
+  let opened = false;
+  const followers: (() => void)[] = [];
+  const open = (): void => {
+    opened = true;
+    back?.remove();
+    followers.splice(0).forEach((follow) => follow());
+  };
+  const flip = (delay: number): void => {
+    if (!animate) return;
+    running.push(
+      card.animate(
+        [
+          { transform: `${TURN} rotateY(0deg)`, easing: "ease-in" },
+          { transform: `${TURN} translateY(-6px) rotateY(90deg)`, offset: 0.5 },
+          { transform: `${TURN} translateY(-6px) rotateY(-90deg)`, offset: 0.5, easing: "ease-out" },
+          { transform: `${TURN} rotateY(0deg)` },
+        ],
+        { duration: o.turnMs, delay },
+      ),
+    );
+  };
   if (o.turnAtMs !== null) {
     back = document.createElement("span");
     back.className = "tp-sweat-card";
     back.setAttribute("aria-hidden", "true");
     card.append(back);
-    if (animate) {
-      running.push(
-        card.animate(
-          [
-            { transform: `${TURN} rotateY(0deg)`, easing: "ease-in" },
-            { transform: `${TURN} translateY(-6px) rotateY(90deg)`, offset: 0.5 },
-            { transform: `${TURN} translateY(-6px) rotateY(-90deg)`, offset: 0.5, easing: "ease-out" },
-            { transform: `${TURN} rotateY(0deg)` },
-          ],
-          { duration: o.turnMs, delay: o.turnAtMs },
-        ),
-      );
+    const { chain, turnAtMs } = o;
+    if (chain === undefined) {
+      flip(turnAtMs);
+      if (o.onTurn) timers.push(setTimeout(o.onTurn, turnAtMs));
+      // The back goes when the card is edge-on.
+      timers.push(setTimeout(() => back?.remove(), turnAtMs + o.turnMs / 2));
+    } else {
+      const previous = chain.last;
+      chain.last = (then) => (opened ? then() : void followers.push(then));
+      const due = Date.now() + turnAtMs;
+      const turn = (notBefore: number): void => {
+        flip(0);
+        o.onTurn?.();
+        // The back goes when the card is edge-on, and not before the card ahead of it has been seen open for the chain's gap.
+        timers.push(setTimeout(open, Math.max(o.turnMs / 2, notBefore - Date.now())));
+      };
+      if (previous === null) timers.push(setTimeout(() => turn(0), turnAtMs));
+      else {
+        previous(() => {
+          if (over) return;
+          // A frame callback runs before its paint and a timer set in it after that paint, so the gap starts from what was seen.
+          frame = requestAnimationFrame(() => {
+            const notBefore = Date.now() + chain.gapMs;
+            timers.push(setTimeout(() => turn(notBefore), Math.max(0, due - Date.now())));
+          });
+        });
+      }
     }
-    if (o.onTurn) timers.push(setTimeout(o.onTurn, o.turnAtMs));
-    // The back goes when the card is edge-on.
-    timers.push(setTimeout(() => back?.remove(), o.turnAtMs + o.turnMs / 2));
   }
   return () => {
+    over = true;
     timers.forEach(clearTimeout);
+    if (frame !== null) cancelAnimationFrame(frame);
     running.forEach((a) => a.cancel());
-    back?.remove();
+    open();
   };
 }

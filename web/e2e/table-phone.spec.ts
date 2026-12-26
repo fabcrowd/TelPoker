@@ -21,6 +21,16 @@ const MIN_HIT_PX = 44;
 const TOLERANCE_PX = 0.5;
 /** A spectator's band holds one or two lines, or a line and the sign-in button. */
 const SPECTATOR_BAND_MAX_PX = 96;
+/** An upright phone's control block on the player's turn (no safe-area inset in this browser). */
+const CONTROLS_MAX_PX = 190;
+/** An upright phone's top bar with the testnet notice, and the strip a seated player on another network has under it. */
+const CHROME_MAX_PX = 75;
+const STRIP_MAX_PX = 56;
+const MIN_TEXT_PX = 11;
+const SHORTEST_TEXT_PX = 10.3;
+const WAIT_GAP_MAX_PX = 12;
+/** The table's name (16 px) over one line of stakes (13 px). */
+const TITLE_BLOCK_MAX_PX = 32;
 /** The felt's least share of the screen's height, per orientation. */
 const PORTRAIT_FELT_MIN = 0.55;
 const LANDSCAPE_FELT_MIN = 0.55;
@@ -105,6 +115,15 @@ async function resize(page: Page, size: Size): Promise<void> {
 const shot = async (page: Page, name: string, size: Size): Promise<void> => {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${size.width}x${size.height}.png` });
 };
+
+/** The smallest text of the plates of seats 0 and 1 as drawn: the font size times the stage's scale. */
+const plateFontPx = (page: Page): Promise<number> =>
+  page.evaluate(() => {
+    const stage = document.querySelector<HTMLElement>('[data-testid="stage"]')!;
+    const scale = stage.getBoundingClientRect().width / stage.offsetWidth;
+    const texts = [...document.querySelectorAll('[data-testid="seat-0-plate"] :is(.name, .stack), [data-testid="seat-1-plate"] :is(.name, .stack)')];
+    return Math.min(...texts.map((e) => parseFloat(getComputedStyle(e).fontSize) * scale));
+  });
 
 /** Every seat plate is on the screen and no two plates, and no plate and the pot, share space. */
 async function expectSeatsClear(page: Page, size: Size): Promise<void> {
@@ -197,14 +216,17 @@ test.describe("signed in", () => {
       await expect(page.getByTestId("action-bar")).toBeVisible();
       await shot(page, "my-turn", size);
       const controls = page.locator('[data-testid="action-bar"] button, [data-testid="action-bar"] input:not([type="range"]), [data-testid="action-bar"] .tp-slider').filter({ visible: true });
+      // Every control is in view at once, upright too: the presets fit their one row without scrolling.
       for (const control of await controls.all()) {
-        // Upright, the presets may scroll sideways in their own row; on its side every control is in view at once.
-        const preset = size.height > size.width && (await control.evaluate((e) => e.classList.contains("tp-preset")));
         const box = (await control.boundingBox()) as Box;
         const name = (await control.getAttribute("data-testid")) ?? (await control.getAttribute("aria-label")) ?? "control";
         expect.soft(Math.min(box.width, box.height), `${name} hit area ${where}`).toBeGreaterThanOrEqual(MIN_HIT_PX - TOLERANCE_PX);
-        if (preset) expect.soft(box.y + box.height <= size.height && box.y >= 0, `${name} height on screen ${where}`).toBe(true);
-        else expect.soft(inside(box, size), `${name} on screen ${where} ${JSON.stringify(box)}`).toBe(true);
+        expect.soft(inside(box, size), `${name} on screen ${where} ${JSON.stringify(box)}`).toBe(true);
+      }
+      if (size.height > size.width) {
+        const height = (await boxOf(page, BAND)).height;
+        console.log(`my turn, controls ${Math.round(height)} px high ${where}`);
+        expect.soft(height, `the control block on my turn ${where}`).toBeLessThanOrEqual(CONTROLS_MAX_PX);
       }
       if (size.width > size.height) {
         const whole = await page.getByTestId("own-hand-name").evaluate((e) => e.scrollWidth <= e.clientWidth);
@@ -222,7 +244,51 @@ test.describe("signed in", () => {
     }
   });
 
-  // The wallet of this harness is never on the table's network.
+  // The wallet of this harness is never on the table's network, so a seated player has the network strip.
+  test("upright, a seated player's felt uses the room, the strip is clear of the hand and the plates read", async () => {
+    await page.goto("/table/1");
+    await expect(page.getByTestId("seat-1-plate")).toBeVisible();
+    for (const size of [PORTRAIT[0]!, PORTRAIT[1]!, PORTRAIT[2]!]) {
+      const where = `at ${size.width}x${size.height}`;
+      push(stateFor(null, 1));
+      await resize(page, size);
+      const [watching, watchingBand] = [await boxOf(page, FELT), await boxOf(page, BAND)];
+      push(stateFor(me, 0));
+      await expect(page.getByTestId("action-bar")).toBeVisible();
+      await resize(page, size);
+      const [felt, band, strip, view] = [await boxOf(page, FELT), await boxOf(page, BAND), await boxOf(page, '[data-testid="network-strip"]'), await boxOf(page, '[data-testid="table-view"]')];
+      expect.soft(felt.height, `the seated felt ${where}`).toBeGreaterThanOrEqual(watching.height - (band.height - watchingBand.height) - strip.height - TOLERANCE_PX);
+      expect.soft(strip.height, `the strip's height ${where}`).toBeLessThanOrEqual(STRIP_MAX_PX);
+      expect.soft(strip.y + strip.height, `the strip stands above the felt's room ${where}`).toBeLessThanOrEqual(view.y + TOLERANCE_PX);
+      expect.soft((await boxOf(page, '[data-testid="switch-network"]')).height, `the switch button ${where}`).toBeGreaterThanOrEqual(MIN_HIT_PX - TOLERANCE_PX);
+      for (const part of ['[data-testid="own-hole"] [data-card]', '[data-testid="seat-0-plate"]', '[data-testid="board"]']) {
+        const box = await boxOf(page, part);
+        expect.soft(overlap(strip, box), `the strip over ${part} ${where}`).toBeLessThanOrEqual(TOLERANCE_PX);
+        expect.soft(box.y >= view.y - TOLERANCE_PX && box.y + box.height <= view.y + view.height + TOLERANCE_PX, `${part} is whole ${where} ${JSON.stringify(box)}`).toBe(true);
+      }
+      expect.soft(view.y - strip.height, `the chrome's height ${where}`).toBeLessThanOrEqual(CHROME_MAX_PX);
+      const withStrip = await plateFontPx(page);
+      // Without the strip the page is as a player on the right network has it.
+      const hidden = await page.addStyleTag({ content: '[data-testid="network-strip"] { display: none !important; }' });
+      await resize(page, size);
+      const without = await plateFontPx(page);
+      await hidden.evaluate((e) => (e as Element).remove());
+      console.log(`${where}: chrome ${Math.round(view.y - strip.height)} px, strip ${Math.round(strip.height)} px, plate text ${withStrip.toFixed(1)} px with the strip, ${without.toFixed(1)} px without`);
+      // A 640 px screen has no height for every tag and bet at 11 px (LOW_PORT in lib/table/layout.ts); the strip costs its own
+      // height on top, so under it the size is logged and not asserted.
+      expect.soft(without, `plate text ${where}`).toBeGreaterThanOrEqual(size.height > 640 ? MIN_TEXT_PX - 0.05 : SHORTEST_TEXT_PX);
+      await resize(page, size);
+      await shot(page, "seated", size);
+      const [name, meta] = [await boxOf(page, '[data-testid="top-bar"] h1'), await boxOf(page, '[data-testid="table-meta-head"] >> xpath=..')];
+      expect.soft(meta.y + meta.height - name.y, `the title block is two lines ${where}`).toBeLessThanOrEqual(TITLE_BLOCK_MAX_PX);
+      await expect.soft(page.getByTestId("table-meta-head"), `the second line ${where}`).toHaveText("10,000 / 20,000 chips", { timeout: 2000 });
+      push(stateFor(me, 2));
+      await expect(page.getByTestId("action-bar")).toHaveCount(0);
+      const [line, first] = [await boxOf(page, '[data-testid="own-hand-name"]'), await boxOf(page, '[data-testid="pre-fold"]')];
+      expect.soft(first.y - (line.y + line.height), `the gap under the hand's name while waiting ${where}`).toBeLessThanOrEqual(WAIT_GAP_MAX_PX);
+    }
+  });
+
   test("a seated player on the wrong network has the switch button on their turn and off it", async () => {
     await page.goto("/table/1");
     await expect(page.getByTestId("seat-1-plate")).toBeVisible();
@@ -311,7 +377,10 @@ test("upright, the blinds, the hand fee and the link each take their own taps", 
   for (const size of [PORTRAIT[0]!, PORTRAIT[3]!]) {
     await resize(page, size);
     await shot(page, "bar-terms", size);
-    for (const selector of ['[data-term="blinds"]', '[data-term="hand-fee"]', '[data-testid="how-it-works"]']) {
+    // Upright, the bar is one row and the testnet notice: the chat line and the link are behind the felt's Chat and Menu buttons.
+    await expect(page.getByTestId("chat-ticker")).toHaveCount(0);
+    await expect(page.getByTestId("how-it-works")).toBeHidden();
+    for (const selector of ['[data-term="blinds"]', '[data-term="hand-fee"]']) {
       const target = page.locator(selector);
       await expect(target).toBeVisible();
       const hit = await target.evaluate((e) => {
@@ -321,6 +390,14 @@ test("upright, the blinds, the hand fee and the link each take their own taps", 
       });
       expect.soft(hit.own, `${selector} takes its taps at ${size.width}x${size.height}, not ${hit.at}`).toBe(true);
     }
+    console.log(`with a hand fee the chrome is ${Math.round((await boxOf(page, '[data-testid="table-view"]')).y)} px at ${size.width}x${size.height}`);
+    await page.getByTestId("toggle-drawer").tap();
+    const how = page.getByTestId("how-it-works");
+    await expect(how).toBeVisible();
+    expect((await how.boundingBox())!.height).toBeGreaterThanOrEqual(MIN_HIT_PX - TOLERANCE_PX);
+    await how.tap();
+    await expect(page.getByTestId("trust-note")).toBeVisible();
+    await page.getByTestId("drawer-close").tap();
   }
   await context.close();
 });

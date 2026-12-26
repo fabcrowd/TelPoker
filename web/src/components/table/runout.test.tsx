@@ -23,6 +23,11 @@ let stage: HTMLElement;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
+  // A browser that paints at once: the board's cards wait for a paint between them (dealCard.test.ts covers slow ones).
+  vi.stubGlobal("requestAnimationFrame", (run: FrameRequestCallback) => {
+    run(Date.now());
+    return 0;
+  });
   forceReducedMotion(false);
   setMotionMode("normal");
   stage = document.createElement("div");
@@ -36,6 +41,7 @@ afterEach(() => {
   cleanup();
   stage.remove();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   forceReducedMotion(null);
 });

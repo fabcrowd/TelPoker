@@ -38,12 +38,11 @@ test("two players and a visitor share one live chat, in the lobby and at a table
     await expect(p.getByTestId("chat-message").filter({ hasText: a.name })).toContainText("hello from the lobby");
     await expect(p.getByTestId("chat-message").filter({ hasText: b.name })).toContainText("hello from the table");
   }
-  // The line above the phone's felt and the lobby's bar show the newest message; both badges count what was not read.
+  // The lobby's bar shows the newest message; its badge and the one on the phone felt's Chat button count what was not read.
   await b.page.getByTestId("drawer-close").click();
   await visitor.getByTestId("lobby-chat-close").click();
   await a.page.getByTestId("chat-input").fill("nice hand everyone");
   await a.page.getByTestId("chat-send").click();
-  await expect(b.page.getByTestId("chat-ticker")).toContainText("nice hand everyone");
   await expect(b.page.getByTestId("open-chat").getByTestId("chat-unread")).toHaveText("1");
   await expect(visitor.getByTestId("lobby-chat-open")).toContainText("nice hand everyone");
   await expect(visitor.getByTestId("chat-unread")).toHaveText("1");
@@ -53,8 +52,9 @@ test("two players and a visitor share one live chat, in the lobby and at a table
   await visitor.screenshot({ path: "test-results/chat-lobby-bar-phone.png" });
   await visitor.getByTestId("lobby-chat-open").click();
   await visitor.screenshot({ path: "test-results/chat-lobby-sheet-phone.png" });
-  await b.page.getByTestId("chat-ticker").click();
+  await b.page.getByTestId("open-chat").tap();
   await expect(b.page.getByTestId("drawer-panel-chat")).toBeVisible();
+  await expect(b.page.getByTestId("chat-message").filter({ hasText: "nice hand everyone" })).toBeVisible();
   await expect(b.page.getByTestId("chat-unread")).toHaveCount(0);
 
   await a.page.reload();
