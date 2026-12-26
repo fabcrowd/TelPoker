@@ -1,7 +1,7 @@
 // Known spammers (CAS): what is sent, who is banned, and that no failure lets a person past the join check.
 import { describe, expect, it } from "vitest";
 import { parseTelegramEnv } from "../../src/telegram/env";
-import { ADMIN, ADMIN_CHAT, GROUP, groupChat, harness, inGroup, MEMBER, type Options } from "./harness";
+import { ADMIN, ADMIN_CHAT, GROUP, groupChat, harness, inGroup, MEMBER, tap, type Options } from "./harness";
 
 const KEY = "cas-secret-key-123";
 const EVE = { id: 666, is_bot: false, first_name: "Eve" } as const;
@@ -191,6 +191,91 @@ describe("a member", () => {
     const { h } = cas(undefined, { answer: (method) => (method === "banChatMember" ? { ok: false, error_code: 400, description: "x" } : undefined) });
     await h.send(joined(EVE));
     expect(toAdmins(h)[0]).toMatch(/could not be banned/);
+  });
+});
+
+describe("a ban while a request is open", () => {
+  const unlisted = () => Response.json(clean);
+
+  it("by an admin, during the CAS check: no question, and the request is declined", async () => {
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const { h } = cas(async () => (await gate, unlisted()));
+    await h.push(request(MEMBER));
+    await h.push(inGroup(`/ban ${MEMBER.id}`, {}, { from: ADMIN }));
+    release();
+    await h.settle();
+    expect(questions(h)).toEqual([]);
+    expect(h.of("declineChatJoinRequest")).toEqual([{ chat_id: GROUP, user_id: MEMBER.id }]);
+  });
+
+  it("by an admin, while the question is on its way: it is closed and takes no tap", async () => {
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const { h } = cas(unlisted, { during: async (method) => void (method === "sendMessage" && (await gate)), env: { adminChatId: null } });
+    await h.push(request(MEMBER));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const data = questions(h)[0]!.reply_markup.inline_keyboard.flat() as { callback_data: string }[];
+    const banning = h.push(inGroup(`/ban ${MEMBER.id}`, {}, { from: ADMIN }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    release();
+    await banning;
+    await h.settle();
+    for (const b of data) await h.send(tap(b.callback_data));
+    expect(h.of("approveChatJoinRequest")).toEqual([]);
+    expect(h.of("declineChatJoinRequest")).toHaveLength(1);
+    expect(h.of("editMessageText")).toHaveLength(1);
+  });
+
+  it("by CAS, when a later check finds the person listed", async () => {
+    let answers = 0;
+    const { h } = cas(() => (++answers === 1 ? new Response("no", { status: 500 }) : Response.json(listedBody)));
+    await h.send(request(EVE));
+    const data = questions(h)[0]!.reply_markup.inline_keyboard.flat() as { callback_data: string }[];
+    await h.send(inGroup("hi", {}, { from: EVE }));
+    for (const b of data) await h.send(tap(b.callback_data, EVE));
+    expect(h.of("banChatMember")).toHaveLength(1);
+    expect(h.of("declineChatJoinRequest")).toEqual([{ chat_id: GROUP, user_id: EVE.id }]);
+    expect(h.of("approveChatJoinRequest")).toEqual([]);
+  });
+});
+
+describe("a first message without an answer", () => {
+  const say = (h: H) => h.send(inGroup("hi", {}, { from: EVE }));
+  const TEN = 10 * 60_000;
+
+  it("is checked again after an outage, not more often than every 10 minutes", async () => {
+    let answers = 0;
+    const { h, seen } = cas(() => (++answers === 1 ? new Response("no", { status: 500 }) : Response.json(listedBody)));
+    await say(h);
+    await h.clock.advance(TEN - 1);
+    await say(h);
+    expect(seen).toHaveLength(1);
+    await h.clock.advance(1);
+    await say(h);
+    expect(seen).toHaveLength(2);
+    expect(h.of("banChatMember")).toHaveLength(1);
+  });
+
+  it("is checked again after the minute's cap", async () => {
+    const { h, seen } = cas();
+    for (let id = 3000; id < 3030; id++) await h.send(inGroup("hi", {}, { from: { id, is_bot: false, first_name: "a" } }));
+    await say(h);
+    await h.clock.advance(TEN);
+    await say(h);
+    expect(seen).toHaveLength(31);
+    expect(h.of("banChatMember")).toHaveLength(1);
+  });
+
+  it("is checked again when the admins could not be read", async () => {
+    let fail = true;
+    const { h, seen } = cas(undefined, { answer: (method) => (method === "getChatAdministrators" && fail ? { ok: false, error_code: 429, description: "x" } : undefined) });
+    await say(h);
+    expect(seen).toEqual([]);
+    fail = false;
+    await h.clock.advance(TEN);
+    await say(h);
+    expect(h.of("banChatMember")).toHaveLength(1);
   });
 });
 

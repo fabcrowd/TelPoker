@@ -6,6 +6,7 @@ import type { AdminLog } from "./adminlog";
 import type { Directory } from "./admins";
 import type { Cas } from "./cas";
 import { safeName } from "./challenge";
+import type { Clock } from "./clock";
 import { attempt, describeError } from "./errors";
 
 const MAX_PEOPLE = 10_000;
@@ -15,12 +16,12 @@ type User = NonNullable<Context["from"]>;
 export interface CasGuard {
   /** False: nothing is checked, so nobody has to wait for an answer. */
   on: boolean;
-  /** Whether this person is on the list and not exempt. Never rejects. */
+  /** Whether this person is on the list and not exempt. False also without an answer. Never rejects. */
   listed(userId: number): Promise<boolean>;
   /** Declines and bans a listed person who asked to join. */
   turnAway(user: User): Promise<void>;
-  /** Checks a member and bans them if listed. True: they are listed and must not be welcomed. */
-  judge(user: User): Promise<boolean>;
+  /** Checks a member and bans them if listed. True: they are listed and must not be welcomed. Null: no answer. */
+  judge(user: User): Promise<boolean | null>;
   /** An admin has unbanned them: not banned by the list again while the process runs. */
   exempt(userId: number): void;
 }
@@ -32,20 +33,23 @@ export interface CasGuardDeps {
   cas: Cas | null;
   allowed: readonly number[];
   adminLog: AdminLog;
+  /** Takes back a join question or check of a person who is being banned (join.ts). */
+  withdraw: (userId: number) => Promise<void>;
   log: Logger;
 }
 
-export function createCasGuard({ groupId, api, cas, allowed, adminLog, log }: CasGuardDeps): CasGuard {
+export function createCasGuard({ groupId, api, cas, allowed, adminLog, withdraw, log }: CasGuardDeps): CasGuard {
   const unbanned = new Set<number>();
-  const judging = new Map<number, Promise<boolean>>();
+  const judging = new Map<number, Promise<boolean | null>>();
   const named = (user: User): string => `${safeName(user.first_name)} (${user.id})`;
 
-  const listed = async (userId: number): Promise<boolean> => {
+  const answer = async (userId: number): Promise<boolean | null> => {
     if (cas === null || unbanned.has(userId) || allowed.includes(userId)) return false;
     const found = await cas.listed(userId);
     // An /unban may have come while CAS was asked.
-    return found && !unbanned.has(userId);
+    return unbanned.has(userId) ? false : found;
   };
+  const listed = async (userId: number): Promise<boolean> => (await answer(userId)) === true;
 
   /** `request` says what became of their join request, when there was one. */
   const ban = async (user: User, request = ""): Promise<void> => {
@@ -55,8 +59,9 @@ export function createCasGuard({ groupId, api, cas, allowed, adminLog, log }: Ca
     );
   };
 
-  const check = async (user: User): Promise<boolean> => {
-    if (!(await listed(user.id))) return false;
+  const check = async (user: User): Promise<boolean | null> => {
+    const found = await answer(user.id);
+    if (found !== true) return found;
     let status: string;
     try {
       status = (await api.getChatMember(groupId, user.id)).status;
@@ -66,6 +71,7 @@ export function createCasGuard({ groupId, api, cas, allowed, adminLog, log }: Ca
       return true;
     }
     if (status === "creator" || status === "administrator") return false;
+    await withdraw(user.id);
     if (status !== "kicked") await ban(user);
     return true;
   };
@@ -94,22 +100,37 @@ export function createCasGuard({ groupId, api, cas, allowed, adminLog, log }: Ca
   };
 }
 
-/** Checks each other person once per process, at their first message. Register before the rules: it holds nothing up. */
-export function registerFirstMessageCheck(
-  bot: Composer<Context>,
-  { groupId, guard, directory, detach, log }: { groupId: number; guard: CasGuard; directory: Directory; detach: (work: Promise<void>) => void; log: Logger },
-): void {
+const RETRY_MS = 10 * 60_000;
+
+export interface FirstMessageDeps {
+  groupId: number;
+  guard: CasGuard;
+  directory: Directory;
+  detach: (work: Promise<void>) => void;
+  clock: Clock;
+  log: Logger;
+}
+
+/**
+ * Checks each other person once per process, at their first message. A check without an answer is tried again at a later
+ * message, not more often than every 10 minutes. Register before the rules: it holds nothing up.
+ */
+export function registerFirstMessageCheck(bot: Composer<Context>, { groupId, guard, directory, detach, clock, log }: FirstMessageDeps): void {
   const seen = new Set<number>();
+  const tried = new Map<number, number>();
 
   bot.on("message", async (ctx, next) => {
     const { chat, from, sender_chat } = ctx.message;
-    if (guard.on && chat.id === groupId && !sender_chat && !from.is_bot && !seen.has(from.id)) {
-      if (seen.size >= MAX_PEOPLE) seen.clear();
-      seen.add(from.id);
+    if (guard.on && chat.id === groupId && !sender_chat && !from.is_bot && !seen.has(from.id) && clock.now() - (tried.get(from.id) ?? -RETRY_MS) >= RETRY_MS) {
+      if (tried.size >= MAX_PEOPLE) tried.clear();
+      tried.set(from.id, clock.now());
       detach(
         (async () => {
           const admins = await directory.admins(groupId);
-          if (admins !== null && !admins.has(from.id)) await guard.judge(from);
+          if (admins === null || admins.has(from.id) || (await guard.judge(from)) === null) return;
+          if (seen.size >= MAX_PEOPLE) seen.clear();
+          seen.add(from.id);
+          tried.delete(from.id);
         })().catch((error: unknown) => log.error(describeError(error), "a member could not be checked")),
       );
     }

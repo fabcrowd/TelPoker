@@ -1,7 +1,7 @@
 // The admins' commands: who may use them, on whom, and what the group and the admins hear.
 import { describe, expect, it } from "vitest";
 import { configureBot } from "../../src/telegram/startup";
-import { ADMIN, ADMIN_CHAT, BOT_USER, env, GROUP, groupChat, harness, inGroup, MEMBER, type Options } from "./harness";
+import { ADMIN, ADMIN_CHAT, BOT_USER, env, GROUP, groupChat, harness, inGroup, MEMBER, tap, type Options } from "./harness";
 
 const HELPER = { id: 2, is_bot: false, first_name: "Hal" } as const;
 const PERMISSIONS = { can_send_messages: true, can_send_photos: true, can_send_polls: false };
@@ -194,6 +194,130 @@ describe("the commands", () => {
     const h = bot();
     await h.send({ message: { message_id: 5, date: 0, chat: { id: ADMIN_CHAT, type: "supergroup", title: "a" }, from: ADMIN, text: "/ban 777", entities: [{ type: "bot_command", offset: 0, length: 4 }] } });
     expect(actions(h)).toEqual([]);
+  });
+});
+
+describe("a reply that names somebody else", () => {
+  const OTHER = { id: 77_777, is_bot: false, first_name: "Otto" };
+  const MIA = { id: 55_555, is_bot: false, first_name: "Mia" };
+  const mentioned = (text: string, user: object, at: number) => [{ type: "bot_command", offset: 0, length: text.indexOf(" ") }, { type: "text_mention", offset: at, length: 4, user }];
+
+  it.each([
+    ["a numeric id", "/ban 77777", {}],
+    ["a text mention", "/ban Otto", { entities: mentioned("/ban Otto", OTHER, 5) }],
+    ["an id on /del", "/del 77777", {}],
+  ])("does nothing with %s", async (_what, text, extra) => {
+    const h = bot();
+    await command(h, text, { ...quoted(MIA), ...extra });
+    expect(actions(h)).toEqual([]);
+    expect(h.of("deleteMessage").map((p) => p.message_id)).not.toContain(42);
+    expect(inChatOf(h, GROUP)).toEqual(["You replied to one person and named another. Do one of the two."]);
+  });
+
+  it("takes the same person named twice, and times and counts as before", async () => {
+    const h = bot();
+    await command(h, "/ban 55555", quoted(MIA));
+    await command(h, "/ban Mia_", { ...quoted(MIA), entities: mentioned("/ban Mia_", MIA, 5) });
+    expect(h.of("banChatMember").map((p) => p.user_id)).toEqual([MIA.id, MIA.id]);
+    await command(h, "/mute 10m", quoted(MIA));
+    await command(h, "/warn 3 times", quoted(MIA));
+    expect(h.of("restrictChatMember")).toHaveLength(1);
+    expect(inChatOf(h, ADMIN_CHAT).at(-1)).toContain("Reason: 3 times");
+  });
+});
+
+describe("a forwarded command", () => {
+  it.each([
+    ["forwarded", { forward_origin: { type: "user", sender_user: ADMIN, date: 0 } }],
+    ["sent through a bot", { via_bot: BOT_USER }],
+  ])("is never carried out when %s", async (_what, extra) => {
+    const h = bot();
+    await command(h, "/ban", { ...quoted(), ...extra });
+    await command(h, "/raid on", extra);
+    expect(actions(h)).toEqual([]);
+    expect(h.sent()).toEqual([]);
+  });
+});
+
+describe("a banned person, or one who has left", () => {
+  const banned = { [MEMBER.id]: { status: "kicked" } };
+
+  it.each(["/mute", "/unmute", "/warn"])("%s does not touch a banned person", async (text) => {
+    const h = bot(banned);
+    await command(h, text);
+    expect(h.of("restrictChatMember")).toEqual([]);
+    expect(inChatOf(h, GROUP)[0]).toMatch(/is banned\. Use \/unban first\.$/);
+  });
+
+  it.each([
+    ["banned", { status: "kicked" }],
+    ["gone", { status: "left" }],
+    ["unreadable", "unreadable" as const],
+  ])("is not muted by the third warning when %s by then", async (_what, status) => {
+    const statuses: Partial<Record<number, Status | "unreadable">> = {};
+    let reads = 0;
+    // The command reads the status first; the mute reads it again.
+    const h = bot(statuses, (method, payload) => {
+      if (method === "getChatMember" && payload.user_id === MEMBER.id && ++reads === 4) statuses[MEMBER.id] = status;
+      return undefined;
+    });
+    for (let i = 0; i < 3; i++) await command(h, "/warn");
+    expect(h.of("restrictChatMember")).toEqual([]);
+    expect(inChatOf(h, ADMIN_CHAT).at(-1)).toContain("Failed");
+  });
+
+  it.each(["/mute", "/unmute"])("%s leaves a person who has left alone", async (text) => {
+    const h = bot({ [MEMBER.id]: { status: "left" } });
+    await command(h, text);
+    expect(h.of("restrictChatMember")).toEqual([]);
+    expect(inChatOf(h, GROUP)[0]).toContain("not in the group");
+  });
+});
+
+describe("the third warning and a longer mute", () => {
+  const muted = (until_date: number) => ({ status: "restricted", is_member: true, can_send_messages: false, until_date });
+  const warned = async (until: (h: H) => number) => {
+    const statuses: Partial<Record<number, Status>> = {};
+    const h = bot(statuses);
+    statuses[MEMBER.id] = muted(until(h));
+    for (let i = 0; i < 3; i++) await command(h, "/warn");
+    return h;
+  };
+
+  it.each([
+    ["for ever", () => 0],
+    ["for three days", (h: H) => now(h) + 3 * 86_400],
+  ])("leaves a mute that lasts %s", async (_what, until) => {
+    const h = await warned(until);
+    expect(h.of("restrictChatMember")).toEqual([]);
+    expect(inChatOf(h, GROUP).at(-1)).toContain("has 3 warnings and stays muted");
+  });
+
+  it("lengthens a shorter mute", async () => {
+    const h = await warned((h) => now(h) + 3_600);
+    expect(h.of("restrictChatMember")).toEqual([expect.objectContaining({ until_date: now(h) + 86_400 })]);
+  });
+});
+
+describe("a ban of a person who is asking to join", () => {
+  const request = { chat_join_request: { chat: groupChat(), from: MEMBER, user_chat_id: MEMBER.id, date: 0 } };
+
+  it.each(["/ban 500", "/kick 500"])("%s declines the request, so that a right tap approves nothing", async (text) => {
+    const h = bot();
+    await h.send(request);
+    const data = h.sent()[0]!.reply_markup.inline_keyboard.flat() as { callback_data: string }[];
+    await command(h, text, {});
+    expect(h.of("declineChatJoinRequest")).toEqual([{ chat_id: GROUP, user_id: MEMBER.id }]);
+    for (const b of data) await h.send(tap(b.callback_data));
+    await h.clock.advance(300_000);
+    expect(h.of("approveChatJoinRequest")).toEqual([]);
+    expect(h.of("declineChatJoinRequest")).toHaveLength(1);
+  });
+
+  it("declines nothing for a person who is not asking", async () => {
+    const h = bot();
+    await command(h, "/ban");
+    expect(h.of("declineChatJoinRequest")).toEqual([]);
   });
 });
 

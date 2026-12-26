@@ -34,6 +34,7 @@ const DEFAULT_MUTE_SECONDS = 3_600;
 const MAX_MUTE_SECONDS = 365 * 86_400;
 const BAD_TIME = "Give the time as 10m, 2h or 3d, from 1 minute to 365 days.";
 const REPLY = "Reply to a message of that person.";
+const TWO_PEOPLE = "You replied to one person and named another. Do one of the two.";
 
 export interface ModerationDeps {
   groupId: number;
@@ -43,6 +44,8 @@ export interface ModerationDeps {
   raid: Raid;
   notify: Notify;
   limit: AnswerLimit;
+  /** Takes back a join question or check of a person who is being banned (join.ts). */
+  withdraw: (userId: number) => Promise<void>;
   clock: Clock;
   log: Logger;
 }
@@ -69,7 +72,24 @@ function cleanReason(words: string[]): string {
 
 const named = (user: { id: number; first_name: string }): string => `${safeName(user.first_name)} (${user.id})`;
 
-export function registerModeration(bot: Composer<Context>, { groupId, adminLog, warnings, guard, raid, notify, limit, clock, log }: ModerationDeps): void {
+/**
+ * The words of a command sent as a reply to `replied`. Null: it names somebody else too, by a mention or a numeric id, and
+ * it is not clear who is meant. An id has 5 digits or more, so that "/warn 3 times" stays a reason.
+ */
+function replyWords(ctx: CommandContext<Context>, replied: User): string[] | null {
+  const { text, entities = [] } = ctx.msg;
+  let rest = text;
+  for (const entity of [...entities].reverse()) {
+    if (entity.type !== "text_mention") continue;
+    if (entity.user.id !== replied.id) return null;
+    rest = rest.slice(0, entity.offset) + rest.slice(entity.offset + entity.length);
+  }
+  const words = rest.slice(entities[0]?.length ?? 0).split(/\s+/).filter(Boolean);
+  if (!/^[1-9][0-9]{4,}$/.test(words[0] ?? "")) return words;
+  return Number(words[0]) === replied.id ? words.slice(1) : null;
+}
+
+export function registerModeration(bot: Composer<Context>, { groupId, adminLog, warnings, guard, raid, notify, limit, withdraw, clock, log }: ModerationDeps): void {
   const say = async (text: string): Promise<void> => {
     if (limit.admitNotice(groupId)) await notify(groupId, text, undefined, "HTML");
   };
@@ -91,7 +111,9 @@ export function registerModeration(bot: Composer<Context>, { groupId, adminLog, 
     // In a group with topics every message "replies" to its topic's first one.
     if (replied !== undefined && replied.forum_topic_created === undefined) {
       if (replied.sender_chat !== undefined) return "That message was sent in a chat's name, not a person's.";
-      user = replied.from;
+      if (replied.from === undefined) return REPLY;
+      const words = replyWords(ctx, replied.from);
+      return words === null ? TWO_PEOPLE : { user: replied.from, words };
     } else {
       const pointed = entities.find((e) => e.type === "text_mention");
       if (pointed?.type === "text_mention") {
@@ -110,16 +132,33 @@ export function registerModeration(bot: Composer<Context>, { groupId, adminLog, 
   };
 
   /** Carries the command out and says how it went. Null: it was explained instead. */
-  const run = async (ctx: CommandContext<Context>, command: string, { user, words }: Target, status: ChatMember["status"]): Promise<{ done: boolean; did: string; notice: string; reason: string[] } | null> => {
+  const run = async (ctx: CommandContext<Context>, command: string, { user, words }: Target, current: ChatMember): Promise<{ done: boolean; did: string; notice: string; reason: string[] } | null> => {
     const who = mention(user);
+    // Restricting a banned person may lift the ban.
+    if (current.status === "kicked" && ["warn", "mute", "unmute"].includes(command)) {
+      await say(`${who} is banned. Use /unban first.`);
+      return null;
+    }
+    // What a restriction does to a person who has left is not documented. One who left while muted can still be unmuted.
+    const gone = current.status === "left" || (command === "mute" && current.status === "restricted" && !current.is_member);
+    if (gone && (command === "mute" || command === "unmute")) {
+      await say(`${who} is not in the group, so nothing was done.`);
+      return null;
+    }
     const act = (call: () => Promise<unknown>): Promise<boolean> => attempt(log, "an admin's command could not be carried out", call);
     const result = (done: boolean, notice: string, did = `/${command}`, reason = words) => ({ done, did, notice: done ? notice : `/${command} did not work for ${who}.`, reason });
-    const ban = () => ctx.api.banChatMember(groupId, user.id, { revoke_messages: true });
+    const ban = async () => {
+      // First, so that no tap on their question can approve them.
+      await withdraw(user.id);
+      await ctx.api.banChatMember(groupId, user.id, { revoke_messages: true });
+    };
     switch (command) {
       case "warn": {
         const { count, mute } = await warnings.warn(user.id);
-        const notice = mute === "done" ? `${who} has ${WARN_LIMIT} warnings and is muted for 24 hours.` : `${who} has a warning (${count} of ${WARN_LIMIT}).`;
-        return { done: mute !== "failed", did: `/warn (${count} of ${WARN_LIMIT}${mute === "done" ? ", muted 24 h" : ""})`, notice: mute === "failed" ? `The mute of ${who} did not work.` : notice, reason: words };
+        const full = `${who} has ${WARN_LIMIT} warnings and`;
+        const notice = mute === "done" ? `${full} is muted for 24 hours.` : mute === "kept" ? `${full} stays muted.` : `${who} has a warning (${count} of ${WARN_LIMIT}).`;
+        const muted = mute === "done" ? ", muted 24 h" : mute === "kept" ? ", stays muted" : "";
+        return { done: mute !== "failed", did: `/warn (${count} of ${WARN_LIMIT}${muted})`, notice: mute === "failed" ? `The mute of ${who} did not work.` : notice, reason: words };
       }
       case "unwarn": {
         const count = warnings.unwarn(user.id);
@@ -157,7 +196,7 @@ export function registerModeration(bot: Composer<Context>, { groupId, adminLog, 
         return result(done, `${who} may write again.`);
       }
       case "kick": {
-        if (status === "kicked") {
+        if (current.status === "kicked") {
           await say(`${who} is banned already.`);
           return null;
         }
@@ -178,6 +217,8 @@ export function registerModeration(bot: Composer<Context>, { groupId, adminLog, 
 
   bot.command(NAMES, async (ctx, next) => {
     if (ctx.chat.id !== groupId || ctx.msg.is_automatic_forward) return next();
+    // Somebody else's words, sent on: never an order.
+    if (ctx.msg.forward_origin !== undefined || ctx.msg.via_bot !== undefined) return;
     const command = (ctx.msg.text.slice(1, ctx.msg.entities?.[0]?.length).split("@")[0] as string).toLowerCase();
     const remove = () => attempt(log, "a command could not be deleted", () => ctx.deleteMessage());
     if (ctx.msg.sender_chat?.id === groupId) {
@@ -209,7 +250,10 @@ export function registerModeration(bot: Composer<Context>, { groupId, adminLog, 
     else if (replied === undefined || replied.forum_topic_created !== undefined) found = "Reply to the message to delete.";
     // Among these are the anonymous admins. A channel's posts are removed by the group's rules anyway.
     else if (replied.sender_chat !== undefined || replied.from === undefined) found = "That message was sent in a chat's name; delete it by hand.";
-    else found = { user: replied.from, words: ctx.match.split(/\s+/).filter(Boolean) };
+    else {
+      const words = replyWords(ctx, replied.from);
+      found = words === null ? TWO_PEOPLE : { user: replied.from, words };
+    }
     if (typeof found === "string") return void (await say(escapeHtml(found)));
     const { user, words } = found;
 
@@ -222,7 +266,7 @@ export function registerModeration(bot: Composer<Context>, { groupId, adminLog, 
     if (command === "del") {
       const done = await attempt(log, "a message could not be deleted", () => ctx.api.deleteMessage(groupId, (replied as { message_id: number }).message_id));
       outcome = { done, did: "/del", notice: done ? `A message of ${mention(user)} was deleted.` : "The message could not be deleted.", reason: words };
-    } else outcome = await run(ctx, command, found, current.status);
+    } else outcome = await run(ctx, command, found, current);
     if (outcome === null) return;
     await say(outcome.notice);
     const reason = cleanReason(outcome.reason);

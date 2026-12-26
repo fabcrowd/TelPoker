@@ -1,41 +1,48 @@
-// What happens to a scam text: the admins get a copy, the message goes, and it counts as a warning from the bot.
+// A possible scam text is reported: the admins get a copy and one line. The message stays and the sender is not touched,
+// since a pattern cannot tell a scam from talk about one. The admins decide.
 import type { Api, Context } from "grammy";
 import type { Logger } from "../bot/log";
 import type { AdminLog } from "./adminlog";
+import type { Directory } from "./admins";
 import { safeName } from "./challenge";
+import type { Clock } from "./clock";
 import { attempt } from "./errors";
-import { mention } from "./help";
-import type { AnswerLimit } from "./limits";
-import type { Notify } from "./notices";
-import { WARN_LIMIT, type Warnings } from "./warnings";
+import { isScam } from "./scam";
 
-export type OnScam = (sender: NonNullable<Context["from"]>, messageId: number) => Promise<void>;
+const PERSON_GAP_MS = 10 * 60_000;
+const MAX_KEPT = 5_000;
+
+export type OnScam = (sender: NonNullable<Context["from"]>, messageId: number, text: string, botUsername: string) => Promise<void>;
 
 export interface ScamGuardDeps {
   groupId: number;
   adminChatId: number | null;
   api: Api;
   adminLog: AdminLog;
-  warnings: Warnings;
-  notify: Notify;
-  limit: AnswerLimit;
+  directory: Directory;
+  clock: Clock;
   log: Logger;
 }
 
-export function createScamGuard({ groupId, adminChatId, api, adminLog, warnings, notify, limit, log }: ScamGuardDeps): OnScam {
-  return async (sender, messageId) => {
-    const room = await adminLog.take();
-    // Before the delete: afterwards there is nothing to copy.
-    const copied = room && adminChatId !== null && (await attempt(log, "a scam could not be copied", () => api.copyMessage(adminChatId, groupId, messageId)));
-    const deleted = await attempt(log, "a message could not be deleted", () => api.deleteMessage(groupId, messageId));
-    const { count, mute } = await warnings.warn(sender.id);
-    const muted = mute === "done" ? " Muted for 24 hours." : mute === "failed" ? " The 24 hour mute failed." : "";
-    if (room) {
-      const what = deleted ? "was deleted" : "could not be deleted";
-      await adminLog.say(`A scam text of ${safeName(sender.first_name)} (${sender.id}) ${what}${copied ? "; the copy is above" : ""}. Warning ${count} of ${WARN_LIMIT}.${muted}`);
-    }
-    if (deleted && limit.admitNotice(groupId)) {
-      await notify(groupId, `${mention(sender)}, a message of yours looked like a scam and was removed. Warning ${count} of ${WARN_LIMIT}.`, undefined, "HTML");
-    }
+export function createScamGuard({ groupId, adminChatId, api, adminLog, directory, clock, log }: ScamGuardDeps): OnScam {
+  /** Messages already reported, so that no edit reports one again. */
+  const messages = new Set<number>();
+  /** When each person was last reported. */
+  const people = new Map<number, number>();
+
+  return async (sender, messageId, text, botUsername) => {
+    if (adminChatId === null || messages.has(messageId) || clock.now() - (people.get(sender.id) ?? -PERSON_GAP_MS) < PERSON_GAP_MS) return;
+    const staff = (await directory.people(groupId)) ?? [];
+    const names = [...staff.map((admin) => admin.username ?? ""), botUsername].map((name) => name.toLowerCase());
+    if (!isScam(text, new Set(names))) return;
+    if (messages.size >= MAX_KEPT) messages.clear();
+    messages.add(messageId);
+    if (people.size >= MAX_KEPT) people.clear();
+    people.set(sender.id, clock.now());
+    // The copy and the line.
+    if (!(await adminLog.take(2))) return;
+    const copied = await attempt(log, "a scam could not be copied", () => api.copyMessage(adminChatId, groupId, messageId));
+    const failed = copied ? "" : " The copy could not be made.";
+    await adminLog.say(`Possible scam text from ${safeName(sender.first_name)} (${sender.id}). Nothing was done. Reply /del or /ban in the group, or /ban ${sender.id}.${failed}`);
   };
 }

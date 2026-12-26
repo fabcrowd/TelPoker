@@ -2,8 +2,8 @@
 // without foreign links, other bots, forwards or quotes of other chats; every other kind of message is removed, also one
 // this code has never heard of. An unknown field beside text or a photo is not a reason to delete: Telegram adds fields to
 // ordinary messages without notice, and deleting on one would empty the group. Its name is logged once instead. Floods are
-// muted. A text that asks for a seed phrase or the like (scam.ts) goes the same way, with a warning. Nothing of a message is
-// stored or logged.
+// muted. A text that reads like a scam (scam.ts) is reported to the admins and stays. Nothing of a message is stored or
+// logged.
 import type { Composer, Context } from "grammy";
 import type { Logger } from "../bot/log";
 import type { Directory } from "./admins";
@@ -14,7 +14,6 @@ import type { AnswerLimit } from "./limits";
 import { isAllowedLink, linksIn, mentionsAnotherBot, type Entity } from "./links";
 import type { Notify } from "./notices";
 import { MUTED } from "./permissions";
-import { isScam } from "./scam";
 import type { OnScam } from "./scamguard";
 import { FLOOD_NOTICE, LINK_NOTICE } from "./texts";
 
@@ -130,7 +129,9 @@ export function registerHygiene(bot: Composer<Context>, { groupId, hosts, direct
       return;
     }
     // After the link rules: what they remove needs no second judgement.
-    if (message.from !== undefined && texts.some(([text]) => isScam(text))) return onScam(message.from, message.message_id);
+    // A command is not judged: "/report he said ..." quotes the scam.
+    const said = message.text ?? message.caption ?? "";
+    if (message.from !== undefined && !said.startsWith("/")) await onScam(message.from, message.message_id, said, botUsername);
     if (flooding === "ok") await next();
   });
 }

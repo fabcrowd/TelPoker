@@ -15,8 +15,8 @@ const MAX_CACHED = 10_000;
 const answerSchema = z.object({ ok: z.boolean(), description: z.string().optional(), error_code: z.number().optional(), result: z.unknown().optional() });
 
 export interface Cas {
-  /** False also when CAS could not be asked. Never rejects. */
-  listed(userId: number): Promise<boolean>;
+  /** Null: no answer (an outage, a refused key, the minute's limit). Never rejects. */
+  listed(userId: number): Promise<boolean | null>;
 }
 
 export interface CasDeps {
@@ -31,7 +31,7 @@ export interface CasDeps {
 
 export function createCas({ key, fetch: fetcher, clock, log, onRefused }: CasDeps): Cas {
   const cache = new Map<number, { at: number; listed: boolean }>();
-  const pending = new Map<number, Promise<boolean>>();
+  const pending = new Map<number, Promise<boolean | null>>();
   let sent: number[] = [];
   let down = false;
   let refused = false;
@@ -70,11 +70,11 @@ export function createCas({ key, fetch: fetcher, clock, log, onRefused }: CasDep
       const running = pending.get(userId);
       if (running !== undefined) return running;
       sent = sent.filter((at) => now - at < 60_000);
-      if (sent.length >= PER_MINUTE) return Promise.resolve(false);
+      if (sent.length >= PER_MINUTE) return Promise.resolve(null);
       sent.push(now);
       const check = ask(userId)
         .then((listed) => {
-          if (listed === null) return false;
+          if (listed === null) return null;
           cache.delete(userId);
           for (const id of cache.keys()) {
             if (cache.size < MAX_CACHED) break;
