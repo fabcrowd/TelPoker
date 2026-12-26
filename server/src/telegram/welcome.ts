@@ -1,9 +1,11 @@
 // The welcome in the group when somebody becomes a member, however they got in. Only the newest one stays, and at most one a
-// minute is posted: a person who joins inside that minute still has the private welcome of the join check.
+// minute is posted: a person who joins inside that minute still has the private welcome only if they came through the join
+// check, not if an admin added them. A person on the CAS list of spammers is banned instead of welcomed.
 import { InlineKeyboard, type Api, type Composer, type Context } from "grammy";
 import type { Logger } from "../bot/log";
+import type { CasGuard } from "./casguard";
 import type { Clock } from "./clock";
-import { attempt } from "./errors";
+import { attempt, describeError } from "./errors";
 import { mention, WELCOME_LINK } from "./help";
 import { inChat } from "./join";
 import type { AnswerLimit } from "./limits";
@@ -19,6 +21,7 @@ export interface WelcomeDeps {
   webOrigin: string;
   api: Api;
   limit: AnswerLimit;
+  guard: CasGuard;
   clock: Clock;
   /** Takes over the posting, so that the update loop does not wait for it. */
   detach: (work: Promise<void>) => void;
@@ -26,7 +29,7 @@ export interface WelcomeDeps {
 }
 
 /** Register before the join check, which hands a `chat_member` update to nobody after it. */
-export function registerWelcome(bot: Composer<Context>, { groupId, webOrigin, api, limit, clock, detach, log }: WelcomeDeps): void {
+export function registerWelcome(bot: Composer<Context>, { groupId, webOrigin, api, limit, guard, clock, detach, log }: WelcomeDeps): void {
   let postedAt: number | null = null;
   /** The welcomes still in the group, the newest last. */
   let shown: number[] = [];
@@ -42,11 +45,13 @@ export function registerWelcome(bot: Composer<Context>, { groupId, webOrigin, ap
         link_preview_options: { is_disabled: true },
         reply_markup: new InlineKeyboard().text(HOW_TO_PLAY, `p:${WELCOME_LINK}`).url(PLAY_NOW, `${webOrigin}${SITE_PATHS.home}`),
       });
-      const older = shown;
-      shown = [sent.message_id];
+      // Message ids grow, so the highest is the newest, whichever send resolved last.
+      const all = [...shown, sent.message_id].sort((a, b) => a - b);
+      const older = all.slice(0, -1);
+      shown = all.slice(-1);
       const left: number[] = [];
       for (const id of older) if (!(await attempt(log, "an old welcome could not be deleted", () => api.deleteMessage(groupId, id)))) left.push(id);
-      shown = [...left, ...shown].slice(-MAX_KEPT);
+      shown = [...left, ...shown].sort((a, b) => a - b).slice(-MAX_KEPT);
     });
   };
 
@@ -55,6 +60,11 @@ export function registerWelcome(bot: Composer<Context>, { groupId, webOrigin, ap
     await next();
     const { chat, old_chat_member: before, new_chat_member: after } = ctx.chatMember;
     if (chat.id !== groupId || inChat(before) || !inChat(after) || after.user.is_bot) return;
-    detach(post(after.user));
+    detach(
+      (async () => {
+        // Nobody who is being banned is welcomed. The join check above does not wait for this.
+        if (!(await guard.judge(after.user))) await post(after.user);
+      })().catch((error: unknown) => log.error(describeError(error), "a new member could not be handled")),
+    );
   });
 }

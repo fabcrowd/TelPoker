@@ -3,6 +3,7 @@ import type { Api } from "grammy";
 import { createLogger, type Logger } from "../bot/log";
 import type { TelegramEnv } from "./env";
 import { attempt } from "./errors";
+import { ADMIN_COMMANDS } from "./moderation";
 import { BOT_DESCRIPTION, BOT_SHORT_DESCRIPTION } from "./texts";
 
 /** chat_member and chat_join_request are only sent to a bot that asks for them by name. */
@@ -28,6 +29,11 @@ export async function configureBot(api: Api, env: TelegramEnv, log: Logger = cre
   const inGroups = env.groupId !== null && env.adminChatId !== null ? [...COMMANDS, REPORT] : COMMANDS;
   await attempt(log, "the private commands could not be set", () => api.setMyCommands(COMMANDS, { scope: { type: "all_private_chats" } }));
   await attempt(log, "the group commands could not be set", () => api.setMyCommands(inGroups, { scope: { type: "all_group_chats" } }));
+  // Seen by the group's admins only; for them this list takes the place of the one above.
+  const { groupId } = env;
+  if (groupId !== null) {
+    await attempt(log, "the admin commands could not be set", () => api.setMyCommands([...inGroups, ...ADMIN_COMMANDS], { scope: { type: "chat_administrators", chat_id: groupId } }));
+  }
   await attempt(log, "the description could not be set", () => api.setMyDescription(BOT_DESCRIPTION));
   await attempt(log, "the short description could not be set", () => api.setMyShortDescription(BOT_SHORT_DESCRIPTION));
 }

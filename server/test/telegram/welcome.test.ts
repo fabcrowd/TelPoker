@@ -99,6 +99,26 @@ describe("the group's welcome", () => {
     expect(h.of("deleteMessage").map((p) => p.message_id)).toEqual([7001, 7001, 7002]);
   });
 
+  it("never deletes a newer welcome when an older send resolves late", async () => {
+    let release = (): void => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let sends = 0;
+    // The first send gets the lower id from Telegram and answers after the second one.
+    const h = harness({
+      during: async (method) => {
+        if (method === "sendMessage" && ++sends === 1) await gate;
+      },
+      answer: (method, payload) => (method === "sendMessage" ? { ok: true, result: { message_id: String(payload.text).includes("p1") ? 8001 : 8002 } } : undefined),
+    });
+    await h.push(joined(person(1)));
+    await h.clock.advance(60_000);
+    await h.push(joined(person(2)));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    release();
+    await h.settle();
+    expect(h.of("deleteMessage").map((p) => p.message_id)).toEqual([8001]);
+  });
+
   it("gives the steps by DM to a person who taps How to play", async () => {
     const h = harness();
     await h.send(tap("p:welcome", MEMBER, groupChat()));

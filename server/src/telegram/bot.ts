@@ -1,10 +1,13 @@
-// Puts the handlers together, in the order they must run: which chat, join check, hygiene, report, help.
+// Puts the handlers together, in the order they must run: which chat, join check, hygiene, admin commands, report, help.
 import { ADIRI_FAUCET_URL } from "@telcoinpoker/shared";
 import { Bot, type BotConfig, type BotError, type Context } from "grammy";
 import type { Logger } from "../bot/log";
+import { createAdminLog } from "./adminlog";
 import { createDirectory } from "./admins";
 import { startTableAlerts } from "./alerts";
 import { createSiteApi } from "./api";
+import { createCas } from "./cas";
+import { createCasGuard, registerFirstMessageCheck } from "./casguard";
 import { createChallenge } from "./challenge";
 import { systemClock, type Clock } from "./clock";
 import type { TelegramEnv } from "./env";
@@ -13,9 +16,14 @@ import { registerHelp } from "./help";
 import { registerHygiene } from "./hygiene";
 import { registerJoin } from "./join";
 import { createAnswerLimit } from "./limits";
+import { createLookalikes } from "./lookalike";
+import { registerModeration } from "./moderation";
 import { createNotify } from "./notices";
+import { createRaid } from "./raid";
 import { registerReport } from "./report";
 import { registerRooms } from "./rooms";
+import { createScamGuard } from "./scamguard";
+import { createWarnings } from "./warnings";
 import { registerWelcome } from "./welcome";
 
 export interface BotDeps {
@@ -50,9 +58,19 @@ export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = sy
   registerRooms(safe, { groupId, adminChatId, log });
   if (groupId !== null) {
     const directory = createDirectory(bot.api, clock, log);
-    registerWelcome(safe, { groupId, webOrigin: env.webOrigin, api: bot.api, limit, clock, detach, log });
-    registerJoin(safe, { groupId, adminChatId, api: bot.api, challenge: createChallenge(env.token), directory, clock, log });
-    registerHygiene(safe, { groupId, hosts: linkHosts(env), directory, notify, limit, clock, log });
+    const adminLog = createAdminLog(bot.api, adminChatId, clock, log);
+    const onRefused = (): Promise<void> => adminLog.say("CAS refused the key (TELEGRAM_CAS_KEY): nobody is checked against the list of spammers.");
+    const cas = env.casKey === null ? null : createCas({ key: env.casKey, fetch: fetcher, clock, log, onRefused });
+    const guard = createCasGuard({ groupId, api: bot.api, cas, allowed: env.casAllowed, adminLog, log });
+    const warnings = createWarnings(bot.api, groupId, clock, log);
+    const raid = createRaid(clock, adminLog);
+    const lookalikes = createLookalikes(groupId, directory, adminLog);
+    const onScam = createScamGuard({ groupId, adminChatId, api: bot.api, adminLog, warnings, notify, limit, log });
+    registerWelcome(safe, { groupId, webOrigin: env.webOrigin, api: bot.api, limit, guard, clock, detach, log });
+    registerJoin(safe, { groupId, adminChatId, api: bot.api, challenge: createChallenge(env.token), directory, guard, raid, lookalikes, detach, clock, log });
+    registerFirstMessageCheck(safe, { groupId, guard, directory, detach, log });
+    registerHygiene(safe, { groupId, hosts: linkHosts(env), directory, notify, limit, onScam, clock, log });
+    registerModeration(safe, { groupId, adminLog, warnings, guard, raid, notify, limit, clock, log });
     if (adminChatId !== null) registerReport(safe, { groupId, adminChatId, notify, limit, log });
   }
   const site = createSiteApi(env.apiOrigin, fetcher, clock);

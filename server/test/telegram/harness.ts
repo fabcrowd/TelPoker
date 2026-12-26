@@ -73,6 +73,8 @@ export function env(overrides: Partial<TelegramEnv> = {}): TelegramEnv {
     adminChatId: ADMIN_CHAT,
     allowedHosts: [],
     tableAlerts: true,
+    casKey: null,
+    casAllowed: [],
     network: loadTelcoinNetwork({ TELCOIN_NETWORK: "adiri" }),
     ...overrides,
   };
@@ -105,6 +107,7 @@ export function harness(options: Options = {}) {
     if (method === "sendMessage") result = { message_id: ++messageId, date: 0, chat: { id: sent.chat_id, type: "private" } };
     if (method === "getChatAdministrators") result = [{ status: "creator", user: ADMIN }];
     if (method === "getChat") result = { id: sent.chat_id, type: "supergroup" };
+    if (method === "getChatMember") result = sent.user_id === ADMIN.id ? { status: "creator", user: ADMIN } : { status: "member", user: { id: sent.user_id, is_bot: false, first_name: MEMBER.first_name } };
     return { ok: true, result } as never;
   };
   bot.api.config.use(transformer);

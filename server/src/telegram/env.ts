@@ -21,6 +21,10 @@ export interface TelegramEnv {
   allowedHosts: string[];
   /** Whether the group hears that a player sat down. Without a group there are no alerts. */
   tableAlerts: boolean;
+  /** The CAS key. Null: nobody is checked and nothing is sent to CAS. Secret. */
+  casKey: string | null;
+  /** People CAS never bans. */
+  casAllowed: number[];
   network: TelcoinNetwork;
 }
 
@@ -39,6 +43,10 @@ const hosts = z
   .string()
   .transform((value) => value.split(",").map((host) => host.trim().toLowerCase()).filter(Boolean))
   .pipe(z.array(z.string().regex(/^[a-z0-9-]+(\.[a-z0-9-]+)+$/)));
+const ids = z
+  .string()
+  .transform((value) => value.split(",").map((id) => id.trim()).filter(Boolean))
+  .pipe(z.array(z.string().regex(/^[1-9][0-9]{0,15}$/).transform(Number)));
 
 function optional<T>(env: Env, key: string, schema: z.ZodType<T>, problem: string): T | null {
   const value = env[key]?.trim();
@@ -79,6 +87,8 @@ export function parseTelegramEnv(env: Env): TelegramEnv {
     adminChatId: optional(env, "TELEGRAM_ADMIN_CHAT_ID", chatId, id),
     allowedHosts: optional(env, "TELEGRAM_ALLOWED_HOSTS", hosts, "must be a comma list of host names") ?? [],
     tableAlerts: optional(env, "TELEGRAM_TABLE_ALERTS", z.enum(["on", "off"]), 'must be "on" or "off"') !== "off",
+    casKey: optional(env, "TELEGRAM_CAS_KEY", token, "must have no spaces"),
+    casAllowed: optional(env, "TELEGRAM_CAS_ALLOWED", ids, "must be a comma list of user ids") ?? [],
     network: testnet(env),
   };
 }

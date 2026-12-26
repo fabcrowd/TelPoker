@@ -2,7 +2,8 @@
 // without foreign links, other bots, forwards or quotes of other chats; every other kind of message is removed, also one
 // this code has never heard of. An unknown field beside text or a photo is not a reason to delete: Telegram adds fields to
 // ordinary messages without notice, and deleting on one would empty the group. Its name is logged once instead. Floods are
-// muted. Nothing of a message is stored or logged.
+// muted. A text that asks for a seed phrase or the like (scam.ts) goes the same way, with a warning. Nothing of a message is
+// stored or logged.
 import type { Composer, Context } from "grammy";
 import type { Logger } from "../bot/log";
 import type { Directory } from "./admins";
@@ -13,6 +14,8 @@ import type { AnswerLimit } from "./limits";
 import { isAllowedLink, linksIn, mentionsAnotherBot, type Entity } from "./links";
 import type { Notify } from "./notices";
 import { MUTED } from "./permissions";
+import { isScam } from "./scam";
+import type { OnScam } from "./scamguard";
 import { FLOOD_NOTICE, LINK_NOTICE } from "./texts";
 
 const NOTICE_GAP_MS = 60_000;
@@ -60,11 +63,12 @@ export interface HygieneDeps {
   directory: Directory;
   notify: Notify;
   limit: AnswerLimit;
+  onScam: OnScam;
   clock: Clock;
   log: Logger;
 }
 
-export function registerHygiene(bot: Composer<Context>, { groupId, hosts, directory, notify, limit, clock, log }: HygieneDeps): void {
+export function registerHygiene(bot: Composer<Context>, { groupId, hosts, directory, notify, limit, onScam, clock, log }: HygieneDeps): void {
   const flood = createFlood(clock);
   const noticed = new Map<number, number>();
   const unknownFields = new Set<string>();
@@ -125,6 +129,8 @@ export function registerHygiene(bot: Composer<Context>, { groupId, hosts, direct
       }
       return;
     }
+    // After the link rules: what they remove needs no second judgement.
+    if (message.from !== undefined && texts.some(([text]) => isScam(text))) return onScam(message.from, message.message_id);
     if (flooding === "ok") await next();
   });
 }
