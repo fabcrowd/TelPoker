@@ -17,9 +17,9 @@ Each form comes in three colorings: `brass-on-ink` (the first choice: the header
 
 - **Clear space:** at least a quarter of the mark's height on every side. The app icons keep it inside their own square: the mark is drawn at 76% of it (`ICON_SCALE` in `web/scripts/og-image.mjs`).
 - **Minimum size:** mark 16 px (use `web/public/favicon.svg` there, which has its own ink ground), horizontal lockup 20 px high, stacked lockup 56 px high.
-- **Round frames:** Telegram and some phones show a square picture in a circle. The Telegram photos are 640 px squares with the mark at 62% in the middle: light ink on dark for the group, dark ink on `--brass-500` for the help bot and dark ink on light for the admins' group, so the three differ in a chat list. The bot's photo is set with BotFather's `/setuserpic`.
+- **Round frames:** Telegram and some phones show a square picture in a circle. The Telegram photos are 640 px squares with the mark at 62% in the middle: `#f2f5f7` on `#0b0f12` for the group, `#0b0f12` on `--brass-500` for the help bot and `#0b0f12` on `#f2f5f7` for the admins' group, so the three differ in a chat list. The bot's photo is set with BotFather's `/setuserpic`.
 - **Wordmark:** one word, "TelcoinPoker", in one color. Archivo at 116% width, "Telcoin" at weight 560 and "Poker" at 820, letter-spacing -0.012em. In the lockup files it is drawn as outlines.
-- **Felt print:** on the felt of a table, and only there, the horizontal lockup is printed faint: the light coloring at 7% opacity, 30 px high in the table's own pixels, and larger on a table drawn small, so that it is never under 20 px on screen. Fading is not a fourth coloring: the ink stays `--text`.
+- **Felt print:** on the felt of a table, and only there, the horizontal lockup is printed faint: one ink at 7% opacity, 30 px high in the table's own pixels, and larger on a table drawn small, so that it is never under 20 px on screen. The page draws this print in the table's text color, `--text` (`#f3ead7`); the `one-color-light` logo files keep their own ink, `#f2f5f7`. Fading is not another coloring.
 - **Without the font:** a page that does not serve Archivo draws the outlined lockup file, never the name in another typeface. The operator's dashboard at `/admin` does this.
 
 In the web app use the components in `web/src/app/BrandMark.tsx`: `<BrandMark size={28} />` and `<BrandLockup form="horizontal" | "stacked" size={28} />`, where `size` is the height of the mark. The wordmark there is real text.
@@ -53,14 +53,14 @@ Use it for everything that stands on the wood. Never use it for the page ground,
 | `--ink-800` | `#0d3239` | Panels, cards, menus, dialogs, the table's control block |
 | `--ink-750` | `#0f3a42` | A marked or hovered row |
 | `--ink-700` | `#103e46` | Secondary buttons |
-| `--ink-600` | `#12454d` | A hovered button, tags and tracks |
-| `--line` | `#1f5a62` | Dividers inside felt. Never the border of a control |
-| `--felt-line` | `#5f9ea4` | Borders of controls that stand in the table's control block, and of portraits. Never a fill or text |
+| `--ink-600` | `#12454d` | A hovered button, a chosen segment or tab, tags and tracks |
+| `--line` | `#1f5a62` | Dividers and the edges of wells, lists and keys, on felt and on the ground. Never the border of a control |
+| `--felt-line` | `#5f9ea4` | Edges of form fields, checkboxes, switches, slider tracks and choices, of buttons with no fill of their own, of controls in the table's control block, and of portraits. At least 3:1 on felt. Never a fill or text |
 | `--felt-mid` | `#17636c` | The playing felt, with `--felt-hi` and `--felt-lo`. A player may pick another table felt |
 
 ### Brass rim
 
-`--brass-700`, `#8f6a26`, reached as `--line-strong`: the thin border of panels and controls. Never text and never a fill.
+`--brass-700`, `#8f6a26`, reached as `--line-strong`: the thin border of panels, tags and buttons that also have a fill of their own. It is under 3:1 on felt, so it is never the only edge of a field, box, switch or track. Never text and never a fill.
 
 ### Bright brass
 
@@ -80,7 +80,7 @@ Never a large background.
 
 | Token | Hex | Job |
 |---|---|---|
-| `--tel-400` | `#4cc2ff` | Chain links, links in text, and Call (in its deeper blue, `--tel-600`) |
+| `--tel-400` | `#4cc2ff` | Chain links, links in text, a switched-on or chosen control, and Call (in its deeper blue, `--tel-600`) |
 | `--amber-400` | `#f2c14e` | The testnet note, warnings, waiting. Never a button |
 | `--mint-400` | `#5bd6a0` | A win, a finished step |
 | `--coral-400` | `#ff7a6b` | A loss, an error |
@@ -91,12 +91,12 @@ Outside the table, the bright brass has five jobs and no other:
 
 - **The logo:** the mark, its body `--brass-500`, its lid and stem `--brass-300`. The name beside it stays `--text`, and the print on the felt stays one ink.
 
-- **The main action:** the one filled brass button of a screen. Every other button is quiet (felt `--ink-700` with a brass-rim `--line-strong` edge): the header's "Sign in", a row's "Sit", "Quick seat", the chat's "Send". The landing section has one brass action, "Take a seat", and two quiet ones. Signed out, the lobby's "Open table" further down `/` is brass too, below the first screen.
+- **The main action:** the one filled brass button of a screen. No other button is filled with brass. A secondary button is quiet, felt `--ink-700` with a brass-rim `--line-strong` edge: the header's "Sign in", a row's "Sit", "Quick seat", the chat's "Send". A button with no fill of its own, such as a row's "Watch", takes a `--felt-line` edge. The landing section has one brass action, "Take a seat", and two quiet ones. Signed out, the lobby's "Open table" further down `/` is brass too, below the first screen.
 - **The current page or item:** the inlay (`--inlay`, 2 px, `--brass-500`) under a header link, beside a menu item, under an entry of a contents list, beside the chosen row of the lobby's table list. The words stay `--text`.
 - **The focus ring:** `--brass-300`, on every control.
 - **A drawing of the table or the lamp:** the landing scene, the lamp of the error pages, the rail of the account head, the small table of the lobby's preview.
 
-Text, icons and row tints are never brass, and the only brass border apart from those jobs is the rim. A caution or the testnet note is `--amber-400`, a finished step `--mint-400`, a link `--tel-400`, and a highlight that needs no color is `--text` on `--ink-750`. Two checks hold the site to this: `web/src/brandRoles.test.ts` reads every style file outside the table, and `web/e2e/brand.spec.ts` counts the brass buttons of each page in a browser. `web/src/app/contrast.test.ts` holds the colors to their values and their contrast. The table itself follows `docs/UI-DESIGN.md` 3.1, where brass is also the pot, the bet and the seat whose turn it is.
+Text, icons and row tints are never brass, and the only brass border apart from those jobs is the rim. A caution or the testnet note is `--amber-400`, a finished step `--mint-400`, a link `--tel-400`, and a highlight that needs no color is `--text` on `--ink-750`. Two checks hold the site to this: `web/src/brandRoles.test.ts` reads every style file outside the table, and `web/e2e/brand.spec.ts` counts the brass buttons of each page in a browser. `web/src/app/contrast.test.ts` holds the colors to their values, and text, focus rings and the edges of controls to their contrast. The table itself follows `docs/UI-DESIGN.md` 3.1, where brass is also the pot, the bet and the seat whose turn it is.
 
 ## Type
 

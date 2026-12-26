@@ -26,7 +26,7 @@
 .composer { display: flex; flex-direction: column; gap: 6px; }
 .line { display: flex; gap: 8px; }
 /* 16 px: iPhones zoom the page into a field with smaller text. */
-.input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--ink-850); color: var(--text); font: inherit; font-size: 16px; }
+.input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--felt-line); border-radius: var(--r-m); background: var(--ink-850); color: var(--text); font: inherit; font-size: 16px; }
 .input::placeholder { color: var(--text-3); }
 .send { flex: none; min-height: 44px; padding: 0 18px; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--ink-700); color: var(--text); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; }
 .send:hover { background: var(--ink-600); }

@@ -68,6 +68,14 @@ const RIM = "app/globals.css | :root | --line-strong: var(--brass-700)";
 /** An outline that draws something: not `none` or `0`, and not only an offset or a width. */
 const RING = /^outline(?:-color)?\s*:\s*(?!(?:none|0)\s*(?:!|$))/;
 
+/** A use of the rim, with or without a fallback color. */
+const RIM_USE = /var\(\s*--line-strong(?![\w-])/g;
+/** What an edge is in an inline style or an SVG attribute, up to the value that follows it. */
+const EDGE_IN_CODE = /\b(?:border[A-Za-z]*|outline[A-Za-z]*|boxShadow|stroke)\s*[:=]\s*\{?[^;,{}]*$/;
+const rimInCss = (declaration: string): boolean => declaration.search(RIM_USE) >= 0 && !/^(border|outline|box-shadow)/.test(declaration);
+const rimInCode = (source: string): string[] =>
+  source.split("\n").filter((line) => [...line.matchAll(RIM_USE)].some((use) => !EDGE_IN_CODE.test(line.slice(0, use.index))));
+
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
@@ -148,10 +156,27 @@ describe("brass keeps to its five roles", () => {
   });
 
   it("draws the rim only as an edge, never as text or a fill", () => {
-    const uses = cssAll.filter((use) => use.declaration.includes("var(--line-strong)"));
+    const uses = cssAll.filter((use) => use.declaration.search(RIM_USE) >= 0);
     // A scan that finds no rim would guard nothing.
     expect(uses.length).toBeGreaterThan(0);
-    expect(uses.filter((use) => !/^(border|outline|box-shadow)/.test(use.declaration)).map((use) => `${use.file} | ${use.selector} | ${use.declaration}`)).toEqual([]);
+    expect(uses.filter((use) => rimInCss(use.declaration)).map((use) => `${use.file} | ${use.selector} | ${use.declaration}`)).toEqual([]);
+  });
+
+  // Every code file, the table and the drawings too: an inline style is out of reach of the scan of the style files.
+  it("draws the rim only as an edge in code too", () => {
+    const misused = sources(SRC)
+      .filter((path) => !path.endsWith(".css"))
+      .flatMap((path) => rimInCode(read(path)).map((line) => `${relative(SRC, path).replaceAll("\\", "/")} | ${line.trim()}`));
+    expect(misused).toEqual([]);
+  });
+
+  it("sees the rim with a fallback color, and in an inline style", () => {
+    expect(rimInCss("color: var(--line-strong, #8f6a26)")).toBe(true);
+    expect(rimInCss("border-color: var(--line-strong, #8f6a26)")).toBe(false);
+    expect(rimInCode('<p style={{ color: "var(--line-strong)" }}>')).toHaveLength(1);
+    expect(rimInCode('<p style={{ background: "var(--line-strong, #8f6a26)" }}>')).toHaveLength(1);
+    expect(rimInCode('<p style={{ borderColor: "var(--line-strong)" }}>')).toEqual([]);
+    expect(rimInCode('<path stroke={lit ? "var(--brass-600)" : "var(--line-strong)"} />')).toEqual([]);
   });
 
   it("is used in no code outside the logo and the listed drawings", () => {

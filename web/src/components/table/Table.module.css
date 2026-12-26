@@ -506,7 +506,7 @@
   /* The waiting player's queue fills the room under the hand's name. */
   .actionHint:has(> .preRow) { align-content: stretch; align-items: stretch; }
   .actionHint > .preRow { align-self: stretch; align-items: stretch; grid-auto-rows: minmax(44px, 1fr); }
-  .corner { position: absolute; top: 2px; z-index: 5; width: 48px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--ink-800); color: var(--text); font-size: 11px; font-weight: 700; line-height: 13px; cursor: pointer; }
+  .corner { position: absolute; top: 2px; z-index: 5; width: 48px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; border: 1px solid var(--felt-line); border-radius: var(--r-m); background: var(--ink-800); color: var(--text); font-size: 11px; font-weight: 700; line-height: 13px; cursor: pointer; }
   .cornerLeft { left: 4px; }
   .cornerRight { right: 4px; }
   .actionArea[data-seated] .clockBar { left: 12px; right: 12px; top: 3px; width: auto; height: 4px; border-radius: 2px; }

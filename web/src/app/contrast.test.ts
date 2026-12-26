@@ -12,6 +12,11 @@ const sheets = {
   stats: read("src/components/StatsGrid.module.css"),
   lobby: read("src/components/lobby/Lobby.module.css"),
   leaderboard: read("src/components/leaderboard/Leaderboard.module.css"),
+  lamplight: read("src/app/table/lamplight.css"),
+  table: read("src/components/table/Table.module.css"),
+  term: read("src/components/table/Term.module.css"),
+  chat: read("src/components/chat/Chat.module.css"),
+  portrait: read("src/components/account/PortraitEditor.module.css"),
 };
 
 /** The value of one property in the rule that starts a line with exactly this selector. */
@@ -43,6 +48,7 @@ function contrast(a: string, b: string): number {
 const PAGE_SURFACES = ["var(--ink-900)", "var(--ink-850)", "var(--ink-800)", "var(--ink-950)", "var(--wood-800)"];
 const TEXT_MIN = 4.5;
 const RING_MIN = 3;
+const BOUNDARY_MIN = 3;
 
 /** "Felt and wood" (docs/design/brand/README.md, "Color"): wood is the ground, felt the panels and controls, cream the text. */
 const PALETTE = {
@@ -106,6 +112,47 @@ describe("contrast on the dark site", () => {
     ["leaderboard", ".table .more", "leaderboard", ".row[data-you] > *, .row[data-you]:hover > *"],
   ] as const)("%s %s is readable on %s %s", (sheet, selector, behindSheet, behind) => {
     expect(contrast(declared(sheets[sheet], selector, "color"), declared(sheets[behindSheet], behind, "background"))).toBeGreaterThanOrEqual(TEXT_MIN);
+  });
+
+  /** The edge a control draws, from whichever property draws it, with a token that names another followed to its color. */
+  function edge(sheet: string, selector: string): string {
+    for (const property of ["border-color", "border", "box-shadow"]) {
+      let value: string;
+      try {
+        value = declared(sheet, selector, property);
+      } catch {
+        continue;
+      }
+      let color = /var\(--[a-z0-9-]+\)|#[0-9a-f]{6}/.exec(value)?.[0];
+      const alias = (name: string): string | undefined => new RegExp(`\\n  ${name}: (var\\(--[a-z0-9-]+\\));`).exec(globals)?.[1];
+      const token = /^var\((--[a-z0-9-]+)\)$/.exec(color ?? "")?.[1];
+      color = (token && alias(token)) || color;
+      if (color) return color;
+    }
+    throw new Error(`${selector} draws no edge`);
+  }
+
+  // Controls whose edge is all that sets them apart from the surface they stand on (WCAG 1.4.11).
+  it.each([
+    ["globals", ".input, .select", "globals", ".card"],
+    ["lamplight", ".tp-input", "lamplight", ".tp-panel"],
+    ["lamplight", ".tp-toggle", "lamplight", ".tp-panel"],
+    ["lamplight", ".tp-seg", "lamplight", ".tp-panel"],
+    ["lamplight", ".tp-preact .box", "lamplight", ".tp-preact"],
+    ["lamplight", ".tp-slider .trk", "table", ".actionArea"],
+    ["lamplight", ".tp-btn.quiet", "lamplight", ".tp-panel"],
+    ["lamplight", ".tp-btn.quiet", "lamplight", ".tp-panel-raised"],
+    ["chat", ".input", "chat", ".dock"],
+    ["lobby", ".search input", "lobby", ".panel"],
+    ["lobby", ".track", "lobby", ".panel"],
+    ["lobby", ".choice span", "lobby", ".panel"],
+    ["lobby", ".action .btn.watch", "lobby", ".panel"],
+    ["lobby", ".action .btn.watch", "lobby", '.row[data-selected="true"]'],
+    ["portrait", ".face", "globals", ".card"],
+    ["term", ".help", "lamplight", ".tp-panel"],
+    ["table", "  .corner", "table", ".actionArea"],
+  ] as const)("%s %s has an edge of at least 3:1 on %s %s", (sheet, selector, behindSheet, behind) => {
+    expect(contrast(edge(sheets[sheet], selector), declared(sheets[behindSheet], behind, "background"))).toBeGreaterThanOrEqual(BOUNDARY_MIN);
   });
 
   it("draws a focus ring of at least 3:1 on every surface a control stands on", () => {
