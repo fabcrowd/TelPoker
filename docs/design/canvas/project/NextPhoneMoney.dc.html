@@ -22,7 +22,10 @@ a{color:#4cc2ff}a:hover{color:#8fd6ff}
 
 <header style="height: 48px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; background: #0f1518">
 <a href="NextPhoneMoney.dc.html" class="tp-brand" style="min-height: 44px; font-size: 17px; gap: 8px"><svg viewBox="4 4 56 56" width="28" height="28" aria-hidden="true" focusable="false" style="width: 28px; height: 28px"><path fill="var(--brass-500)" d="M12.26 20.94C9.71 23.81 8 27.18 8 31.5C8 39 12 47 19.5 47C23.9 47 29.4 43.5 32 37.5C34.6 43.5 40.1 47 44.5 47C52 47 56 39 56 31.5C56 27.18 54.29 23.81 51.74 20.94L32 32Z"/><path fill="var(--brass-300)" d="M32 4C28.28 9.89 19.96 13.66 14.16 19.01L32 29L49.84 19.01C44.04 13.66 35.72 9.89 32 4ZM30.7 45.6L33.3 45.6L44 60L20 60Z"/></svg>TelcoinPoker</a>
+<div style="display: flex; align-items: center; gap: 10px">
 <div style="display: flex; flex-direction: column; align-items: flex-end"><span class="t-micro" style="font-size: 11px">Lobby balance</span><span class="tp-balance" style="font-size: 18px; line-height: 1.15">4,200<span class="unit" style="font-size: 11px">CHIPS</span></span></div>
+<a href="NextPhoneLimits.dc.html" style="display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 44px; min-height: 44px; color: var(--text-2); font-size: 11px; font-weight: 650; text-decoration: none"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 5 6v5c0 4.5 3 8.3 7 10 4-1.7 7-5.500 7-10V6z"/></svg>Limits</a>
+</div>
 </header>
 
 <nav aria-label="Account" style="height: 46px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 4px; padding: 0 8px; background: #0f1518; border-bottom: 1px solid #2a363d; overflow-x: auto">
@@ -33,9 +36,9 @@ a{color:#4cc2ff}a:hover{color:#8fd6ff}
 <a href="Settings.dc.html" style="display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 11px; border-radius: 10px; border: 1px solid #2a363d; color: #b9c5cc; font-size: 13px; font-weight: 650; text-decoration: none; white-space: nowrap">Settings</a>
 </nav>
 
-<main style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 5px; padding: 6px 12px 0; background: radial-gradient(ellipse 120% 50% at 50% 0%, #18232a 0%, #0b0f12 70%)">
+<main style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 3px; padding: 3px 12px 0; background: radial-gradient(ellipse 120% 50% at 50% 0%, #18232a 0%, #0b0f12 70%)">
 
-<section class="tp-panel" aria-label="Balances" style="flex: none; padding: 6px 10px">
+<section class="tp-panel" aria-label="Balances" style="flex: none; padding: 3px 10px">
 <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
 <div><div style="font-size: 11px; font-weight: 650; color: #b9c5cc">In your wallet</div><div class="tp-balance" style="font-size: 22px; line-height: 1.2">12,650</div></div>
 <div><div style="font-size: 11px; font-weight: 650; color: #b9c5cc">Lobby balance</div><div class="tp-balance" style="font-size: 22px; line-height: 1.2">4,200</div></div>
@@ -48,8 +51,9 @@ a{color:#4cc2ff}a:hover{color:#8fd6ff}
 <button type="button" class="tp-btn" aria-expanded="false" style="padding: 0 6px; font-size: 14px">Add to lobby balance</button>
 <button type="button" class="tp-btn" aria-expanded="true" aria-controls="wd-form" style="padding: 0 6px; font-size: 14px; background: #232e35; border-color: #b9c5cc">Withdraw to wallet</button>
 </div>
+<p class="c-2" style="flex: none; font-size: 11px; line-height: 1.3; text-align: center">Adiri test network only. Your wallet is asked to switch if needed.</p>
 
-<form id="wd-form" class="tp-panel" aria-label="Withdraw to wallet" style="flex: none; margin: 0; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px">
+<form id="wd-form" class="tp-panel" aria-label="Withdraw to wallet" style="flex: none; margin: 0; padding: 5px 10px; display: flex; flex-direction: column; gap: 4px">
 <div style="display: flex; align-items: center; gap: 8px">
 <label for="wd-amount" style="font-size: 13px; font-weight: 650; color: #b9c5cc">Chips</label>
 <input id="wd-amount" class="tp-input" type="text" inputmode="numeric" value="1,200" style="flex: 1; min-width: 0; font-size: 18px; font-weight: 700">
