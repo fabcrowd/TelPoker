@@ -2,9 +2,9 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-l);
-  background: var(--ink-850);
+  background: var(--ink-800);
 }
 /* One end of an oval table, far larger than the panel: only its right-hand rail shows. */
 .table {

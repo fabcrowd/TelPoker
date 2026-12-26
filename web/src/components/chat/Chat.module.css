@@ -26,7 +26,7 @@
 .composer { display: flex; flex-direction: column; gap: 6px; }
 .line { display: flex; gap: 8px; }
 /* 16 px: iPhones zoom the page into a field with smaller text. */
-.input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--ink-850); color: var(--text); font: inherit; font-size: 16px; }
+.input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid var(--felt-line); border-radius: var(--r-m); background: var(--ink-850); color: var(--text); font: inherit; font-size: 16px; }
 .input::placeholder { color: var(--text-3); }
 .send { flex: none; min-height: 44px; padding: 0 18px; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--ink-700); color: var(--text); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; }
 .send:hover { background: var(--ink-600); }
@@ -51,7 +51,7 @@
 }
 
 /* ---------- The badge: red, round, white count ---------- */
-.badge { position: absolute; top: -9px; left: calc(100% - 7px); z-index: 1; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #d92d20; box-shadow: 0 0 0 2px var(--ink-850); color: #fff; font-size: 11px; line-height: 18px; font-weight: 750; font-variant-numeric: tabular-nums; text-align: center; animation: chat-pop 260ms ease-out; }
+.badge { position: absolute; top: -9px; left: calc(100% - 7px); z-index: 1; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #d92d20; box-shadow: 0 0 0 2px var(--wood-800); color: #fff; font-size: 11px; line-height: 18px; font-weight: 750; font-variant-numeric: tabular-nums; text-align: center; animation: chat-pop 260ms ease-out; }
 @keyframes chat-pop { from { transform: scale(0.4); } 60% { transform: scale(1.18); } to { transform: none; } }
 
 /* ---------- One line with the newest message ---------- */
@@ -63,7 +63,7 @@
 .glanceLine b, .feltLine b { font-weight: 700; color: var(--text); }
 
 /* The phone table: between the bar and the felt, away from the action buttons. The press area reaches 44 px over the felt's empty top edge. */
-.ticker { position: relative; z-index: 3; background: var(--ink-850); border-bottom: 1px solid var(--line); }
+.ticker { position: relative; z-index: 3; background: var(--wood-800); border-bottom: 1px solid var(--wood-600); }
 .ticker .glance { height: 28px; }
 .ticker .glance::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 44px; }
 .ticker .badge { top: -5px; }

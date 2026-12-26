@@ -11,6 +11,7 @@
   width: 100vw;
   overflow: hidden;
   background: var(--ink-900);
+  background-image: var(--grain);
 }
 /* The first row holds the vote bar and, on the narrow stage, the newest chat message; it is empty without them. The stage scales to what is left. */
 /* The column is named so that a no-wrap line, such as a long chat message, is cut instead of widening everything under it. */
@@ -23,8 +24,11 @@
 .notes .howLink { font-size: 12px; color: var(--text-2); }
 /* A term's own word wins over the link's press area, which reaches up into the fee row on an upright phone; elsewhere the link keeps it. */
 .metaHead [data-term]::before { content: ""; position: absolute; inset: 0; z-index: 2; }
-.topBar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 56px; padding: 5px 20px; background: var(--ink-850); border-bottom: 1px solid var(--line); }
+.topBar { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 56px; padding: 5px 20px; background: var(--wood-800); border-bottom: 1px solid var(--wood-600); }
 .topBar .backLink { flex: none; width: 36px; height: 36px; }
+/* The bar is wood, and its buttons are felt with the brass rim. */
+.topBar :global(.tp-btn.quiet) { background: var(--ink-700); border-color: var(--line-strong); color: var(--text); }
+.topBar :global(.tp-btn.quiet:hover) { background: var(--ink-600); }
 .topTitle { min-width: 0; flex: 1; }
 .titleLine { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .notes { flex: 0 1 auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
@@ -45,7 +49,7 @@
 .stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .pos { position: absolute; translate: -50% -50%; }
 .roomDim { position: absolute; inset: -400px; opacity: 0; pointer-events: none; transition: opacity 300ms var(--ease-out);
-  background: radial-gradient(ellipse 520px 300px at 50% calc(50% - 20px), rgba(5, 8, 10, 0) 0 40%, rgba(5, 8, 10, 0.7) 100%); }
+  background: radial-gradient(ellipse 520px 300px at 50% calc(50% - 20px), rgba(16, 11, 9, 0) 0 40%, rgba(16, 11, 9, 0.7) 100%); }
 .roomDim.on { opacity: 1; }
 /* All-in: the lamp narrows to the board while the room dims (UI-DESIGN 5.8). */
 .roomDim::after { content: ""; position: absolute; left: 50%; top: calc(50% - 20px); width: 620px; height: 260px; margin: -130px 0 0 -310px; opacity: 0; transform: scale(1.7); transition: transform 300ms var(--ease-in-out), opacity 300ms var(--ease-in-out);
@@ -136,13 +140,13 @@
 .prompt { position: absolute; left: 16px; bottom: 16px; z-index: 21; width: 320px; max-width: calc(100% - 32px); padding: 14px; display: flex; flex-direction: column; gap: 8px; }
 .keyPrompt { left: 50%; bottom: 50%; translate: -50% 50%; width: 380px; max-height: calc(100% - 16px); overflow-y: auto; }
 /* No live connection: the felt dims under a card, below the notices and prompts. The short delay keeps a quick reconnect from flashing it. */
-.connectionCover { position: absolute; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding: 72px 16px 0; background: rgba(5, 8, 10, 0.6); pointer-events: none; animation: tp-cover 200ms linear 400ms both; }
+.connectionCover { position: absolute; inset: 0; z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding: 72px 16px 0; background: rgba(16, 11, 9, 0.6); pointer-events: none; animation: tp-cover 200ms linear 400ms both; }
 .connectionCard { max-width: 380px; padding: 14px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; pointer-events: auto; }
 .connectionCard p { margin: 0; }
 @keyframes tp-cover { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------- Action area ---------- */
-.actionArea { position: relative; min-height: 176px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); justify-content: center; align-items: stretch; padding: 0 24px; background: var(--ink-850); border-top: 1px solid var(--line); }
+.actionArea { position: relative; min-height: 176px; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); justify-content: center; align-items: stretch; padding: 0 24px; background: var(--ink-800); border-top: 1px solid var(--line-strong); }
 .clockBar { position: absolute; left: 0; top: -1px; height: 3px; width: 100%; background: var(--brass-500); transform-origin: left; transform: scaleX(0); }
 /* One run of the whole clock, started in the past by the time already used (turnClock.ts), as the ring's .tp-drain. Without motion the seconds in words are the clock. */
 .clockBar.running { animation: tp-clock-bar var(--turn-ms) linear var(--turn-at) both; }
@@ -187,7 +191,7 @@
 /* While the page loads: the top bar's strip and the felt's outline. */
 .loading { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; }
 .loadingPage { grid-column: 1 / -1; grid-row: 1 / -1; grid-template-rows: 56px minmax(0, 1fr); }
-.loadingBar { background: var(--ink-850); border-bottom: 1px solid var(--line); }
+.loadingBar { background: var(--wood-800); border-bottom: 1px solid var(--wood-600); }
 .loadingRoom { display: flex; align-items: center; justify-content: center; min-height: 0; padding: 24px; }
 .loadingFelt { width: min(100%, 860px); aspect-ratio: 2 / 1; max-height: 100%; border-radius: 999px; border: 1px solid var(--line-strong); }
 
@@ -221,8 +225,10 @@
 .foldLink { display: inline-flex; align-items: center; min-height: 44px; }
 
 /* ---------- Drawer and its sections ---------- */
-.drawer { width: 380px; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--ink-800); border-left: 1px solid var(--line); outline: none; }
+.drawer { width: 380px; min-height: 0; overflow: hidden; display: flex; flex-direction: column; background: var(--ink-800); border-left: 1px solid var(--line-strong); outline: none; }
 .drawerClosed { display: none; }
+/* An icon button has no words, and on felt the brass rim is too faint to be its only edge. */
+.drawer :global(.tp-iconbtn) { border-color: var(--felt-line); }
 .drawerHead { flex: none; padding: 0 14px; border-bottom: 1px solid var(--line); }
 .drawerStatus { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-top: 8px; }
 .drawerTabs { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -259,7 +265,7 @@
 .receiptTable { width: 100%; font-size: 13px; border-collapse: collapse; }
 .receiptTable th { text-align: left; font-size: 12px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; padding: 4px 6px; }
 .receiptTable td { padding: 6px; border-top: 1px solid var(--line); vertical-align: middle; }
-.backdrop { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; background: rgba(7, 9, 11, 0.7); }
+.backdrop { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; background: rgba(16, 11, 9, 0.7); }
 .sheet { width: min(100%, 460px); padding: 16px 18px calc(16px + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; display: flex; flex-direction: column; gap: 10px; }
 .quick { display: flex; gap: 8px; }
 
@@ -318,9 +324,9 @@
 .countLow { border-color: var(--coral-400); color: var(--coral-400); }
 
 /* My turn: the whole band lights up, so it cannot be missed. */
-.actionArea[data-my-turn="true"] { border-top: 2px solid var(--brass-400); background: linear-gradient(180deg, rgba(233, 180, 76, 0.14), var(--ink-850) 60%); box-shadow: 0 -8px 28px rgba(233, 180, 76, 0.22); }
+.actionArea[data-my-turn="true"] { border-top: 2px solid var(--brass-400); background: linear-gradient(180deg, rgba(233, 180, 76, 0.14), var(--ink-800) 60%); box-shadow: 0 -8px 28px rgba(233, 180, 76, 0.22); }
 
-.resultLines { translate: -50% 0; display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: max-content; padding: 4px 12px; border-radius: var(--r-m); background: rgba(11, 15, 18, 0.82); font-weight: 700; font-size: max(13px, min(15px, calc(12px / var(--fit, 1)))); line-height: 18px; color: var(--text); z-index: 4; box-sizing: border-box; }
+.resultLines { translate: -50% 0; display: flex; flex-direction: column; align-items: stretch; gap: 2px; width: max-content; padding: 4px 12px; border-radius: var(--r-m); background: color-mix(in srgb, var(--ink-850) 82%, transparent); font-weight: 700; font-size: max(13px, min(15px, calc(12px / var(--fit, 1)))); line-height: 18px; color: var(--text); z-index: 4; box-sizing: border-box; }
 :global(.tp-stage.portrait) .resultLines { padding: 4px 8px; }
 .resultRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 18px; }
 .moreLines { margin-left: auto; font-weight: 600; color: var(--text-3); white-space: nowrap; }
@@ -396,7 +402,7 @@
 .compactLines > li { height: 19px; line-height: 19px; font-size: 15px; margin: 0 -4px; padding: 0 4px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .compactLines > li[data-newest] { background: rgba(233, 180, 76, 0.16); color: var(--brass-300); }
 .compactLines > .compactStreet { display: flex; align-items: center; gap: 8px; height: 18px; line-height: 18px; font-size: max(11px, min(14px, calc(12px / var(--fit, 1)))); font-weight: 750; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); }
-.compactStreet::after { content: ""; flex: 1; height: 1px; background: var(--line-strong); }
+.compactStreet::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 /* One row, so the enlarged words fit the plate's height (SEAT_BOX.heroH in lib/table/layout.ts). */
 .heroTurn { display: flex; width: fit-content; align-items: baseline; gap: 8px; padding: 2px 8px; border-radius: var(--r-s); border: 1px solid var(--brass-400); color: var(--brass-300); font-size: max(11px, min(14px, calc(12px / var(--fit, 1)))); font-weight: 800; letter-spacing: 0.06em; line-height: 1.2; white-space: nowrap; }
 .heroTurn time { font-size: 15px; font-variant-numeric: tabular-nums; color: var(--text); }
@@ -496,13 +502,13 @@
   .topBar .topRight > :global(.tp-btn) { min-height: 44px; padding: 0 8px; }
   .topBar .topRight > .cashierBtn { flex-direction: column; gap: 0; line-height: 15px; }
   .barLobby { font-size: 11px; font-weight: 700; line-height: 13px; color: var(--text-3); }
-  .netStrip { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 8px; background: var(--ink-850); border-bottom: 1px solid var(--line); font-size: 12px; line-height: 15px; color: var(--text-2); }
+  .netStrip { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 8px; background: var(--wood-800); border-bottom: 1px solid var(--wood-600); font-size: 12px; line-height: 15px; color: var(--text-2); }
   .netStrip > :global(.tp-btn) { flex: none; min-height: 44px; }
   .drawerHow { min-height: 44px; }
   /* The waiting player's queue fills the room under the hand's name. */
   .actionHint:has(> .preRow) { align-content: stretch; align-items: stretch; }
   .actionHint > .preRow { align-self: stretch; align-items: stretch; grid-auto-rows: minmax(44px, 1fr); }
-  .corner { position: absolute; top: 2px; z-index: 5; width: 48px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; border: 1px solid var(--line); border-radius: var(--r-m); background: rgba(18, 25, 30, 0.9); color: var(--text); font-size: 11px; font-weight: 700; line-height: 13px; cursor: pointer; }
+  .corner { position: absolute; top: 2px; z-index: 5; width: 48px; height: 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 0; border: 1px solid var(--felt-line); border-radius: var(--r-m); background: var(--ink-800); color: var(--text); font-size: 11px; font-weight: 700; line-height: 13px; cursor: pointer; }
   .cornerLeft { left: 4px; }
   .cornerRight { right: 4px; }
   .actionArea[data-seated] .clockBar { left: 12px; right: 12px; top: 3px; width: auto; height: 4px; border-radius: 2px; }
@@ -538,7 +544,7 @@
   /* The vote bar stays over the felt: across the screen it would take its height from the buttons. */
   .mainHead { grid-column: 1; }
   .roomWrap { grid-column: 1; grid-row: 2; }
-  .actionArea, .actionArea:not([data-seated]) { grid-column: 2; grid-row: 1 / -1; min-height: 0; overflow-y: auto; padding: 0 8px env(safe-area-inset-bottom); border-top: 0; border-left: 1px solid var(--line); }
+  .actionArea, .actionArea:not([data-seated]) { grid-column: 2; grid-row: 1 / -1; min-height: 0; overflow-y: auto; padding: 0 8px env(safe-area-inset-bottom); border-top: 0; border-left: 1px solid var(--line-strong); }
   .actionArea[data-my-turn="true"] { border-left: 2px solid var(--brass-400); }
   .actionArea:not([data-seated]) .actionMain { justify-content: center; }
   .actionArea:not([data-seated]) .actionHint { flex: none; }

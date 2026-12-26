@@ -23,7 +23,7 @@
 .link:hover { color: var(--tel-300); }
 
 /* ---------- Page ---------- */
-.panel { background: var(--ink-800); border: 1px solid var(--line); border-radius: var(--r-l); }
+.panel { background: var(--ink-800); border: 1px solid var(--line-strong); border-radius: var(--r-l); }
 .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
 .top .sub { margin-top: 6px; max-width: 62ch; }
 .topSide { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; }
@@ -49,7 +49,7 @@
 .filters { display: flex; align-items: flex-end; gap: 12px 20px; flex-wrap: wrap; }
 .switch { position: relative; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--text-2); cursor: pointer; }
 .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.track { flex: none; position: relative; width: 44px; height: 26px; border-radius: 13px; border: 1px solid var(--line-strong); background: var(--ink-600); }
+.track { flex: none; position: relative; width: 44px; height: 26px; border-radius: 13px; border: 1px solid var(--felt-line); background: var(--ink-600); }
 .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-2); }
 .switch input:checked + .track { background: var(--tel-600); border-color: var(--tel-400); }
 .switch input:checked + .track::after { left: 20px; background: var(--text); }
@@ -58,11 +58,11 @@
 .kinds { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 .choice { position: relative; display: inline-flex; min-width: 44px; min-height: 44px; }
 .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.choice span { display: inline-flex; align-items: center; padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--line-strong); font-size: 14px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
+.choice span { display: inline-flex; align-items: center; padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--felt-line); font-size: 14px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
 .choice input:checked + span { background: var(--tel-700); border-color: var(--tel-400); color: var(--text); }
 .choice input:focus-visible + span { outline: 2px solid var(--brass-300); outline-offset: 2px; }
 .search { display: flex; flex-direction: column; gap: 4px; flex: 0 1 320px; }
-.search input { width: 100%; min-height: 44px; padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--line-strong); background: var(--ink-850); color: var(--text); font: inherit; font-size: 16px; }
+.search input { width: 100%; min-height: 44px; padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--felt-line); background: var(--ink-850); color: var(--text); font: inherit; font-size: 16px; }
 .search input::placeholder { color: var(--text-3); }
 
 /* ---------- The list: one grid, so the heads and every row share their columns ---------- */
@@ -86,13 +86,13 @@
 /* The heads are hidden from screen readers; each value keeps its own label for them. */
 .cellLabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .marks { display: inline-flex; gap: 3px; margin-right: 8px; vertical-align: 1px; }
-.marks i { width: 7px; height: 9px; border-radius: 2px; border: 1px solid var(--line-strong); }
+.marks i { width: 7px; height: 9px; border-radius: 2px; border: 1px solid var(--felt-line); }
 .marks i[data-taken="true"] { background: var(--text-2); border-color: var(--text-2); }
 /* Watch stands under the row's own action: side by side the two do not fit the list at its narrowest. */
 .action { justify-self: end; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding: 9px 0; }
 .action .btn { min-width: 72px; }
 /* Watching takes no seat: a lighter button under the row's own. */
-.action .btn.watch { background: none; border-color: var(--line); color: var(--text-2); }
+.action .btn.watch { background: none; border-color: var(--felt-line); color: var(--text-2); }
 .action .btn.watch:hover { background: var(--ink-600); color: var(--text); }
 .off { font-size: 13px; font-weight: 600; color: var(--text-3); white-space: nowrap; }
 /* A full table with a bot seat: the words wrap above the button, so the column stays narrow. */
@@ -102,7 +102,7 @@
 /* ---------- The preview: a small felt under the lamp ---------- */
 .preview { display: flex; flex-direction: column; gap: 12px; padding: 16px; }
 .previewHead { display: flex; align-items: baseline; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; }
-.room { position: relative; height: 304px; border-radius: var(--r-l); background: radial-gradient(ellipse 75% 62% at 50% 42%, #1d2422, var(--ink-900) 78%); }
+.room { position: relative; height: 304px; border-radius: var(--r-l); background: radial-gradient(ellipse 75% 62% at 50% 42%, var(--wood-800), var(--ink-900) 78%); }
 .felt {
   position: absolute; inset: 17% 13%; border-radius: 999px; border: 6px solid var(--rail-mid);
   background: radial-gradient(ellipse 72% 62% at 50% 40%, var(--felt-hi) 0%, var(--felt-mid) 52%, var(--felt-lo) 100%);
@@ -167,7 +167,7 @@
   .dashReason { padding: 10px 2px 0; border-top: 0; }
   .rows { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
   .row, .row + .row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--ink-800);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; padding: 14px; border: 1px solid var(--line-strong); border-radius: var(--r-l); background: var(--ink-800);
     grid-template-areas: "name action" "seats action" "blinds buyin" "pot hands" "preview preview";
   }
   .row[data-selected="true"] { border-color: var(--line-strong); background: var(--ink-800); }

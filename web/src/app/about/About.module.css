@@ -4,7 +4,7 @@
 .facts {
   margin: 0;
   padding: 4px 24px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   border-radius: var(--r-l);
   background: var(--ink-800);
   color: var(--text);
@@ -41,7 +41,7 @@
   bottom: -1px;
   left: 5px;
   width: 1px;
-  background: var(--line-strong);
+  background: var(--line);
 }
 
 .aside { padding-top: 20px; border-top: 1px solid var(--line); }
