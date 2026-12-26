@@ -6,10 +6,10 @@ import { createProfile, freshName, signIn } from "./account";
 // this file sees what only a drawn page shows: how many brass buttons a screen has, and the computed ink, ring and type.
 const BRASS = "rgb(233, 180, 76)"; // --brass-500
 const BRASS_HOVER = "rgb(239, 194, 102)"; // --brass-400
-const QUIET = "rgb(26, 35, 41)"; // --ink-700
-const QUIET_HOVER = "rgb(35, 46, 53)"; // --ink-600
+const QUIET = "rgb(16, 62, 70)"; // --ink-700
+const QUIET_HOVER = "rgb(18, 69, 77)"; // --ink-600
 const RING = "rgb(246, 212, 138)"; // --brass-300
-const TEXT = "rgb(242, 245, 247)"; // --text
+const TEXT = "rgb(243, 234, 215)"; // --text
 const PAGES = ["/", "/login", "/leaderboard", "/learn", "/help", "/about", "/terms"];
 const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
@@ -63,6 +63,7 @@ async function snapActionsRow(page: Page, testInfo: TestInfo, row: Locator, file
   return path;
 }
 
+// The dark brass is the rim of panels and controls (--line-strong), so only the bright brass is counted below.
 test.describe("brass is one button a screen", () => {
   // The one filled brass button of each page, by its words. A page listed with none has no main action of its own.
   // The landing on / has one brass action and two quiet ones.

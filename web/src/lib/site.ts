@@ -9,7 +9,7 @@ export const PROJECT_URL = "https://github.com/fabcrowd/TelPoker";
 export const COMMUNITY_URL = "https://t.me/telcoinpoker";
 
 /** --ink-900 of globals.css, the page's ground: the browser's bar and the installed app take it. */
-export const GROUND_COLOR = "#0b0f12";
+export const GROUND_COLOR = "#18100c";
 
 /** Drawn by scripts/og-image.mjs, like the icons in public/icons/. */
 export const OG_IMAGE = { url: "/og.png", width: 1200, height: 630, alt: "TelcoinPoker: no-limit hold'em on the Adiri testnet. A brass lamp in the shape of a spade lights two cards on a poker table." };

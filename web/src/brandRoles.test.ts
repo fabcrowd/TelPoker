@@ -1,6 +1,7 @@
-// Brass is the one warm accent (docs/design/brand/README.md, "Color"). Outside the poker table it has five roles only:
-// the page's main action, the inlay that marks the current page or item, the focus ring, a drawing of a table or
-// the lamp, and the mark of the logo. A new use of brass fails here until it is listed with its role.
+// Brass is the one warm accent (docs/design/brand/README.md, "Color"). Outside the poker table bright brass has five
+// roles only: the page's main action, the inlay that marks the current page or item, the focus ring, a drawing of a
+// table or the lamp, and the mark of the logo. A new use of brass fails here until it is listed with its role.
+// The dark brass, --brass-700, is also the rim of panels and controls, and reaches them as --line-strong.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -62,6 +63,8 @@ const BRASS_IN_CODE: Readonly<Record<string, Extract<Role, "logo" | "drawing">>>
 const MARK_FILL = /<path fill="var\(--brass-\d+\)" d=\{MARK_(?:SHADE|LIGHT)\} \/>/g;
 
 const BRASS = /var\(\s*--brass-|#(?:e9b44c|f6d48a|efc266|c9963a|8f6a26)|rgba?\(\s*(?:233[\s,]+180[\s,]+76|246[\s,]+212[\s,]+138|239[\s,]+194[\s,]+102|201[\s,]+150[\s,]+58|143[\s,]+106[\s,]+38)(?!\d)/i;
+/** The one token that carries brass under another name: the rim of panels and controls. */
+const RIM = "app/globals.css | :root | --line-strong: var(--brass-700)";
 /** An outline that draws something: not `none` or `0`, and not only an offset or a width. */
 const RING = /^outline(?:-color)?\s*:\s*(?!(?:none|0)\s*(?:!|$))/;
 
@@ -138,10 +141,17 @@ describe("brass keeps to its five roles", () => {
     expect(rings.filter((use) => !use.declaration.includes("var(--brass-300)")).map((use) => `${use.file} | ${use.selector} | ${use.declaration}`)).toEqual([]);
   });
 
-  it("has no second name: no other token is made of brass", () => {
+  it("has one second name, the rim: --line-strong is the dark brass, and no other token is made of brass", () => {
     // An alias such as --accent: var(--brass-500) would carry brass past the scan of the uses.
     const aliases = cssAll.filter((use) => use.declaration.startsWith("--") && !use.declaration.startsWith("--brass-") && BRASS.test(use.declaration));
-    expect(aliases.map((use) => `${use.file} | ${use.selector} | ${use.declaration}`)).toEqual([]);
+    expect(aliases.map((use) => `${use.file} | ${use.selector} | ${use.declaration}`)).toEqual([RIM]);
+  });
+
+  it("draws the rim only as an edge, never as text or a fill", () => {
+    const uses = cssAll.filter((use) => use.declaration.includes("var(--line-strong)"));
+    // A scan that finds no rim would guard nothing.
+    expect(uses.length).toBeGreaterThan(0);
+    expect(uses.filter((use) => !/^(border|outline|box-shadow)/.test(use.declaration)).map((use) => `${use.file} | ${use.selector} | ${use.declaration}`)).toEqual([]);
   });
 
   it("is used in no code outside the logo and the listed drawings", () => {

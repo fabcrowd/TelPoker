@@ -1,7 +1,7 @@
 /* Lamplight header: quiet, flat and dark, so the table is the only bright thing on screen (UI-DESIGN 3). */
 .header {
-  background: var(--ink-850);
-  border-bottom: 1px solid var(--line);
+  background: var(--wood-800);
+  border-bottom: 1px solid var(--wood-600);
   color: var(--text-2);
 }
 /* The same width and side padding as .page, so the brand starts above the content and the account ends with it. */

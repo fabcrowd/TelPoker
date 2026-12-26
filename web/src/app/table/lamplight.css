@@ -38,8 +38,8 @@
 .c-coral { color: var(--coral-400); }
 
 /* ---------- Surfaces ---------- */
-.tp-panel { background: var(--ink-800); border: 1px solid var(--line); border-radius: var(--r-l); }
-.tp-panel-raised { background: var(--ink-750); border: 1px solid var(--line); border-radius: var(--r-l); box-shadow: var(--shadow-2); }
+.tp-panel { background: var(--ink-800); border: 1px solid var(--line-strong); border-radius: var(--r-l); }
+.tp-panel-raised { background: var(--ink-750); border: 1px solid var(--line-strong);border-radius: var(--r-l); box-shadow: var(--shadow-2); }
 .tp-well { background: var(--ink-850); border: 1px solid var(--line); border-radius: var(--r-m); }
 .tp-rule { height: 1px; background: var(--line); border: 0; margin: 0; }
 
@@ -68,7 +68,7 @@
 .tp-btn.small::after { content: ""; position: absolute; left: -1px; right: -1px; top: 50%; height: max(100% + 2px, 44px); translate: 0 -50%; }
 .tp-btn.big { min-height: 56px; padding: 0 26px; font-size: 17px; }
 .tp-btn[disabled], .tp-btn.is-off { opacity: 0.45; cursor: not-allowed; }
-.tp-iconbtn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-m); border: 1px solid var(--line); background: var(--ink-800); color: var(--text-2); }
+.tp-iconbtn { width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: var(--r-m); border: 1px solid var(--line-strong); background: var(--ink-800); color: var(--text-2); }
 .tp-iconbtn:hover { color: var(--text); background: var(--ink-700); }
 
 /* ---------- Inputs ---------- */
@@ -97,7 +97,7 @@
 /* ---------- Data table (lobby, history) ---------- */
 .tp-table-data { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
 .tp-table-data th { text-align: left; padding: 10px 14px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-3); border-bottom: 1px solid var(--line); white-space: nowrap; }
-.tp-table-data td { padding: 0 14px; height: 52px; border-bottom: 1px solid rgba(42, 54, 61, 0.6); color: var(--text-2); white-space: nowrap; }
+.tp-table-data td { padding: 0 14px; height: 52px; border-bottom: 1px solid var(--line); color: var(--text-2); white-space: nowrap; }
 .tp-table-data tr:last-child td { border-bottom: 0; }
 .tp-table-data td.strong, .tp-table-data th[scope="row"] { color: var(--text); font-weight: 650; text-transform: none; letter-spacing: 0; font-size: 14px; }
 .tp-table-data .num { text-align: right; font-stretch: 88%; font-weight: 650; }
@@ -108,7 +108,8 @@
   position: relative; overflow: hidden;
   background:
     radial-gradient(ellipse 58% 44% at 50% 40%, rgba(255, 214, 150, 0.12), rgba(255, 214, 150, 0) 72%),
-    radial-gradient(ellipse 120% 95% at 50% 36%, #18232a 0%, #0b0f12 60%, #06080a 100%);
+    var(--grain),
+    radial-gradient(ellipse 120% 95% at 50% 36%, var(--wood-800) 0%, var(--ink-900) 60%, var(--ink-950) 100%);
 }
 /* Seat view: the table plane tilts away from the hero. Seats, cards and chips sit
    in screen space above it so text stays crisp. */
@@ -204,7 +205,7 @@
 .tp-seat > .tp-act { margin-top: 6px; }
 .tp-seat > .tp-avatar .flag { bottom: 13px; right: -6px; }
 .tp-seat.is-hero > .tp-avatar .flag { bottom: -2px; right: -4px; }
-.tp-avatar { position: relative; width: 60px; height: 60px; border-radius: 50%; background: var(--ink-600); border: 2px solid var(--line-strong); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; color: var(--text-2); box-shadow: var(--shadow-2); overflow: visible; }
+.tp-avatar { position: relative; width: 60px; height: 60px; border-radius: 50%; background: var(--ink-600); border: 2px solid var(--felt-line); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; color: var(--text-2); box-shadow: var(--shadow-2); overflow: visible; }
 .tp-avatar .ring { position: absolute; inset: -6px; width: calc(100% + 12px); height: calc(100% + 12px); transform: rotate(-90deg); }
 .tp-avatar .ring circle { fill: none; stroke-width: 4; stroke-linecap: round; }
 .tp-avatar .ring .trk { stroke: rgba(255, 255, 255, 0.1); }
@@ -223,12 +224,14 @@
 .mode-off .tp-avatar .ring, .mode-off .tp-drain { display: none; }
 @media (prefers-reduced-motion: reduce) { .tp-avatar .ring, .tp-drain { display: none; } }
 .tp-avatar .flag { position: absolute; right: -4px; bottom: -2px; width: 20px; height: 14px; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.6); overflow: hidden; }
-.tp-plate { width: 100%; padding: 17px 10px 7px; border-radius: var(--r-m); background: rgba(11, 15, 18, 0.88); border: 1px solid var(--line); text-align: center; box-shadow: var(--shadow-2); }
+.tp-plate { width: 100%; padding: 17px 10px 7px; border-radius: var(--r-m); background: var(--ink-850); border: 1px solid var(--line-strong); text-align: center; box-shadow: var(--shadow-2); }
 .tp-plate .name { font-size: 13px; font-weight: 650; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tp-plate .stack { font-size: 17px; line-height: 1.15; font-weight: 800; font-stretch: 88%; color: var(--text); }
 .tp-seat.is-acting .tp-avatar { border-color: var(--brass-400); }
 .tp-seat.is-acting .tp-plate { border-color: var(--brass-500); box-shadow: 0 0 0 1px var(--brass-600), var(--shadow-2); }
 .tp-seat.is-folded { opacity: 0.45; }
+/* A folded seat is out of the hand, so its plate drops the brass rim for the felt's own rule. */
+.tp-seat.is-folded .tp-plate { border-color: var(--line); }
 .tp-seat.is-winner .tp-plate { border-color: var(--brass-300); background: rgba(60, 44, 14, 0.92); }
 .tp-seat.is-winner .stack { color: var(--brass-300); }
 .tp-seat.is-empty .tp-plate { background: transparent; border-style: dashed; border-color: rgba(255, 255, 255, 0.22); color: var(--text-2); }
@@ -264,7 +267,7 @@
 .tp-action:focus-visible { outline: 2px solid var(--tel-300); outline-offset: 2px; }
 /* No opacity here: at 0.9 the amount on the blue Call button fell under 4.5:1 (axe, 2026-12-25). */
 .tp-action small { font-size: 14px; font-weight: 700; font-stretch: 88%; letter-spacing: 0; text-transform: none; }
-.tp-action.fold { background: var(--ink-700); color: var(--text-2); }
+.tp-action.fold { background: var(--ink-850); color: var(--text-2); }
 .tp-action.call { background: var(--tel-600); border-color: var(--tel-400); color: #fff; }
 .tp-action.raise { background: var(--brass-500); border-color: var(--brass-300); color: var(--text-on-brass); }
 .tp .tp-action.confirm { line-height: 1.2; }
@@ -282,11 +285,15 @@
 .tp-slider input::-moz-range-thumb { width: 26px; height: 44px; border: 0; }
 .tp-slider input:focus-visible ~ .thumb { outline: 2px solid var(--brass-300); outline-offset: 3px; }
 .tp-slider .thumb { pointer-events: none; position: absolute; left: var(--mid); top: 50%; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: var(--brass-300); border: 3px solid var(--ink-900); box-shadow: var(--shadow-2); }
-.tp-preact { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: var(--r-m); border: 1px solid var(--line); background: var(--ink-800); color: var(--text-2); font-weight: 600; font-size: 14px; }
+.tp-preact { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: var(--r-m); border: 1px solid var(--felt-line); background: var(--ink-800); color: var(--text-2); font-weight: 600; font-size: 14px; }
 .tp-preact[disabled] { opacity: 0.45; cursor: not-allowed; }
 .tp-preact .box { flex: none; width: 18px; height: 18px; border-radius: 4px; border: 2px solid var(--line-strong); }
 .tp-preact.on { border-color: var(--tel-400); color: var(--text); }
 .tp-preact.on .box { background: var(--tel-500); border-color: var(--tel-400); }
+/* The action bar stands in felt, where a control's edge is the felt line, not the brass rim, and a step lighter than the tray. */
+.tp-actionbar { --line-strong: var(--felt-line); }
+.tp-actionbar .tp-preset, .tp-actionbar .tp-iconbtn { border-color: var(--line-strong); background: var(--ink-750); color: var(--text); }
+.tp-actionbar .tp-preset.on { border-color: var(--brass-500); color: var(--brass-300); }
 
 /* ---------- Small pieces ---------- */
 .tp-kv { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }

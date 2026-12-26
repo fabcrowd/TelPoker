@@ -40,11 +40,40 @@ function contrast(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
-const PAGE_SURFACES = ["var(--ink-900)", "var(--ink-850)", "var(--ink-800)"];
+const PAGE_SURFACES = ["var(--ink-900)", "var(--ink-850)", "var(--ink-800)", "var(--ink-950)", "var(--wood-800)"];
 const TEXT_MIN = 4.5;
 const RING_MIN = 3;
 
+/** "Felt and wood" (docs/design/brand/README.md, "Color"): wood is the ground, felt the panels and controls, cream the text. */
+const PALETTE = {
+  "--ink-950": "#100b09",
+  "--ink-900": "#18100c",
+  "--ink-850": "#08262c",
+  "--ink-800": "#0d3239",
+  "--ink-750": "#0f3a42",
+  "--ink-700": "#103e46",
+  "--ink-600": "#12454d",
+  "--wood-800": "#251a15",
+  "--wood-600": "#3d2c22",
+  "--line": "#1f5a62",
+  "--felt-line": "#5f9ea4",
+  "--brass-700": "#8f6a26",
+  "--text": "#f3ead7",
+  "--text-2": "#d6cbb4",
+  "--text-3": "#bcb39f",
+};
+
 describe("contrast on the dark site", () => {
+  it.each(Object.entries(PALETTE))("%s is %s", (token, color) => {
+    expect(hex(`var(${token})`)).toBe(color);
+  });
+
+  // Hovered and marked rows are a lighter felt, where the status colors have the least room.
+  it.each(["var(--text)", "var(--text-2)", "var(--text-3)", "var(--coral-400)", "var(--mint-400)", "var(--amber-400)", "var(--tel-400)"])("%s is readable on a marked row and a button", (color) => {
+    for (const surface of ["var(--ink-750)", "var(--ink-700)"]) expect(contrast(color, surface), surface).toBeGreaterThanOrEqual(TEXT_MIN);
+  });
+
+
   it.each(["body", "a", "a:hover", ".muted", ".status-ok", ".status-bad", ".error", ".t th", ".t td"])("%s is readable on every page surface", (selector) => {
     for (const surface of PAGE_SURFACES) expect(contrast(declared(globals, selector, "color"), surface), surface).toBeGreaterThanOrEqual(TEXT_MIN);
   });

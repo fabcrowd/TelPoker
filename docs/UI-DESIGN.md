@@ -41,17 +41,24 @@ Six goals. Every screen is judged against them, in this order when they conflict
 
 ### 3.1 Colour
 
-All values live in `tp.css` as custom properties. The table below is the summary.
+The values of the app live in `web/src/app/globals.css` as custom properties ("Felt and wood"; `docs/design/brand/README.md`, "Color", has the rules). The table below is the summary.
 
 | Role | Token | Value | Use |
 |---|---|---|---|
-| Room | `--ink-900` | `#0b0f12` | App background |
-| Panel | `--ink-800` | `#12181c` | Cards, drawers, tables of data |
-| Raised | `--ink-700` | `#1a2329` | Buttons, hovered rows |
-| Line | `--line` | `#2a363d` | Borders, rules |
-| Text | `--text` | `#f2f5f7` | Primary text |
-| Text 2 | `--text-2` | `#b9c5cc` | Secondary text |
-| Text 3 | `--text-3` | `#8d9ca6` | Labels. Still 6:1 on the room colour. |
+| Room | `--ink-900` | `#18100c` | App background: wood, with a faint grain |
+| Footer | `--ink-950` | `#100b09` | Footer ground |
+| Bars | `--wood-800` | `#251a15` | Header, table top bar, tab bar |
+| Well | `--ink-850` | `#08262c` | Inputs, seat plates, Fold |
+| Panel | `--ink-800` | `#0d3239` | Cards, drawers, tables of data, the action area |
+| Marked row | `--ink-750` | `#0f3a42` | Hovered and marked rows |
+| Raised | `--ink-700` | `#103e46` | Buttons |
+| Hover | `--ink-600` | `#12454d` | A hovered button, tags and tracks |
+| Line | `--line` | `#1f5a62` | Dividers inside felt |
+| Rim | `--line-strong` (`--brass-700`) | `#8f6a26` | Borders of panels and controls |
+| Felt line | `--felt-line` | `#5f9ea4` | Borders of controls in the action area, and of portraits |
+| Text | `--text` | `#f3ead7` | Primary text |
+| Text 2 | `--text-2` | `#d6cbb4` | Secondary text |
+| Text 3 | `--text-3` | `#bcb39f` | Labels |
 | Brass | `--brass-500` | `#e9b44c` | The one warm accent: the pot, the primary action (bet and raise), the seat whose turn it is |
 | TEL blue | `--tel-600` / `--tel-400` | `#1c76b8` / `#4cc2ff` | Anything on chain, the call button, links |
 | Final | `--mint-400` | `#5bd6a0` | A transaction that is final, success |

@@ -1,5 +1,5 @@
 /* The steps from no wallet to a seat, on the lobby and the sign-in page. */
-.box { padding: 16px 20px; border: 1px solid var(--line); border-radius: var(--r-l); background: var(--ink-800); font-family: var(--font); color: var(--text); }
+.box { padding: 16px 20px; border: 1px solid var(--line-strong); border-radius: var(--r-l); background: var(--ink-800); font-family: var(--font); color: var(--text); }
 .title { margin: 0; font-size: 16px; line-height: 1.3; font-weight: 700; font-stretch: 100%; }
 .header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 2px 12px; }
 .box .count { margin: 0; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-2); }

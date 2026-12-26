@@ -17,7 +17,7 @@ Each form comes in three colorings: `brass-on-ink` (the first choice: the header
 
 - **Clear space:** at least a quarter of the mark's height on every side. The app icons keep it inside their own square: the mark is drawn at 76% of it (`ICON_SCALE` in `web/scripts/og-image.mjs`).
 - **Minimum size:** mark 16 px (use `web/public/favicon.svg` there, which has its own ink ground), horizontal lockup 20 px high, stacked lockup 56 px high.
-- **Round frames:** Telegram and some phones show a square picture in a circle. The Telegram photos are 640 px squares with the mark at 62% in the middle: `--text` on `--ink-900` for the group, `--ink-900` on `--brass-500` for the help bot and `--ink-900` on `--text` for the admins' group, so the three differ in a chat list. The bot's photo is set with BotFather's `/setuserpic`.
+- **Round frames:** Telegram and some phones show a square picture in a circle. The Telegram photos are 640 px squares with the mark at 62% in the middle: light ink on dark for the group, dark ink on `--brass-500` for the help bot and dark ink on light for the admins' group, so the three differ in a chat list. The bot's photo is set with BotFather's `/setuserpic`.
 - **Wordmark:** one word, "TelcoinPoker", in one color. Archivo at 116% width, "Telcoin" at weight 560 and "Poker" at 820, letter-spacing -0.012em. In the lockup files it is drawn as outlines.
 - **Felt print:** on the felt of a table, and only there, the horizontal lockup is printed faint: the light coloring at 7% opacity, 30 px high in the table's own pixels, and larger on a table drawn small, so that it is never under 20 px on screen. Fading is not a fourth coloring: the ink stays `--text`.
 - **Without the font:** a page that does not serve Archivo draws the outlined lockup file, never the name in another typeface. The operator's dashboard at `/admin` does this.
@@ -28,36 +28,75 @@ The two paths of the mark (`MARK_SHADE`, the body; `MARK_LIGHT`, the lid and the
 
 ## Color
 
-The tokens live in `web/src/app/globals.css`. `docs/UI-DESIGN.md` 3.1 has the full table.
+Felt and wood, the two materials of a poker table. Wood is the room, felt is every surface you read or use, cream is the text and the bright brass is the one thing to press. The tokens live in `web/src/app/globals.css`.
 
-| Token | Hex | Role |
+### Wood: the ground
+
+Use it for the page and the bars that stand on it. Never fill a card, a list or a form with wood.
+
+| Token | Hex | Job |
 |---|---|---|
-| `--ink-950` | `#07090b` | Footer ground |
-| `--ink-900` | `#0b0f12` | Page ground, app icon ground, browser bar |
-| `--ink-850` | `#0f1518` | Header ground |
-| `--ink-800` | `#12181c` | Panels |
-| `--line` | `#2a363d` | Borders and rules |
-| `--text` | `#f2f5f7` | Headings, the name in the logo |
-| `--text-2` | `#b9c5cc` | Copy |
-| `--text-3` | `#8d9ca6` | Labels and fine print |
-| `--brass-500` | `#e9b44c` | The primary action, the current page, the body of the mark |
-| `--brass-300` | `#f6d48a` | The focus ring, the lid and the stem of the mark |
-| `--tel-400` | `#4cc2ff` | Links in text, anything on chain |
-| `--felt-mid` | `#17636c` | The felt, only where a table is drawn |
-| `--amber-400` | `#f2c14e` | The testnet note, warnings |
+| `--ink-950` | `#100b09` | Footer ground |
+| `--ink-900` | `#18100c` | Page ground, with a faint grain (`--grain`) |
+| `--wood-800` | `#251a15` | Header, table top bar, tab bar |
+| `--wood-600` | `#3d2c22` | Edges and rules on wood. Never the only edge of a control: it is too faint |
 
-Brass is the one warm accent. On most screens it appears in the logo, one button and the inlay under the current page.
+The browser bar and the installed app take the wood ground, `--ink-900`. The app icons and the share image keep their own dark ground.
 
-Outside the table, brass has five jobs and no other:
+### Felt: panels and controls, and the table
+
+Use it for everything that stands on the wood. Never use it for the page ground, the header or the footer.
+
+| Token | Hex | Job |
+|---|---|---|
+| `--ink-850` | `#08262c` | Wells inside felt: inputs, chat lists, seat plates, Fold |
+| `--ink-800` | `#0d3239` | Panels, cards, menus, dialogs, the table's control block |
+| `--ink-750` | `#0f3a42` | A marked or hovered row |
+| `--ink-700` | `#103e46` | Secondary buttons |
+| `--ink-600` | `#12454d` | A hovered button, tags and tracks |
+| `--line` | `#1f5a62` | Dividers inside felt. Never the border of a control |
+| `--felt-line` | `#5f9ea4` | Borders of controls that stand in the table's control block, and of portraits. Never a fill or text |
+| `--felt-mid` | `#17636c` | The playing felt, with `--felt-hi` and `--felt-lo`. A player may pick another table felt |
+
+### Brass rim
+
+`--brass-700`, `#8f6a26`, reached as `--line-strong`: the thin border of panels and controls. Never text and never a fill.
+
+### Bright brass
+
+`--brass-500` `#e9b44c` and `--brass-300` `#f6d48a`. One main action per screen, plus the jobs listed below.
+
+### Cream: the text
+
+Never a large background.
+
+| Token | Hex | Job |
+|---|---|---|
+| `--text` | `#f3ead7` | Headings, numbers, names, the name in the logo |
+| `--text-2` | `#d6cbb4` | Copy |
+| `--text-3` | `#bcb39f` | Labels and fine print |
+
+### Signals, always with a word or a shape
+
+| Token | Hex | Job |
+|---|---|---|
+| `--tel-400` | `#4cc2ff` | Chain links, links in text, and Call (in its deeper blue, `--tel-600`) |
+| `--amber-400` | `#f2c14e` | The testnet note, warnings, waiting. Never a button |
+| `--mint-400` | `#5bd6a0` | A win, a finished step |
+| `--coral-400` | `#ff7a6b` | A loss, an error |
+
+Brass is the one warm accent. The bright brass appears on most screens in the logo, one button and the inlay under the current page.
+
+Outside the table, the bright brass has five jobs and no other:
 
 - **The logo:** the mark, its body `--brass-500`, its lid and stem `--brass-300`. The name beside it stays `--text`, and the print on the felt stays one ink.
 
-- **The main action:** the one filled brass button of a screen. Every other button is quiet (`--ink-700` with a `--line-strong` edge): the header's "Sign in", a row's "Sit", "Quick seat", the chat's "Send". The landing section has one brass action, "Take a seat", and two quiet ones. Signed out, the lobby's "Open table" further down `/` is brass too, below the first screen.
+- **The main action:** the one filled brass button of a screen. Every other button is quiet (felt `--ink-700` with a brass-rim `--line-strong` edge): the header's "Sign in", a row's "Sit", "Quick seat", the chat's "Send". The landing section has one brass action, "Take a seat", and two quiet ones. Signed out, the lobby's "Open table" further down `/` is brass too, below the first screen.
 - **The current page or item:** the inlay (`--inlay`, 2 px, `--brass-500`) under a header link, beside a menu item, under an entry of a contents list, beside the chosen row of the lobby's table list. The words stay `--text`.
 - **The focus ring:** `--brass-300`, on every control.
 - **A drawing of the table or the lamp:** the landing scene, the lamp of the error pages, the rail of the account head, the small table of the lobby's preview.
 
-Text, borders, icons and row tints are never brass. A caution or the testnet note is `--amber-400`, a finished step `--mint-400`, a link `--tel-400`, and a highlight that needs no color is `--text` on `--ink-750`. Two checks hold the site to this: `web/src/brandRoles.test.ts` reads every style file outside the table, and `web/e2e/brand.spec.ts` counts the brass buttons of each page in a browser. The table itself follows `docs/UI-DESIGN.md` 3.1, where brass is also the pot, the bet and the seat whose turn it is.
+Text, icons and row tints are never brass, and the only brass border apart from those jobs is the rim. A caution or the testnet note is `--amber-400`, a finished step `--mint-400`, a link `--tel-400`, and a highlight that needs no color is `--text` on `--ink-750`. Two checks hold the site to this: `web/src/brandRoles.test.ts` reads every style file outside the table, and `web/e2e/brand.spec.ts` counts the brass buttons of each page in a browser. `web/src/app/contrast.test.ts` holds the colors to their values and their contrast. The table itself follows `docs/UI-DESIGN.md` 3.1, where brass is also the pot, the bet and the seat whose turn it is.
 
 ## Type
 

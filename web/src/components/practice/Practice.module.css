@@ -3,7 +3,10 @@
 /* The visitor is called "You", so the plate does not add "· you" after it. */
 .root :global([data-mine="true"] .tp-plate .name > .c-3) { display: none; }
 
-.bar { grid-column: 1 / -1; position: relative; display: flex; align-items: center; gap: 16px; min-width: 0; min-height: 56px; padding: 5px 20px; background: var(--ink-850); border-bottom: 1px solid var(--line); }
+.bar { grid-column: 1 / -1; position: relative; display: flex; align-items: center; gap: 16px; min-width: 0; min-height: 56px; padding: 5px 20px; background: var(--wood-800); border-bottom: 1px solid var(--wood-600); }
+/* The bar is wood, and its buttons are felt with the brass rim, as at the real table. */
+.bar :global(.tp-btn.quiet) { background: var(--ink-700); border-color: var(--line-strong); color: var(--text); }
+.bar :global(.tp-btn.quiet:hover) { background: var(--ink-600); }
 .brand, .menuBrand { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-decoration: none; }
 .brand { flex: none; }
 .brand:hover, .menuBrand:hover { color: var(--text); }
