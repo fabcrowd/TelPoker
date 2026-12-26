@@ -174,7 +174,7 @@ describe("join requests", () => {
 
 describe("a join without a request", () => {
   const WARN = /Approve new members/;
-  const toOthers = (h: Harness) => h.sent().filter((p) => p.chat_id !== GROUP);
+  const toOthers = (h: Harness) => h.sent().filter((p) => !(p.chat_id === GROUP && String(p.text).startsWith("Welcome, ")));
   const lines = (h: Harness) => h.lines.filter((line) => WARN.test(line));
   const actions = (h: Harness) => ["restrictChatMember", "banChatMember", "unbanChatMember", "deleteMessage"].flatMap((method) => h.of(method));
 
@@ -227,7 +227,8 @@ describe("join-check texts", () => {
     await h.send(request({ id: 503, is_bot: false, first_name: "Y" }));
     await h.send(tap(question(h).wrong, { id: 503, is_bot: false, first_name: "Y" }));
     // Without the welcome posted in the group, which gives the website and is not the join check's (welcome.test.ts).
-    const texts = h.calls.flatMap((c) => (typeof c.payload.text === "string" && !(c.method === "sendMessage" && c.payload.chat_id === GROUP) ? [c.payload.text] : []));
+    const welcome = (payload: Record<string, any>) => payload.chat_id === GROUP && String(payload.text).startsWith("Welcome, ");
+    const texts = h.calls.flatMap((c) => (typeof c.payload.text === "string" && !(c.method === "sendMessage" && welcome(c.payload)) ? [c.payload.text] : []));
     expect(texts.length).toBeGreaterThan(5);
     for (const text of texts) expect(text).not.toMatch(BAD);
     // The one link: this bot's own start link, on the message edited after an approval.
@@ -236,7 +237,7 @@ describe("join-check texts", () => {
     for (const { method, payload } of h.calls) {
       approved ||= method === "approveChatJoinRequest";
       // The welcome posted in the group is not the join check's (welcome.test.ts).
-      if (method === "sendMessage" && payload.chat_id === GROUP) continue;
+      if (method === "sendMessage" && welcome(payload)) continue;
       for (const b of buttons(payload)) {
         const keys = Object.keys(b).sort();
         if (keys.includes("callback_data")) expect(keys).toEqual(["callback_data", "text"]);

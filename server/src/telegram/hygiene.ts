@@ -2,7 +2,8 @@
 // without foreign links, other bots, forwards or quotes of other chats; every other kind of message is removed, also one
 // this code has never heard of. An unknown field beside text or a photo is not a reason to delete: Telegram adds fields to
 // ordinary messages without notice, and deleting on one would empty the group. Its name is logged once instead. Floods are
-// muted. Nothing of a message is stored or logged.
+// muted. A text that reads like a scam (scam.ts) is reported to the admins and stays. Nothing of a message is stored or
+// logged.
 import type { Composer, Context } from "grammy";
 import type { Logger } from "../bot/log";
 import type { Directory } from "./admins";
@@ -12,7 +13,8 @@ import { createFlood, MUTE_SECONDS } from "./flood";
 import type { AnswerLimit } from "./limits";
 import { isAllowedLink, linksIn, mentionsAnotherBot, type Entity } from "./links";
 import type { Notify } from "./notices";
-import { MUTED } from "./permissions";
+import { mute } from "./mute";
+import type { OnScam } from "./scamguard";
 import { FLOOD_NOTICE, LINK_NOTICE } from "./texts";
 
 const NOTICE_GAP_MS = 60_000;
@@ -60,11 +62,12 @@ export interface HygieneDeps {
   directory: Directory;
   notify: Notify;
   limit: AnswerLimit;
+  onScam: OnScam;
   clock: Clock;
   log: Logger;
 }
 
-export function registerHygiene(bot: Composer<Context>, { groupId, hosts, directory, notify, limit, clock, log }: HygieneDeps): void {
+export function registerHygiene(bot: Composer<Context>, { groupId, hosts, directory, notify, limit, onScam, clock, log }: HygieneDeps): void {
   const flood = createFlood(clock);
   const noticed = new Map<number, number>();
   const unknownFields = new Set<string>();
@@ -86,8 +89,8 @@ export function registerHygiene(bot: Composer<Context>, { groupId, hosts, direct
     // A channel cannot be restricted, and its messages are deleted anyway.
     const flooding = channel || ctx.editedMessage ? "ok" : flood.hit(senderId, message.media_group_id);
     if (flooding === "flood") {
-      const until = Math.floor(clock.now() / 1000) + MUTE_SECONDS;
-      if (await attempt(log, "a flooding person could not be muted", () => ctx.api.restrictChatMember(groupId, senderId, MUTED, { until_date: until }))) {
+      // Only for the message that starts the flood: the ones after it are "muted".
+      if ((await mute({ api: ctx.api, groupId, clock, log }, senderId, MUTE_SECONDS)) === "done") {
         if (limit.admitNotice(groupId)) await notify(groupId, FLOOD_NOTICE);
       }
     }
@@ -125,6 +128,10 @@ export function registerHygiene(bot: Composer<Context>, { groupId, hosts, direct
       }
       return;
     }
+    // After the link rules: what they remove needs no second judgement.
+    // A command is not judged: "/report he said ..." quotes the scam.
+    const said = message.text ?? message.caption ?? "";
+    if (message.from !== undefined && !said.startsWith("/")) await onScam(message.from, message.message_id, said, botUsername);
     if (flooding === "ok") await next();
   });
 }

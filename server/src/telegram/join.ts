@@ -1,6 +1,7 @@
 // The join check, by button taps inside Telegram. It works on join requests only, so the group needs "Approve new members"
-// switched on: a person who is not approved is not in the group, and the bot never restricts, lifts, bans or unbans anybody
-// because of a join. The question is asked in private. A right tap approves; a wrong tap or 4 minutes without one declines,
+// switched on: a person who is not approved is not in the group, and the check itself never restricts, lifts, bans or unbans
+// anybody (only a person on the CAS list of spammers is banned, casguard.ts). In a raid (raid.ts) a request is declined
+// without a question. The question is asked in private. A right tap approves; a wrong tap or 4 minutes without one declines,
 // and three such failures within 24 hours decline the next requests at once. When the question cannot be delivered the
 // request is left for the admins.
 //
@@ -12,9 +13,12 @@
 import { GrammyError, InlineKeyboard, type Api, type Composer, type Context } from "grammy";
 import type { Logger } from "../bot/log";
 import type { Directory } from "./admins";
+import type { CasGuard } from "./casguard";
 import { JOIN_TEXT, TIME_LIMIT_SECONDS, type Challenge } from "./challenge";
 import type { Clock } from "./clock";
 import { attempt, describeError } from "./errors";
+import type { Lookalikes } from "./lookalike";
+import type { Raid } from "./raid";
 import { createStrikes } from "./strikes";
 
 const REMEMBER_MS = 24 * 3_600_000;
@@ -28,6 +32,11 @@ export interface JoinDeps {
   api: Api;
   challenge: Challenge;
   directory: Directory;
+  guard: CasGuard;
+  raid: Raid;
+  lookalikes: Lookalikes;
+  /** Takes over work the update loop does not wait for. */
+  detach: (work: Promise<void>) => void;
   clock: Clock;
   log: Logger;
 }
@@ -46,13 +55,21 @@ type Outcome = "pass" | "wrong" | "late";
 
 type MemberState = NonNullable<Context["chatMember"]>["new_chat_member"];
 
-export const inChat =(m: MemberState): boolean => m.status === "member" || m.status === "administrator" || m.status === "creator" || (m.status === "restricted" && m.is_member);
+export const inChat = (m: MemberState): boolean => m.status === "member" || m.status === "administrator" || m.status === "creator" || (m.status === "restricted" && m.is_member);
 
-export function registerJoin(bot: Composer<Context>, { groupId, adminChatId, api, challenge, directory, clock, log }: JoinDeps): void {
+/**
+ * Takes back a person's open question or running check and declines their request, so that no tap approves them and no
+ * question follows. The decline is tried also when no question is known, since a restart forgets them. For whoever bans.
+ */
+export type Withdraw = (userId: number) => Promise<void>;
+
+export function registerJoin(bot: Composer<Context>, { groupId, adminChatId, api, challenge, directory, guard, raid, lookalikes, detach, clock, log }: JoinDeps): Withdraw {
   const pending = new Map<number, Waiting>();
   /** Each person's latest question, so that no other one of theirs can be answered. Unknown after a restart. */
   const latest = new Map<number, { expiry: number; open: boolean; at: number }>();
   const strikes = createStrikes(clock);
+  /** People whose request is being checked against CAS or whose question is on its way. Gone once a newer request, a join or a ban has taken over. */
+  const checking = new Map<number, object>();
   let toldApprovalOff = false;
 
   const remember = (q: Question, open: boolean): void => {
@@ -124,24 +141,57 @@ export function registerJoin(bot: Composer<Context>, { groupId, adminChatId, api
     return rows;
   };
 
-  bot.on("chat_join_request", async (ctx) => {
-    const request = ctx.chatJoinRequest;
-    const userId = request.from.id;
-    if (request.chat.id !== groupId) return;
-    close(userId);
-    if (strikes.blocked(userId)) {
-      await attempt(log, "a join request could not be declined", () => api.declineChatJoinRequest(groupId, userId));
-      return;
-    }
+  const ask = async (userId: number, privateChatId: number, wanted: () => boolean = () => true): Promise<void> => {
     const expiry = Math.floor(clock.now() / 1000) + TIME_LIMIT_SECONDS;
     const { target, buttons } = challenge.question(groupId, userId, expiry);
     // When the question cannot be delivered the request is left for the admins.
     let messageId: number | null = null;
     await attempt(log, "a join question could not be sent", async () => {
-      messageId = (await api.sendMessage(request.user_chat_id, JOIN_TEXT.request(target.name), { reply_markup: keyboard(buttons) })).message_id;
+      messageId = (await api.sendMessage(privateChatId, JOIN_TEXT.request(target.name), { reply_markup: keyboard(buttons) })).message_id;
     });
     if (messageId === null) return;
-    hold({ userId, expiry, prompt: { chatId: request.user_chat_id, messageId } });
+    const question: Question = { userId, expiry, prompt: { chatId: privateChatId, messageId } };
+    if (wanted()) return hold(question);
+    // Taken back while it was on its way. A newer question of theirs stays the one that counts.
+    if (!pending.has(userId)) remember(question, false);
+    await closePrompt(question, JOIN_TEXT.gone);
+  };
+
+  bot.on("chat_join_request", async (ctx) => {
+    const request = ctx.chatJoinRequest;
+    const userId = request.from.id;
+    if (request.chat.id !== groupId) return;
+    close(userId);
+    checking.delete(userId);
+    detach(lookalikes(request.from, ctx.me, "asks to join").catch((error: unknown) => log.error(describeError(error), "a name could not be checked")));
+    // Every person counts towards a raid, also one who is turned away for another reason.
+    const raided = await raid.request(userId);
+    if (raided || strikes.blocked(userId)) {
+      await attempt(log, "a join request could not be declined", () => api.declineChatJoinRequest(groupId, userId));
+      return;
+    }
+    if (!guard.on) return ask(userId, request.user_chat_id);
+    const mine = {};
+    checking.set(userId, mine);
+    const screen = async (): Promise<void> => {
+      let listed = false;
+      try {
+        listed = await guard.listed(userId);
+      } catch (error) {
+        // The question is never skipped because of the list.
+        log.error(describeError(error), "a join request could not be checked");
+      }
+      const current = (): boolean => checking.get(userId) === mine;
+      if (!current()) return;
+      if (listed) {
+        checking.delete(userId);
+        await guard.turnAway(request.from);
+        return;
+      }
+      await ask(userId, request.user_chat_id, current);
+      if (current()) checking.delete(userId);
+    };
+    detach(screen().catch((error: unknown) => log.error(describeError(error), "a join request could not be handled")));
   });
 
   bot.on("chat_member", async (ctx) => {
@@ -149,6 +199,8 @@ export function registerJoin(bot: Composer<Context>, { groupId, adminChatId, api
     if (ctx.chatMember.chat.id !== groupId || inChat(before) || !inChat(after)) return;
     const user = after.user;
 
+    checking.delete(user.id);
+    detach(lookalikes(user, ctx.me, "has joined").catch((error: unknown) => log.error(describeError(error), "a name could not be checked")));
     // Let in while their request's question was still open: an admin did it.
     const request = close(user.id);
     if (request) return closePrompt(request, JOIN_TEXT.gone);
@@ -183,4 +235,17 @@ export function registerJoin(bot: Composer<Context>, { groupId, adminChatId, api
     await attempt(log, "a tap could not be answered", () => ctx.answerCallbackQuery({ text: outcome === "pass" ? JOIN_TEXT.welcome : JOIN_TEXT[outcome] }));
     await finish(question, outcome, ctx.me.username);
   });
+
+  return async (userId) => {
+    const checked = checking.delete(userId);
+    const waiting = close(userId);
+    try {
+      await api.declineChatJoinRequest(groupId, userId);
+    } catch (error) {
+      // For a person who is not known to be asking, "there is no such request" is the usual answer.
+      const none = !checked && waiting === undefined && error instanceof GrammyError && error.error_code === 400;
+      if (!none) log.warn(describeError(error), "a join request could not be declined");
+    }
+    if (waiting) await closePrompt(waiting, JOIN_TEXT.gone);
+  };
 }

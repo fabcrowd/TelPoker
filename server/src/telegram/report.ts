@@ -36,6 +36,6 @@ export function registerReport(bot: Composer<Context>, { groupId, adminChatId, n
       });
     });
     await attempt(log, "a report command could not be deleted", () => ctx.deleteMessage());
-    await answer(copied ?"Thank you. The admins have the report." : "The report could not be sent. Please tell an admin.");
+    await answer(copied ? "Thank you. The admins have the report." : "The report could not be sent. Please tell an admin.");
   });
 }

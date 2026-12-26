@@ -416,7 +416,7 @@ A contract change needs a new deployment: new contracts, a new relayer and so a 
 
 ## 9b. The Telegram group and its help bot
 
-The site's community group on Telegram is served by one bot that we wrote (`server/src/telegram/`, PLAN §3.16). It answers the common questions and shows the open tables and whether the room is up, in a private chat (only the admins' group is answered in place): a help command sent in the group is answered to that person alone and removed, and the group sees only a short notice that deletes itself after 30 seconds, with the buttons "More topics" and "Play now". It tells the group when a player sits down at a table, at most 3 times an hour and 12 times a day (PLAN §3.16; `TELEGRAM_TABLE_ALERTS=off` switches this off). It also checks every person who joins, welcomes each new member in the group (only the newest welcome stays, at most one a minute; PLAN §3.16), and removes links to other sites. It runs as its own process by long polling, so it opens no port and needs no address. It holds no wallet key and reads no database: it knows only its Telegram token and the public addresses of the site.
+The site's community group on Telegram is served by one bot that we wrote (`server/src/telegram/`, PLAN §3.16). It answers the common questions and shows the open tables and whether the room is up, in a private chat (only the admins' group is answered in place): a help command sent in the group is answered to that person alone and removed, and the group sees only a short notice that deletes itself after 30 seconds, with the buttons "More topics" and "Play now". It tells the group when a player sits down at a table, at most 3 times an hour and 12 times a day (PLAN §3.16; `TELEGRAM_TABLE_ALERTS=off` switches this off). It also checks every person who joins, welcomes each new member in the group (only the newest welcome stays, at most one a minute; PLAN §3.16), and removes links to other sites. It gives the admins moderation commands, reports possible scam texts to the admins and, with a CAS key, bans known spammers (below; PLAN §3.16). It runs as its own process by long polling, so it opens no port and needs no address. It holds no wallet key and reads no database: it knows only its Telegram token, the public addresses of the site and, if you give one, the CAS key.
 
 **No other bot is an admin of the group.** The well-known moderation bots ask for every admin right and are each run by one person or company. Copies of "verification" bots are the usual way accounts are stolen in crypto groups: they send a person to a page, or ask for a code or a QR scan. Our join check is six buttons inside Telegram and nothing else. If you ever add a second bot, never give it the right to add admins.
 
@@ -443,15 +443,29 @@ The site's community group on Telegram is served by one bot that we wrote (`serv
 
 **Run it.** `/root/tp-update.sh` does not move this service: after an update of the server image, run the `up -d telegram` line below again. On your own machine: `npm run telegram -w @telcoinpoker/server` with the key file's values in the environment. On the host: copy the filled-in file to `infra/.env.telegram` (`chmod 600`), then `dc --profile telegram up -d telegram`; `dc logs -f telegram` shows it. It runs from the server image, so it needs an image that contains it. **Only one process may run with one token**: two take each other's updates. Stop the one on your machine before you start the one on the host.
 
+**Moderation.** The bot needs "Ban users" (mute, kick, ban, the join check's bans) and "Delete messages"; step 4 gives both. An admin who uses a command needs "Ban users" too (`/del`: "Delete messages") and must have "Remain anonymous" off. Reply to a message of the person, then send one of:
+
+- `/warn` (three in 7 days mute for 24 hours), `/unwarn`, `/warns`
+- `/mute 10m`, `2h` or `3d` (1 hour without a time), `/unmute`
+- `/kick` (they may ask to join again), `/ban`, `/unban` (also `/unban <id>`), `/del`
+- `/raid on`, `/raid off` (no reply needed)
+
+Words after the person and the time are the reason, which the admins' chat gets. A reply that also points at a second person (an `@username`, a mention or an id) does nothing, a forwarded command is ignored, and `/mute`, `/unmute` and `/warn` answer "Use /unban first" for a banned person.
+
+A possible scam text is **only reported**: the admins' group gets a copy and one line, the message stays in the group and nobody is warned or muted. Look at it, then reply `/del` or `/ban` in the group, or send `/ban <id>`. A text that the link rules remove gets no copy. What the bot does on its own (scam reports, look-alike names, raid mode when more than 15 different people ask to join in 60 seconds, known spammers) is in PLAN §3.16. All of it is reported to the admins' group, so set `TELEGRAM_ADMIN_CHAT_ID`.
+
+**Known spammers (CAS).** To get the key, sign in at combot.org and open Settings. Put it in the key file as `TELEGRAM_CAS_KEY=<key>` and start the bot again. From then on each check sends the person's Telegram user id to api.cas.chat. The key is a secret, like the token. If the admins' chat says that CAS refused the key, check that line. To let a wrongly listed person in, send `/unban <id>` (until the next restart) and add the id to `TELEGRAM_CAS_ALLOWED` (for good), then have them ask to join. Commercial use of CAS asks for a "Powered by CAS" credit (https://cas.chat).
+
 **Day to day.**
 
 - The bot's answers are in `server/src/telegram/answers.ts`. They name the site's buttons, so change them together with the site's common questions.
 - A site whose links may stay in the group goes into `TELEGRAM_ALLOWED_HOSTS` (exact host names). The site itself, the Adiri explorer and the faucet are always allowed.
-- The join check works only while "Approve new members" is on. If it is switched off, anybody can join unchecked; the bot then logs one line and tells the admins' chat, and does nothing to the people who join.
+- The join check works only while "Approve new members" is on. If it is switched off, anybody can join unchecked; the bot then logs one line and tells the admins' chat, and does nothing to the people who join, except to ban those on the CAS list.
 - Members may send text and photos, and the bot removes every other kind of message from a person who is not an admin. If you allow more in the group's permissions, the bot still removes it until `ALLOWED_KINDS` in `server/src/telegram/hygiene.ts` is changed.
 - A log line "a message field this bot does not know" means Telegram has added a field. Nothing was deleted because of it; add the field's name to the fitting list in `hygiene.ts`.
 - An admin who posts in the name of their own channel has that post removed. Post as yourself or as the group.
 - A person who fails the join check three times in a day has every further request declined at once for a day, so they never show in the "Join requests" list. To let a real person in sooner, add them to the group yourself.
+- A restart forgets warnings, `/unban` exemptions from CAS and raid mode.
 - After a restart of the bot, a join request that was waiting gets no automatic answer any more. Look at "Join requests" after a restart and approve or decline what is left.
 - The bot keeps no message and logs no message text. Do not switch on grammY's `DEBUG` output on the host: it prints request addresses, and those contain the token.
 - At 100 members Telegram lets the owner hide the member list, and at 200 it lets the owner switch on its own "Aggressive Anti-Spam" (both in the group's settings; a bot cannot switch them). Switch both on then.
