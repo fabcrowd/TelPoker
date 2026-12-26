@@ -188,15 +188,23 @@ describe("a send that fails", () => {
     return { state, answer };
   };
 
-  it("is tried again at the next read while the count is still higher", async () => {
+  it("is dropped: Telegram may have posted it and lost the reply, so a second send could repeat it", async () => {
+    const { answer } = failing();
+    const r = await room([table()], { answer });
+    await r.now(table([person(0)]));
+    await r.wait(60 * MINUTE_MS);
+    expect(r.h.sent()).toHaveLength(1);
+    expect(r.h.lines).toHaveLength(1);
+  });
+
+  it("does not keep the next arrival from being announced", async () => {
     const { state, answer } = failing();
     const r = await room([table()], { answer });
     await r.now(table([person(0)]));
     state.fail = false;
-    await r.wait(POLL_MS);
-    await r.wait(POLL_MS);
+    await r.now(table([person(0), person(1)]));
     expect(r.h.sent()).toHaveLength(2);
-    expect(r.h.last().text).toBe(ONE);
+    expect(r.h.last().text).toBe("A player just joined Table 1. 2 players are seated and 4 seats are open.\nTest chips have no value.");
   });
 
   it("is not tried again once the player has left", async () => {

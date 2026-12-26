@@ -121,8 +121,6 @@ export function startTableAlerts({ api, site, groupId, webOrigin, clock, log }: 
         cap.count();
       });
       if (done) return;
-      // The old count stays, so that the next read tries again while the count is still higher.
-      kept.players = before;
     }
 
     const { alert } = kept;
