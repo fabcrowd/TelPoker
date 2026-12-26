@@ -2,6 +2,15 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Buttons, and the Telegram bot (owner, 2026-12-26)
+
+- [x] Buttons wood with a gold edge, links gold (pull request 107). Browser layout and brand suites: 124 passed, 6 skipped; web unit tests 2,213 passed.
+- [x] Bot answers by private chat, "More topics", table alerts, tap limit, welcome (pull request 106). 391 bot tests passed; four cold reviews.
+- [x] Moderation: admin commands, CAS check, scam and look-alike reports, raid mode (pull request 108). 595 bot tests passed; three cold reviews, each with faults that were fixed; the last fixes were checked by the main session, not by a fourth review.
+- [ ] Owner: put `TELEGRAM_CAS_KEY` into the local `telegram.env`. Until then nobody is checked against CAS. Then one check against the real service, whose answer format is not fully documented.
+- [ ] Owner: try the bot in the real group with a second account (welcome, `/help`, "More topics", a table alert, `/warn`, `/mute 1m`). Everything so far ran against a simulated Telegram.
+- [ ] Owner decides: a weekly leaderboard post and a "big hand of the day" post. Neither is built.
+
 ## Goal (owner, 2026-12-25): align the branding on the website with the branding package
 
 The package is `docs/design/brand/` (guide `README.md`, logo files). Branch `brand-align`. End state: every rule of the guide that the site broke is fixed and pinned by a check, `npm run check` and `npm run e2e` pass, the table's layout run reports `Layout: 0 problems`, and the pull request is merged. Going live is a change of the host's image tags, which needs the owner's order.

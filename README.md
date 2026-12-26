@@ -14,6 +14,7 @@ What you can do there:
 - Check each settled hand's deck against what was committed on chain, and withdraw your balance at any time.
 - Read "How a hand is checked" (`/how-a-hand-is-checked`): what the contract decides and what the operator can and cannot do.
 - Chat with everyone in the room, and look at player profiles and leaderboards.
+- Join the Telegram group. Its bot answers questions in a private chat, tells the group when a player sits down at a table, and helps the admins moderate (`docs/PLAN.md` §3.16).
 - Vote at a table: the people seated can start a vote to remove a bot, or to double the blinds. More than half must say yes within 30 seconds. Bots and spectators never vote. The vote on blinds needs a new `HandLedger` deployment, because the deployed contract cannot change its blinds.
 
 Not built, on purpose: limits, a session reminder and take-a-break controls. Nothing in the product would enforce them yet, and `/terms` says the site has none.
@@ -31,7 +32,7 @@ The contracts are not audited and are never deployed to mainnet in this form. Re
 
 ## Design
 
-The site is dark wood and teal felt, with brass for borders and for the one main action on a screen. Version C, "Felt and wood", was chosen on 2026-12-26 from four versions. The rules are in `docs/design/brand/README.md`: the brass rim outlines panels and labelled buttons; a control or mark without its own text takes the lighter felt line, because the brass rim is under 3:1 contrast on felt. The logo is one color, with no glow, gradient, bevel or shadow.
+The site is dark wood and teal felt, with brass for borders and for the one main action on a screen. Version C, "Felt and wood", was chosen on 2026-12-26 from four versions. The rules are in `docs/design/brand/README.md`: the brass rim outlines panels and labelled buttons; a control or mark without its own text takes the lighter felt line, because the brass rim is under 3:1 contrast on felt. Buttons that are not the main action are wood with a gold edge, so that they stand out from the felt, and links are gold. The logo is one color, with no glow, gradient, bevel or shadow.
 
 ## Where to start
 

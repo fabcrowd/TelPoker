@@ -15,9 +15,15 @@ Notable changes, newest first. Each date lists what was added, changed, fixed an
 - Phone leaderboard rows (rank, player, one number; 52 px). The money panel names the network it works on.
 - The hand number on the felt, during a hand and during its result.
 - `CHANGELOG.md` and `tasks/lessons.md`.
+- Telegram bot: answers go to the member's private chat, with a short note in the group and a "More topics" button for people who have not started the bot yet (pull request 106).
+- Telegram bot: table alerts. When a player sits down, the group gets the table, the open seats and a "Join" button; at most one per table in 30 minutes, 3 an hour and 12 a day (pull request 106).
+- Telegram bot: a welcome that names the person who joined, says what the group is for and gives the website (pull request 106).
+- Telegram bot: admin commands `/warn`, `/unwarn`, `/warns`, `/mute`, `/unmute`, `/kick`, `/ban`, `/unban`, `/del` and `/raid`; a check of new and first-time writers against the CAS list of known spammers, with an automatic ban; reports of possible scam texts and look-alike names to the admins; raid mode (pull request 108). The CAS check is off until `TELEGRAM_CAS_KEY` is set.
 
 ### Changed
 
+- Buttons that are not the one main action are wood with a gold edge, and links are gold. They were felt and blue, too close to the table and outside the palette (pull request 107).
+- The Telegram group's flood limit is 10 messages in 15 seconds; the 11th mutes for 10 minutes.
 - The landing has one gold action, "Take a seat"; the other two are secondary.
 - The landing, the table banner, About and the FAQ say what the operator can do wherever it controls a seat: it can choose the deck, and it can drop a hand before it settles. The earlier wording ("the operator cannot choose the winner or the deck") overstated the trust the contract gives.
 - The upright phone table is redrawn: one top bar and a slim test-network line (about 69 px), an oval that fills the room, a 188 px control block (timer, one preset row, one amount row with the slider, three equal buttons that carry the amount), Cashier and Leave table in the bar, Chat and Menu on the felt.

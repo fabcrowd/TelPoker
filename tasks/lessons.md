@@ -99,3 +99,17 @@ Tests passed while the phone table's seated view differed from the target pictur
 The README status was dated 2026-12-23 while three batches had shipped.
 
 **Rule:** each deploy updates the README status section, the changelog entry for the day and `tasks/handoff.md`, in the same pull request or in a records pull request right after it.
+
+## Telegram bot
+
+### L16. A text pattern may report a person, never punish them (2026-12-26)
+
+The first scam filter deleted messages and gave warnings. The review showed that it removed honest warnings about scams and missed real ones.
+
+**Rule:** a guess from the words of a message goes to the admins as a report. The bot acts by itself only on a countable fact: a flood, a link that is not allowed, or a listing by CAS.
+
+### L17. An admin command that could mean two people does nothing (2026-12-26)
+
+`/ban @otto`, sent as a reply to another member, would have banned the member replied to. Three reviews each found a further form of this.
+
+**Rule:** before a ban, kick, mute or warning, every person the command points at (the reply, an @username, a mention, an ID anywhere in the text) must be the same one. Look at the person's status first: restricting a banned person may lift the ban.
