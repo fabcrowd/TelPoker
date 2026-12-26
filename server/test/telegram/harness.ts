@@ -73,6 +73,10 @@ export function env(overrides: Partial<TelegramEnv> = {}): TelegramEnv {
     adminChatId: ADMIN_CHAT,
     allowedHosts: [],
     tableAlerts: true,
+    potAlerts: true,
+    weeklyLeaderboard: true,
+    // Off here: tests that move the clock over a night would get it too. daily.test.ts switches it on.
+    dailyRecap: false,
     casKey: null,
     casAllowed: [],
     network: loadTelcoinNetwork({ TELCOIN_NETWORK: "adiri" }),

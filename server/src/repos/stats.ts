@@ -3,9 +3,11 @@ import {
   type CountryCode,
   type LeaderboardMetric,
   type PlayerStats,
+  type RecapView,
   type StatsPeriod,
 } from "@telcoinpoker/shared";
 import type { Db } from "../db/types";
+import { tableNumber } from "./hands";
 import { extractFacts } from "../stats/facts";
 import { emptySums, toPlayerStats } from "../stats/ratios";
 import type { HandRecord, StatSums } from "../stats/types";
@@ -115,13 +117,15 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string> = new Set()) {
       assertHandRecord(hand);
       const facts = extractFacts(hand);
       const holeCards = new Map(hand.seats.map((s) => [s.player.toLowerCase(), hand.holes?.get(s.seat)?.join(",") ?? null]));
+      // The uncalled bet is not in `committedWei` (table/handRecorder.ts), so this is the settled pot.
+      const potWei = hand.results.reduce((sum, r) => sum + r.committedWei, 0n);
       return db.transaction(async (tx) => {
         const inserted = await tx.query(
-          `insert into hands (hand_id, table_id, ended_at, big_blind_wei, source, board, settle_tx_hash, rake_wei)
-           values ($1, $2, $3::timestamptz, $4::numeric, $5, $6, $7, $8::numeric)
+          `insert into hands (hand_id, table_id, ended_at, big_blind_wei, source, board, settle_tx_hash, rake_wei, pot_wei)
+           values ($1, $2, $3::timestamptz, $4::numeric, $5, $6, $7, $8::numeric, $9::numeric)
            on conflict (hand_id) do nothing returning hand_id`,
           [hand.handId, hand.tableId, hand.endedAt.toISOString(), hand.bigBlindWei.toString(), source,
-            hand.board?.join(",") ?? null, hand.settleTxHash ?? null, hand.rakeWei.toString()],
+            hand.board?.join(",") ?? null, hand.settleTxHash ?? null, hand.rakeWei.toString(), potWei.toString()],
         );
         if (inserted.length === 0) return false;
         const params: unknown[] = [];
@@ -214,6 +218,40 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string> = new Set()) {
       };
       const own = rows.find((r) => r.is_caller);
       return { rows: rows.filter((r) => r.rank <= limit).map(toRow), total: rows[0]?.total ?? 0, you: own ? toRow(own) : null };
+    },
+
+    /**
+     * The last 24 hours of chain hands with at least one person dealt in; house bots are not counted. The hands are found by
+     * the index on the facts' time, so an older history costs nothing. A hand with no stored pot can be no largest pot.
+     */
+    async recap(): Promise<RecapView> {
+      const rows = await db.query<{ hands: number; players: number; table_id: string | null; pot_wei: string | null; big_blind_wei: string | null }>(
+        // `offset 0` keeps each hand a lookup by its key: joined as one set, the planner may read all of `hands`.
+        `with seats as (
+           select f.hand_id, f.address from player_hand_facts f
+           where f.ended_at >= now() - interval '24 hours' and f.address <> all($1::text[])
+         ),
+         recent as (
+           select h.* from (select distinct hand_id from seats) s
+           cross join lateral (select hand_id, table_id, ended_at, source, pot_wei, big_blind_wei from hands where hands.hand_id = s.hand_id offset 0) h
+           where h.source = 'chain'
+         ),
+         largest as (
+           select table_id, pot_wei::text as pot_wei, big_blind_wei::text as big_blind_wei from recent
+           where pot_wei is not null
+           order by recent.pot_wei / recent.big_blind_wei desc, ended_at desc, length(hand_id) desc, hand_id desc
+           limit 1
+         )
+         select (select count(*)::int from recent) as hands,
+                (select count(distinct address)::int from seats where hand_id in (select hand_id from recent)) as players,
+                largest.table_id, largest.pot_wei, largest.big_blind_wei
+         from (select 1) one left join largest on true`,
+        [[...houseBots]],
+      );
+      const { hands, players, table_id, pot_wei, big_blind_wei } = rows[0]!;
+      const table = table_id === null ? null : tableNumber(table_id);
+      const largestPot = table === null || pot_wei === null || big_blind_wei === null ? null : { tableNumber: table, potWei: pot_wei, bigBlindWei: big_blind_wei };
+      return { hands, players, largestPot };
     },
 
     async hasSampleData(): Promise<boolean> {

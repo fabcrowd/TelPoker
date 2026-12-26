@@ -10,6 +10,7 @@ import { createCas } from "./cas";
 import { createCasGuard, registerFirstMessageCheck } from "./casguard";
 import { createChallenge } from "./challenge";
 import { systemClock, type Clock } from "./clock";
+import { startDailyRecap } from "./daily";
 import type { TelegramEnv } from "./env";
 import { describeError } from "./errors";
 import { registerHelp } from "./help";
@@ -19,11 +20,13 @@ import { createAnswerLimit } from "./limits";
 import { createLookalikes } from "./lookalike";
 import { registerModeration } from "./moderation";
 import { createNotify } from "./notices";
+import { createPotAlerts } from "./potAlerts";
 import { createRaid } from "./raid";
 import { registerReport } from "./report";
 import { registerRooms } from "./rooms";
 import { createScamGuard } from "./scamguard";
 import { createWarnings } from "./warnings";
+import { startWeeklyLeaderboard } from "./weekly";
 import { registerWelcome } from "./welcome";
 
 export interface BotDeps {
@@ -77,9 +80,13 @@ export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = sy
   }
   const site = createSiteApi(env.apiOrigin, fetcher, clock);
   registerHelp(safe, { env, api: site, limit, notify, detach, log });
-  if (signal && groupId !== null && env.tableAlerts) {
-    const stop = startTableAlerts({ api: bot.api, site, groupId, webOrigin: env.webOrigin, clock, log });
-    signal.addEventListener("abort", stop, { once: true });
+  if (signal && groupId !== null) {
+    const post = { api: bot.api, site, groupId, webOrigin: env.webOrigin, clock, log };
+    const stops: (() => void)[] = [];
+    if (env.tableAlerts || env.potAlerts) stops.push(startTableAlerts({ ...post, seats: env.tableAlerts, also: env.potAlerts ? createPotAlerts(post) : undefined }));
+    if (env.weeklyLeaderboard) stops.push(startWeeklyLeaderboard(post));
+    if (env.dailyRecap) stops.push(startDailyRecap(post));
+    for (const stop of stops) signal.addEventListener("abort", stop, { once: true });
   }
   return bot;
 }

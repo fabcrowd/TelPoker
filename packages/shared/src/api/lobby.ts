@@ -52,4 +52,9 @@ export interface LobbyTableView {
    * player, or null when the public state does not carry it. Absent from a server that predates this field.
    */
   held?: { seat: number; username: string | null }[];
+  /**
+   * The last 5 settled hands since the server started, oldest first; a voided hand is never listed. `hand` is its id, `pot` its
+   * settled pot in wei and `players` how many of those dealt in are not house bots. Absent from an older server.
+   */
+  pots?: { hand: string; pot: string; players: number }[];
 }

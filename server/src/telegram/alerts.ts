@@ -24,6 +24,10 @@ export interface TableAlertDeps {
   webOrigin: string;
   clock: Clock;
   log: Logger;
+  /** False: the tables are read, but nobody who sits down is announced. */
+  seats?: boolean;
+  /** Gets every read as well, so that the tables are read once for all who ask. */
+  also?: (tables: ApiTable[]) => Promise<void>;
 }
 
 interface Kept {
@@ -41,13 +45,13 @@ interface Doomed {
 }
 
 /** A name as an alert repeats it: letters, digits and spaces only, so that it can carry no link or mention. */
-function cleanName(table: ApiTable): string {
+export function cleanName(table: ApiTable): string {
   const words = table.name.normalize("NFKC").replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
   return Array.from(words).slice(0, MAX_NAME_CHARS).join("").trim() || `Table ${table.id}`;
 }
 
 /** What the lobby would say of a table: a halted or stopped one takes no buy-in, and a full one may have bot seats to take. */
-function seating(table: ApiTable): { open: boolean; players: number; free: number; botSeats: number } {
+export function seating(table: ApiTable): { open: boolean; players: number; free: number; botSeats: number } {
   const taken = new Set(table.seats.map((s) => s.seat));
   const held = (table.held ?? []).filter((h) => !taken.has(h.seat)).length;
   const free = Math.max(0, table.maxSeats - table.seats.length - held);
@@ -63,7 +67,7 @@ const unchanged = (error: unknown): boolean => error instanceof GrammyError && e
 const undeletable = (error: unknown): boolean => error instanceof GrammyError && /message to delete not found|message can't be deleted|MESSAGE_ID_INVALID/.test(error.description);
 
 /** Starts reading the tables. Returns what stops it. */
-export function startTableAlerts({ api, site, groupId, webOrigin, clock, log }: TableAlertDeps): () => void {
+export function startTableAlerts({ api, site, groupId, webOrigin, clock, log, seats = true, also }: TableAlertDeps): () => void {
   const tables = new Map<number, Kept>();
   const cap = createAlertCap(clock);
   let stopped = false;
@@ -144,7 +148,7 @@ export function startTableAlerts({ api, site, groupId, webOrigin, clock, log }: 
       }
       const listed = await site.tables();
       failing = false;
-      for (const table of listed) {
+      for (const table of seats ? listed : []) {
         if (stopped) return;
         await update(table);
       }
@@ -154,6 +158,7 @@ export function startTableAlerts({ api, site, groupId, webOrigin, clock, log }: 
         kept.players = undefined;
         await remove(kept);
       }
+      if (!stopped) await also?.(listed);
     } catch (error) {
       // Said once for each outage, not at every read.
       if (!failing) log.warn(describeError(error), "the tables could not be read for alerts");

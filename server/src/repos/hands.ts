@@ -43,7 +43,7 @@ const cards = (text: string): number[] => (text === "" ? [] : text.split(",").ma
 /** The part of an id after its last colon: ids are `chainId:ledger:n`. */
 const lastPart = (id: string): string => id.slice(id.lastIndexOf(":") + 1);
 
-const tableNumber = (tableId: string): number | null => {
+export const tableNumber = (tableId: string): number | null => {
   const n = lastPart(tableId);
   return tableId.includes(":") && /^\d{1,9}$/.test(n) ? Number(n) : null;
 };

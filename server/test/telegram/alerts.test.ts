@@ -406,7 +406,7 @@ describe("the reads", () => {
   });
 
   it.each([
-    ["the setting is off", { tableAlerts: false }],
+    ["both settings that read the tables are off", { tableAlerts: false, potAlerts: false }],
     ["there is no group", { groupId: null }],
   ])("does not happen when %s", async (_what, env) => {
     const r = await room([table()], { env });

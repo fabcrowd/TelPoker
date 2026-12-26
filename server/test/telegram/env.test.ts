@@ -14,6 +14,16 @@ describe("settings", () => {
     expect(parseTelegramEnv({ ...GOOD, TELEGRAM_TABLE_ALERTS: " off " }).tableAlerts).toBe(false);
   });
 
+  it.each([
+    ["TELEGRAM_POT_ALERTS", "potAlerts"],
+    ["TELEGRAM_WEEKLY_LEADERBOARD", "weeklyLeaderboard"],
+    ["TELEGRAM_DAILY_RECAP", "dailyRecap"],
+  ] as const)("switches %s on unless it is set to off", (key, field) => {
+    expect(parseTelegramEnv(GOOD)[field]).toBe(true);
+    expect(parseTelegramEnv({ ...GOOD, [key]: "on" })[field]).toBe(true);
+    expect(parseTelegramEnv({ ...GOOD, [key]: " off " })[field]).toBe(false);
+  });
+
   it("reads the optional values", () => {
     const env = parseTelegramEnv({ ...GOOD, TELEGRAM_GROUP_ID: "-1001", TELEGRAM_ADMIN_CHAT_ID: " -1002 ", TELEGRAM_ALLOWED_HOSTS: "Docs.example, github.com," });
     expect(env).toMatchObject({ groupId: -1001, adminChatId: -1002, allowedHosts: ["docs.example", "github.com"] });
@@ -30,6 +40,9 @@ describe("settings", () => {
     ["TELCOIN_NETWORK", "secret-value"],
     ["TELCOIN_NETWORK", ""],
     ["TELEGRAM_TABLE_ALERTS", "secret-value"],
+    ["TELEGRAM_POT_ALERTS", "secret-value"],
+    ["TELEGRAM_WEEKLY_LEADERBOARD", "secret-value"],
+    ["TELEGRAM_DAILY_RECAP", "secret-value"],
   ])("names %s and never its value: %j", (key, value) => {
     let message = "";
     try {

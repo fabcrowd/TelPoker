@@ -55,6 +55,33 @@ describe("settled hands of the last hour", () => {
   });
 });
 
+describe("the last pots", () => {
+  it("keeps the last five, oldest first, also after they have left the hour", () => {
+    const hands = new SettledHands();
+    for (let i = 1; i <= 7; i++) hands.note(result(String(i), ["20", String(i * 10)], { uncalled: "5" }), i * MINUTE);
+    expect(hands.pots().map((p) => p.hand)).toEqual(["3", "4", "5", "6", "7"]);
+    hands.rates(5 * HOUR, BB);
+    expect(hands.pots()).toHaveLength(5);
+    expect(hands.pots()[0]).toEqual({ hand: "3", pot: "45", players: 2 });
+  });
+
+  it("never lists a voided hand, nor one hand twice", () => {
+    const hands = new SettledHands();
+    hands.note(result("1", ["20", "20"]), 0);
+    hands.note(result("1", ["20", "20"]), 1);
+    hands.note(result("2", ["20", "20"], { voided: true }), 2);
+    expect(hands.pots().map((p) => p.hand)).toEqual(["1"]);
+  });
+
+  it("counts the dealt-in seats that are not house bots", () => {
+    const hands = new SettledHands();
+    const mixed = result("1", ["20", "20", "20"]);
+    hands.note({ ...mixed, seats: mixed.seats.map((s, i) => ({ ...s, bot: i > 0 })) }, 0);
+    hands.note({ ...mixed, handId: "2", seats: mixed.seats.map((s) => ({ ...s, bot: true })) }, 0);
+    expect(hands.pots().map((p) => p.players)).toEqual([1, 0]);
+  });
+});
+
 describe("GET /api/tables", () => {
   let app: FastifyInstance | null = null;
   let scenario: Scenario | null = null;
@@ -124,6 +151,7 @@ describe("GET /api/tables", () => {
         stats: { handsSettled: 0, handsPerHour: null, avgPotBb: null },
         claims: [],
         held: [],
+        pots: [],
       },
     ]);
     expect(raw).not.toMatch(/0x/);
@@ -206,5 +234,8 @@ describe("GET /api/tables", () => {
     expect(stats?.handsPerHour).toBeGreaterThanOrEqual(10);
     // Two calling stations put one big blind each into every pot.
     expect(stats?.avgPotBb).toBe(2);
+    const { pots } = (await read()).tables[0]!;
+    expect(pots).toHaveLength(5);
+    expect(pots![0]).toMatchObject({ pot: (2n * s.ledger.core.config.bigBlind).toString(), players: 2 });
   }, 30_000);
 });
