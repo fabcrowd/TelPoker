@@ -1041,5 +1041,19 @@ Owner: "we need to explore tronbet where people can mine another token 'ante'. r
 - [x] Turn giving on at the API host: gift key, funding, `ADMIN_GIFT_KEY` (`docs/LAUNCH.md` section 9)
 - [ ] Geo-IP, KYC tiers, wallet screening, responsible-gambling limits, admin **Roadmap, phase 5: needed before mainnet.**
 
+## Owner's decisions of 2026-12-26 on the design proposal
+
+The owner answered: build all of the proposal in order; accept one emphasized home action and a visible phone tab bar; state the operator-seat limit plainly on the site; color goes toward more felt green and warmer, richer surfaces, with 3-4 versions to choose between.
+
+- [ ] Color: four versions as artboards (`docs/design/canvas/project/Color{A,B,C,D}*.dc.html`: home, lobby, phone table, color guide each), on a canvas for the owner to pick. Check: `node docs/design/shot.mjs <Name>` prints `overflowX=0 errors=0`; text contrast at least 4.5:1.
+- [ ] Color: after the owner picks, tokens in `web/src/app/globals.css`, the brand guide `docs/design/brand/README.md`, and the tests that pin color.
+- [ ] Site wording: About page and FAQ state what the operator can do at bot tables (PLAN §3.5 limit).
+- [ ] Build 1: phone table redraw (`web/src/components/table/`). Check: `npm run adiri:table:play:fork -- --guest` prints `Layout: 0 problems`.
+- [ ] Build 2: watch a table signed out.
+- [ ] Build 3: "How a hand is checked" page.
+- [ ] Build 4: phone leaderboard, limits buttons, money network line, "Limits" link in the phone header.
+- [ ] Build 5: one emphasized home action (replaces the three alike of 2026-12-25) and a phone tab bar in place of "Menu".
+- [ ] Deploy each finished, merged batch (standing order).
+
 ## Phase 6: audit and launch
 - [ ] External audit, bug bounty, licence, mainnet behind caps **Roadmap, phase 6: needs a licence and legal sign-off.**

@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Color D: classic green baize, guide</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./tp.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#4cc2ff}a:hover{color:#8fd6ff}
+.tp{--ink-950:#050e09;--ink-900:#07130d;--ink-850:#0a1c12;--ink-800:#0c2217;--ink-700:#11301f;--ink-600:#183d28;--line:#1f4a33;--line-strong:#5f9a78;--text:#f3ecdc;--text-2:#d3dccd;--text-3:#a9bfae;--felt-hi:#27855a;--felt-mid:#1c6b45;--felt-lo:#0f3d28;--felt-900:#0a2a1c;--cream:#f3ecdc;--cream-2:#e9dfc8;--cream-line:#cdbf9d;--cream-edge:#7d6e48;--paper-ink:#14201a;--wine-600:#7a2331}
+.cd-card{background:var(--cream);color:var(--paper-ink);border:1px solid var(--cream-line);border-radius:12px}
+.cd-row{display:grid;grid-template-columns:392px minmax(0,1fr) minmax(0,1fr);gap:14px;padding:4px 14px;border-top:1px solid var(--cream-line);align-items:center;font-size:12px;line-height:1.4}
+.cd-sw{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px 8px}
+.cd-t{display:flex;align-items:center;gap:7px;font-size:11px;line-height:1.2;white-space:nowrap}
+.cd-t i{width:24px;height:24px;flex:none;border-radius:6px;border:1px solid var(--cream-edge)}
+.cd-t b{display:block;font-weight:750}
+.cd-h{display:block;font-size:13px;font-weight:800;margin-bottom:2px}
+.cd-ex{border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.4}
+.cd-ex .pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cd-demo{height:66px;border-radius:8px;display:flex;align-items:center;justify-content:center;gap:6px}
+.cd-b{height:30px;padding:0 10px;border-radius:7px;display:inline-flex;align-items:center;font-size:12px;font-weight:700;white-space:nowrap}
+</style>
+</helmet>
+<div class="tp" data-screen="color-d-guide" style="width: 1440px; height: 900px; position: relative; overflow: hidden; display: flex; flex-direction: column">
+
+<header style="height: 66px; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 0 24px; background: var(--felt-lo); border-bottom: 3px solid var(--felt-hi)">
+<div>
+<h1 style="font-size: 24px; font-weight: 800; font-stretch: 112%; line-height: 1.2">Version D: Classic green baize</h1>
+<p style="font-size: 13px; color: var(--text-2)">A traditional card room: true green cloth, a green-black room, cream paper for the things you read, and brass for the one action.</p>
+</div>
+<p style="font-size: 12px; color: var(--amber-400); font-weight: 650">Test network. Chips have no value. Sample data.</p>
+</header>
+
+<div style="flex: none; padding: 10px 24px 0">
+<div role="img" aria-label="Proportion of a page: ground 45 percent, baize 28 percent, cream paper 24 percent, brass 2 percent, wine and status colors 1 percent" style="display: flex; height: 34px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line-strong); font-size: 12px; font-weight: 750">
+<div style="width: 45%; background: var(--ink-900); display: flex; align-items: center; padding-left: 12px">Ground, green-black 45%</div>
+<div style="width: 28%; background: var(--felt-mid); display: flex; align-items: center; padding-left: 12px">Baize 28%</div>
+<div style="width: 24%; background: var(--cream); color: var(--paper-ink); display: flex; align-items: center; padding-left: 12px">Cream paper 24%</div>
+<div style="width: 2%; background: var(--brass-500)"></div>
+<div style="width: 1%; background: var(--wine-600)"></div>
+</div>
+<p style="font-size: 12px; color: var(--text-2); margin-top: 4px">The last two slices are brass (2%) and wine with the status colors (1%). The figures are a target for a whole page. If a page has no cream on it, it is too dark.</p>
+</div>
+
+<div style="flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 356px; gap: 16px; padding: 10px 24px 14px">
+
+<section class="cd-card" aria-label="Colors, their jobs and limits" style="overflow: hidden; display: flex; flex-direction: column">
+<div class="cd-row" style="border-top: 0; background: var(--felt-900); color: var(--cream); font-weight: 800; padding-top: 6px; padding-bottom: 6px"><span>Swatch, token and hex</span><span>Use it for</span><span>Never</span></div>
+
+<div class="cd-row" style="flex: 1">
+<div><span class="cd-h">Ground and panels</span><div class="cd-sw">
+<span class="cd-t"><i style="background:#050e09"></i><span><b>--ink-950</b>#050e09</span></span>
+<span class="cd-t"><i style="background:#07130d"></i><span><b>--ink-900</b>#07130d</span></span>
+<span class="cd-t"><i style="background:#0a1c12"></i><span><b>--ink-850</b>#0a1c12</span></span>
+<span class="cd-t"><i style="background:#0c2217"></i><span><b>--ink-800</b>#0c2217</span></span>
+<span class="cd-t"><i style="background:#11301f"></i><span><b>--ink-700</b>#11301f</span></span>
+<span class="cd-t"><i style="background:#183d28"></i><span><b>--ink-600</b>#183d28</span></span>
+<span class="cd-t"><i style="background:#1f4a33"></i><span><b>--line</b>#1f4a33</span></span>
+<span class="cd-t"><i style="background:#5f9a78"></i><span><b>--line-strong</b>#5f9a78</span></span>
+</div></div>
+<p>950 is the test strip and the timer track. 900 is the page and the seat plates. 850 and 800 are quiet panels such as chat. 700 is a secondary button, 600 its hover. --line divides. --line-strong outlines every control on dark.</p>
+<p>A cold grey or blue-black anywhere. --line as the only border of a control, because it is too faint.</p>
+</div>
+
+<div class="cd-row" style="flex: 1">
+<div><span class="cd-h">Baize, the second color</span><div class="cd-sw">
+<span class="cd-t"><i style="background:#27855a"></i><span><b>--felt-hi</b>#27855a</span></span>
+<span class="cd-t"><i style="background:#1c6b45"></i><span><b>--felt-mid</b>#1c6b45</span></span>
+<span class="cd-t"><i style="background:#0f3d28"></i><span><b>--felt-lo</b>#0f3d28</span></span>
+<span class="cd-t"><i style="background:#0a2a1c"></i><span><b>--felt-900</b>#0a2a1c</span></span>
+</div></div>
+<p>Table cloth, the home hero band, the header and action bar (felt-lo with a felt-hi edge), column header bands, "Seat me" when it is not the main action, the taken-seat dot, the hero's "Your turn" tag.</p>
+<p>Small text on felt-hi other than white. --text-3 on felt-mid. A teal. A baize button next to baize cloth without a cream or light edge.</p>
+</div>
+
+<div class="cd-row" style="flex: 1">
+<div><span class="cd-h">Cream paper and its ink</span><div class="cd-sw">
+<span class="cd-t"><i style="background:#f3ecdc"></i><span><b>--cream</b>#f3ecdc</span></span>
+<span class="cd-t"><i style="background:#e9dfc8"></i><span><b>--cream-2</b>#e9dfc8</span></span>
+<span class="cd-t"><i style="background:#cdbf9d"></i><span><b>--cream-line</b>#cdbf9d</span></span>
+<span class="cd-t"><i style="background:#7d6e48"></i><span><b>--cream-edge</b>#7d6e48</span></span>
+<span class="cd-t"><i style="background:#14201a"></i><span><b>--paper-ink</b>#14201a</span></span>
+<span class="cd-t"><i style="background:#35443a"></i><span><b>paper text-2</b>#35443a</span></span>
+<span class="cd-t"><i style="background:#4f5c51"></i><span><b>paper text-3</b>#4f5c51</span></span>
+</div></div>
+<p>Stake cards, the lobby table, balance blocks, the hero's own seat, captions, typed amounts, card faces (--card-face #f8f2e3). --cream is also the light text on every dark or green surface.</p>
+<p>A whole page of cream. White (#ffffff) panels. A button on cream with only --cream-line as its border; use --cream-edge.</p>
+</div>
+
+<div class="cd-row" style="flex: 1">
+<div><span class="cd-h">Text on dark, and wine</span><div class="cd-sw">
+<span class="cd-t"><i style="background:#f3ecdc"></i><span><b>--text</b>#f3ecdc</span></span>
+<span class="cd-t"><i style="background:#d3dccd"></i><span><b>--text-2</b>#d3dccd</span></span>
+<span class="cd-t"><i style="background:#a9bfae"></i><span><b>--text-3</b>#a9bfae</span></span>
+<span class="cd-t"><i style="background:#7a2331"></i><span><b>--wine-600</b>#7a2331</span></span>
+</div></div>
+<p>Wine has one job: the current page in the header. It always carries cream text and a cream rule under it, so the marker does not depend on color.</p>
+<p>Wine on a button, a link, an error or a loss. Wine text on green. A wine felt.</p>
+</div>
+
+<div class="cd-row" style="flex: 1">
+<div><span class="cd-h">Brass</span><div class="cd-sw">
+<span class="cd-t"><i style="background:#f6d48a"></i><span><b>--brass-300</b>#f6d48a</span></span>
+<span class="cd-t"><i style="background:#e9b44c"></i><span><b>--brass-500</b>#e9b44c</span></span>
+<span class="cd-t"><i style="background:#8f6a26"></i><span><b>--brass-700</b>#8f6a26</span></span>
+<span class="cd-t"><i style="background:#1a1206"></i><span><b>--text-on-brass</b>#1a1206</span></span>
+</div></div>
+<p>The one main action of a screen and the logo mark. Brass-700 borders the brass button on cream. Brass-300 is the logo lid and the button edge on dark.</p>
+<p>A second brass button. Brass lines, pot numbers, timers or seat borders: these are cream or white now. A glow or shadow on the logo.</p>
+</div>
+
+<div class="cd-row" style="flex: 1">
+<div><span class="cd-h">Status and chain</span><div class="cd-sw">
+<span class="cd-t"><i style="background:#f2c14e"></i><span><b>--amber-400</b>#f2c14e</span></span>
+<span class="cd-t"><i style="background:#7a4f00"></i><span><b>amber on paper</b>#7a4f00</span></span>
+<span class="cd-t"><i style="background:#4cc2ff"></i><span><b>--tel-400</b>#4cc2ff</span></span>
+<span class="cd-t"><i style="background:#155a8e"></i><span><b>blue on paper</b>#155a8e</span></span>
+<span class="cd-t"><i style="background:#5bd6a0"></i><span><b>--mint-400</b>#5bd6a0</span></span>
+<span class="cd-t"><i style="background:#12603f"></i><span><b>mint on paper</b>#12603f</span></span>
+<span class="cd-t"><i style="background:#ff7a6b"></i><span><b>--coral-400</b>#ff7a6b</span></span>
+<span class="cd-t"><i style="background:#a32f22"></i><span><b>coral on paper</b>#a32f22</span></span>
+</div></div>
+<p>Amber: test network and waiting. Blue: links and chain facts. Mint: a win. Coral: a loss or danger. Each has a darker value for cream and keeps its label or icon.</p>
+<p>The bright values as text on cream. Mint as a second brand green. Any of these as decoration.</p>
+</div>
+</section>
+
+<aside style="display: flex; flex-direction: column; gap: 10px; min-height: 0">
+
+<div class="cd-ex" style="background: var(--ink-800); border: 1px solid var(--line)">
+<b>Cards on felt</b>
+<div class="pair">
+<div><div class="cd-demo" style="background: var(--felt-mid); --card-w: 34px"><span class="tp-card h" style="background: #f8f2e3"><span class="rk">A</span></span><span class="tp-card s" style="background: #f8f2e3"><span class="rk">K</span></span></div>Do: cream cards on baize.</div>
+<div><div class="cd-demo" style="background: var(--felt-mid)"><span style="width: 34px; height: 48px; border-radius: 4px; background: #11301f; color: #ff7a6b; font-weight: 800; font-size: 17px; display: flex; align-items: center; justify-content: center">A</span><span style="width: 34px; height: 48px; border-radius: 4px; background: #11301f; color: #f3ecdc; font-weight: 800; font-size: 17px; display: flex; align-items: center; justify-content: center">K</span></div>Don't: dark cards on green.</div>
+</div>
+</div>
+
+<div class="cd-ex" style="background: var(--ink-800); border: 1px solid var(--line)">
+<b>The marked row</b>
+<div class="pair">
+<div><div class="cd-demo" style="background: var(--cream); color: var(--paper-ink); box-shadow: inset 6px 0 0 var(--felt-mid); justify-content: flex-start; padding-left: 16px; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0"><b style="font-size: 15px">10 / 20</b><span>You last played this</span></div>Do: a baize edge and words.</div>
+<div><div class="cd-demo" style="background: var(--wine-600); color: var(--cream)"><b style="font-size: 15px">10 / 20</b></div>Don't: a wine row with no words.</div>
+</div>
+</div>
+
+<div class="cd-ex" style="background: var(--ink-800); border: 1px solid var(--line)">
+<b>A button pair</b>
+<div class="pair">
+<div><div class="cd-demo" style="background: var(--cream)"><span class="cd-b" style="background: #1c6b45; color: #f3ecdc">Pick a table</span><span class="cd-b" style="background: #e9b44c; border: 1px solid #8f6a26; color: #1a1206">Seat me</span></div>Do: one brass, one baize.</div>
+<div><div class="cd-demo" style="background: var(--cream)"><span class="cd-b" style="background: #e9b44c; color: #1a1206">Deposit</span><span class="cd-b" style="background: #e9b44c; color: #1a1206">Seat me</span></div>Don't: two brass buttons.</div>
+</div>
+</div>
+
+<div class="cd-card" style="padding: 10px 12px; flex: 1; min-height: 0">
+<b style="font-size: 13px">Contrast of the main text pairs</b>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; column-gap: 10px; margin-top: 4px; font-size: 12px; line-height: 1.35">
+<span>Cream text on page ground</span><b>16.1 : 1</b>
+<span>Text-3 on ink-800 panel</span><b>8.6 : 1</b>
+<span>Cream text on felt-lo header</span><b>10.4 : 1</b>
+<span>Cream text on felt-mid</span><b>5.5 : 1</b>
+<span>Text-2 on felt-mid (hero)</span><b>4.6 : 1</b>
+<span>White on felt-hi (table center)</span><b>4.58 : 1, lowest</b>
+<span>Paper ink on cream</span><b>14.3 : 1</b>
+<span>Paper text-3 on cream-2</span><b>5.3 : 1</b>
+<span>Blue link on cream</span><b>6.2 : 1</b>
+<span>Ink on brass button</span><b>9.8 : 1</b>
+<span>Cream on wine</span><b>8.5 : 1</b>
+<span>Line-strong border on felt-lo</span><b>3.7 : 1</b>
+<span>Club suit on cream (large glyph)</span><b>3.7 : 1</b>
+</div>
+</div>
+
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
