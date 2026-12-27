@@ -12,7 +12,10 @@ export const POST_LIMIT = { max: 20, timeWindow: "1 minute" } as const;
 const MAX_RAW_TEXT = 2_000;
 const POLICY_VIOLATION = 1008;
 
-const postBody = z.object({ text: z.string().max(MAX_RAW_TEXT) });
+/** A table number; the service says whether that table is there. */
+const tableNumber = z.number().int().min(1).max(2_147_483_647);
+const roomQuery = z.object({ table: z.coerce.number().pipe(tableNumber).optional() });
+const postBody = z.object({ text: z.string().max(MAX_RAW_TEXT), table: tableNumber.optional() });
 const moderateBody = z.object({ id: z.number().int().min(1).max(2_147_483_647), action: z.enum(CHAT_MODERATIONS) });
 
 export interface ChatRouteDeps {
@@ -32,14 +35,15 @@ export function registerChatRoutes(app: FastifyInstance, deps: ChatRouteDeps): v
     return new URL(CHAT_WS_PATH, base).toString();
   };
 
-  app.get("/api/chat", async (req): Promise<ApiResponse<ChatView>> => ({
-    success: true,
-    data: { ...(await chat.view(await deps.callerAddress(req))), wsUrl: wsUrl(req) },
-  }));
+  app.get("/api/chat", async (req): Promise<ApiResponse<ChatView>> => {
+    const { table } = roomQuery.parse(req.query);
+    return { success: true, data: { ...(await chat.view(await deps.callerAddress(req), table ?? null)), wsUrl: wsUrl(req) } };
+  });
 
   app.post("/api/chat", { config: { rateLimit: POST_LIMIT } }, async (req): Promise<ApiResponse<ChatMessageView>> => {
     const address = await deps.requireAddress(req);
-    return { success: true, data: await chat.post(address, postBody.parse(req.body ?? {}).text) };
+    const { text, table } = postBody.parse(req.body ?? {});
+    return { success: true, data: await chat.post(address, text, table ?? null) };
   });
 
   app.post("/api/chat/moderate", async (req): Promise<ApiResponse<{ ids: number[] }>> => {
@@ -51,7 +55,14 @@ export function registerChatRoutes(app: FastifyInstance, deps: ChatRouteDeps): v
   const admit = socketGate(deps.limits);
   app.get(CHAT_WS_PATH, { websocket: true, onRequest: requireWebOrigin(webOrigin) }, (socket, req) => {
     if (!admit(socket, req)) return;
-    const stop = chat.listen((event) => sendJson(socket, event));
+    let table: number | null = null;
+    try {
+      table = roomQuery.parse(req.query ?? {}).table ?? null;
+      if (table !== null) chat.checkRoom(table);
+    } catch {
+      return socket.close(POLICY_VIOLATION, "There is no table with that number.");
+    }
+    const stop = chat.listen((event) => sendJson(socket, event), table);
     // Our page never sends anything here.
     socket.on("message", () => socket.close(POLICY_VIOLATION, "This channel only sends"));
     socket.on("close", stop);

@@ -1,10 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { QUESTION_IDS } from "./Faq";
-import styles from "./HelpLinks.module.css";
 
 /** The hashes the home page answered to while it held the questions and the setup check, and the two sections' names. */
 const SECTIONS: Readonly<Record<string, string>> = {
@@ -15,7 +13,7 @@ const SECTIONS: Readonly<Record<string, string>> = {
   "setup-check-title": "setup",
 };
 
-/** The home page's way to /help, which also sends an old address of a question or of the setup check there. */
+/** Sends an old home page address of a question or of the setup check to /help. It draws nothing. */
 export function HelpLinks() {
   const router = useRouter();
   useEffect(() => {
@@ -28,10 +26,5 @@ export function HelpLinks() {
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
   }, [router]);
-  return (
-    <nav className={styles.row} aria-label="Questions and setup">
-      <Link href="/help#questions">Common questions</Link>
-      <Link href="/help#setup">Check my setup</Link>
-    </nav>
-  );
+  return null;
 }

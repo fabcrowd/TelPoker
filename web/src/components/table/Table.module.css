@@ -74,6 +74,13 @@
 /* A winning card is already lifted by .tp-card.win; on the narrow stage the viewer's cards stay down, because the board is right above them. */
 :global(.tp-stage.portrait) .heroCards > :global(.tp-card.win) { transform: none; }
 .commit { font-size: max(11px, min(17px, calc(12px / var(--fit, 1)))); height: auto; min-height: 22px; margin: 0; }
+/* The cards' match with the chain: a check mark off their lower right corner. The stage is scaled, so its sizes are in screen px over that
+   scale: 20 px drawn, 44 px to press. */
+.chainMark { --px: calc(1px / var(--read, var(--fit, 1))); position: absolute; left: calc(100% + 10px); bottom: 0; z-index: 3; display: flex; align-items: center; justify-content: center; width: calc(20 * var(--px)); height: calc(20 * var(--px)); border-radius: 50%; background: var(--ink-850); color: var(--mint-400); }
+.chainMark svg { width: 70%; height: 70%; }
+.chainButton { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 1px solid currentColor; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.chainButton::after { content: ""; position: absolute; left: 50%; top: 50%; width: calc(44 * var(--px)); height: calc(44 * var(--px)); translate: -50% -50%; }
+.chainButton:focus-visible { outline: 2px solid var(--brass-300); outline-offset: 2px; }
 .commitBad { max-width: 320px; margin: 0; padding: 6px 10px; border-radius: var(--r-m); background: rgba(201, 64, 47, 0.9); color: #fff; font-size: 12px; font-weight: 650; text-align: center; }
 .cardsBox { position: absolute; top: 34px; width: max-content; z-index: 1; }
 /* Cards never shrink: width from --card-w, height from the aspect ratio, and the row overflows toward the table centre. */
@@ -101,6 +108,7 @@
 .tagSlot { position: absolute; top: calc(100% + 4px); left: 50%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 4px; white-space: nowrap; z-index: 4; }
 .tagSlot[data-place="above"] { top: auto; bottom: calc(100% + 8px); }
 .tagSlot[data-place="beside"] { top: 50%; left: calc(100% + 8px); translate: 0 -50%; align-items: flex-start; }
+.tagSlot[data-place="left"] { top: 50%; left: auto; right: calc(100% + 8px); translate: 0 -50%; align-items: flex-end; }
 /* On the narrow stage "Won 0.0038" takes two lines. The widths are PORT_TAG_MAX_W. */
 :global(.tp-stage.portrait) .tagSlot { width: max-content; max-width: 80px; white-space: normal; }
 :global(.tp-stage.portrait) .tagSlot[data-place="beside"] { max-width: 70px; }
@@ -247,6 +255,9 @@
 .drawerTabs > :global(.tp-tabs) > *:focus-visible, .drawerClose:focus-visible { outline: 2px solid var(--brass-300); outline-offset: -2px; }
 .drawerClose { flex: none; width: 36px; height: 36px; margin-right: -8px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-s); background: none; color: var(--text-2); }
 .drawerClose:hover { color: var(--text); background: var(--ink-700); }
+.drawerStatus:empty { display: none; }
+.drawerTitle { flex: 1 1 auto; margin: 0; min-height: 44px; display: flex; align-items: center; font-size: 14px; font-weight: 650; }
+.drawerSwap { flex: none; position: relative; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-s); background: none; color: var(--text-2); }
 /* Only the open tab scrolls; the tabs and the close button stay in place. */
 .drawerBody { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px; }
 .drawerPanel { display: flex; flex-direction: column; gap: 12px; }
@@ -263,6 +274,11 @@
 .inline > input { flex: 1; min-width: 120px; }
 .exit { display: flex; flex-direction: column; gap: 4px; }
 .txRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+/* The explorer links of the past hands: each a thumb's height. */
+.handLink { display: inline-flex; align-items: center; min-height: 44px; }
+.handMore { flex: 1 0 100%; }
+.handMore > summary { min-height: 44px; line-height: 44px; cursor: pointer; }
+.handTxs { margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .settingRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; font-size: 14px; }
 /* A control shares its row among its options, and goes under its label only as a whole. */
 .settingRow .tp-seg { display: flex; flex: 1 0 auto; max-width: 100%; min-width: 0; }
@@ -450,11 +466,16 @@
 .compactDock { z-index: 5; }
 /* The shares of the hero's card are REVEAL_SCALE in lib/table/layout.ts. The narrow stage has no room for the winning lift; the brass outline stays. */
 .cardsRowRevealed { --card-w: calc(var(--c-hero) * 0.8); }
-:global(.tp-stage.portrait) .cardsRowRevealed { --card-w: calc(var(--c-hero) * 0.5); }
+:global(.tp-stage.portrait) .cardsRowRevealed { --card-w: var(--c-shown); }
 :global(.tp-stage.portrait) .cardsRowRevealed > :global(.tp-card.win) { transform: none; }
 .heroHand > .commit { top: 0; translate: none; width: auto; white-space: nowrap; padding: 2px 8px; }
-/* Between the cards and the plate (heroNoteBox). */
-:global(.tp-stage.portrait) .heroHand > .commit { left: 50%; top: calc(100% + 6px); bottom: auto; translate: -50% 0; min-height: 18px; padding: 0 8px; line-height: 18px; font-size: max(11px, calc(11.1px / var(--fit, 1))); }
+/* Upright there is no room for the words: a failed chain read is a sign where the check mark stands, and says them on hover, focus or tap. */
+.chainUnknown { left: calc(100% + 7px); color: var(--brass-300); }
+/* The low oval draws its cards so small that the rank takes a floor in screen px, and the corner suit makes room for it (the pip stays). */
+:global(.tp-stage.portrait[data-low="true"]) .board :global(.rk) { font-size: max(calc(var(--card-w) * 0.46), calc(16.1px / var(--read, 1))); }
+:global(.tp-stage.portrait[data-low="true"]) .heroHand .heroCards :global(.rk) { font-size: max(calc(var(--card-w) * 0.46), calc(20.1px / var(--read, 1))); }
+:global(.tp-stage.portrait[data-low="true"]) .board :global(.st),
+:global(.tp-stage.portrait[data-low="true"]) .heroCards :global(.st) { display: none; }
 
 :global(.tp-stage.short) .cardsRowRevealed { --card-w: calc(var(--c-hero) * 0.7); }
 /* Above the viewer's plate, left of the cards (heroNoteBox). */
@@ -462,7 +483,7 @@
 
 /* ---------- The phone's action area (PORTRAIT_BAND in lib/table/layout.ts); its bar is in lamplight.css ---------- */
 @media (max-width: 899px), (max-width: 999px) and (max-height: 500px) and (orientation: landscape) {
-  .actionArea { min-height: calc(188px + env(safe-area-inset-bottom)); padding: 0 12px env(safe-area-inset-bottom); }
+  .actionArea { min-height: calc(166px + env(safe-area-inset-bottom)); padding: 0 12px env(safe-area-inset-bottom); }
   .actionArea[data-portrait="true"] { grid-template-rows: minmax(0, 1fr); }
   .actionMain { justify-content: flex-start; gap: 4px; padding: 8px 0 6px; }
   /* Without a seat there are no buttons to keep room for. A seated player's band keeps its height, so the felt never jumps at a turn. */
@@ -498,12 +519,10 @@
   /* The same for a term in the hand's line (Term.tsx). */
   .handLine:has([data-term]) { overflow: visible; }
   .actionMain:has(.handLine [data-term]) :global(.tp-actstatus:empty) { pointer-events: none; }
-  /* The "?" ends the hand's line. When the line is short of room, the pot odds' words give way first. */
+  /* The "?" ends the hand's line. It opens the pot odds too, so the line does not repeat them. */
   .handLine:has([data-term="help"]) { display: flex; align-items: center; gap: 10px; }
   .handLine:has([data-term="help"]) .yourHand { flex: 1; min-width: 0; }
-  .handLine:has([data-term="help"]) .oddsList { flex: 0 1000 auto; min-width: 0; }
-  .handLine:has([data-term="help"]) .oddsList dt { min-width: 3ch; }
-  .handLine:has([data-term="help"]) .oddsList dt button { max-width: 100%; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; white-space: nowrap; vertical-align: top; }
+  .handLine:has([data-term="help"]) .oddsList { display: none; }
   /* A signed-out visitor's three lines of the hand log: one row each, 54 px in all, there or not. */
   .watchLog { flex: none; height: 54px; overflow: hidden; font-size: 13px; line-height: 18px; color: var(--text-2); }
   .watchLog ol { margin: 0; padding: 0; list-style: none; }
@@ -532,17 +551,67 @@
   .topBar .metaHead { display: inline; white-space: normal; }
   .topBar .metaHead > [data-term] { white-space: nowrap; }
   /* No hand in play: the status stands first, and a watcher's stakes beside it, or under it where both do not fit. Never clipped: a
-     clipped line still has a box, which would lie on the testnet notice. */
+     clipped line still has a box, which would lie on what is under the bar. */
   .topBar .metaRow:has(> .metaSaid) { display: flex; flex-wrap: wrap; column-gap: 8px; }
   .topBar .metaSaid { order: -1; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .topBar .notes { grid-area: notes; flex-wrap: nowrap; height: 22px; }
+  .topBar .notes { grid-area: notes; flex-wrap: nowrap; }
   .topBar .topRight { grid-area: actions; align-self: center; }
   .topBar .topRight > :global(.tp-btn) { min-height: 44px; padding: 0 8px; }
   .topBar .topRight > .cashierBtn { flex-direction: column; gap: 0; line-height: 15px; }
   .barLobby { font-size: 11px; font-weight: 700; line-height: 13px; color: var(--text-3); }
   .netStrip { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 8px; background: var(--wood-800); border-bottom: 1px solid var(--wood-600); font-size: 12px; line-height: 15px; color: var(--text-2); }
   .netStrip > :global(.tp-btn) { flex: none; min-height: 44px; }
-  .drawerHow { min-height: 44px; }
+  /* The block under the felt is as low as three rows of 44 px allow: the oval needs the height. */
+  .actionMain { justify-content: flex-start; gap: 2px; padding: 6px 0 2px; }
+  /* Without a seat the band holds one line and a button, which keep their room above and below. */
+  .actionArea:not([data-seated]) .actionMain { gap: 4px; padding: 8px 0 6px; }
+  .handLine { flex: none; height: 18px; }
+  /* The invite is taller than that line: the row it shares makes room for it, so it never lies on the queued actions under it. */
+  .actionMain > div:has(> [data-testid="band-invite"]) { min-height: 40px; }
+  /* Between turns, with no hand and no queue to show, the one line stands in the middle, not over a blank panel. */
+  .actionArea[data-seated] .actionMain:not(:has(.handLine)):not(:has(.preRow)) { justify-content: center; }
+  .actionArea[data-seated] .actionMain:not(:has(.handLine)):not(:has(.preRow)) .actionHint { flex: none; justify-content: center; text-align: center; }
+  /* Beside the invite the line gives way instead: a long result would push the button off the screen. */
+  .actionArea[data-seated] .actionMain:not(:has(.handLine)):not(:has(.preRow)) > div:has(> [data-testid="band-invite"]) > .actionHint { flex: 1 1 0; min-width: 0; }
+  .drawerHow { min-height: 44px; align-self: flex-start; }
+  /* The drawer is a sheet over the top of the table: it ends at 55 % of the screen (Drawer.tsx sets the height), and the table under it
+     stays as it is. */
+  .drawer { align-self: start; max-height: min(100%, calc(var(--visible-h, 100dvh) * 0.55)); }
+  /* The sheet's head holds the chat button beside the five tabs and Close: the tabs are set closer, and scroll where they still do not fit. */
+  .drawerTabs > :global(.tp-tabs) { flex: 1 1 auto; min-width: 0; gap: 9px; overflow-x: auto; overflow-y: hidden; }
+  .drawerTabs > :global(.tp-tabs) > * { flex: none; font-size: 13px; }
+  /* The chat alone does not scroll as a whole: its list takes what is left, so the field stays in sight. */
+  .drawer .drawerBodyChat { flex: 1 1 0; min-height: 0; overflow: hidden auto; padding: 8px 14px; }
+  .drawerBodyChat > .drawerPanel { flex: 1 1 0; min-height: 0; }
+  /* While a hand is on: the pot, the board and the last action, at the sheet's lower edge. */
+  .drawerStrip { flex: none; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; overflow: hidden; border-top: 1px solid var(--line); background: var(--ink-800); font-size: 12px; line-height: 16px; color: var(--text-2); }
+  .drawerStrip[data-on="false"] { height: 0; padding: 0; border-top: 0; }
+  .stripPot { flex: none; white-space: nowrap; }
+  .stripPot strong { color: var(--text); font-variant-numeric: tabular-nums; }
+  .stripBoard { flex: none; display: flex; gap: 2px; }
+  .stripCard { padding: 0 2px; border-radius: 3px; background: #fff; color: var(--suit-s); font-size: 12px; line-height: 17px; }
+  .stripCard[data-suit="h"] { color: var(--suit-h); }
+  .stripCard[data-suit="d"] { color: var(--suit-d); }
+  .stripCard[data-suit="c"] { color: var(--suit-c); }
+  .stripCard > span { gap: 0; }
+  /* Two lines at most: the last action, then who is to act; each is cut on its own, so the turn is never lost. */
+  .stripLine { flex: 1 1 0; min-width: 0; max-height: 32px; margin: 0; overflow: hidden; text-align: right; color: var(--text); }
+  .stripLast { display: inline-block; max-width: 100%; overflow: hidden; white-space: pre; text-overflow: ellipsis; vertical-align: top; }
+  .stripTurn { display: inline-flex; max-width: 100%; white-space: nowrap; vertical-align: top; }
+  .stripName { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  /* A low sheet scrolls as a whole: the strip stays at its lower edge, under a notice where there is one. */
+  @media (max-height: 640px) {
+    .drawerStrip { position: sticky; bottom: 0; z-index: 2; }
+    .drawerNotice { bottom: 36px; }
+  }
+  /* The cashier's deposit is the one gold action here; beside another gold button it stands down. */
+  .drawerPanel :global(.tp-btn.chain[data-testid="add-tel-button"]) { background: var(--brass-500); border-color: var(--brass-300); color: var(--text-on-brass); }
+  .drawerPanel :global(.tp-field):has(:global([data-testid="cashier-pick-seat"]), :global([data-testid="cashier-renew-next"])) :global(.tp-btn.chain[data-testid="add-tel-button"]) { background: transparent; border-color: var(--felt-line); color: var(--text); }
+  /* The invite panel is such a sheet too: no dimming, and the taps beside it reach the table. */
+  .backdrop.looseScrim.looseScrim { pointer-events: none; background: none; }
+  .sheet.looseSheet.looseSheet { pointer-events: auto; max-height: min(calc(var(--visible-h, 100dvh) * 0.55), calc(var(--visible-h, 100dvh) - 300px)); }
+  /* My turn, over the field that the keyboard is up for. */
+  .turnOverField { position: fixed; left: 8px; right: 8px; z-index: 70; height: 44px; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--wood-600); color: var(--text); font: inherit; font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; }
   /* The waiting player's queue fills the room under the hand's name. */
   .actionHint:has(> .preRow) { align-content: stretch; align-items: stretch; }
   .actionHint > .preRow { align-self: stretch; align-items: stretch; grid-auto-rows: minmax(44px, 1fr); }
@@ -554,13 +623,14 @@
   .handLine .yourHand { flex: 1; min-width: 0; }
   .turnSeconds { flex: none; margin-left: auto; font-size: 13px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--brass-300); }
 }
-/* The live hand's number on the upright felt: where the viewer's cards would lie, or beside the chain note under them. */
+/* The live hand's number on the upright felt, where the viewer's cards would lie. */
 .feltHand { margin: 0; translate: -50% -50%; white-space: nowrap; text-align: center; font-size: max(11px, calc(11.1px / var(--read, 1))); line-height: 1.3; color: rgba(255, 255, 255, 0.72); }
-.ownHandNo { display: none; }
-:global(.tp-stage.portrait:not(.short)) .ownHandNo { display: inline-flex; position: absolute; top: calc(100% + 6px); right: calc(50% + 4px); height: auto; min-height: 18px; margin: 0; padding: 0 8px; line-height: 18px; white-space: nowrap; font-size: max(11px, calc(11.1px / var(--read, 1))); }
-:global(.tp-stage.portrait:not(.short)) .heroHand:has(> .ownHandNo) > .commit { left: calc(50% + 4px); translate: none; }
+/* The own plate keeps "YOUR TURN" without its clock: the action area shows the seconds and the bar. */
+:global(.tp-stage.portrait:not(.short)) .heroTurn { line-height: 17px; }
+:global(.tp-stage.portrait:not(.short)) .heroTurn time { display: none; }
 /* The clock's seconds keep the same 11 px floor as the plates. */
-:global(.tp-stage.portrait:not(.short)) .count { font-size: max(12px, calc(11.1px / var(--read, var(--fit, 1)))); }
+/* Upright the plate's text starts right under the avatar, so the seconds stand on the avatar, not below it. */
+:global(.tp-stage.portrait:not(.short)) .count { top: 50%; bottom: auto; translate: -50% -50%; font-size: max(12px, calc(11.1px / var(--read, var(--fit, 1)))); }
 :global(.tp-stage.portrait:not(.short)) .heroTurn { font-size: max(11px, calc(11.1px / var(--read, var(--fit, 1)))); }
 :global(.tp-stage.portrait:not(.short)) .heroTurn time { font-size: max(14px, calc(11.1px / var(--read, var(--fit, 1)))); }
 :global(.tp-stage.portrait:not(.short)) .board { gap: 6px; }
@@ -620,7 +690,7 @@
   @media (max-width: 1100px) {
     .shell { grid-template-rows: auto minmax(0, 1fr); }
     .main { grid-row: 2; }
-    .drawer { position: absolute; grid-row: 1 / -1; left: 0; right: 0; top: 56px; bottom: calc(188px + env(safe-area-inset-bottom)); }
+    .drawer { position: absolute; grid-row: 1 / -1; left: 0; right: 0; top: 56px; bottom: calc(166px + env(safe-area-inset-bottom)); }
   }
   /* The upright phone's bar is taller. */
   @media (max-width: 899px) and (orientation: portrait) {
@@ -632,6 +702,11 @@
     .drawer { top: 48px; bottom: 0; }
   }
 }
+
+/* A vote waits for this player: a dot on the Votes tab, and one in the corner of the Menu button, which lies outside .main. */
+.tabDot { display: inline-block; width: 9px; height: 9px; margin-left: 5px; border-radius: 50%; background: var(--brass-300); vertical-align: middle; }
+:global(body):has(.voteWaiting) [data-testid="toggle-drawer"],
+:global(body):has(.voteWaiting) [data-testid="drawer-menu"] {background-image: radial-gradient(circle at calc(100% - 7px) 7px, var(--brass-300) 0 4px, transparent 5px); }
 
 .keyChip { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: var(--r-s); border: 1px solid var(--tel-400); background: rgba(31, 111, 92, 0.25); color: var(--text); font-size: 12px; font-weight: 700; white-space: nowrap; flex: none; }
 .keyChipAmber { border-color: var(--brass-400); background: rgba(233, 180, 76, 0.18); color: var(--brass-300); cursor: pointer; }

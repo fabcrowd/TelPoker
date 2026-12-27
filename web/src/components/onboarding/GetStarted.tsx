@@ -1,8 +1,7 @@
 "use client";
 
 import type { LobbyTableView, MyAccount, TelcoinNetwork } from "@telcoinpoker/shared";
-import Link from "next/link";
-import { networkApplies, progress, stepsShown }from "../../lib/onboarding/steps";
+import { networkApplies, progress, stepsShown } from "../../lib/onboarding/steps";
 import { useOnboarding, type Onboarding } from "../../lib/onboarding/useOnboarding";
 import styles from "./GetStarted.module.css";
 import { NetworkStep } from "./NetworkStep";
@@ -72,10 +71,6 @@ function Steps({ chainId, me, pickHref, signInHere, network, onboarding }: GetSt
           <PlayStep state={states.play} seatedAt={seatedAt} seatHeld={seatHeld} pickHref={pickHref} ready={states.signIn === "done" && states.tel === "done"} open={open === "play"} intoLobby={onboarding.claiming.intoLobby} />
         </ol>
       </section>
-      {/* Under the box, so its words do not count against the steps' own. */}
-      <Link className={`${styles.link} ${styles.learn}`} href="/learn">
-        New to poker? How to play
-      </Link>
     </div>
   );
 }

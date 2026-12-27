@@ -1,5 +1,9 @@
 /* The lobby (docs/UI-DESIGN.md section 8, artboards Lobby and PhoneLobby). Colours, radii and type are the tokens of globals.css. */
 .lobby { display: flex; flex-direction: column; gap: 18px; color: var(--text); font-family: var(--font); }
+/* /#tables: the title stands clear of what is above it. */
+.lobby { scroll-margin-top: 16px; }
+/* It takes the focus so that reading goes on from the title; it is no control, so it gets no ring. */
+.lobby:focus, .lobby:focus-visible { outline-style: none; }
 .lobby p { margin: 0; }
 .lobby :focus-visible { outline: 2px solid var(--brass-300); outline-offset: 2px; }
 
@@ -25,20 +29,18 @@
 /* ---------- Page ---------- */
 .panel { background: var(--ink-800); border: 1px solid var(--line-strong); border-radius: var(--r-l); }
 .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
-.top .sub { margin-top: 6px; max-width: 62ch; }
 .topSide { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; }
 .summary { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .connection:empty { display: none; }
 .connection { padding: 10px 14px; border: 1px solid var(--amber-400); border-radius: var(--r-m); background: var(--ink-800); color: var(--amber-400); font-size: 14px; font-weight: 600; }
 .layout {
-  display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto 1fr; gap: 20px; align-items: start;
-  grid-template-areas: "main aside" "how aside";
+  display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start;
+  grid-template-areas: "main aside";
 }
 .main { grid-area: main; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
 .aside { grid-area: aside; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
-.how { grid-area: how; }
 /* A signed-in player whose filters match no table has nothing in the side column. */
-.layout:has(> .aside:empty) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "how"; }
+.layout:has(> .aside:empty) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main"; }
 .aside:empty { display: none; }
 /* Old numbers never look live. */
 .layout[data-stale="true"] .list, .layout[data-stale="true"] .room { opacity: 0.5; filter: grayscale(1); }
@@ -51,7 +53,8 @@
 .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .track { flex: none; position: relative; width: 44px; height: 26px; border-radius: 13px; border: 1px solid var(--felt-line); background: var(--ink-600); }
 .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-2); }
-.switch input:checked + .track { background: var(--tel-600); border-color: var(--tel-400); }
+/* No blue in controls: what is switched on or chosen is felt with a gold edge or underline, as the current tab. */
+.switch input:checked + .track { background: var(--ink-600); border-color: var(--brass-500); }
 .switch input:checked + .track::after { left: 20px; background: var(--text); }
 .switch input:focus-visible + .track { outline: 2px solid var(--brass-300); outline-offset: 2px; }
 /* Three choices in one row: each radio covers its own words, so the whole segment takes the tap. */
@@ -59,7 +62,7 @@
 .choice { position: relative; display: inline-flex; min-width: 44px; min-height: 44px; }
 .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .choice span { display: inline-flex; align-items: center; padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--felt-line); font-size: 14px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
-.choice input:checked + span { background: var(--tel-700); border-color: var(--tel-400); color: var(--text); }
+.choice input:checked + span { background: var(--ink-600); box-shadow: inset 0 calc(-1 * var(--inlay)) 0 var(--brass-500); color: var(--text); }
 .choice input:focus-visible + span { outline: 2px solid var(--brass-300); outline-offset: 2px; }
 .search { display: flex; flex-direction: column; gap: 4px; flex: 0 1 320px; }
 .search input { width: 100%; min-height: 44px; padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--felt-line); background: var(--ink-850); color: var(--text); font: inherit; font-size: 16px; }
@@ -73,13 +76,18 @@
 .rows { margin: 0; padding: 0; list-style: none; }
 .dashReason { grid-column: 1 / -1; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 12px; line-height: 17px; color: var(--text-3); }
 .row { min-height: 62px; padding: 0 16px; }
-.row + .row { border-top: 1px solid var(--line); }
+/* Not "+": the phone's preview item can stand between two rows. */
+.row ~ .row { border-top: 1px solid var(--line); }
 /* The row whose table the preview shows: the current item, so it carries the inlay as well as the tint. */
 .row[data-selected="true"] { background: var(--ink-750); box-shadow: inset var(--inlay) 0 0 var(--brass-500); }
 /* A long name takes a second line; it never pushes the amounts or the action out of the list. */
 .name { min-width: 0; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
 .pick { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .pick:hover { color: var(--text); text-decoration: underline; }
+/* A lone table's name, where the preview always shows: it reads as the plain words it was. A phone gives it .pick's size back. */
+@media (min-width: 901px) {
+  .pick.lone { min-height: 0; text-decoration: none; }
+}
 .cell { text-align: right; }
 .cell[data-area="seats"] { text-align: left; }
 .value { font-size: 14px; font-weight: 650; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; color: var(--text-2); white-space: nowrap; }
@@ -130,7 +138,7 @@
 .tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .stakes { display: inline-flex; margin-right: 6px; vertical-align: -1px; color: var(--text-3); }
 
-/* ---------- Your money, sign in ---------- */
+/* ---------- Your money ---------- */
 .money { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
 .money .sub:empty { display: none; }
 .balances { margin: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
@@ -138,25 +146,17 @@
 .balances dt { color: var(--text-2); }
 .balances dd { margin: 0; font-weight: 700; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; }
 
-/* ---------- How a seat works ---------- */
-/* The panel is the fold's box, so the fold's own rule under it goes, and its body takes the panel's width. */
-.how { padding: 0 20px; }
-.how > details { border-bottom: 0; }
-.how > details > div { max-width: none; }
-.steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 16px; }
-.steps li { display: flex; align-items: flex-start; gap: 14px; }
-.steps .sub { max-width: 64ch; margin-top: 2px; }
-.stepIcon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line-strong); border-radius: var(--r-m); color: var(--text-2); }
-
 /* Both breakpoints leave the list about 800 px or more while it is a table: 9 seats and six-figure buy-ins need that. */
 /* ---------- Tablets: the side column goes under the list, side by side ---------- */
 @media (max-width: 1240px) {
-  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "main" "aside" "how"; }
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "aside"; }
   .aside { flex-direction: row; align-items: flex-start; }
   .aside > * { flex: 1 1 0; min-width: 0; }
+  /* A visitor has only the preview here: it keeps the half it has beside the money box. */
+  .aside > .asidePreview:only-child { max-width: calc(50% - 8px); }
 }
 
-/* ---------- Phones and small tablets: a card per table, the preview inside the selected card ---------- */
+/* ---------- Phones and small tablets: a tile per table in two columns, the picked table's preview under its pair ---------- */
 @media (max-width: 900px) {
   .topSide { width: 100%; }
   .topSide .btn { width: 100%; min-height: 52px; }
@@ -164,27 +164,36 @@
   .asidePreview { display: none; }
   .list { display: block; border: 0; border-radius: 0; background: none; overflow: visible; }
   .head { display: none; }
-  .dashReason { padding: 10px 2px 0; border-top: 0; }
-  .rows { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
-  .row, .row + .row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; padding: 14px; border: 1px solid var(--line-strong); border-radius: var(--r-l); background: var(--ink-800);
-    grid-template-areas: "name action" "seats action" "blinds buyin" "pot hands" "preview preview";
+  /* The tiles show neither statistic, so there is no dash to explain. */
+  .dashReason { display: none; }
+  /* The two tiles of a row are as high as the higher one, with their buttons on one line at the bottom. */
+  .rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 8px; }
+  .row, .row ~ .row {
+    position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; padding: 8px;
+    /* One column of the two: the desktop's row spans its whole grid. */
+    grid-column: auto;
+    border: 1px solid var(--line-strong); border-radius: var(--r-l); background: var(--ink-800);
   }
   .row[data-selected="true"] { border-color: var(--line-strong); background: var(--ink-800); }
-  .name { grid-area: name; font-size: 16px; }
+  .name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 15px; line-height: 20px; }
+  /* The button keeps its 44 px to tap and takes 28 of the tile's height. It is positioned, so what follows does not cover it. */
+  .pick { position: relative; max-width: 100%; margin: -8px 0; }
+  .kind { font-size: 11px; line-height: 16px; padding: 0 4px; }
+  /* The tag says bots; how many join stays for screen readers. */
+  .bots { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .cell { display: flex; flex-direction: column; text-align: left; }
-  .cell[data-area="blinds"] { grid-area: blinds; }
-  .cell[data-area="buyin"] { grid-area: buyin; }
-  .cell[data-area="seats"] { grid-area: seats; }
-  .cell[data-area="pot"] { grid-area: pot; }
-  .cell[data-area="hands"] { grid-area: hands; }
-  .cellLabel { position: static; width: auto; height: auto; clip-path: none; }
-  .cell[data-area="seats"] .cellLabel { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
-  .action { grid-area: action; padding: 0; }
-  .action .btn { min-width: 88px; }
-  .rowPreview { display: block; grid-area: preview; }
-  .rowPreview .preview { padding: 0; border: 0; background: none; }
-  /* The card already says the name, seats and blinds. The section keeps its aria-label. */
-  .rowPreview .previewHead { display: none; }
-  .how { padding: 0 16px; }
+  .cell[data-area="pot"], .cell[data-area="hands"] { display: none; }
+  .cellLabel { position: static; width: auto; height: auto; clip-path: none; font-size: 11px; line-height: 13px; }
+  .cell[data-area="seats"] .cellLabel, .unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .value { font-size: 13px; line-height: 16px; white-space: normal; }
+  .cell[data-area="blinds"] .value { font-size: 17px; line-height: 20px; font-weight: 750; color: var(--text); }
+  .action { flex-direction: row; flex-wrap: wrap; align-items: stretch; align-self: stretch; justify-self: stretch; gap: 4px 6px; margin-top: auto; padding: 0; }
+  .action .btn, .action .off { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 4px; }
+  .action .off { display: flex; align-items: center; justify-content: center; text-align: center; white-space: normal; }
+  /* The words about a bot seat take a line of their own; Sit stays beside Watch. */
+  .takeable { display: contents; }
+  .takeable > span { flex: 0 0 100%; font-size: 12px; line-height: 15px; color: var(--text-3); }
+  .rowPreview { display: block; grid-column: 1 / -1; min-width: 0; }
+  /* With only the hidden preview, the column would still take the grid's gap. */
+  .layout > .aside:has(> .asidePreview:only-child) { display: none; }
 }

@@ -14,7 +14,7 @@ export const BOT_VOTE_UI = {
   playersOnly: "This table is for players only.",
   /** The entry of the menu a right-click on an empty seat opens. */
   addHere: (page: Page) => page.getByRole("menuitem", { name: "Vote to add a bot here", exact: true }),
-  passed: /Vote passed\. A bot joins the table\./,
+  passed: /Passed: a bot joins the table/,
 };
 
 /** The Votes tab of a players-only table: it says so and offers no vote to add a bot. */

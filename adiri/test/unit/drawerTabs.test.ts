@@ -65,7 +65,29 @@ describe("the drawer's tabs", () => {
 describe("the bar and the drawer in the layout check", () => {
   it("measures the ids the page has now", () => {
     expect(TOP_CONTROL_IDS).toEqual(["back-link", "table-meta-head", "header-account", "header-sign-in", "mute-toggle", "how-it-works", "testnet-banner", "connection-state", "toggle-drawer", "open-chat", "open-settings", "leave-table"]);
-    expect(DRAWER_CONTROL_IDS).toEqual(["drawer-tab-cashier", "drawer-tab-chat", "drawer-tab-receipt", "drawer-tab-votes", "drawer-tab-settings", "drawer-tab-help", "drawer-close"]);
+    // The chat has a panel and buttons of its own, no tab: the upright phone's sheet head swaps between it and the menu.
+    expect(DRAWER_CONTROL_IDS).toEqual(["drawer-tab-cashier", "drawer-tab-receipt", "drawer-tab-votes", "drawer-tab-settings", "drawer-tab-help", "drawer-chat", "drawer-menu", "drawer-close"]);
+  });
+
+  it("catches the vote notice and the drawer's strip when something lies on them", () => {
+    const view = { x: 0, y: 0, w: 390, h: 844 };
+    const at = (id: string, group: string, y: number) => ({ id, groups: [group], rect: { x: 0, y, w: 390, h: 40 } });
+    const rules = (a: string, b: string): string[] => layoutProblemsOf([at("a", a, 100), at("b", b, 120)], null, view, "t").map((p) => p.rule);
+    expect(rules("vote-notice", "top-control")).toEqual(["vote notice over a top bar control"]);
+    expect(rules("vote-notice", "seat-plate")).toEqual(["vote notice over seat plate"]);
+    expect(rules("vote-notice", "card")).toEqual(["vote notice over card"]);
+    expect(rules("vote-notice", "drawer-control")).toEqual(["vote notice over drawer controls"]);
+    expect(rules("vote-notice", "drawer-strip")).toEqual(["vote notice over drawer strip"]);
+    expect(rules("drawer-strip", "drawer-control")).toEqual(["drawer strip over drawer controls"]);
+  });
+
+  // The page lets a bubble cover a neighbor's tags for the seconds it is up (bubblePlace), never the speaker's own.
+  it("wants a speech bubble off its speaker's own action tag, not off a neighbor's", () => {
+    const view = { x: 0, y: 0, w: 844, h: 390 };
+    const at = (id: string, group: string, seat: number) => ({ id, groups: [group], seat, rect: { x: 0, y: 100, w: 100, h: 40 } });
+    const rules = (tagSeat: number): string[] => layoutProblemsOf([at("speech", "speech", 0), at("tag", "tag", tagSeat)], null, view, "t").map((p) => p.rule);
+    expect(rules(0)).toEqual(["speech bubble over action tag"]);
+    expect(rules(1)).toEqual([]);
   });
 
   it("catches two drawer controls that overlap", () => {

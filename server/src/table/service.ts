@@ -4,10 +4,11 @@ import type { ServerConfig } from "../config";
 import type { Db } from "../db/types";
 import type { TableHealth, TableHealthState } from "../http/health";
 import { playersRepo, type PlayersRepo } from "../repos/players";
-import { statsRepo } from "../repos/stats";
+import { allHouseBots, statsRepo, type StatsRepo } from "../repos/stats";
 import { watchBalance } from "./balanceWatch";
 import { createChainAdapter } from "./chain";
 import { HandRecorder, RECORDER_FLUSH_LIMIT_MS } from "./handRecorder";
+import { connectHolders, createTableHosts } from "./host";
 import { TableHub } from "./hub";
 import { Relayer } from "./relayer";
 import { STOP_TABLES_LIMIT_MS } from "./shutdown";
@@ -45,6 +46,9 @@ export function identityFrom(players: PlayersRepo): IdentityResolver {
   };
 }
 
+/** Where settled hands are stored: it knows every table's house bots, whose chips count nothing on the leaderboard. */
+export const handStore = (db: Db, env: Pick<NonNullable<ServerConfig["table"]>, "houseBots">): StatsRepo => statsRepo(db, allHouseBots(env.houseBots));
+
 export async function startTableService(config: ServerConfig, db: Db, log: LoopLogger): Promise<TableService | null> {
   const env = config.table;
   if (env === null) return null;
@@ -76,7 +80,7 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
   const players = playersRepo(db);
   const identity = identityFrom(players);
   const recorder = new HandRecorder({
-    store: statsRepo(db),
+    store: handStore(db, env),
     scope: `${config.telcoin.network.chainId}:${env.handLedger.toLowerCase()}`,
     logger: log,
   });
@@ -95,7 +99,9 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
   }
   // Refuse to start on a table whose contract timeouts leave no safe room, before any loop touches the chain.
   for (const table of env.tableIds) checkTableTimeouts(table, (await adapter.loadTable(table)).config, env.loop);
-  const hub = new TableHub({ chain: adapter, loops, identity });
+  const reader = env.adminPass === undefined ? null : connectHolders(chain, env.rpcUrl, env.adminPass);
+  const hosts = createTableHosts(reader, Date.now, (reason) => log.warn({ reason }, "the admin pass holders could not be read; hosts are refused after a minute"));
+  const hub = new TableHub({ chain: adapter, loops, identity, hosts });
   hubRef.hub = hub;
   for (const loop of loops.values()) await loop.start();
   const balance = watchBalance({

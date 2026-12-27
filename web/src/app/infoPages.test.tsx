@@ -125,6 +125,9 @@ describe("/how-a-hand-is-checked", () => {
     expect(screen.getByRole("link", { name: "My hands" }).getAttribute("href")).toBe("/account/hands");
     expect(text()).toContain("It does not check the betting, the payout or how the seeds were chosen.");
     expect(text()).toContain("A hand that was voided does not appear in My hands.");
+    // The link's words in My hands.
+    expect(text()).toContain("View on explorer");
+    expect(text()).not.toContain("View on chain");
     expect(text()).not.toMatch(/provably|trustless|licen[cs]ed|0x[0-9a-f]{4}|sample data|report a hand|something looks wrong/i);
     expect(screen.queryByRole("button")).toBeNull();
   });

@@ -114,6 +114,8 @@ describe("the Votes tab", () => {
     expect(screen.getByTestId("blinds-next").textContent).toBe("2.00 / 4.00");
     fireEvent.click(screen.getByTestId("start-blinds-vote"));
     expect(send).toHaveBeenCalledWith({ type: "startVote", table: 1, motion: { kind: "raiseBlinds" } });
+    // A press holds the other buttons until the table answers, or for a while when it does not.
+    act(() => void vi.advanceTimersByTime(8_100));
     fireEvent.click(screen.getByTestId("start-bot-vote-2"));
     expect(send).toHaveBeenCalledWith({ type: "startVote", table: 1, motion: { kind: "removeBot", seat: 2 } });
   });
@@ -121,7 +123,7 @@ describe("the Votes tab", () => {
   it("offers no raise at the limit, and nothing while a vote runs", async () => {
     const update = await show(withBot({ blinds: "max", nextBlinds: null }));
     expect(screen.queryByTestId("start-blinds-vote")).toBeNull();
-    expect(screen.getByTestId("vote-blinds").textContent).toContain("as high as they can go");
+    expect(screen.getByTestId("vote-blinds").textContent).toContain("The blinds are at their highest.");
     update(withBot({ open: open() }));
     expect((screen.getByTestId("start-blinds-vote") as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByTestId("start-bot-vote-2") as HTMLButtonElement).disabled).toBe(true);
@@ -161,7 +163,7 @@ describe("the Votes tab, adding a bot", () => {
     expect(addButton().disabled).toBe(true);
     cleanup();
     await show(botTable(), "carol");
-    expect(addButton().disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Vote to add a bot", hidden: true })).toBeNull();
   });
 });
 
@@ -258,7 +260,7 @@ describe("the vote to add a bot in the vote bar", () => {
 
   it("names the starter, also to the starter", async () => {
     const update = await show(botTable({}, { votes: { ...VOTES, open: adding() } }));
-    expect(screen.getByTestId("vote-bar").textContent).toContain("bob wants to add a bot. 1 of 2 yes");
+    expect(screen.getByTestId("vote-bar").textContent).toContain("bob wants to add a bot. 1 of 2 needed");
     update(botTable({}, { votes: { ...VOTES, open: adding({ startedBy: "alice", yes: ["alice"] }) } }));
     expect(screen.getByTestId("vote-bar").textContent).toContain("alice wants to add a bot.");
   });
@@ -270,23 +272,23 @@ describe("the vote to add a bot in the vote bar", () => {
     expect(addButton().disabled).toBe(true);
     const addLast = { id: "v0", motion: { kind: "addBot" as const }, bot: null, passed: true, endedAtMs: 1 };
     update(botTable({}, { votes: { ...VOTES, addLast } }));
-    expect(screen.getByTestId("vote-bar").textContent).toBe("Vote passed. A bot joins the table.");
+    expect(screen.getByTestId("vote-bar").textContent).toBe("Passed: a bot joins the table");
   });
 
   it("says how it ended", async () => {
     const last = { id: "v0", motion: { kind: "addBot" as const }, bot: null, passed: false, endedAtMs: 1 };
     const update = await show(botTable({}, { votes: { ...VOTES, last } }));
     update(botTable({}, { votes: { ...VOTES, last: { ...last, id: "v1", passed: true } } }));
-    expect(screen.getByTestId("vote-bar").textContent).toBe("Vote passed. A bot joins the table.");
+    expect(screen.getByTestId("vote-bar").textContent).toBe("Passed: a bot joins the table");
     update(botTable({}, { votes: { ...VOTES, last: { ...last, id: "v2" } } }));
-    expect(screen.getByTestId("vote-bar").textContent).toBe("The vote to add a bot did not pass.");
+    expect(screen.getByTestId("vote-bar").textContent).toBe("Not passed");
   });
 });
 
 describe("the vote bar", () => {
   it("asks a voter for yes or no, and stops asking once they voted", async () => {
     const update = await show(withBot({ open: open() }));
-    expect(screen.getByTestId("vote-bar").textContent).toContain("bob wants to remove bot_ada. 1 of 2 yes");
+    expect(screen.getByTestId("vote-bar").textContent).toContain("bob wants to remove bot_ada. 1 of 2 needed");
     fireEvent.click(screen.getByTestId("vote-no"));
     expect(send).toHaveBeenCalledWith({ type: "castVote", table: 1, voteId: "v1", yes: false });
     fireEvent.click(screen.getByTestId("vote-yes"));
@@ -307,7 +309,7 @@ describe("the vote bar", () => {
     const update = await show(withBot({ last }));
     expect(screen.queryByTestId("vote-bar")).toBeNull();
     update(withBot({ last: { ...last, id: "v1", passed: true } }));
-    expect(screen.getByTestId("vote-bar").textContent).toBe("Vote passed. The blinds go up with the next hand.");
+    expect(screen.getByTestId("vote-bar").textContent).toBe("Passed: the blinds double with the next hand");
     act(() => void vi.advanceTimersByTime(8_100));
     expect(screen.queryByTestId("vote-bar")).toBeNull();
   });

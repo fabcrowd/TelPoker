@@ -25,6 +25,8 @@ export function CardText({ card }: { card: number }) {
   );
 }
 
+export const suitOf = (card: number): "c" | "d" | "h" | "s" => SUITS[Math.floor(card / 13)] ?? "s";
+
 export function cardLabel(card: number): string {
   const suit = SUITS[Math.floor(card / 13)] ?? "s";
   return `${RANKS[card % 13] ?? "?"}${suit}`;

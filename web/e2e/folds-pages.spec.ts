@@ -1,10 +1,9 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** The folded explanations of the sign-in page, the leaderboard and a public profile. */
+/** The folded explanations of the leaderboard and a public profile. */
 
 const SEEDED_PROFILE = "/players/river_rat";
 const PAGES = [
-  { path: "/login", folds: ["What signing in does"] },
   { path: "/leaderboard", folds: ["How it is computed", "Privacy"] },
   { path: SEEDED_PROFILE, folds: ["What these numbers mean"] },
 ];

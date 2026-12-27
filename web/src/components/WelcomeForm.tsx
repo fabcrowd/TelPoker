@@ -23,7 +23,8 @@ type Availability = { name: string; status: "checking" | "available" | "taken" |
 
 /** Where to go once the profile exists: the page that sent the player here (?next=, a same-origin path), else the lobby, whose steps lead to chips and a seat. */
 function afterWelcome(): string {
-  return safeNextPath(new URLSearchParams(window.location.search).get("next"), "/");
+  const next = safeNextPath(new URLSearchParams(window.location.search).get("next"), "/");
+  return next === "/" ? "/#tables" : next;
 }
 
 /** A verdict on the username. The mark differs in shape, so the answer does not rest on colour. */

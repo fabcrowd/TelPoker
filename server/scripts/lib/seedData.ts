@@ -47,7 +47,8 @@ const E2E_TIED_HAND = 6;
  */
 export async function seedE2eHands(db: Db, address: string): Promise<void> {
   if (process.env.NODE_ENV === "production") throw new Error("Refusing to seed when NODE_ENV=production.");
-  const stats = statsRepo(db);
+  // The seed has no house bots.
+  const stats = statsRepo(db, new Set());
   const player = address.toLowerCase() as `0x${string}`;
   const players = playersRepo(db);
   if (!(await players.findByAddress(player))) {
@@ -97,7 +98,8 @@ export async function seedE2eHands(db: Db, address: string): Promise<void> {
 /** Fills an empty database with deterministic synthetic players and hands (source 'seed'). Never run in production. */
 export async function runSeed(db: Db, log: SeedLog): Promise<void> {
   if (process.env.NODE_ENV === "production") throw new Error("Refusing to seed when NODE_ENV=production.");
-  const stats = statsRepo(db);
+  // The seed has no house bots.
+  const stats = statsRepo(db, new Set());
   if (await stats.hasSampleData()) {
     log("seed data already present, skipping");
     return;
@@ -125,6 +127,8 @@ export async function runSeed(db: Db, log: SeedLog): Promise<void> {
   }));
 
   const now = Date.now();
+  // The migration starts the leaderboard at its own run, after these hands: the reset is moved before them.
+  await db.query("update leaderboard_reset set since = $1::timestamptz", [new Date(now - (SPREAD_DAYS + 1) * DAY_MS).toISOString()]);
   for (let n = 1; n <= HAND_COUNT; n++) {
     const table = tables[rng.int(0, tables.length - 1)] as (typeof tables)[number];
     const seated = [...table.pool].sort(() => rng.next() - 0.5).slice(0, rng.int(2, 6));

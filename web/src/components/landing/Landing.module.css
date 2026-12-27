@@ -1,4 +1,4 @@
-/* The landing above the lobby, for a visitor with no session. Colours, radii and type are the tokens of globals.css. */
+/* The landing above the lobby, for everybody. Colours, radii and type are the tokens of globals.css. */
 .landing {
   --page-top: 28px; /* .page's own padding, which the hero cancels to meet the header */
   /* The tallest picture whose whole table still fits between the words and the window's right edge: the table ends at 96.9% of
@@ -47,27 +47,16 @@
 @keyframes pulse { 0% { stroke-dashoffset: 1; opacity: 0; } 15%, 75% { opacity: 1; } 100% { stroke-dashoffset: 0; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dealt, .pulse { animation: none; } }
 
-/* ---------- The three facts ---------- */
-/* Above the picture's box, which is positioned and would otherwise paint over the row. */
-.facts { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; border: 1px solid var(--line-strong); border-radius: var(--r-l); background: var(--ink-800); }
-.facts li + li { border-left: 1px solid var(--line); }
-.facts a { display: flex; align-items: center; min-height: 52px; padding: 4px 16px; font-size: 14px; font-weight: 600; }
-/* The icon sits on the first line of its sentence: the margin is half the line's height less the icon's. */
-.fact { display: flex; align-items: flex-start; gap: 8px; }
-.fact > svg { flex: none; margin-top: 3px; color: var(--text-3); }
-
 /* ---------- Stacked: the words, then the table under them ---------- */
 @media (max-width: 1100px) {
   .landing { --hero-h: 940px; --scene-h: 460px; --scene-left: calc(50% - 0.7619 * var(--scene-h)); }
   .hero { align-items: flex-start; padding-top: 48px; }
   .scene { top: auto; bottom: 0; }
-  .art { background: radial-gradient(ellipse 90% 50% at 50% 70%, var(--wood-800) 0%, var(--ink-900) 100%); }
+  /* The picture's box would start below the hero's top padding and end over the lobby: the margin cancels that padding. */
+  .art { margin-top: -48px; background: radial-gradient(ellipse 90% 50% at 50% 70%, var(--wood-800) 0%, var(--ink-900) 100%); }
 }
 @media (max-width: 700px) {
   .landing { margin-bottom: 16px; }
-  .facts { grid-template-columns: minmax(0, 1fr); }
-  .facts li + li { border-left: 0; border-top: 1px solid var(--line); }
-  .facts a { min-height: 44px; }
   /* The picture follows the words in the flow, as wide as the window, so no part of the table is cut and the hero is only as
      high as the two. The negative margin cancels .page's side padding. */
   .hero { flex-direction: column; align-items: stretch; min-height: 0; padding-top: 32px; }
@@ -77,7 +66,7 @@
   .headline { margin-bottom: 14px; font-size: 36px; }
   .support { font-size: 16px; }
   .actions { gap: 8px; margin-top: 20px; }
-  /* Where the three do not fit one row, the last wraps under the other two. */
+  /* Where the two do not fit one row, the last wraps under the other. */
   .actions > a { flex: 1 1 auto; padding: 0 8px; font-size: 14px; }
 }
 /* A very narrow or short phone held upright: the words close up, so the buttons clear the chat bar on the first screen. */
@@ -89,7 +78,7 @@
 /* A phone held sideways is short, not narrow: the words and the picture share the first screen side by side. */
 @media (max-width: 1100px) and (max-height: 500px) and (orientation: landscape) {
   /* Tight above and below, so the buttons clear the chat bar at the bottom of the window. */
-  /* The words get the wider column, so all three ways on share one row. */
+  /* The words get the wider column, so both ways on share one row. */
   .hero { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 4fr); align-items: center; gap: 12px; min-height: 0; padding: 12px 0; }
   .art { position: static; order: 1; height: auto; margin: 0; background: none; }
   .art::before { content: none; }

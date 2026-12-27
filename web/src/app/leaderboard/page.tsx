@@ -55,10 +55,12 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
             <h2>No ranked players yet</h2>
             <p>
               {metric === "bb100"
-                ? `Nobody has played ${MIN_HANDS_FOR_WINRATE} hands in this period (${PERIOD_LABELS[period].toLowerCase()}), so there is no BB/100 ranking.`
-                : `No player has a settled hand to rank in this period (${PERIOD_LABELS[period].toLowerCase()}).`}
+                ? `Nobody has played ${MIN_HANDS_FOR_WINRATE} hands with another player in this period (${PERIOD_LABELS[period].toLowerCase()}), so there is no BB/100 ranking.`
+                : period === "all"
+                  ? "No player to rank since the reset yet."
+                  : `No player has a settled hand to rank in this period (${PERIOD_LABELS[period].toLowerCase()}).`}
             </p>
-            <Link href="/" className="btn btn-secondary">
+            <Link href="/#tables" className="btn btn-secondary">
               Back to the lobby
             </Link>
           </section>
@@ -71,7 +73,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
             you={result.meta?.you ?? null}
           />
         )}
-        <SidePanels profile={me?.profile ?? null} explainMinimum={metric !== "bb100"} />
+        <SidePanels profile={me?.profile ?? null} explainMinimum={metric !== "bb100"} since={result.meta?.since} />
       </div>
     </div>
   );

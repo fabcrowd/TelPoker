@@ -12,7 +12,7 @@ const COLUMNS: readonly { title: string; links: readonly { href: string; label: 
   {
     title: "Play",
     links: [
-      { href: "/", label: "Cash games" },
+      { href: "/#tables", label: "Cash games" },
       { href: "/leaderboard", label: "Leaderboard" },
       { href: "/practice", label: "Practice table" },
       { href: "/learn", label: "How to play" },
@@ -45,7 +45,6 @@ export function Footer({ chainId }: { chainId: number | null }) {
         <div className={styles.top}>
           <div className={styles.brand}>
             <BrandLockup />
-            <p>No-limit hold&apos;em. Every blind, bet, deal and result is a transaction on a public chain.</p>
           </div>
           <nav className={styles.links} aria-label="About this site">
             {COLUMNS.map(({ title, links }) => (

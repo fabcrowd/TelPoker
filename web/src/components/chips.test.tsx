@@ -10,8 +10,8 @@ import { CONFIG, tableState } from "../lib/table/fixtures";
 import type { WalletSession } from "../lib/table/useWalletSession";
 import { setDisplayChain } from "../lib/unit";
 import { resolveWallet } from "../lib/wallet";
-import { HowASeatWorks } from "./lobby/HowASeatWorks";
 import { Lobby } from "./lobby/Lobby";
+import { MoneyPanel } from "./lobby/MoneyPanel";
 import { GetStarted } from "./onboarding/GetStarted";
 import { ActionBar } from "./table/ActionBar";
 import { Cashier } from "./table/Cashier";
@@ -53,7 +53,7 @@ afterEach(() => {
 
 describe("the lobby in chips", () => {
   it("shows both tables' stakes and buy-ins", async () => {
-    render(<Lobby initialTables={[bigTable, smallTable]} me={null} networkName="Telcoin Adiri Testnet" chainId={2017} />);
+    render(<Lobby initialTables={[bigTable, smallTable]} me={null} chainId={2017} />);
     await settle();
     const row = (id: number) => within(screen.getByTestId(`lobby-row-${id}`));
     expect(row(1).getByTestId("lobby-blinds").textContent).toBe("Blinds (chips) 5,000 / 10,000");
@@ -63,12 +63,11 @@ describe("the lobby in chips", () => {
   });
 });
 
-describe.each([[2017, "chips"], [731, "TEL"]] as const)("how a seat works on chain %s", (chain, unit) => {
-  it(`speaks of ${unit}`, () => {
+describe.each([[2017, "50,000 chips"], [731, "0.0050 TEL"]] as const)("the money panel on chain %s", (chain, amount) => {
+  it(`shows a lobby balance as ${amount}`, () => {
     setDisplayChain(chain);
-    render(<HowASeatWorks />);
-    expect(document.body.textContent).toContain(`you add ${unit} to your lobby balance`);
-    expect(document.body.textContent).toContain(`The buy-in moves ${unit} from your lobby balance`);
+    render(<MoneyPanel balances={{ lobby: CLAIM_WEI, wallet: 0n }} lost={false} username="zoe" tables={[]} tablesLost={false} cashierTable={1} />);
+    expect(screen.getByTestId("money-lobby").textContent).toBe(`Lobby balance${amount}`);
   });
 });
 
@@ -197,7 +196,7 @@ describe("limits with a fraction finer than two decimals", () => {
     cleanup();
     const table = { ...smallTable, minBuyIn: limit.toString() };
     vi.mocked(loadTables).mockResolvedValue([table]);
-    render(<Lobby initialTables={[table]} me={null} networkName="Telcoin Adiri Testnet" chainId={2017} />);
+    render(<Lobby initialTables={[table]} me={null} chainId={2017} />);
     await settle();
     expect(screen.getByTestId("lobby-buyin").textContent).toBe("Buy-in (chips) 100.005 – 10,000");
   });

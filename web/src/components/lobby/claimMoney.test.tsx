@@ -1,5 +1,5 @@
 // A confirmed claim shows in "Your money" at once, not at the panel's next poll.
-import type { FaucetView, MyAccount } from "@telcoinpoker/shared";
+import { ADIRI_FAUCET_URL, type FaucetView, type MyAccount } from "@telcoinpoker/shared";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError, apiRequest } from "../../lib/api";
@@ -50,11 +50,16 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-async function claim(): Promise<void> {
-  render(<Lobby initialTables={[lobbyTable(1, 0)]} me={ME} networkName="Telcoin Adiri Testnet" chainId={2017} />);
+/** A table this claim can pay for. */
+const CHEAP = lobbyTable(1, 0, { minBuyIn: (CLAIM_WEI / 2n).toString() });
+const row = (): HTMLElement | null => screen.queryByTestId("get-chips-row");
+
+async function claim(table = lobbyTable(1, 0)): Promise<void> {
+  vi.mocked(loadTables).mockResolvedValue([table]);
+  render(<Lobby initialTables={[table]} me={ME} chainId={2017} />);
   await later(10);
   expect(walletShown()).toContain("0 chips");
-  fireEvent.click(within(screen.getByTestId("get-started")).getByRole("button", { name: "Claim 50,000 chips" }));
+  fireEvent.click(within(screen.getByTestId("get-chips-row")).getByRole("button", { name: "Claim 50,000 chips" }));
   await later(10);
 }
 
@@ -73,5 +78,61 @@ describe("the money panel after a claim", () => {
     // The watch's first read, well before the panel's own 15 s poll.
     await later(5_000);
     expect(walletShown()).toContain("50,000 chips");
+  });
+});
+
+describe("the row after a claim", () => {
+  it("stays with what was sent, its transaction and the next step, until it is closed", async () => {
+    await claim(CHEAP);
+    await later(20_000);
+    expect(row()?.textContent).toContain("Sent 50,000 chips");
+    expect(within(row()!).getByRole("link", { name: "See the transaction" }).getAttribute("href")).toContain(CLAIM.txHash);
+    expect(within(row()!).getByRole("link", { name: "Pick a table" }).getAttribute("href")).toBe("/table/1");
+    fireEvent.click(within(row()!).getByRole("button", { name: "Close" }));
+    expect(row()).toBeNull();
+    // The button took itself away: the focus goes to the lobby, not to the top of the document.
+    expect(document.activeElement).toBe(document.getElementById("tables"));
+  });
+
+  it("closed after a claim too small for any table, leaves the explanation where Get chips points", async () => {
+    await claim();
+    await later(20_000);
+    fireEvent.click(within(row()!).getByRole("button", { name: "Close" }));
+    expect(row()).toBeNull();
+    expect(screen.getByTestId("lobby-get-chips").getAttribute("href")).toBe("#get-started");
+    const target = document.getElementById("get-started");
+    expect(target).toBe(screen.getByTestId("chips-short"));
+    expect(within(target!).getByRole("link", { name: "Telcoin's public Adiri faucet" })).toBeTruthy();
+    expect(document.activeElement).toBe(document.getElementById("tables"));
+  });
+
+  it("stays while the claim is on its way, and when it arrives", async () => {
+    pending = true;
+    await claim(CHEAP);
+    expect(row()).not.toBeNull();
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    balance = CLAIM_WEI;
+    faucet = { ...OFFER, claim: CLAIM as FaucetView["claim"] };
+    await later(5_000);
+    expect(within(row()!).getByRole("link", { name: "See the transaction" })).toBeTruthy();
+    expect(within(row()!).getByRole("link", { name: "Pick a table" })).toBeTruthy();
+  });
+
+  it("offers no table that the claim cannot pay for, and says where else test TEL comes from", async () => {
+    await claim();
+    await later(20_000);
+    expect(within(row()!).queryByRole("link", { name: "Pick a table" })).toBeNull();
+    expect(within(row()!).getByRole("link", { name: "Telcoin's public Adiri faucet" })).toBeTruthy();
+  });
+
+  it("is one short line on a later visit of a player who has claimed and is short", async () => {
+    faucet = { ...OFFER, claim: CLAIM as FaucetView["claim"] };
+    render(<Lobby initialTables={[lobbyTable(1, 0)]} me={ME} chainId={2017} />);
+    await later(10);
+    expect(row()).toBeNull();
+    expect(screen.queryByTestId("get-started")).toBeNull();
+    const line = screen.getByTestId("chips-short");
+    expect(line.textContent).toBe("This account has had its free chips and has too few for a table. Telcoin's public Adiri faucet, a separate site, also sends test TEL.");
+    expect(within(line).getByRole("link").getAttribute("href")).toBe(ADIRI_FAUCET_URL);
   });
 });

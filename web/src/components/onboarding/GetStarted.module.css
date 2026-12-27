@@ -31,8 +31,6 @@
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 10px; }
 .actions:empty { display: none; }
 .link { display: inline-flex; align-items: center; min-height: 44px; font-weight: 650; }
-/* The pointer under the box of steps. */
-.learn { font-size: 13px; }
 .actions .phoneOnly { display: none; }
 @media (max-width: 700px) {
   .actions .phoneOnly { display: inline-flex; }

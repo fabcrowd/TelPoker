@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { claimsOnSite, parseNewcomerArgs, votesOnSite } from "../../src/table/browser/newcomer/args.js";
 import type { Ctx } from "../../src/table/browser/newcomer/context.js";
-import { CAP_REFUSAL, shown } from "../../src/table/browser/newcomer/expect.js";
+import { CAP_REFUSAL, exactShown, shown }from "../../src/table/browser/newcomer/expect.js";
 import { hostedClaim, hostedFunding } from "../../src/table/browser/newcomer/hosted.js";
 import { claim } from "../../src/table/browser/newcomer/lobbySteps.js";
 import { anotherPerson } from "../../src/table/browser/newcomer/playSteps.js";
@@ -17,7 +17,7 @@ const NOT_MADE = "step 4: the claim (not made: a hosted walk does not spend the 
 afterEach(() => vi.unstubAllGlobals());
 beforeEach(() => vi.mocked(send).mockClear());
 
-/** A test-TEL step as the page shows it: the wallet's balance, the Claim button, and a refusal once it is pressed. */
+/** A signed-in lobby as the page shows it: the money panel, the chips row with its Claim button, and a refusal once it is pressed. */
 function walk(makeClaim: boolean) {
   const requests: string[] = [];
   const pressed: string[] = [];
@@ -29,13 +29,18 @@ function walk(makeClaim: boolean) {
     return { status: 429, text: async () => "RATE_LIMITED" };
   });
   const button = { count: async () => 1, textContent: async () => `Claim ${AMOUNT} chips`, click: async () => void (pressed.push("claim"), (refused = true)) };
-  const tel = {
-    count: async () => 1,
-    textContent: async () => `Your wallet holds ${funded() ? AMOUNT : shown(0n)} chips.${refused ? CAP_REFUSAL : ""}`,
-    getAttribute: async () => (funded() ? "done" : "todo"),
+  // Funded with enough for a table, the row is gone.
+  const row = {
+    count: async () => (funded() ? 0 : 1),
+    textContent: async () => (refused ? CAP_REFUSAL : ""),
+    waitFor: async ({ state }: { state: string }) => {
+      if ((state === "detached") !== funded()) throw new Error(`the chips row is not ${state}`);
+    },
     getByRole: () => button,
   };
-  const page = { getByTestId: () => tel, evaluate: async <A>(fn: (a: A) => unknown, arg: A) => fn(arg) };
+  const figure = (wei: () => bigint) => ({ locator: () => ({ count: async () => 1, getAttribute: async () => exactShown(wei()) }) });
+  const parts: Record<string, unknown> = { "get-chips-row": row, "money-wallet": figure(() => (funded() ? CLAIM_WEI : 0n)), "money-lobby": figure(() => 0n) };
+  const page = { getByTestId: (id: string) => parts[id], evaluate: async <A>(fn: (a: A) => unknown, arg: A) => fn(arg) };
   const ctx = {
     mode: "real", makeClaim, apiBase: "https://api.example", claimWei: CLAIM_WEI, notChecked: [] as string[], log: {},
     newcomer: { page, address: `0x${"ab".repeat(20)}` }, client: { getBalance: async () => 0n },
@@ -52,7 +57,7 @@ describe("step 4 on a running site", () => {
     expect(pressed).toEqual([]);
     expect(vi.mocked(send).mock.calls.map((call) => [call[2].to, call[2].value])).toEqual([[ctx.newcomer.address, CLAIM_WEI]]);
     expect(ctx.notChecked).toEqual([NOT_MADE]);
-    expect(oks).toEqual([`4. no claim made: the newcomer was funded from the test wallet with ${CLAIM_WEI} wei (${AMOUNT} chips) and the step is done; pass --claim to make the site's claim`]);
+    expect(oks).toEqual([`4. no claim made: the newcomer was funded from the test wallet with ${CLAIM_WEI} wei (${AMOUNT} chips) and the wallet balance shows it; pass --claim to make the site's claim`]);
   });
 
   it("with --claim presses the button and, on the day's cap, checks the refusal before it funds", async () => {

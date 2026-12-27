@@ -179,6 +179,13 @@ describe("the code that reads the page", () => {
     expect(await checkLayout(page(false), "flop", "phone-spectator", () => (measured += 1))).toHaveLength(1);
     expect(measured).toBe(1);
   });
+
+  it("still judges the drawer's own parts and the vote notice while the sheet is open", async () => {
+    const item = (id: string, group: string, y: number) => ({ id, groups: [group], rect: r(0, y, 100, 40), hidden: false, opacity: 1, animating: false });
+    const items = [item("drawer-close", "drawer-control", 300), item("drawer-strip", "drawer-strip", 320), item("seat-1-plate", "seat-plate", 500), item("board-card-0", "card", 500)];
+    const page = { evaluate: async () => ({ ...reading({ sheetOpen: true }), items }) } as unknown as Page;
+    expect((await checkLayout(page, "flop", "phone")).map((p) => p.rule)).toEqual(["drawer strip over drawer controls"]);
+  });
 });
 
 describe("the film's phone pass", () => {

@@ -70,7 +70,7 @@ body:has(> .site-footer) > .page { flex: 1 0 auto; width: 100%; }
 @media (prefers-reduced-motion: reduce) { .btn { transition: none; } .btn:active:not(:disabled) { transform: none; } }
 
 .checkbox { position: relative; display: inline-flex; align-items: center; gap: 10px; min-height: 44px; }
-.checkbox input { width: 20px; height: 20px; accent-color: var(--tel-400); }
+.checkbox input { width: 20px; height: 20px; accent-color: var(--brass-500); }
 /* The box stays 20 px while its tap area fills the label; the input itself is not positioned, so this is placed on the label. */
 .checkbox input::after { content: ""; position: absolute; inset: 0; }
 
@@ -178,7 +178,7 @@ body:has(> .site-footer) > .page { flex: 1 0 auto; width: 100%; }
   --brass-600: #c9963a;
   --brass-700: #8f6a26;
 
-  /* TEL blue: anything on chain, and the call button. Never a text link. */
+  /* TEL blue: marks of what is on chain, and the "Call" mark at a seat. Never a control or a text link. */
   --tel-300: #8fd6ff;
   --tel-400: #4cc2ff;
   --tel-500: #2a9be0;

@@ -3,19 +3,19 @@
 import { ADIRI_PRESET_ENV, type LobbyTableView, type MyAccount } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { loadBalances, loadTables, type Balances } from "../../lib/lobby/load";
 import { filterTables, heldSeatNeedsChips, mySeat, quickSeat, summary, type LobbyFilter, type TableKind } from "../../lib/lobby/tables";
 import { usePolled } from "../../lib/lobby/usePolled";
 import { reach } from "../../lib/table/funds";
 import { unitName } from "../../lib/unit";
 import { HelpLinks } from "../faq/HelpLinks";
-import { GetStarted } from "../onboarding/GetStarted";
+import { Landing } from "../landing/Landing";
+import { GetStartedPlace, useStepsPlace } from "../onboarding/GetChipsRow";
 import { onboardingNetwork, OnboardingScope } from "../onboarding/OnboardingScope";
-import { HowASeatWorks } from "./HowASeatWorks";
 import { ZapIcon } from "./icons";
 import styles from "./Lobby.module.css";
-import { CashierPanel, MoneyPanel, SignInPanel } from "./MoneyPanel";
+import { CashierPanel, MoneyPanel } from "./MoneyPanel";
 import { TableList } from "./TableList";
 import { TablePreview } from "./TablePreview";
 
@@ -37,14 +37,15 @@ export interface LobbyProps {
   initialTables: LobbyTableView[] | null;
   me: MyAccount | null;
   /** The chain the tables play on, or null when it is not known. */
-  networkName: string | null;
   chainId: number | null;
   /** 2 when something above the lobby holds the page's h1. */
   titleLevel?: 1 | 2;
+  /** The landing's hero above the lobby, where "Take a seat" does what Quick seat does for a signed-in player. */
+  showLanding?: boolean;
 }
 
 /** The cash-games page: only what the server's tables really are, refreshed while the tab is visible. */
-export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 }: LobbyProps) {
+export function Lobby({ initialTables, me, chainId, titleLevel = 1, showLanding = false }: LobbyProps) {
   const Title = titleLevel === 1 ? "h1" : "h2";
   const { value: tables, lost } = usePolled<LobbyTableView[] | null>(loadTables, { initial: initialTables, intervalMs: REFRESH_MS });
   const [filter, setFilter] = useState(NO_FILTER);
@@ -59,6 +60,28 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
     router.refresh();
   }, [initialTables, tables, router]);
 
+  const top = useRef<HTMLDivElement>(null);
+  const showList = useCallback((): void => {
+    top.current?.scrollIntoView?.();
+    top.current?.focus({ preventScroll: true });
+  }, []);
+  // The router scrolls to /#tables and leaves the focus behind: on arriving, and on a press of such a link while here.
+  useEffect(() => {
+    if (window.location.hash === "#tables") showList();
+    const onClick = (event: MouseEvent): void => {
+      if ((event.target as Element).closest?.('a[href="/#tables"]')) setTimeout(showList, 0);
+    };
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [showList]);
+  // Whoever signs in on this page came for a table: the list is where they end. Not for the server's late answer above.
+  const wasSignedOut = useRef(me === null);
+  useEffect(() => {
+    const signedInHere = wasSignedOut.current && me !== null && !askedServer.current;
+    wasSignedOut.current = me === null;
+    if (signedInHere) showList();
+  }, [me, showList]);
+
   const [moneyRound, setMoneyRound] = useState(0);
   const rereadMoney = (): void => setMoneyRound((n) => n + 1);
   const all = tables ?? [];
@@ -70,6 +93,14 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
   const visible = canFilter ? filterTables(all, filter, username) : all;
   const selected = visible.find((t) => t.id === selectedId) ?? visible[0] ?? null;
   const owner = me?.address ?? null;
+  // Who closed the row of their claim in this visit.
+  const [closedBy, setClosedBy] = useState<string | null>(null);
+  const rowClosed = owner !== null && closedBy === owner;
+  const closeRow = (): void => {
+    setClosedBy(owner);
+    // The button goes with the row: the focus goes to the lobby, where the reading started.
+    top.current?.focus({ preventScroll: true });
+  };
   const money = useMoney(owner, all.length > 0, moneyRound);
   const reachWei = money.balances === null ? null : reach(money.balances);
   const quick = quickSeat(visible, username, reachWei);
@@ -82,13 +113,12 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
 
   return (
     <OnboardingScope chainId={chainId} me={me} tables={all} onClaimed={rereadMoney}>
-      <div className={styles.lobby}>
+      {showLanding ? <Landing seatHref={me !== null && quick ? `/table/${quick.id}` : undefined} /> : null}
+      {/* "Tables" and every way back to them lead here: /#tables. */}
+      <div className={styles.lobby} id="tables" tabIndex={-1} ref={top}>
         <header className={styles.top}>
           <div>
             <Title className={styles.title}>Cash games</Title>
-            <p className={styles.sub}>
-              No-limit hold&apos;em{networkName === null ? "" : ` on ${networkName}`}.
-            </p>
           </div>
           {all.length > 0 ? (
             <div className={styles.topSide}>
@@ -101,9 +131,7 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
                   Quick seat
                 </Link>
               ) : needsChips ? (
-                <a href="#get-started" className={styles.btn} data-testid="lobby-get-chips">
-                  Get {unitName()} to play
-                </a>
+                <GetChipsLink signedIn={me !== null} rowClosed={rowClosed} table={selected?.id ?? FALLBACK_TABLE} />
               ) : null}
             </div>
           ) : null}
@@ -114,9 +142,9 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
         </div>
 
         <div className={styles.layout} data-testid="lobby-content" data-stale={lost}>
-          <div className={styles.main} id="tables">
+          <div className={styles.main}>
             {/* The steps come first: a newcomer needs them before any way to sort the list. */}
-            <GetStarted chainId={chainId} me={me} tables={all} pickHref={affordable === null ? "#table-list" : `/table/${affordable.id}`} signInHere />
+            <GetStartedPlace chainId={chainId} me={me} tables={all} pickHref={affordable === null ? "#table-list" : `/table/${affordable.id}`} closed={rowClosed} onClose={closeRow} />
             {canFilter ? <Filters filter={filter} onChange={setFilter} /> : null}
             {tables === null ? (
               <section className={`${styles.panel} ${styles.message}`} data-testid="lobby-unknown">
@@ -140,7 +168,7 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
               </section>
             ) : (
               <div id="table-list">
-                <TableList tables={visible} listed={all} selected={selected} onSelect={setSelectedId} username={username} quickId={quick?.id ?? null} />
+                <TableList tables={visible} listed={all} selected={selected} picked={selected !== null && selected.id === selectedId} onSelect={setSelectedId} username={username} quickId={quick?.id ?? null} />
               </div>
             )}
           </div>
@@ -151,20 +179,26 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
                 <TablePreview table={selected} username={username} />
               </div>
             ) : null}
-            {me === null ? (
-              <SignInPanel />
-            ) : selected ? (
+            {me === null ? null : selected ? (
               <MoneyPanel balances={money.balances} lost={money.lost} username={username} tables={all} tablesLost={lost} cashierTable={selected.id} />
             ) : all.length === 0 ? (
               <CashierPanel table={lastListed.current} />
             ) : null}
           </aside>
-
-          <HowASeatWorks />
         </div>
         {onboardingNetwork(chainId) === null ? null : <HelpLinks />}
       </div>
     </OnboardingScope>
+  );
+}
+
+/** To where the free chips are: the steps or their one row on this page, else the cashier of a table. */
+function GetChipsLink({ signedIn, rowClosed, table }: { signedIn: boolean; rowClosed: boolean; table: number }) {
+  const place = useStepsPlace(signedIn, rowClosed);
+  return (
+    <a href={place === "none" ? `/table/${table}` : "#get-started"} className={styles.btn} data-testid="lobby-get-chips">
+      Get {unitName()} to play
+    </a>
   );
 }
 

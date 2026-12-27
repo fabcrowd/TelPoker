@@ -241,7 +241,7 @@ async function vote(ctx: Ctx, table: TableInfo, headsUp: { hands: number; shots:
     await ctx.layout.table(`table ${table.id}, the Votes tab`);
     await ctx.shot("10-votes-tab", page);
   });
-  await waitForBar(page, /Vote passed\. The blinds go up/);
+  await waitForBar(page, /Passed: the blinds double/);
   await ctx.layout.table(`table ${table.id}, the result of a vote`);
   await ctx.shot("10a-blinds-vote", page);
   await addBotByTab(page);

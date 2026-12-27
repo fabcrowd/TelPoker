@@ -8,6 +8,9 @@ describe("raise presets", () => {
   it("uses multiples before the flop and pot shares after", () => {
     expect(presetsFor(0)).toEqual(["x2.2", "x2.5", "x3", "x4", "pot", "allin"]);
     expect(presetsFor(2)).toEqual(["p25", "p33", "p50", "p75", "pot", "allin"]);
+    // An upright phone has four.
+    expect(presetsFor(0, true)).toEqual(["x2.5", "x3", "pot", "allin"]);
+    expect(presetsFor(2, true)).toEqual(["p25", "p50", "pot", "allin"]);
   });
 
   it("multiplies the bet to match and clamps to the legal range", () => {

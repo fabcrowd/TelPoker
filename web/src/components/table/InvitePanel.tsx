@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type RefObject } from "react";
+import { UPRIGHT_QUERY } from "../../lib/table/layout";
 import styles from "./InvitePanel.module.css";
 import table from "./Table.module.css";
 import { useDialogFocus } from "./useDialogFocus";
@@ -15,6 +16,12 @@ function seatsLine(free: number): string {
   return free === 1 ? "1 seat is free now." : `${free} seats are free now.`;
 }
 
+/** A modal panel's keyboard rules, as a part of its own so that the loose panel can go without them. */
+function ModalFocus({ dialogRef, onClose }: { dialogRef: RefObject<HTMLElement | null>; onClose: () => void }) {
+  useDialogFocus(dialogRef, onClose);
+  return null;
+}
+
 /** The link to this table, to copy or to share. The link carries the table's number and nothing else: no query, no name, no address. */
 export function InvitePanel({ table: tableId, testId, onClose }: { table: number; testId: string; onClose: () => void }) {
   const { free, halted = false } = useContext(InviteSeats);
@@ -23,7 +30,34 @@ export function InvitePanel({ table: tableId, testId, onClose }: { table: number
   const [byHand, setByHand] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
-  useDialogFocus(sheetRef, onClose);
+  // On an upright phone the panel is no modal dialog: the table under it stays live. The panel only opens in a browser, so the query can be read at once.
+  const [loose] = useState(() => typeof window.matchMedia === "function" && window.matchMedia(UPRIGHT_QUERY).matches);
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  }, [onClose]);
+  // The loose panel: the focus comes in and goes back, Escape and a tap on the table's felt close it, and Tab goes where it likes.
+  useEffect(() => {
+    if (!loose) return;
+    const opener = document.activeElement;
+    sheetRef.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+    const key = (event: KeyboardEvent): void => {
+      if (event.key !== "Escape" || sheetRef.current?.contains(event.target as Node)) return;
+      event.preventDefault();
+      close.current();
+    };
+    const tap = (event: MouseEvent): void => {
+      const at = event.target as Element;
+      if (at.closest('[data-testid="table-view"]') && !at.closest("button, a, input, [data-term]")) close.current();
+    };
+    document.addEventListener("keydown", key);
+    document.addEventListener("click", tap);
+    return () => {
+      document.removeEventListener("keydown", key);
+      document.removeEventListener("click", tap);
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [loose]);
   // Declared after the line above, so it runs after the focus has gone back to the opener. With the opener gone the focus would be left
   // on the page: it goes to the action area, or else to the table.
   useEffect(
@@ -71,7 +105,7 @@ export function InvitePanel({ table: tableId, testId, onClose }: { table: number
   return (
     // The panel is drawn outside the drawer or the bar, but React still hands them its events: they stop here.
     <div
-      className={`${table.backdrop} ${styles.scrim}`}
+      className={`${table.backdrop} ${styles.scrim}${loose ? ` ${table.looseScrim}` : ""}`}
       onClick={(e) => {
         e.stopPropagation();
         onClose();
@@ -83,7 +117,8 @@ export function InvitePanel({ table: tableId, testId, onClose }: { table: number
       }}
       data-testid={`${testId}-backdrop`}
     >
-      <div ref={sheetRef} className={`tp-panel-raised ${table.sheet} ${styles.panel}`} role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()} data-testid={`${testId}-panel`}>
+      <div ref={sheetRef} className={`tp-panel-raised ${table.sheet} ${styles.panel}${loose ? ` ${table.looseSheet}` : ""}`} role="dialog" aria-modal={loose ? undefined : "true"} aria-label={title} onClick={(e) => e.stopPropagation()} data-testid={`${testId}-panel`}>
+        {loose ? null : <ModalFocus dialogRef={sheetRef} onClose={onClose} />}
         <h2 className="t-h3">{title}</h2>
         <input ref={fieldRef} className={`tp-input ${styles.link}`} readOnly value={url} aria-label="Link to this table" onFocus={(e) => e.currentTarget.select()} data-testid={`${testId}-link`} />
         <div className={styles.actions}>

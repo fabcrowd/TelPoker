@@ -17,7 +17,7 @@ import { ChipStack } from "./ChipStack";
 import { BrandLockup } from "../../app/BrandMark";
 import type { CommitmentCheck } from "../../lib/table/commitment";
 import { turnDeadlineMs } from "../../lib/table/fee";
-import { boardBox, bubbleOverRevealed,CHAT_DOCK_MAX_SEATS, chatDockBox, compactLogBox, feltMarkPx, remainingPotsBox, resultRowPlan, revealShift, fitStage, isLowPort, LAYOUTS, portraitStage, seatSlots, slotOf, tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
+import { boardBox, bubbleBox, bubbleOverRevealed, bubblesUnder,CHAT_DOCK_MAX_SEATS, chatDockBox, compactLogBox, feltMarkPx, remainingPotsBox, resultRowPlan, revealShift, fitStage, isLowPort, LAYOUTS, portraitStage, seatSlots, slotOf, standing,tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
 import type { TableSettings } from "../../lib/table/settings";
 import type { OwnHole } from "../../lib/table/useTableSocket";
 import { CompactLog } from "./ActionLog";
@@ -25,6 +25,7 @@ import { CardFace } from "./CardFace";
 import { bettingClosed } from "../../lib/table/runout";
 import { cardsOnTable, holeDealt, isMucked, type TableCards } from "../../lib/table/shownCards";
 import { SeatView } from "./SeatView";
+import { Disclosure } from "./Term";
 import { LOW_CLOCK_MS } from "./turnClock";
 import { fitsNarrowLine, ResultLine } from "./ResultLine";
 import type { ChatMessageView } from "@telcoinpoker/shared";
@@ -132,8 +133,10 @@ function useFit(layoutName: LayoutName) {
 
 export function Stage(props: StageProps) {
   const { state, mySeat, hole, commitment, result, settings, layoutName, nowMs } = props;
-  const { roomRef, fit, L } = useFit(layoutName);
-  const cardSize = isLowPort(L) ? "s" : settings.cards;
+  const { roomRef, fit, L: oval } = useFit(layoutName);
+  const cardSize = isLowPort(oval) ? "s" : settings.cards;
+  // A viewer with cards in this hand has them at the bottom, seated or not: one who left mid-hand keeps them over an ordinary seat.
+  const L = standing(oval, cardSize, mySeat !== null, hole !== null && hole.handId === state.hand?.handId);
   const textScale = textFit(layoutName, fit.s);
   const count = state.rules.maxSeats;
   const slots = seatSlots(L, count);
@@ -159,6 +162,8 @@ export function Stage(props: StageProps) {
   // Action tags never show once the result starts (the street's tags are already cleared by the tracker).
   const tags = settled ? undefined : props.actions;
   const stageRef = useRef<HTMLDivElement>(null);
+  /** The messages whose bubble made way for a newer one. */
+  const gone = useRef(new Set<number>());
   // Once my action arrived there is no clock left to warn of.
   useChoreo(stageRef, props.tracker ?? EMPTY_TRACKER, result, mySeat, heroTurn && turn?.received !== true, settings, {
     seat: (n) => slots.seats[slot(n)] ?? L.pot,
@@ -395,15 +400,22 @@ export function Stage(props: StageProps) {
             <FeltChat {...props.chat} />
           </div>
         ) : null}
-        {state.seats.map((s) => {
-          const said = props.speech?.get(s.username);
-          if (!said || !props.onOpenChat) return null;
-          const at = slots.seats[slot(s.seat)] ?? L.pot;
-          const side = slots.side[slot(s.seat)] ?? "c";
-          if (!(settled && takenSince(settled, state.seats, s.seat)) && revealOf(state, settled, s.seat, mySeat, null) !== null && bubbleOverRevealed(L, at, side, cardSize, textScale)) return null;
-          return <SpeechBubble key={`speech${said.id}`} message={said} layout={L} at={at} side={side} isHero={mySeat === s.seat} seatNo={s.seat} fit={textScale} onOpen={props.onOpenChat} />;
-        })}
-        {/* An upright phone's felt names the live hand. A practice hand is on no chain, so it has no such line. */}
+        {(() => {
+          const open = props.onOpenChat;
+          if (!open) return null;
+          const bubbles = state.seats.flatMap((s) => {
+            const said = props.speech?.get(s.username);
+            if (!said || gone.current.has(said.id)) return [];
+            const at = slots.seats[slot(s.seat)] ?? L.pot;
+            const side = slots.side[slot(s.seat)] ?? "c";
+            if (!(settled && takenSince(settled, state.seats, s.seat)) && revealOf(state, settled, s.seat, mySeat, null) !== null && bubbleOverRevealed(L, at, side, cardSize, textScale, slots.seats, fit.s)) return [];
+            return [{ id: said.id, box: bubbleBox(L, at, side, mySeat === s.seat, textScale, slots.seats, [...said.text].length, fit.s, cardSize), seat: s.seat, said, at, side }];
+          });
+          // Where two would lie on each other the older one goes, and stays gone: its line is in the chat.
+          bubblesUnder(bubbles).forEach((id) => gone.current.add(id));
+          return bubbles.map(({ id, seat, said, at, side }) => (gone.current.has(id) ? null : <SpeechBubble key={`speech${id}`} message={said} layout={L} at={at} side={side} isHero={mySeat === seat} seatNo={seat} fit={textScale} seats={slots.seats} read={fit.s} cs={cardSize} onOpen={open} />));
+        })()}
+        {/* An upright phone's felt names the live hand while the viewer holds no cards (the Receipt tab has the number). A practice hand is on no chain, so it has no such line. */}
         {handLine !== null && !ownHole ? (
           <p className={`${styles.pos} ${styles.feltHand}`} style={place(L.hero)} data-testid="felt-hand">
             {handLine}{" "}
@@ -418,23 +430,60 @@ export function Stage(props: StageProps) {
                 <CardFace key={c} card={c} win={winning?.has(c)} dim={heroFolded || (winning !== null && !winning.has(c))} style={HERO_CARD_STYLES[i]} />
               ))}
             </div>
-            {handLine !== null ? (
-              <p className={`tp-tag ${styles.ownHandNo}`} data-testid="felt-hand">
-                {handLine}
-              </p>
-            ) : null}
             {props.practice ? null : commitment === "mismatch" ? (
               <p className={styles.commitBad} role="alert" data-testid="commitment-warning">
                 Warning: these cards do not match the commitment posted on chain for this hand. Do not trust this hand; leave or void it.
               </p>
             ) : commitment === "match" ? (
-              <p className={`tp-tag mint ${styles.commit}`} data-testid="commitment-ok" title="Your cards match the commitment posted on chain for this hand.">
-                Cards match chain
+              // A match asks for nothing: a mark beside the cards, which says so when it is hovered, focused or tapped.
+              <span className={styles.chainMark} data-testid="commitment-ok">
+                <Disclosure
+                  name="chain"
+                  label="Cards match chain"
+                  className={styles.chainButton}
+                  hover
+                  portal
+                  above
+                  body={
+                    <>
+                      <strong>Cards match chain.</strong> Your cards match the commitment posted on chain for this hand.
+                    </>
+                  }
+                >
+                  <span className="sr-only">Cards match chain</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M5 13l4 4L19 7" />
+                  </svg>
+                </Disclosure>
+              </span>
+            ) : commitment === "unavailable" && layoutName === "port" ? (
+              <span className={`${styles.chainMark} ${styles.chainUnknown}`} data-testid="commitment-unknown">
+                <Disclosure
+                  name="chain"
+                  label="Chain check unavailable"
+                  className={styles.chainButton}
+                  hover
+                  portal
+                  above
+                  body={
+                    <>
+                      <strong>Chain check unavailable.</strong> Could not read the posted commitment from the chain.
+                    </>
+                  }
+                >
+                  <span className="sr-only">Chain check unavailable</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
+                    <path d="M12 5v9M12 19v0.01" />
+                  </svg>
+                </Disclosure>
+              </span>
+            ) : commitment === "unavailable" ? (
+              <p className={`tp-tag ${styles.commit}`} data-testid="commitment-unknown" title="Could not read the posted commitment from the chain.">
+                Chain check unavailable
               </p>
             ) : (
-              <p className={`tp-tag ${styles.commit}`} data-testid="commitment-unknown" title={commitment === "unavailable" ? "Could not read the posted commitment from the chain." : "Checking the posted commitment on chain..."}>
-                {commitment === "unavailable" ? "Chain check unavailable" : "Checking chain..."}
-              </p>
+              // Still checking: nothing is drawn, so nothing can be read as checked. A screen reader is told.
+              <span className="sr-only" data-testid="commitment-unknown">Checking chain...</span>
             )}
           </div>
         ) : null}

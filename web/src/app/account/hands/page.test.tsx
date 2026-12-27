@@ -70,7 +70,7 @@ describe("the page My hands", () => {
     expect(screen.getByRole("heading", { level: 1, name: "My hands" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "My hands" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: "Account" }).getAttribute("href")).toBe("/account");
-    expect(screen.getByRole("link", { name: "View on chain" }).getAttribute("href")).toMatch(/^https:\/\/.+\/tx\/0xa{64}$/);
+    expect(screen.getByRole("link", { name: /^View on explorer, hand \d+$/ }).getAttribute("href")).toMatch(/^https:\/\/.+\/tx\/0xa{64}$/);
     expect(screen.getByRole("link", { name: "Show older hands" }).getAttribute("href")).toBe("/account/hands?before=next");
     expect(asked.some((url) => url.endsWith("/api/me/hands"))).toBe(true);
     expect(screen.queryByText(SAMPLE_DATA_TEXT)).toBeNull();

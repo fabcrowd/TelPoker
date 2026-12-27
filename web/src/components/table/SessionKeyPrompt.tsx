@@ -90,7 +90,7 @@ export function SessionKeyPrompt({ decision, onRenew, onOpenCashier, onDismiss, 
           {claim !== null ? <TableClaim claim={claim} short={short} testId="prompt-claim" /> : null}
           {claimComesFirst ? null : short ? (
             <p data-testid="prompt-missing">
-              You need {exactLabel(missing)} more for this table. <Link href="/">See the other tables</Link>
+              You need {exactLabel(missing)} more for this table. <Link href="/#tables">See the other tables</Link>
             </p>
           ) : (
             <>

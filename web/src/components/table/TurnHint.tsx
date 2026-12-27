@@ -3,6 +3,7 @@ import { isOpenBet } from "../../lib/table/betMath";
 import styles from "./Table.module.css";
 import { Disclosure } from "./Term";
 import termStyles from "./Term.module.css";
+import { TERMS } from "./terms";
 
 export interface TurnHintProps {
   legal: LegalView;
@@ -18,6 +19,8 @@ export interface TurnHintProps {
   onHide: () => void;
   /** "block": the column beside the action bar. "line": the bar's message line. "help": a "?" button that opens the sentence (phones). */
   form?: "block" | "line" | "help";
+  /** An upright phone has no room for the pot odds beside the hand's name: the "?" opens them ("25.0%"). */
+  potOdds?: string | null;
 }
 
 function words({ legal, stack, betToMatch, amount, timeLow }: TurnHintProps): string {
@@ -62,6 +65,7 @@ export function TurnHint(props: TurnHintProps) {
         body={
           <span className={styles.tipPop}>
             <span data-testid="turn-hint-text">{words(props)}</span>
+            {props.potOdds ? <span data-testid="turn-hint-odds">{`Pot odds ${props.potOdds}. ${TERMS["pot-odds"]}`}</span> : null}
             {hide}
           </span>
         }

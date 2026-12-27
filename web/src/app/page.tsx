@@ -1,13 +1,11 @@
 import { ADIRI_PRESET_ENV, type LobbyTableView, type TableServiceConfig } from "@telcoinpoker/shared";
 import type { Metadata } from "next";
 import { LobbyChat } from "../components/chat/LobbyChat";
-import { Landing } from "../components/landing/Landing";
 import { Lobby } from "../components/lobby/Lobby";
 import { ApiError } from "../lib/api";
 import { tablesFrom } from "../lib/lobby/load";
 import { getMe, serverApi } from "../lib/server-api";
 import { PAGE_DESCRIPTIONS } from "../lib/site";
-import { networkForChain } from "../lib/table/readClient";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { description: PAGE_DESCRIPTIONS.home };
@@ -31,16 +29,15 @@ export default async function LobbyPage() {
     orNull(serverApi<TableServiceConfig>("/table/config")),
   ]);
   const chainId = config?.data.chainId ?? null;
-  // The landing says the chips are free and have no value, so like the get-started steps it is not shown for another chain.
-  const showLanding = me === null && (chainId === null || chainId === ADIRI_CHAIN_ID);
+  // The landing speaks of free test chips, so like the get-started steps it is not shown for another chain.
+  const showLanding = chainId === null || chainId === ADIRI_CHAIN_ID;
   return (
     <>
-      {showLanding ? <Landing /> : null}
       <Lobby
         initialTables={tables}
         me={me}
         chainId={chainId}
-        networkName={chainId === null ? null : (networkForChain(chainId)?.chainName ?? null)}
+        showLanding={showLanding}
         titleLevel={showLanding ? 2 : 1}
       />
       <LobbyChat me={me} />

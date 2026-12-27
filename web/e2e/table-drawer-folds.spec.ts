@@ -127,6 +127,9 @@ test.describe("the folds of the table drawer on a phone", () => {
       await page.goto("/table/1");
       await expect(page.getByTestId("seat-1-plate")).toBeVisible();
       if (at.shows !== null) await expect(page.getByTestId(at.shows)).toBeVisible();
+      // This wallet is on another network: an upright phone says so over the felt once it has asked, and the room is shorter from then.
+      // A vote's notice stands in its place while one is open.
+      if (at.width < at.height && at.shows !== "vote-bar") await expect(page.getByTestId("network-strip")).toBeVisible();
       const room = page.getByTestId("table-view");
       const before = (await room.boundingBox())!;
       await page.getByTestId("toggle-drawer").tap();
@@ -145,12 +148,15 @@ test.describe("the folds of the table drawer on a phone", () => {
       for (const tab of await sheet.getByRole("tab").all()) await tab.click({ trial: true });
       if (at.shows === "table-halted") await expect(sheet.getByTestId("table-halted")).toBeInViewport({ ratio: 1 });
 
-      await page.getByTestId("drawer-tab-chat").tap();
+      await page.getByTestId("drawer-close").tap();
+      await page.getByTestId("open-chat").tap();
       const field = page.getByTestId("chat-input");
       if (at.height >= 800) await expect(field).toBeInViewport({ ratio: 1 });
       await field.click({ trial: true });
 
       await expect(page.getByTestId("drawer-close")).toBeInViewport({ ratio: 1 });
+      await page.getByTestId("drawer-close").tap();
+      await page.getByTestId("toggle-drawer").tap();
       if (at.shows === "vote-bar" || at.height === 568) {
         // With everything scrolled to its end, what stays put (the tabs' row, and a notice) leaves the panel this much.
         const left = await sheet.evaluate((drawer) => {

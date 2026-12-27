@@ -270,8 +270,6 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
         )
       ) : (
         <>
-          {/* The circle above "Sit here" opens the same sheet; the button is the control that is read out. */}
-          <div className="tp-avatar" style={{ borderStyle: "dashed", background: "transparent" }} aria-hidden="true" onClick={p.sitting || p.pendingBuyIn || p.kept || p.held || p.keyPending ? undefined : () => p.onSit(p.seatNo)} />
           <div className="tp-plate" data-testid={`seat-${p.seatNo}-plate`}>
             {p.sitting ? (
               <div className="name" data-testid={`seat-${p.seatNo}-sitting`} role="status">

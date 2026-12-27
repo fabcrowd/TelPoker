@@ -8,7 +8,10 @@ const UNIT = displayUnitFor(Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID));
 /** An amount as the lobby and the steps write it ("50,000"), with thousands separators. */
 export const shown = (wei: bigint): string => formatUnitAmount(wei, UNIT);
 
-const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+/** An amount as the lobby's money panel names it in full ("0 chips"), the title of each of its figures. */
+export const exactShown = (wei: bigint): string => `${formatUnitAmount(wei, UNIT, { exact: true })} ${wei === UNIT.weiPerUnit ? UNIT.name : UNIT.namePlural}`;
+
+const same =(a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 /** The parameters a wallet got with `wallet_addEthereumChain` against the Adiri preset. */
 export function walletAddProblems(params: unknown, network: TelcoinNetwork): string[] {

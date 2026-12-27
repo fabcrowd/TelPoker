@@ -200,7 +200,7 @@ for (const { name, viewport, hasTouch, minHit } of SCREENS) {
       // Two hole cards and five on the board.
       await expect(withCards.locator("[data-card]")).toHaveCount(7);
       await expect(withCards.locator("[data-card]").first()).toBeVisible();
-      await expect(withCards.getByRole("link", { name: "View on chain" })).toHaveAttribute("href", new RegExp(`/tx/${e2eSettleHash(24)}$`));
+      await expect(withCards.getByRole("link", { name: /^View on explorer, hand \d+$/ })).toHaveAttribute("href", new RegExp(`/tx/${e2eSettleHash(24)}$`));
       const without = rows.filter({ hasText: /Hand 25(?!\d)/ });
       await expect(without).toContainText("Cards not recorded");
       await expect(without.locator("[data-card]")).toHaveCount(0);
@@ -400,9 +400,25 @@ for (const width of [PHONE_WIDTH, 761, 901, 1081, 1241, 1440]) {
       const cut = await page.getByRole("region", { name: "Cash game tables" }).evaluate(cutInList);
       expect(cut, cut.join("\n")).toEqual([]);
       if (isPhone) {
-        // The preview sits inside the selected card, which says the table's name itself.
-        await expect(row.getByRole("link", { name: "Open table" })).toBeVisible();
-        await expect(row.locator(`:text-is("${LONG_NAME}"):visible`)).toHaveCount(1);
+        // Tiles in two columns, the two of a row equally high.
+        const first = await row.boundingBox();
+        const second = await page.getByTestId("lobby-row-2").boundingBox();
+        if (!first || !second) throw new Error("a tile has no box");
+        expect(second.y, "one row of tiles").toBeCloseTo(first.y, 0);
+        expect(second.x, "the second column").toBeGreaterThan(first.x + first.width);
+        expect(second.height, "equal heights").toBeCloseTo(first.height, 0);
+        // No preview until a table is picked; then it spans both columns under the pair.
+        const list = page.getByRole("region", { name: "Cash game tables" });
+        await expect(list.getByRole("link", { name: "Open table" })).toHaveCount(0);
+        await row.getByRole("button", { name: LONG_NAME }).click();
+        await expect(list.getByRole("link", { name: "Open table" })).toBeVisible();
+        const preview = await list.getByRole("region", { name: `Preview of ${LONG_NAME}` }).boundingBox();
+        if (!preview) throw new Error("the preview has no box");
+        expect(preview.width, "both columns").toBeGreaterThan(first.width + second.width);
+        expect(preview.y, "under the pair").toBeGreaterThanOrEqual(first.y + first.height);
+        await expectLayoutRules(page, MIN_HIT_PX);
+        const cutOpen = await list.evaluate(cutInList);
+        expect(cutOpen, cutOpen.join("\n")).toEqual([]);
       }
     });
   });

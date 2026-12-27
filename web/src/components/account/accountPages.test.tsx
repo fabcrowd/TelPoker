@@ -46,30 +46,15 @@ describe("the sign-in page for a player who is signed in", () => {
 });
 
 describe("the sign-in page", () => {
-  it("shows the action, then the steps for a newcomer, then what signing in does, folded", async () => {
+  it("shows the action, then the steps for a newcomer, and no fold about signing in", async () => {
     const { container } = render(await LoginPage());
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Sign in");
     const button = screen.getByTestId("login-button");
     const steps = screen.getByTestId("get-started");
-    const fold = screen.getByText("What signing in does").closest("details") as HTMLDetailsElement;
     // The steps tell a visitor to "use the sign-in button above", so the button comes first.
     expect(button.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(steps.compareDocumentPosition(fold) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(fold.open).toBe(false);
-    expect(button.closest("details")).toBeNull();
-    expect(visibleText(container)).toBe("Sign in Sign in with your wallet What signing in does");
-  });
-
-  it("keeps the whole explanation in the fold: one signature, no gas, and what others see", async () => {
-    render(await LoginPage());
-    const fold = screen.getByText("What signing in does").closest("details") as HTMLDetailsElement;
-    for (const line of [
-      "Your wallet shows a short message and you sign it once. There is no password, no gas and no transaction.",
-      "The signature only opens your account on this site.",
-      "A username and a country, which other players see. Your profile page does not show your wallet address.",
-    ]) {
-      expect(fold.contains(screen.getByText(line))).toBe(true);
-    }
+    expect(screen.queryByText("What signing in does")).toBeNull();
+    expect(visibleText(container)).toBe("Sign in Sign in with your wallet");
   });
 });
 

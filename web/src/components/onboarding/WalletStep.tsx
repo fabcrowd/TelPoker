@@ -1,5 +1,4 @@
 import { metaMaskDeepLink } from "@telcoinpoker/shared";
-import Link from "next/link";
 import type { StepState, WalletFact } from "../../lib/onboarding/steps";
 import { useConnectsHere } from "../../lib/useWalletHandoff";
 import { LoginButton } from "../LoginButton";
@@ -24,13 +23,6 @@ export function WalletStep({ state, wallet, chainId, signInHere, open }: WalletS
       Install MetaMask
     </a>
   );
-  const practice = (
-    <p>
-      <Link className={styles.link} href="/practice">
-        Try a practice hand first.
-      </Link>
-    </p>
-  );
   return (
     <Step id="wallet" state={state} title="Wallet" open={open}>
       {wallet.kind === "checking" ? <p>Looking for a wallet…</p> : null}
@@ -42,7 +34,6 @@ export function WalletStep({ state, wallet, chainId, signInHere, open }: WalletS
             {signInHere ? <LoginButton chainId={chainId} /> : null}
             {install}
           </div>
-          {practice}
         </>
       ) : null}
       {wallet.kind === "none" && !connectsHere ? (
@@ -56,7 +47,6 @@ export function WalletStep({ state, wallet, chainId, signInHere, open }: WalletS
               Open this page in MetaMask
             </a>
           </div>
-          {practice}
         </>
       ) : null}
     </Step>

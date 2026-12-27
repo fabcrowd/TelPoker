@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { FeltPanel } from "../../components/account/FeltPanel";
-import { Fold } from "../../components/Fold";
 import { LoginButton } from "../../components/LoginButton";
 import { GetStarted } from "../../components/onboarding/GetStarted";
 import { getTableChainId } from "../../lib/network";
@@ -25,27 +24,7 @@ export default async function LoginPage(props: { searchParams?: Promise<{ next?:
           <LoginButton chainId={chainId} />
         </div>
       </FeltPanel>
-      <div className={styles.columns}>
-        <GetStarted chainId={chainId} me={null} tables={[]} pickHref="/" signInHere={false} />
-        <div className={styles.about}>
-          <Fold summary="What signing in does">
-            <dl className={styles.facts}>
-              <div>
-                <dt>It proves the wallet is yours</dt>
-                <dd>Your wallet shows a short message and you sign it once. There is no password, no gas and no transaction.</dd>
-              </div>
-              <div>
-                <dt>It cannot move your TEL</dt>
-                <dd>The signature only opens your account on this site.</dd>
-              </div>
-              <div>
-                <dt>The first time, you pick a name</dt>
-                <dd>A username and a country, which other players see. Your profile page does not show your wallet address.</dd>
-              </div>
-            </dl>
-          </Fold>
-        </div>
-      </div>
+      <GetStarted chainId={chainId} me={null} tables={[]} pickHref="/" signInHere={false} />
     </div>
   );
 }
