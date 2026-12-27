@@ -82,13 +82,15 @@ export async function targetProblem(
   probes: ViewProbes = {},
   reader: Eip1193Provider | null = null,
   repair: (() => Promise<void>) | null = null,
-  walletShort: Promise<boolean> | null = null,
+  walletShort: (() => Promise<boolean>) | null = null,
 ): Promise<string | null> {
   if (expectedChainId === null) return WRONG_TARGET_MESSAGE;
   const wrongChain = await chainProblem(provider, expectedChainId);
   if (wrongChain !== null) return wrongChain;
+  // Asked only now: a wallet still settling a switch could answer with another chain's balance.
+  const short = walletShort?.();
   if (await hasCode(provider, target, probes)) {
-    if (!(await walletShort)) return null;
+    if (!(await short)) return null;
   } else if (reader === null || reader === provider || !(await hasCode(reader, target, probes))) return WRONG_TARGET_MESSAGE;
   if (repair !== null) await repair().catch(() => undefined);
   // The public endpoint says nothing about the wallet, which may have changed network during these reads: ask it once more.

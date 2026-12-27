@@ -14,8 +14,8 @@ const VALUE = TEL / 500n;
 const NEED = VALUE + GAS_MARGIN_WEI;
 const hex = (wei: bigint): string => `0x${wei.toString(16)}`;
 
-const WAY_OUT = "open your wallet's home screen, choose Adiri, pull down to refresh until it shows the TEL, and try again.";
-const SAME = `Nothing was sent. If your wallet said there are not enough funds: the network shows 10,000,000 chips (1.00 TEL) in this account, which is enough. Open your wallet's home screen, choose Adiri, pull down to refresh until it shows the TEL, and try again.`;
+const WAY_OUT = "open your wallet's home screen, choose Telcoin Adiri Testnet, pull down to refresh until it shows the TEL, and try again.";
+const SAME = `Nothing was sent. If your wallet said there are not enough funds: the network shows 10,000,000 chips (1.00 TEL) in this account, which is enough. Open your wallet's home screen, choose Telcoin Adiri Testnet, pull down to refresh until it shows the TEL, and try again.`;
 const DIFFERENT = `Nothing was sent. Your wallet app read a different balance than the network, which shows 10,000,000 chips (1.00 TEL) in this account, enough for this. If your wallet said there are not enough funds, ${WAY_OUT}`;
 const NONE = `Nothing was sent. Your wallet app gave no balance, while the network shows 10,000,000 chips (1.00 TEL) in this account, enough for this. If your wallet said there are not enough funds, ${WAY_OUT}`;
 
@@ -127,6 +127,47 @@ describe("a deposit when both balances are enough", () => {
   });
 });
 
+describe("the public balance at the edge of the deposit and its fee", () => {
+  it.each([
+    ["counts as enough exactly there", NEED, 1],
+    ["does not count one wei below", NEED - 1n, 0],
+  ])("%s", async (_name, shown, repairs) => {
+    const w = wallet(0n, { rejects: true });
+    const row = await send(w.provider, wallet(shown).provider);
+    expect(w.count("wallet_addEthereumChain")).toBe(repairs);
+    expect(row.message === REJECTED_MESSAGE).toBe(repairs === 0);
+  });
+});
+
+describe("a wallet that is still switching networks", () => {
+  it("is asked for no balance until it reports the table's chain", async () => {
+    const asked: string[] = [];
+    let reads = 0;
+    const w = wallet(TEL);
+    const switching: Eip1193Provider = {
+      async request(args) {
+        const answer = args.method === "eth_chainId" ? (++reads < 3 ? "0x1" : "0x7e1") : await w.provider.request(args);
+        asked.push(args.method === "eth_chainId" ? `chain ${String(answer)}` : args.method);
+        return answer;
+      },
+    };
+    const reader = wallet(TEL);
+    await send(switching, reader.provider);
+    expect(asked.slice(0, 3)).toEqual(["chain 0x1", "chain 0x1", "chain 0x7e1"]);
+    expect(asked.filter((m) => m === "eth_getBalance")).toHaveLength(1);
+    expect(reader.count("eth_getBalance")).toBe(1);
+  });
+
+  it("is asked for no balance at all when it stays on another chain", async () => {
+    const w = wallet(TEL);
+    const other: Eip1193Provider = { request: async (args) => (args.method === "eth_chainId" ? "0x1" : w.provider.request(args)) };
+    const reader = wallet(TEL);
+    const row = await send(other, reader.provider);
+    expect(row.message).toBe(wrongChainMessage(1, 2017));
+    expect(w.count("eth_getBalance") + reader.count("eth_getBalance")).toBe(0);
+  });
+});
+
 describe("the balance check changes nothing", () => {
   it("when the network shows less than the deposit and its fee", async () => {
     const w = wallet(0n, { rejects: true });
@@ -156,7 +197,7 @@ describe("one repair for each send", () => {
     const w = wallet(0n, { code: "0x" });
     const reader = wallet(TEL).provider;
     const repair = vi.fn(async () => undefined);
-    expect(await targetProblem(w.provider, 2017, LEDGER, {}, reader, repair, Promise.resolve(true))).toBeNull();
+    expect(await targetProblem(w.provider, 2017, LEDGER, {}, reader, repair, () => Promise.resolve(true))).toBeNull();
     expect(repair).toHaveBeenCalledTimes(1);
   });
 
@@ -166,6 +207,6 @@ describe("one repair for each send", () => {
     const repair = async (): Promise<void> => {
       chain = "0x1";
     };
-    expect(await targetProblem(moved, 2017, LEDGER, {}, wallet(TEL).provider, repair, Promise.resolve(true))).toBe(wrongChainMessage(1, 2017));
+    expect(await targetProblem(moved, 2017, LEDGER, {}, wallet(TEL).provider, repair, () => Promise.resolve(true))).toBe(wrongChainMessage(1, 2017));
   });
 });

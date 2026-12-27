@@ -11,9 +11,9 @@ export const spendable = (wallet: bigint): bigint => (wallet > GAS_MARGIN_WEI ? 
  * For a deposit the wallet reports as rejected although the network shows the account can pay it: a wallet may refuse for lack of funds
  * and report that as the player's refusal, so this must read well to a player who did decline.
  */
-export function walletRefusedMessage(shown: bigint, read: WalletBalanceRead): string {
+export function walletRefusedMessage(shown: bigint, read: WalletBalanceRead, networkName: string): string {
   const amount = showsChips() ? `${exactLabel(shown)} (${telText(shown)} TEL)` : exactLabel(shown);
-  const wayOut = "open your wallet's home screen, choose Adiri, pull down to refresh until it shows the TEL, and try again.";
+  const wayOut = `open your wallet's home screen, choose ${networkName}, pull down to refresh until it shows the TEL, and try again.`;
   if (read === "enough") {
     return `Nothing was sent. If your wallet said there are not enough funds: the network shows ${amount} in this account, which is enough. O${wayOut.slice(1)}`;
   }
