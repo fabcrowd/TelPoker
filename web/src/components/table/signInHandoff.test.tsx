@@ -3,7 +3,8 @@ import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { leavePage } from "../../lib/leavePage";
 import { connectRemoteWallet, isRemoteProvider, loadRemoteWallet, reconnectRemoteWallet, walletStalled } from "../../lib/remoteWallet";
-import { CONFIG } from "../../lib/table/fixtures";
+import { CONFIG, tableState } from "../../lib/table/fixtures";
+import { FLAT_QUERY } from "../../lib/table/layout";
 import { STILL_OPEN_TEXT } from "../../lib/table/tx";
 import type { WalletSession } from "../../lib/table/useWalletSession";
 import { resolveWallet } from "../../lib/wallet";
@@ -139,6 +140,18 @@ describe("the table page's sign-in button", () => {
     expect(screen.queryByRole("button", { name: "Reconnect MetaMask" })).toBeNull();
     await wait(3 * 60_000);
     expect(screen.getByRole("button", { name: "Reconnect MetaMask" })).toBeTruthy();
+  });
+
+  it("gives the network strip its words and its button as two children", async () => {
+    // An upright phone: the narrow query matches and the flat one does not.
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query !== FLAT_QUERY, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    mocks.socket = { ...(mocks.socket as object), state: tableState() };
+    const me = { address: "0x00000000000000000000000000000000000000d4", profile: { username: "alice", country: "NL", memberSince: "2026-01-01" } } as never;
+    await open({ provider, me, account: "0x00000000000000000000000000000000000000d4", chainOk: false });
+    const [words, control] = Array.from(screen.getByTestId("network-strip").children);
+    expect(words!.textContent).toBe("Your wallet is not on Telcoin Adiri Testnet.");
+    expect(words!.querySelector("button")).toBeNull();
+    expect(control!.textContent).toContain("Switch network");
   });
 
   it("is a link to this table in MetaMask on an iPad that reports as a Mac", async () => {

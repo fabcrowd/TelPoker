@@ -639,24 +639,20 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   };
   const switchButton = () => walletButton(switching, askToSwitch, "switch-network", "tp-btn chain", "Switch network");
   // A phone that connects from this browser can be signed in with the connection gone: then it is the wallet that is missing, not the network.
+  // The words and the button apart: each place lays them out itself.
   const walletStep =
-    session.me !== null && !session.provider && remoteWalletUsable() ? (
-      <>
-        Your wallet is not connected in this browser.
-        {walletButton(switching, askToSwitch, "reconnect-wallet", "tp-btn primary", "Reconnect MetaMask")}
-      </>
-    ) : (
-      <>
-        Your wallet is not on {session.networkName}.
-        {switchButton()}
-      </>
-    );
+    session.me !== null && !session.provider && remoteWalletUsable()
+      ? { text: "Your wallet is not connected in this browser.", button: walletButton(switching, askToSwitch, "reconnect-wallet", "tp-btn primary", "Reconnect MetaMask") }
+      : { text: `Your wallet is not on ${session.networkName}.`, button: switchButton() };
   const stepPrompt = !session.me ? (
     <WatchStep botsWait={botsWait} className={styles.pickBar!} button={signInButton("Sign in to play")}>
       {session.provider ? null : <Link href="/practice">Try a practice hand</Link>}
     </WatchStep>
   ) :session.me.profile && !session.chainOk ? (
-    <span className={styles.pickBar}>{walletStep}</span>
+    <span className={styles.pickBar}>
+      {walletStep.text}
+      {walletStep.button}
+    </span>
   ) : null;
   // Until the first deposit no seat can be taken. This stays in view after the prompt is dismissed, on every screen size.
   const depositStep = claimFirst
@@ -710,7 +706,8 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
       </p>
     ) : (
       <span className={styles.pickBar}>
-        {walletStep}
+        {walletStep.text}
+        {walletStep.button}
         {/* Here the invite shares the button's row, so the band does not grow by a line. */}
         <InviteAction table={tableId} testId="band-invite" className="tp-btn small quiet" />
       </span>
@@ -820,7 +817,8 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
           ) : null}
           {stepStrip ? (
             <div className={styles.netStrip} data-testid="network-strip">
-              <span>{walletStep}</span>
+              <span>{walletStep.text}</span>
+              {walletStep.button}
             </div>
           ) : null}
         </div>
@@ -905,7 +903,10 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
                   Pick a username and country to sit at a table. <Link href={welcomeUrl}>Finish setup</Link>
                 </p>
               ) : (
-                <>{walletStep}</>
+                <>
+                  <p>{walletStep.text}</p>
+                  {walletStep.button}
+                </>
               )}
             </div>
           ) : null}

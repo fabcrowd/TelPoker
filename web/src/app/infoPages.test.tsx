@@ -60,7 +60,7 @@ describe("/about", () => {
   it("gives the notice that MetaMask Connect's license asks for", () => {
     render(<AboutPage />);
     expect(text()).toContain("MetaMask Connect, © ConsenSys Software Inc.");
-    expect(text()).toContain("10,000 monthly users");
+    expect(text()).toContain("under its non-commercial license.");
   });
 
   it("claims no fairness proof and names no contract address", () => {
