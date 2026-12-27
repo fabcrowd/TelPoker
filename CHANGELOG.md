@@ -2,6 +2,33 @@
 
 Notable changes, newest first. Each date lists what was added, changed, fixed and removed. The live commit of each day is in `tasks/handoff.md`.
 
+## 2026-12-27
+
+### Added
+
+- Scheduled games: the dashboard's Games page sets a time for a table to open, or a one-table tournament. The lobby and the table show a countdown. Telegram posts when a game is planned, one hour before, ten minutes before, at the start, and a tournament's result (pull request 120).
+- Tournaments on tables 9 and 10: one fixed stack, no rake, no rebuys, blinds by the clock, one winner. No votes, host actions or bots (pull request 120).
+- A chat for the table beside the global chat, with a toggle (migration 011, pull request 119).
+- The holder of the admin pass acts at a table at once, without a vote. Everybody sees that a vote started, on what, and how it ended (pull request 119).
+- Past hands in the table's menu link to the chain explorer (pull request 119).
+- Telegram: a silent update while people play, at most one per 45 minutes and 8 a day; it replaces the one before (pull request 118).
+- `launch:recycle-rake`: collected rake pays for new players' free chips.
+
+### Changed
+
+- Rake is 1 % instead of 5 %, on new tables that keep the old tables' numbers. The cap stays two big blinds.
+- Phone table: smaller cards, each bet beside its player, no boxes on empty seats, an oval at every height. Chat and menu cover at most about half the screen (pull request 119).
+- The landing with the poker table is home for everybody, and asks a signed-in player for nothing (pull request 119).
+- The leaderboard started again from zero: real players only, without chips won from bots (migration 010, pull request 119).
+- Up to 8 seconds to show or muck (pull request 116).
+- Large pots on Telegram: up to 3 an hour, and a pot larger than all others of the day always goes out (pull request 118).
+- No control is blue any more; Call is wood with a gold edge.
+
+### Fixed
+
+- Joining from a Telegram link on an iPhone, and "Needs attention" on the wallet of a signed-in player (pull request 117).
+- A bubble in the table chat points at the seat of the player who wrote it, also on a sideways phone.
+
 ## 2026-12-26
 
 ### Added
