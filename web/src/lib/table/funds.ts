@@ -1,9 +1,28 @@
 // What a player can bring to a table. Pure, and about money coming in only: nothing here limits a withdrawal.
 import { GAS_MARGIN_WEI } from "../onboarding/steps";
 import { displayUnit, showsChips } from "../unit";
+import { exactLabel, telText } from "./amounts";
+import type { WalletBalanceRead } from "./txGuard";
 
 /** What the wallet can deposit once the deposit's own gas is set aside. */
 export const spendable = (wallet: bigint): bigint => (wallet > GAS_MARGIN_WEI ? wallet - GAS_MARGIN_WEI : 0n);
+
+/**
+ * For a deposit the wallet reports as rejected although the network shows the account can pay it: a wallet may refuse for lack of funds
+ * and report that as the player's refusal, so this must read well to a player who did decline.
+ */
+export function walletRefusedMessage(shown: bigint, read: WalletBalanceRead): string {
+  const amount = showsChips() ? `${exactLabel(shown)} (${telText(shown)} TEL)` : exactLabel(shown);
+  const wayOut = "open your wallet's home screen, choose Adiri, pull down to refresh until it shows the TEL, and try again.";
+  if (read === "enough") {
+    return `Nothing was sent. If your wallet said there are not enough funds: the network shows ${amount} in this account, which is enough. O${wayOut.slice(1)}`;
+  }
+  const fact =
+    read === "lower"
+      ? `Your wallet app read a different balance than the network, which shows ${amount} in this account, enough for this.`
+      : `Your wallet app gave no balance, while the network shows ${amount} in this account, enough for this.`;
+  return `Nothing was sent. ${fact} If your wallet said there are not enough funds, ${wayOut}`;
+}
 
 /** What the player could buy in with after a deposit. */
 export const reach = ({ lobby, wallet }: { lobby: bigint; wallet: bigint }): bigint => lobby + spendable(wallet);
