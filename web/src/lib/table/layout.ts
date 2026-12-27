@@ -596,6 +596,9 @@ export function tagAnchor(layout: Pick<Layout, "board" | "w" | "h">, at: Point, 
   const port = stageName(layout) !== "land";
   const none: TagAnchor = { edge: null, inset: 0, lift: 0 };
   const plate = seatPlateBox(layout, at, false, fit);
+  // A tag beside its plate is clear of the cards already, and an edge here would draw it back over the plate.
+  const place = tagPlace(layout, at, side, false);
+  if (place === "left" || place === "beside") return none;
   // On the low oval the Chat and Menu buttons lie over the felt's upper corners, so the upper side seats' tags start further in.
   if (!revealed && isLowPort(layout) && layout.w > WIDE_STAGE_W && (side === "l" || side === "r") && at[1] < layout.board[1]) {
     const inset = CORNER_BUTTON_CLEAR - (side === "l" ? plate.x : layout.w - plate.x - plate.w);
@@ -723,7 +726,10 @@ export function bubblePlace(layout: Layout, at: Point, side: Side, isHero: boole
   const corners = name === "port" ? [0, layout.w - CORNER.w].map((x) => ({ x, y: 0, ...CORNER })) : [];
   // A phone's bets stand by their plates, and tell whose they are only while they are seen.
   const bets = name === "land" ? [] : seatSlots(layout, seats.length).bets.map((p) => betBox(layout, p, fit));
-  const taken = [potBox(layout), potSplitBox(layout), board, own, ...corners, ...plates, ...bets];
+  // A tag beside the speaker's own plate stands where a phone's bubble looks first.
+  const place = tagPlace(layout, at, side, isHero);
+  const tag = name !== "land" && (place === "left" || place === "beside") ? [tagBox(layout, at, side, isHero, { fit: read, cs, kind: "result" })] : [];
+  const taken = [potBox(layout), potSplitBox(layout), board, own, ...corners, ...plates, ...bets, ...tag];
   const free = (box: Box): boolean => insideStage(box, layout) && !taken.some((other) => boxesIntersect(box, other));
   /** The tail stands on the edge that faces the plate. */
   const tailOf = (box: Box): BubblePlace["tail"] => {
