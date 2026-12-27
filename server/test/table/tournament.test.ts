@@ -1,5 +1,5 @@
 // PLAN §3.18: a tournament played by the real table loop on the fake chain, with the real events tables.
-import { TOURNAMENT_TABLES, type EventView } from "@telcoinpoker/shared";
+import { Phase, TOURNAMENT_TABLES, type EventView } from "@telcoinpoker/shared";
 import type { Address } from "viem";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "../../src/db/types";
@@ -9,7 +9,8 @@ import { statsRepo } from "../../src/repos/stats";
 import { toPlayerStats } from "../../src/stats/ratios";
 import type { HandRecord } from "../../src/stats/types";
 import { createHandIdGenerator, TableLoop } from "../../src/table/tableLoop";
-import { Tournament } from "../../src/table/tournament";
+import { Tournament, type TournamentStore } from "../../src/table/tournament";
+import type { ChainSeat } from "../../src/table/types";
 import { addr, freshDb } from "../helpers";
 import { FakeLedger } from "./fakeLedger";
 import { callStation, setup, shover, TEST_LOOP_OPTIONS, until, type PlayerSpec, type Scenario, type TestPlayer } from "./harness";
@@ -110,13 +111,14 @@ describe("a tournament", () => {
     const id = await plan(0, 4);
     const repo = eventsRepo(db);
     const [a, b, c, d] = ["a", "b", "c", "d"].map((x) => `0x${x.repeat(40)}`) as [Address, Address, Address, Address];
-    await repo.startTournament(id, [a, b, c, d].map((x) => ({ address: x, stack: START })), now());
+    await repo.startTournament(id, [a, b, c, d].map((x, seat) => ({ address: x, seat, stack: START })), now());
     const seated = [{ seat: 3, owner: d, stack: 50_000n, leaving: false }];
     const tournament = new Tournament(TABLE, repo, {
       now,
       seats: () => seated,
       config: () => ({ ...new FakeLedger().core.config, ...CONFIG }),
       isOnline: () => true,
+      offlineSince: () => null,
       voided: async () => false,
       close: async () => void seated.splice(0),
       serial: (fn) => fn(),
@@ -134,6 +136,112 @@ describe("a tournament", () => {
       [c, 3, "out_of_chips", "0"],
     ]);
     expect(await finished(id)).toBe(true);
+  });
+
+  /** A tournament already started with these entrants, driven without a loop: `seated` are the chain's seats. */
+  async function started(entrants: Address[], options: { store?: Partial<TournamentStore>; offlineSince?: (owner: Address) => number | null } = {}) {
+    const id = await plan(0, entrants.length);
+    const repo = eventsRepo(db);
+    await repo.startTournament(id, entrants.map((x, seat) => ({ address: x, seat, stack: START })), now());
+    const seated: ChainSeat[] = entrants.map((owner, seat) => ({ seat, owner, stack: START, leaving: false }));
+    const tournament = new Tournament(TABLE, { ...repo, ...options.store }, {
+      now,
+      seats: () => seated,
+      config: () => ({ ...new FakeLedger().core.config, ...CONFIG }),
+      isOnline: (owner) => options.offlineSince?.(owner) == null,
+      offlineSince: options.offlineSince ?? (() => null),
+      voided: async () => false,
+      close: async (due) => void seated.splice(0, seated.length, ...seated.filter((s) => !due(s))),
+      serial: (fn) => fn(),
+      warn: () => undefined,
+    });
+    await tournament.read();
+    const settle = (handId: bigint, rows: [Address, bigint, bigint][]) =>
+      tournament.noteHand(handId, rows.map(([owner, stack, stackAfter]) => ({ owner, stack, stackAfter })));
+    return { id, repo, seated, tournament, settle };
+  }
+  const owners = (...letters: string[]) => letters.map((x) => `0x${x.repeat(40)}` as Address);
+
+  it("keeps the stacks it could not write, and places nobody before they are written", async () => {
+    const [a, b, c] = owners("a", "b", "c") as [Address, Address, Address];
+    const repo = eventsRepo(db);
+    let failures = 2;
+    const t = await started([a, b, c], {
+      store: { noteHand: (...args) => (failures-- > 0 ? Promise.reject(new Error("down")) : repo.noteHand(...args)) },
+    });
+    await t.settle(7n, [[a, START, 0n], [b, START, 20_000n]]);
+    t.seated.splice(0, 1); // the busted seat is gone from the chain
+    await t.tournament.step();
+    expect(await places()).toEqual([]);
+    expect(t.tournament.mayDeal()).toBe(false);
+    await t.tournament.step();
+    expect(await places()).toEqual([[a, 3, "out_of_chips", "0"]]);
+    expect(t.tournament.mayDeal()).toBe(true);
+  });
+
+  it("never lets an earlier hand's late write replace a later one's", async () => {
+    const [a, b] = owners("a", "b") as [Address, Address];
+    const t = await started([a, b]);
+    await t.repo.noteHand(t.id, "12", [{ address: a, stack: 5n, stackAfter: 6n }]);
+    await t.repo.noteHand(t.id, "9", [{ address: a, stack: 1n, stackAfter: 2n }]);
+    expect((await t.repo.tournament(TABLE))?.entrants.find((e) => e.address === a)).toMatchObject({ handId: "12", stack: 5n, stackAfter: 6n });
+  });
+
+  it("sends the settle when the database never answers the note", async () => {
+    await plan(0, 2);
+    const repo = eventsRepo(db);
+    const s = table(seats(2), { tournaments: { ...repo, noteHand: () => new Promise<void>(() => undefined) } });
+    await s.loop.start();
+    await until(() => s.sink.results().length > 0, "a settled hand", 6_000);
+    expect(s.sink.results()[0]?.voided).toBe(false);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(await places()).toEqual([]);
+  }, 20_000);
+
+  // Both offline, both removed before one step. Who was online later wins, then the lower seat.
+  it.each([
+    ["who was online later", { a: 1_000, b: 2_000 }, "b"],
+    ["the lower seat", { a: 1_000, b: 1_000 }, "a"],
+  ] as const)("has exactly one winner when the last go together: %s", async (_what, since, winner) => {
+    const [a, b] = owners("a", "b") as [Address, Address];
+    const t = await started([a, b], { offlineSince: (owner) => (owner === a ? since.a : since.b) });
+    await t.tournament.removing(a);
+    await t.tournament.removing(b);
+    t.seated.splice(0);
+    await t.tournament.step();
+    const [first, second] = winner === "a" ? [a, b] : [b, a];
+    expect(await places()).toEqual([
+      [first, 1, "won", START.toString()],
+      [second, 2, "removed", START.toString()],
+    ]);
+    expect(await finished(t.id)).toBe(true);
+  });
+
+  it("gives the win to the most chips of those who go last together, and equal others share a place", async () => {
+    const [a, b, c] = owners("a", "b", "c") as [Address, Address, Address];
+    const t = await started([a, b, c]);
+    await t.settle(7n, [[a, START, 8_000n], [b, START, 14_000n], [c, START, 8_000n]]);
+    t.seated.splice(0);
+    await t.tournament.step();
+    expect(await places()).toEqual([
+      [b, 1, "won", "14000"],
+      [a, 2, "left", "8000"],
+      [c, 2, "left", "8000"],
+    ]);
+  });
+
+  it("removes a seat that was bought after the start, and deals it no hand", async () => {
+    const id = await plan(0, 2);
+    const s = table(seats(3, callStation));
+    const [alice, bob, late] = s.players as [TestPlayer, TestPlayer, TestPlayer];
+    await eventsRepo(db).startTournament(id, [alice, bob].map((p) => ({ address: address(p), seat: p.spec.seat, stack: START })), now());
+    await s.loop.start();
+    await until(() => s.ledger.core.hands.size > 0, "the first hand");
+    expect(s.ledger.core.lobby.get(address(late))).toBe(START);
+    expect([...s.ledger.core.seats.keys()]).toEqual([0, 1]);
+    expect([...s.ledger.core.hands.values()][0]?.snapshot.owners).not.toContain(late.address);
+    expect(late.inbox.some((m) => JSON.stringify(m).includes("had started before you sat down"))).toBe(true);
+    expect(await places()).toEqual([]);
   });
 
   it("takes nobody outside the seating time, and only the start stack inside it", async () => {
@@ -235,7 +343,7 @@ describe("a tournament", () => {
     const id = await plan();
     const s = table(seats(3, callStation));
     const [alice, bob, carol] = s.players as [TestPlayer, TestPlayer, TestPlayer];
-    await eventsRepo(db).startTournament(id, s.players.map((p) => ({ address: address(p), stack: START })), now());
+    await eventsRepo(db).startTournament(id, s.players.map((p) => ({ address: address(p), seat: p.spec.seat, stack: START })), now());
     // While the server was down alice left from her wallet, and bob closed his page.
     s.ledger.externalLeave(0);
     bob.online = false;
@@ -275,9 +383,11 @@ describe("a tournament", () => {
     expect(await places()).toEqual([]);
     await restart(s);
     await untilAsync(() => finished(id), "the tournament's end");
-    expect((await places()).map((r) => [r[1], r[2], r[3]])).toEqual([
-      [1, "won", (START * 2n).toString()],
-      [2, "out_of_chips", "0"],
+    const holder = s.players.map(address).find((a) => s.ledger.core.lobby.get(a) === START * 2n) as string;
+    const other = s.players.map(address).find((a) => a !== holder) as string;
+    expect(await places()).toEqual([
+      [holder, 1, "won", (START * 2n).toString()],
+      [other, 2, "out_of_chips", "0"],
     ]);
     conserved(s, 2);
   }, 60_000);
@@ -289,10 +399,18 @@ describe("a tournament", () => {
     await until(() => s.loop.state().hand?.turn != null, "a player on the clock");
     s.ledger.hang = true; // the old process is dead
     loops.splice(loops.indexOf(s.loop), 1);
-    for (const p of s.players) Object.assign(p.spec, { silentAction: false });
+    // Two of them are gone when the new process comes up: the hand is voided, so everybody has the start stack again.
+    const [alice, bob, carol] = s.players as [TestPlayer, TestPlayer, TestPlayer];
+    alice.online = false;
+    bob.online = false;
     await restart(s);
     await untilAsync(() => finished(id), "the tournament's end");
-    expect(await places()).toHaveLength(3);
+    expect([...s.ledger.core.hands.keys()]).toHaveLength(1);
+    expect((await s.ledger.handStatus([...s.ledger.core.hands.keys()][0] as bigint)).phase).toBe(Phase.Voided);
+    expect(await places()).toEqual([
+      [address(carol), 1, "won", START.toString()],
+      ...[address(alice), address(bob)].sort().map((a) => [a, 2, "removed", START.toString()]),
+    ]);
     conserved(s, 3);
   }, 60_000);
 });

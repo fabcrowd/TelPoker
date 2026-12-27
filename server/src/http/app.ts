@@ -196,8 +196,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const players = playersRepo(db);
   const auth = authRepo(db);
   const houseBots = allHouseBots(config.table?.houseBots);
-  const stats = statsRepo(db, houseBots);
-  const hands = handsRepo(db);
+  const stats = statsRepo(db, houseBots, config.table?.tableNumbers);
+  const hands = handsRepo(db, config.table?.tableNumbers);
   const faucet = createFaucet(deps, app.log);
   const siwe = createSiweService({
     auth,

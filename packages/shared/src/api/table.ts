@@ -374,6 +374,8 @@ export interface VotesView {
 
 export interface PublicTableState {
   table: number;
+  /** The number people know the table by, on a replacement table only; absent: `table`. */
+  number?: number;
   status: TableStatus;
   haltReason: string | null;
   rules: TableRulesView;

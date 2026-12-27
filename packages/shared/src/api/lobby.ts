@@ -28,6 +28,9 @@ export interface LobbyTableStats {
 
 export interface LobbyTableView {
   id: number;
+  /** The number people know the table by, on a replacement table only; absent: the id. `/table/{number}` of a table that
+   *  is not in service leads to the one listed with that number. */
+  number?: number;
   name: string;
   game: string;
   smallBlind: string;

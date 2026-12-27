@@ -3,6 +3,8 @@
 create table tournament_entrants (
   event_id integer not null references table_events (id),
   address text not null check (address ~ '^0x[0-9a-f]{40}$'),
+  -- Where they sat at the start: the last way to choose a winner among those who go out together.
+  seat smallint not null,
   -- The stack at the start of the hand `hand_id`, or the start stack before any.
   stack numeric(78,0) not null check (stack >= 0),
   -- What that hand's settlement leaves, written before it is sent; it counts unless the chain voided the hand.

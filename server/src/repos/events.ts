@@ -63,6 +63,7 @@ export interface ResultInput {
 /** A player who was seated when the tournament started. */
 export interface Entrant {
   address: string;
+  seat: number;
   /** At the start of the hand `handId`, or the start stack before any. */
   stack: bigint;
   /** What that hand's settlement leaves; null before the first. */
@@ -286,8 +287,8 @@ export function eventsRepo(db: Db) {
       );
       const row = rows[0];
       if (!row) return null;
-      const entrants = await db.query<{ address: string; stack: string; stack_after: string | null; hand_id: string | null; removed: boolean; placed: boolean }>(
-        `select e.address, e.stack::text as stack, e.stack_after::text as stack_after, e.hand_id, e.removed, r.address is not null as placed
+      const entrants = await db.query<{ address: string; seat: number; stack: string; stack_after: string | null; hand_id: string | null; removed: boolean; placed: boolean }>(
+        `select e.address, e.seat, e.stack::text as stack, e.stack_after::text as stack_after, e.hand_id, e.removed, r.address is not null as placed
          from tournament_entrants e left join tournament_results r on r.event_id = e.event_id and r.address = e.address
          where e.event_id = $1 order by e.address`,
         [row.id],
@@ -296,6 +297,7 @@ export function eventsRepo(db: Db) {
         event: toView(row, []),
         entrants: entrants.map((e) => ({
           address: e.address,
+          seat: e.seat,
           stack: BigInt(e.stack),
           stackAfter: e.stack_after === null ? null : BigInt(e.stack_after),
           handId: e.hand_id,
@@ -306,27 +308,26 @@ export function eventsRepo(db: Db) {
     },
 
     /** Marks the start and writes the entrants in one transaction. False when it had already started or is over. */
-    async startTournament(id: number, entrants: readonly { address: string; stack: bigint }[], atMs: number): Promise<boolean> {
+    async startTournament(id: number, entrants: readonly { address: string; seat: number; stack: bigint }[], atMs: number): Promise<boolean> {
       return db.transaction(async (tx) => {
         if (!(await change(tx, id, "started_at = $2", "started_at is null", [new Date(atMs)]))) return false;
         for (const e of entrants) {
-          await tx.query("insert into tournament_entrants (event_id, address, stack) values ($1, $2, $3)", [id, e.address.toLowerCase(), e.stack.toString()]);
+          await tx.query("insert into tournament_entrants (event_id, address, seat, stack) values ($1, $2, $3, $4)", [id, e.address.toLowerCase(), e.seat, e.stack.toString()]);
         }
         return true;
       });
     },
 
-    /** What one hand does to the entrants' stacks. Writing a hand again changes nothing. */
+    /** What one hand does to the entrants' stacks. Writing a hand again changes nothing, and hand ids only grow: a write that
+     *  lands late never replaces a later hand's. */
     async noteHand(id: number, handId: string, rows: readonly HandStacks[]): Promise<void> {
       await db.transaction(async (tx) => {
         for (const r of rows) {
-          await tx.query("update tournament_entrants set hand_id = $3, stack = $4, stack_after = $5 where event_id = $1 and address = $2", [
-            id,
-            r.address.toLowerCase(),
-            handId,
-            r.stack.toString(),
-            r.stackAfter.toString(),
-          ]);
+          await tx.query(
+            `update tournament_entrants set hand_id = $3::text, stack = $4, stack_after = $5
+             where event_id = $1 and address = $2 and (hand_id is null or hand_id::numeric <= ($3::text)::numeric)`,
+            [id, r.address.toLowerCase(), handId, r.stack.toString(), r.stackAfter.toString()],
+          );
         }
       });
     },

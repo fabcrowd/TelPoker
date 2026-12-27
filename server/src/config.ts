@@ -73,6 +73,8 @@ export interface TableEnvConfig {
   publicWsUrl: string | null;
   /** Per table id, the lower-case addresses of its house bots. A label for the views and nothing else. */
   houseBots: ReadonlyMap<number, ReadonlySet<string>>;
+  /** Table id to the number people know it by, for replacement tables only. Everything technical keeps the id. */
+  tableNumbers: ReadonlyMap<number, number>;
 }
 
 const DEFAULT_PORT = 4000;
@@ -193,6 +195,23 @@ function houseBots(env: Record<string, string | undefined>, tableIds: readonly n
   return bots;
 }
 
+/** `tableId:number,tableId:number`, empty when nothing is replaced. */
+function tableNumbers(env: Record<string, string | undefined>, tableIds: readonly number[]): Map<number, number> {
+  const bad = (message: string): ServerConfigError => tableError(message, "TABLE_NUMBERS");
+  const numbers = new Map<number, number>();
+  for (const entry of (env.TABLE_NUMBERS ?? "").split(",").map((v) => v.trim()).filter(Boolean)) {
+    const match = /^([1-9][0-9]{0,8}):([1-9][0-9]{0,8})$/.exec(entry);
+    if (match === null) throw bad("must be comma-separated tableId:number entries, both from 1");
+    const [table, number] = [Number(match[1]), Number(match[2])];
+    if (!tableIds.includes(table)) throw bad(`table ${table} is not in TABLE_IDS`);
+    if (numbers.has(table)) throw bad(`table ${table} is listed twice`);
+    if ([...numbers.values()].includes(number)) throw bad(`number ${number} is given twice`);
+    if (number !== table && tableIds.includes(number)) throw bad(`number ${number} is the id of another table in service`);
+    numbers.set(table, number);
+  }
+  return numbers;
+}
+
 /** Comma-separated addresses. A mistyped one fails startup, so it never silently leaves the chat without a moderator. */
 function chatModerators(env: Record<string, string | undefined>): Set<string> {
   const entries = (env.CHAT_MODERATORS ?? "").split(",").map((v) => v.trim()).filter(Boolean);
@@ -246,6 +265,7 @@ function loadTableEnv(env: Record<string, string | undefined>, network: TelcoinC
     },
     publicWsUrl: wsUrl || null,
     houseBots: houseBots(env, ids),
+    tableNumbers: tableNumbers(env, ids),
   };
 }
 

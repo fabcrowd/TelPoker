@@ -94,6 +94,8 @@ export interface TableLoopDeps {
   event?: () => EventView | null;
   /** The stored tournaments. Used by a table made for them (TOURNAMENT_TABLES), which takes nobody without it. */
   tournaments?: TournamentStore;
+  /** The number people know a replacement table by (TABLE_NUMBERS); the state carries it when it is not the id. */
+  number?: number;
 }
 
 interface PendingItem extends PendingView {
@@ -180,6 +182,7 @@ export class TableLoop {
   readonly #event: () => EventView | null;
   readonly #tournamentTable: boolean;
   readonly #tournament: Tournament | null;
+  readonly #number: number | undefined;
 
   #config: OnChainTableConfig | null = null;
   #seats = new Map<number, ChainSeat>();
@@ -259,6 +262,7 @@ export class TableLoop {
     this.#recorder = deps.recorder;
     this.#houseBots = deps.houseBots ?? new Set();
     this.#event = deps.event ?? (() => null);
+    this.#number = deps.number === deps.table ? undefined : deps.number;
     this.#tournamentTable = TOURNAMENT_TABLES.includes(deps.table);
     this.#tournament = this.#tournamentTable && deps.tournaments ? new Tournament(deps.table, deps.tournaments, this.#tournamentHost()) : null;
     this.#votes = new TableVotes({ now: this.#now, changed: () => this.#publish(), passed: (facts) => this.#agreed(facts) });
@@ -377,6 +381,7 @@ export class TableLoop {
       });
     return {
       table: this.table,
+      ...(this.#number === undefined ? {} : { number: this.#number }),
       status: this.#status,
       haltReason: this.#haltReason,
       rules: this.rules(),
@@ -915,6 +920,7 @@ export class TableLoop {
       seats: () => [...this.#seats.values()],
       config: () => this.#config as OnChainTableConfig,
       isOnline: (owner) => this.#sink.isOnline(owner),
+      offlineSince: (owner) => this.#sink.offlineSince(owner),
       voided: async (handId) => (await this.#chain.handStatus(handId)).phase === Phase.Voided,
       close: async (due, reason) => {
         await this.#removeBetweenHands(() => [...this.#seats.values()].filter(due), reason);
@@ -1274,7 +1280,10 @@ export class TableLoop {
           // A leave or buy-in relayed after the seats were read sits ahead of openHand in the relayer's queue, and the
           // simulation runs before it is included: an openHand that then finds too few seats reverts and halts the relayer.
           while (this.#pending.length > 0 && !this.#stopping) await this.#sleep(PENDING_POLL_MS);
-          return this.#stopping ? null : open();
+          if (this.#stopping) return null;
+          // A tournament deals nobody in who bought a seat after its start: the next look between hands removes them.
+          if (this.#tournament !== null && !this.#tournament.entrantsOnly((await this.#chain.loadTable(this.table)).seats)) return null;
+          return open();
         }),
       ...(this.#tournament === null ? {} : { beforeSettle: this.#tournament.noteHand.bind(this.#tournament) }),
     };

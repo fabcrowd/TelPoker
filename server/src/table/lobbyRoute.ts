@@ -70,7 +70,8 @@ function tableView(state: PublicTableState, settled: SettledHands, staff: Readon
   const { rules, hand } = state;
   return {
     id: state.table,
-    name: `Table ${state.table}`,
+    ...(state.number === undefined ? {} : { number: state.number }),
+    name: `Table ${state.number ?? state.table}`,
     game: GAME,
     smallBlind: rules.smallBlind,
     bigBlind: rules.bigBlind,
@@ -111,6 +112,8 @@ export function registerLobbyRoute(app: FastifyInstance, { hub, loops }: { hub: 
 
   app.get("/api/tables", async (): Promise<ApiResponse<LobbyTableView[]>> => ({
     success: true,
-    data: [...loops].map(([table, loop]) => tableView(loop.state(), settled.get(table) ?? new SettledHands(), loop.staffSeats())),
+    data: [...loops]
+      .map(([table, loop]) => tableView(loop.state(), settled.get(table) ?? new SettledHands(), loop.staffSeats()))
+      .sort((a, b) => (a.number ?? a.id) - (b.number ?? b.id)),
   }));
 }

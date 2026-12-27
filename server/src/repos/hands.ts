@@ -60,11 +60,17 @@ interface RawHand {
   source: HandSource;
 }
 
-const toView = (r: RawHand): MyHandView => ({
+/** The number people know the table by: a replacement table's hands show the number of the one it replaced. */
+export const shownTableNumber = (tableId: string, numbers: ReadonlyMap<number, number>): number | null => {
+  const id = tableNumber(tableId);
+  return id === null ? null : (numbers.get(id) ?? id);
+};
+
+const toView = (r: RawHand, numbers: ReadonlyMap<number, number>): MyHandView => ({
   handId: r.hand_id,
   handNumber: lastPart(r.hand_id),
   tableId: r.table_id,
-  tableNumber: tableNumber(r.table_id),
+  tableNumber: shownTableNumber(r.table_id, numbers),
   endedAt: r.ended_at.toISOString(),
   netWei: r.net_wei,
   bigBlindWei: r.big_blind_wei,
@@ -74,7 +80,7 @@ const toView = (r: RawHand): MyHandView => ({
   source: r.source,
 });
 
-export function handsRepo(db: Db) {
+export function handsRepo(db: Db, numbers: ReadonlyMap<number, number> = new Map()) {
   return {
     /** The hands of this address only, newest first; hands of the same moment go by hand id, a longer id first, so that 12 is before 9. */
     async myHands(address: string, limit: number, before: HandCursor | null): Promise<MyHandsPage> {
@@ -92,7 +98,7 @@ export function handsRepo(db: Db) {
       const page = rows.slice(0, limit);
       const last = page[page.length - 1];
       return {
-        hands: page.map(toView),
+        hands: page.map((r) => toView(r, numbers)),
         nextBefore: rows.length > limit && last ? encodeHandCursor({ endedAt: last.ended_at, handId: last.hand_id }) : null,
       };
     },

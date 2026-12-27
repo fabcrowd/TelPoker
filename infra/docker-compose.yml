@@ -65,6 +65,7 @@ services:
       TELCOIN_NETWORK: ${TELCOIN_NETWORK:?set it in infra/.env}
       # The table service is off while all five of these are empty. A partial set stops the server at start.
       TABLE_IDS: ${TABLE_IDS:-}
+      TABLE_NUMBERS: ${TABLE_NUMBERS:-}
       HAND_LEDGER_ADDRESS: ${HAND_LEDGER_ADDRESS:-}
       PLAYER_VAULT_ADDRESS: ${PLAYER_VAULT_ADDRESS:-}
       COMPLIANCE_REGISTRY_ADDRESS: ${COMPLIANCE_REGISTRY_ADDRESS:-}

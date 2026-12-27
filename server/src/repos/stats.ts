@@ -8,7 +8,7 @@ import {
   type StatsPeriod,
 } from "@telcoinpoker/shared";
 import type { Db } from "../db/types";
-import { tableNumber } from "./hands";
+import { shownTableNumber } from "./hands";
 import { extractFacts } from "../stats/facts";
 import { peopleNets } from "../stats/people";
 import { emptySums, toPlayerStats } from "../stats/ratios";
@@ -127,7 +127,7 @@ export const allHouseBots = (byTable: ReadonlyMap<number, ReadonlySet<string>> |
  * every repo that stores hands needs them: pass an empty set only when there are none. Leaderboard addresses never leave
  * this file.
  */
-export function statsRepo(db: Db, houseBots: ReadonlySet<string>) {
+export function statsRepo(db: Db, houseBots: ReadonlySet<string>, tableNumbers: ReadonlyMap<number, number> = new Map()) {
   return {
     /** Validates, then stores the hand and its per-player facts in one transaction. Returns false when hand_id was already stored. */
     async ingestHand(hand: HandRecord & HandReveal, source: HandSource): Promise<boolean> {
@@ -297,7 +297,7 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string>) {
         [[...houseBots]],
       );
       const { hands, players, table_id, pot_wei, big_blind_wei } = rows[0]!;
-      const table = table_id === null ? null : tableNumber(table_id);
+      const table = table_id === null ? null : shownTableNumber(table_id, tableNumbers);
       const largestPot = table === null || pot_wei === null || big_blind_wei === null ? null : { tableNumber: table, potWei: pot_wei, bigBlindWei: big_blind_wei };
       return { hands, players, largestPot };
     },

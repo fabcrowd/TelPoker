@@ -121,7 +121,7 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
   };
   for (const table of env.tableIds) {
     const event = () => schedule.forTable(table);
-    loops.set(table, new TableLoop({ table, chain: adapter, sink, identity, handIds, options: env.loop, timings, logger: log, recorder, houseBots: env.houseBots.get(table), event, tournaments }));
+    loops.set(table, new TableLoop({ table, chain: adapter, sink, identity, handIds, options: env.loop, timings, logger: log, recorder, houseBots: env.houseBots.get(table), event, tournaments, number: env.tableNumbers.get(table) }));
   }
   // Refuse to start on a table whose contract timeouts leave no safe room, before any loop touches the chain.
   for (const table of env.tableIds) checkTableTimeouts(table, (await adapter.loadTable(table)).config, env.loop);
