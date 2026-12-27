@@ -64,12 +64,12 @@ export function justOpened(event: EventTimes, nowMs: number): boolean {
   return Math.abs(nowMs - opensAt) <= JUST_OPENED_MS;
 }
 
-/** A tournament's table is listed only while a game is ahead or running there, or while the reader sits at it. */
-export function lobbyListed(table: { id: number; event?: EventView | null; seats: readonly { username: string }[] }, nowMs: number | null, username: string | null): boolean {
+/** A tournament's table is listed only while a game is ahead or running there, or while somebody is still seated at it. */
+export function lobbyListed(table: { id: number; event?: EventView | null; seats: readonly unknown[] }, nowMs: number | null): boolean {
   // An older server sends no field: nothing changes.
   if (table.event === undefined || !TOURNAMENT_TABLES.includes(table.id)) return true;
   if (table.event !== null && (nowMs === null || isAhead(table.event, nowMs))) return true;
-  return username !== null && table.seats.some((s) => s.username === username);
+  return table.seats.length > 0;
 }
 
 export interface NextGame {

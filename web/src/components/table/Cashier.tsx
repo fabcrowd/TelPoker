@@ -41,6 +41,8 @@ export interface CashierProps {
   onPickSeat?: () => void;
   /** A tournament's table: everybody pays the same one amount. */
   tournament?: boolean;
+  /** Nobody can sit at this table now: nothing is said of a buy-in, and no key is renewed for one. */
+  noBuyIn?: boolean;
 }
 
 interface WithdrawalInFlight {
@@ -67,11 +69,11 @@ const hasLeft = (w: WithdrawalInFlight, lobby: bigint): boolean => w.leftAt !== 
 
 const EARLIER_VAULTS =parseEarlierVaults(process.env.NEXT_PUBLIC_EARLIER_VAULTS);
 
-export function Cashier({ session, txs, config, atTable, atTableUnknown = false, rules = null, claim = null, onPickSeat, tournament = false }: CashierProps) {
+export function Cashier({ session, txs, config, atTable, atTableUnknown = false, rules = null, claim = null, onPickSeat, tournament = false, noBuyIn = false }: CashierProps) {
   const [addText, setAddText] = useState("");
   const [touched, setTouched] = useState(false);
-  const minBuyIn = rules ? (tournament ? tournamentStartStack(parseWeiString(rules.minBuyIn)) : parseWeiString(rules.minBuyIn)) : null;
-  const maxBuyIn = rules ? (tournament ? minBuyIn : parseWeiString(rules.maxBuyIn)) : null;
+  const minBuyIn = rules && !noBuyIn ? (tournament ? tournamentStartStack(parseWeiString(rules.minBuyIn)) : parseWeiString(rules.minBuyIn)) : null;
+  const maxBuyIn = rules && !noBuyIn ? (tournament ? minBuyIn : parseWeiString(rules.maxBuyIn)) : null;
   // Until the player types, the field holds an amount that suits the table and that the wallet can really send.
   const suggested = maxBuyIn === null ? null : suggestedDeposit(maxBuyIn, session.wallet);
   useEffect(() => {
@@ -202,11 +204,11 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   const rate = rateText();
   const firstTime = decision === "first-time";
   // While the player has too little for this table, the claim or what is missing comes first.
-  const depositNext = firstTime && missing === 0n;
+  const depositNext = firstTime && missing === 0n && !noBuyIn;
   // After a deposit with an ended key the renewal is the next step, so its button stands beside the confirmation.
   const renewNext = added !== null && atTable === null;
   const renewButton =
-    decision !== null && needsRenewal(decision) ? (
+    decision !== null && needsRenewal(decision) && !noBuyIn ? (
       <button type="button" className="tp-btn primary" onClick={() => void tracked("renew", renew)} disabled={othersOff} aria-busy={busy === "renew"} data-testid="renew-session-key">
         {label("renew", "Renew session key")}
       </button>

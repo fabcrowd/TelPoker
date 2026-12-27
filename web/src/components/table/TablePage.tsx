@@ -657,6 +657,8 @@ function LiveTable({ tableId, initialMe, meKnown, initialNumber }: { tableId: nu
   const hint = closedHint ?? (keyPending ? KEY_WAIT_TEXT : session.me && mySeat === null && session.decision === "first-time" ? `Add ${unitName()} to take a seat.` : !session.me
     ? botsWait ? "Sign in to take a seat. Bots join when you sit." : "You are watching. Sign in with your wallet to take a seat."
     : mySeat !== null ? "Waiting for your turn." : session.decision !== null && needsRenewal(session.decision) ? "Renew your session key to sit." : takeSeats.length > 0 ? "Pick a bot's seat to take." : tableFull && keptSeats > 0 ? "No seat is free right now." : botsWait ? "Pick an empty seat. Bots join when you sit." : "Pick an empty seat to sit.");
+  // Not for a remembered player: theirs is the way back to the table.
+  const noGame = state !== null && !remembered && mySeat === null && game.tournament && game.event === null;
   const panelShown = showsPanel(game, mySeat !== null);
   // The panel of a closed table holds the sign-in itself, so that there is one.
   const panelSignsIn = panelShown && !session.me && !remembered;
@@ -826,7 +828,18 @@ function LiveTable({ tableId, initialMe, meKnown, initialNumber }: { tableId: nu
       </span>
     );
   // In the action area the invite is for a signed-in viewer of whom nothing else is asked. The wrong network does not count.
-  const bandInvite = session.me !== null && profilePrompt === null && !topUp.bar && depositPrompt === null && accountStep === null && noWalletStep === null;
+  const bandInvite = !noGame && session.me !== null && profilePrompt === null && !topUp.bar && depositPrompt === null && accountStep === null && noWalletStep === null;
+  // A tournament's table with no game, ahead or ended, offers nothing to somebody without a seat but the other tables.
+  // A wrong network is still said: the cashier's Withdraw needs the right one.
+  const noGameBar = noGame ? (
+    <span className={portrait ? styles.signInBar : styles.pickBar}>
+      <span>No tournament is planned here.</span>
+      <Link href="/#tables" className="tp-btn primary" data-testid="other-tables">
+        Other tables
+      </Link>
+      {needsNetwork ? walletStep.button : null}
+    </span>
+  ) : null;
   // A signed-out visitor on an upright phone follows the hand under the felt: the log has no column there.
   const watchLog = stepInBand && !flat && needsAccountStep && !session.me && !remembered ? <WatchLog tracker={spoken} amounts={logAmounts} /> : null;
   // On a bot's seat the sit panel asks for the seat, so it says that instead of "sit".
@@ -962,7 +975,7 @@ function LiveTable({ tableId, initialMe, meKnown, initialNumber }: { tableId: nu
             {...barStatus}
             tableId={tableId}
             number={number}
-            invite={!noTable}
+            invite={!noTable && !noGame}
             state={state}
             seated={mySeat !== null}
             resultShowing={result !== null && state?.hand != null && state.hand.handId === result.handId}
@@ -1064,7 +1077,7 @@ function LiveTable({ tableId, initialMe, meKnown, initialNumber }: { tableId: nu
           {noTable ? null : <ConnectionCard phase={phase} seated={mySeat !== null} configError={configError} onRetry={configError !== null ? reloadConfig : socket.reconnect} />}
           {noticeInSheet ? null : roomNotice}
           {portrait ? null : eventCard}
-          {!noTable && keyDecision !== null && keyDecision !== "ready" ? (
+          {!noTable && !noGame && keyDecision !== null && keyDecision !== "ready" ? (
             <SessionKeyPrompt
               decision={keyDecision}
               onRenew={() => {
@@ -1112,7 +1125,7 @@ function LiveTable({ tableId, initialMe, meKnown, initialNumber }: { tableId: nu
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={withRecovery(state.recovering, claimBar ?? (promptInBand ? stepPrompt : null) ?? profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt ?? noWalletStep)} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} watchLog={watchLog} invite={bandInvite} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={withRecovery(state.recovering, noGameBar ?? claimBar ?? (promptInBand ? stepPrompt : null) ?? profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt ?? noWalletStep)} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} watchLog={watchLog} invite={bandInvite} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} data-testid={accountStep === null ? undefined : "action-band"}>
@@ -1151,7 +1164,7 @@ function LiveTable({ tableId, initialMe, meKnown, initialNumber }: { tableId: nu
         panels={{
           cashier:
             config && hasCashier ? (
-              <Cashier session={session} txs={txs} config={config} atTable={mySeatView ? parseWeiString(mySeatView.stack) : null} atTableUnknown={remembered && state === null} rules={state?.rules ?? null} claim={claim} tournament={game.tournament} onPickSeat={myPendingBuyIn || tableFull || game.noEntry ? undefined : closeDrawer} />
+              <Cashier session={session} txs={txs} config={config} atTable={mySeatView ? parseWeiString(mySeatView.stack) : null} atTableUnknown={remembered && state === null} rules={state?.rules ?? null} claim={noGame ? null : claim} noBuyIn={noGame} tournament={game.tournament} onPickSeat={myPendingBuyIn || tableFull || game.noEntry ? undefined : closeDrawer} />
             ) : walletMissing ? (
               <p className="t-small c-2">
                 <NoWalletStep className={styles.pickBar} />
@@ -1196,7 +1209,7 @@ function LiveTable({ tableId, initialMe, meKnown, initialNumber }: { tableId: nu
               ) : mySeat !== null || (chain !== null && account !== null) ? (
                 <LiveExits chain={chain} tableId={tableId} serverSeated={state === null ? null : mySeat !== null} seedTimeout={state?.rules.seedTimeout ?? null} settleTimeout={state?.rules.settleTimeout ?? null} activity={rawState} onLeaveDirect={onLeaveDirect} onVoid={onVoid} onForceExit={onForceExit} />
               ) : null}
-              <InviteFriend table={tableId} />
+              {noGame ? null : <InviteFriend table={tableId} />}
               <HandRanks current={state?.seats.some((s) => s.seat === mySeat && s.inHand) ? ownHandName : null} />
               <TrustFacts />
               <TestnetBanner />

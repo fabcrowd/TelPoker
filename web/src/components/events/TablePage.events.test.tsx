@@ -144,6 +144,66 @@ describe("a table that is closed for new players", () => {
   });
 });
 
+describe("a tournament's table with no tournament", () => {
+  const quiet = (): PublicTableState => at(null, { seats: [] });
+
+  it.each([["signed out", base], ["signed in", ready("carol")]])("says so to somebody %s, with the other tables as the one way on", async (_who, session) => {
+    setup(session, quiet());
+    render(<TablePage tableId={9} />);
+    await tick(0);
+    expect(document.body.textContent).toContain("No tournament is planned here.");
+    const other = screen.getByTestId("other-tables");
+    expect(other.getAttribute("href")).toBe("/#tables");
+    expect(other.className).toContain("primary");
+    expect(screen.queryByTestId("connect-button")).toBeNull();
+    expect(screen.queryByTestId("sit-here-2")).toBeNull();
+    expect(screen.queryByTestId("empty-seat-2")).toBeNull();
+    expect(screen.queryByTestId("invite-friend")).toBeNull();
+    expect(screen.queryByTestId("band-invite")).toBeNull();
+    expect(screen.queryByTestId("topbar-invite")).toBeNull();
+    expect(screen.queryByTestId("event-panel")).toBeNull();
+  });
+
+  it("offers no buy-in in the cashier, and keeps Withdraw", async () => {
+    setup({ ...ready("carol"), decision: "first-time", sessionKey: null }, quiet());
+    render(<TablePage tableId={9} />);
+    await tick(0);
+    expect(screen.getByTestId("cashier")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /withdraw/i })).toBeTruthy();
+    expect(screen.queryByTestId("buy-in-range")).toBeNull();
+    expect(screen.queryByTestId("first-deposit-steps")).toBeNull();
+    expect(screen.queryByTestId("first-deposit-bar")).toBeNull();
+    expect(screen.queryByTestId("cashier-pick-seat")).toBeNull();
+  });
+
+  it("keeps the way to the wallet's network, for a withdrawal", async () => {
+    setup({ ...ready("carol"), chainOk: false }, quiet());
+    render(<TablePage tableId={9} />);
+    await tick(0);
+    expect(screen.getByTestId("switch-network")).toBeTruthy();
+    expect(document.body.textContent).toContain("No tournament is planned here.");
+  });
+
+  it("changes to the countdown by itself when one is planned", async () => {
+    setup(base, quiet());
+    const view = render(<TablePage tableId={9} />);
+    await tick(0);
+    setup(base, at(tournament(), { seats: [] }));
+    view.rerender(<TablePage tableId={9} />);
+    await tick(0);
+    expect(screen.getByTestId("event-panel")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("No tournament is planned here.");
+  });
+
+  it("says nothing of it to a player with a seat", async () => {
+    setup(ready("alice"), at(null));
+    render(<TablePage tableId={9} />);
+    await tick(0);
+    expect(document.body.textContent).not.toContain("No tournament is planned here.");
+    expect(screen.getByTestId("exits")).toBeTruthy();
+  });
+});
+
 describe("a tournament at the table", () => {
   const seats = tableState().seats;
 

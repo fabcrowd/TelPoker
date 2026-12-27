@@ -330,6 +330,26 @@ for (const engine of [chromium, webkit]) {
       }
     });
 
+    test("a tournament's table with no tournament: one line and the other tables, nothing to sit with", async () => {
+      const context = await browser.newContext({ baseURL: WEB_ORIGIN, hasTouch: true });
+      for (const size of SIZES) {
+        for (const who of ["signed-out", "signed-in"] as const) {
+          const script = { state: state(null, []), events: [] };
+          const page = who === "signed-out" ? await open(context, size, script) : await openSignedIn(size, script);
+          const where = `${engine.name()} ${size.width}x${size.height} ${who}`;
+          await expect(page.getByText("No tournament is planned here."), where).toBeInViewport({ ratio: 1 });
+          const other = page.getByTestId("other-tables");
+          await expect(other, where).toBeInViewport({ ratio: 1 });
+          expect((await other.boundingBox())!.height, `${where}: hit area`).toBeGreaterThanOrEqual(size.width < 1000 ? MIN_HIT_PX - TOLERANCE_PX : 24);
+          await expect(page.locator('[data-testid="connect-button"], [data-testid^="sit-here-"], [data-testid^="empty-seat-"], [data-testid="buy-in-range"], [data-testid$="-invite"]'), where).toHaveCount(0);
+          await noSideways(page, where);
+          if (who === "signed-out") await shot(page, `${engine.name()}-quiet`);
+          await page.close();
+        }
+      }
+      await context.close();
+    });
+
     test("on a phone the card and the line cover no seat, pot, card, vote notice, sheet or control", async () => {
       // One page for each state, resized through the sizes: a page load for every size is so many requests that the test
       // server's limit for one address then refuses the next sign-up.

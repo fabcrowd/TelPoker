@@ -89,7 +89,7 @@ export function Lobby({ initialTables, me, chainId, titleLevel = 1, showLanding 
   const rereadMoney = (): void => setMoneyRound((n) => n + 1);
   const now = useServerNow((tables ?? []).some((t) => t.event != null));
   const username = me?.profile?.username ?? null;
-  const all = (tables ?? []).filter((t) => lobbyListed(t, now, username));
+  const all = (tables ?? []).filter((t) => lobbyListed(t, now));
   // A table that takes no new players is no place to send one.
   const joinable = (list: LobbyTableView[]): LobbyTableView[] => list.filter((t) => !closedToNew(t.event, now) || mySeat(t, username) !== null);
   // A lobby balance outlives the list, so the cashier keeps leading to a table that was really there.
