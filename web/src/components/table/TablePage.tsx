@@ -683,6 +683,38 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   );
   const drawerShown = drawerOpen && (!fullBar || drawerTab === "cashier");
   const barChat = chat.phase === "on" ? { open: chatOpen, unread, onToggle: onToggleChat } : null;
+  const roomNotice = halted ? (
+    <p className={`${styles.notice} ${styles.noticeWarn}`} role="alert" data-testid="table-halted">
+      This table is halted{state?.haltReason ? `: ${state.haltReason}` : ""}. You can still leave from your wallet or void a stalled hand. {walletLeave}
+    </p>
+  ) : notice && !noTable ? (
+    <p className={styles.notice} role="alert" data-testid="table-notice">
+      {notice} {walletLeave}
+      {socketShown !== null && notice === socketShown && socket.noticeCode === "NO_PROFILE" ? (
+        <Link href={welcomeUrl} className="tp-btn small primary" data-testid="notice-pick-username">
+          Pick a username
+        </Link>
+      ) : null}
+      {socketShown !== null && notice === socketShown && socket.noticeCode === "REMOVED" ? (
+        <button type="button" className="tp-btn small" onClick={() => setDismissedSeq(socket.noticeSeq)} data-testid="notice-dismiss" aria-label="Close this notice">
+          OK
+        </button>
+      ) : null}
+      {socketShown !== null && notice === socketShown && (socket.noticeCode === "NOT_AUTHENTICATED" || socket.noticeCode === "AUTH_FAILED") ? (
+        session.decision !== null && session.decision !== "ready" ? (
+          <button type="button" className="tp-btn small primary" onClick={askForKey} data-testid="notice-renew-key">
+            {needsRenewal(session.decision) ? "Renew session key" : `Add ${unitName()} to start`}
+          </button>
+        ) : (
+          <button type="button" className="tp-btn small primary" onClick={socket.reconnect} data-testid="notice-reprove">
+            Prove session key again
+          </button>
+        )
+      ) : null}
+    </p>
+  ) : null;
+  // On a narrow window the open drawer covers the room, so the room's notice goes into the drawer.
+  const noticeInSheet = drawerOpen && !fullBar;
 
   return (
     <>
@@ -768,36 +800,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
           )}
           {upright ? <PhoneCorners drawerOpen={drawerShown} onToggleDrawer={onToggleDrawer} chat={barChat} /> : null}
           {noTable ? null : <ConnectionCard phase={phase} seated={mySeat !== null} configError={configError} onRetry={configError !== null ? reloadConfig : socket.reconnect} />}
-          {halted ? (
-            <p className={`${styles.notice} ${styles.noticeWarn}`} role="alert" data-testid="table-halted">
-              This table is halted{state?.haltReason ? `: ${state.haltReason}` : ""}. You can still leave from your wallet or void a stalled hand. {walletLeave}
-            </p>
-          ) : notice && !noTable ? (
-            <p className={styles.notice} role="alert" data-testid="table-notice">
-              {notice} {walletLeave}
-              {socketShown !== null && notice === socketShown && socket.noticeCode === "NO_PROFILE" ? (
-                <Link href={welcomeUrl} className="tp-btn small primary" data-testid="notice-pick-username">
-                  Pick a username
-                </Link>
-              ) : null}
-              {socketShown !== null && notice === socketShown && socket.noticeCode === "REMOVED" ? (
-                <button type="button" className="tp-btn small" onClick={() => setDismissedSeq(socket.noticeSeq)} data-testid="notice-dismiss" aria-label="Close this notice">
-                  OK
-                </button>
-              ) : null}
-              {socketShown !== null && notice === socketShown && (socket.noticeCode === "NOT_AUTHENTICATED" || socket.noticeCode === "AUTH_FAILED") ? (
-                session.decision !== null && session.decision !== "ready" ? (
-                  <button type="button" className="tp-btn small primary" onClick={askForKey} data-testid="notice-renew-key">
-                    {needsRenewal(session.decision) ? "Renew session key" : `Add ${unitName()} to start`}
-                  </button>
-                ) : (
-                  <button type="button" className="tp-btn small primary" onClick={socket.reconnect} data-testid="notice-reprove">
-                    Prove session key again
-                  </button>
-                )
-              ) : null}
-            </p>
-          ) : null}
+          {noticeInSheet ? null : roomNotice}
           {!noTable && keyDecision !== null && keyDecision !== "ready" ? (
             <SessionKeyPrompt
               decision={keyDecision}
@@ -864,6 +867,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         tab={drawerTab}
         onTab={setDrawerTab}
         onClose={closeDrawer}
+        notice={noticeInSheet ? roomNotice : null}
         status={
           fullBar ? null : (
             <>

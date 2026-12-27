@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -55,5 +56,13 @@ describe("Drawer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     fireEvent.keyDown(screen.getByTestId("drawer-tab-cashier"), { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("shares the grid's first column with the room on a narrow window, so it never pushes the table aside", () => {
+    // jsdom lays nothing out, so the two rules are read from the file.
+    const css = readFileSync("src/components/table/Table.module.css", "utf8");
+    const narrow = /@media \(max-width: 1100px\) \{\r?\n  \/\* The drawer fills[\s\S]*?\r?\n\}/.exec(css)?.[0] ?? "";
+    expect(narrow).toMatch(/^  \.main \{[^}]*grid-column: 1;/m);
+    expect(narrow).toMatch(/^  \.drawer \{[^}]*grid-column: 1;/m);
   });
 });
