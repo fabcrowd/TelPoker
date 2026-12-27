@@ -38,9 +38,14 @@ let loading: Promise<Remote> | null = null;
 let heldAccounts: string[] | null = null;
 const providers = new WeakSet<Eip1193Provider>();
 
-export function remoteWalletUsable(): boolean {
+/** A browser the library can open the app from, whether or not the table's chain is known yet. */
+export function canReachWalletApp(): boolean {
   // An iPad asking for desktop sites reports as a Mac: the library takes it for a desktop and would not open the app.
-  return isHandheld(navigator) && !/Macintosh/.test(navigator.userAgent) && tableNetwork() !== null;
+  return isHandheld(navigator) && !/Macintosh/.test(navigator.userAgent);
+}
+
+export function remoteWalletUsable(): boolean {
+  return canReachWalletApp() && tableNetwork() !== null;
 }
 
 /** True after an approval got no answer in time, until one does: the connection may be dead. */

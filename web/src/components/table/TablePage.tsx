@@ -35,6 +35,7 @@ import { useWalletSession } from "../../lib/table/useWalletSession";
 import { useAutoSignIn } from "../../lib/useAutoSignIn";
 import { isRemoteProvider, reconnectRemoteWallet, remoteWalletUsable, walletStalled, watchAppLink } from "../../lib/remoteWallet";
 import { useAppLink, useWalletHandoff, walletForSignIn } from "../../lib/useWalletHandoff";
+import { useVisibleHeight } from "../../lib/visibleHeight";
 import { walletErrorText } from "../../lib/wallet";
 import { WalletHandoff } from "../WalletHandoff";
 import { anyOpenSend, useSilentWallet, WAITING_LABEL, WALLET_SILENT_TEXT, watchOpenSends } from "../../lib/walletWait";
@@ -58,6 +59,7 @@ import { ActionLog } from "./ActionLog";
 import { WatchLog, WatchStep } from "./Watching";
 import { MuteButton, useMuted } from "./MuteButton";
 import { NoSuchTable } from "./NoSuchTable";
+import { NoWalletStep } from "./NoWallet";
 import { SessionKeyPrompt } from "./SessionKeyPrompt";
 import { ResultPanel } from "./ResultPanel";
 import { ShowCards, useAutoShow } from "./ShowCards";
@@ -139,6 +141,7 @@ function useButtonRequest() {
 
 export function TablePage({ tableId, initialMe = null, meKnown = true }: { tableId: number; initialMe?: MyAccount | null; meKnown?: boolean }) {
   const mounted = useMounted();
+  useVisibleHeight();
   return (
     <div className={`tp ${styles.shell}`} data-testid="table-page">
       {mounted ? <LiveTable tableId={tableId} initialMe={initialMe} meKnown={meKnown} /> : <TableLoading bar />}
@@ -215,7 +218,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
     table: tableId,
     owner: account,
     sessionKey,
-    chain,
+    chain: chain ?? session.playChain ?? null,
     expected: config ? { chainId: config.chainId, handLedger: config.contracts.handLedger } : null,
     onStale,
   });
@@ -441,7 +444,11 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const keyDecision = session.me?.profile && session.chainOk && !keyPromptDismissed ? session.decision : null;
   // While the service is down the wallet's account may be there without a sign-in: withdrawals need no more than that.
   const walletOnly = remembered && session.me === null && session.account !== null;
-  const hasCashier = config !== null && (session.me?.profile != null || walletOnly) && session.account !== null;
+  // A browser with no wallet has no cashier: everything in it is sent by a wallet.
+  const hasCashier = config !== null && (session.me?.profile != null || walletOnly) && session.account !== null && session.walletMissing !== true;
+  const walletMissing = session.walletMissing === true && session.me?.profile != null;
+  // The network is only a wallet's matter: without one to reach, there is none to be wrong or to switch.
+  const needsNetwork = session.me?.profile != null && !session.chainOk && (session.provider !== null || remoteWalletUsable());
   const cashierOpen = drawerOpen && hasCashier;
   // The control that had the focus when the drawer opened gets it back when the player closes the drawer.
   const opener = useRef<HTMLElement | null>(null);
@@ -506,8 +513,9 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   // The prompt stays out of sight while the drawer with the cashier is open, so asking for it then leads to the cashier's own button.
   const askForKey = useCallback((): void => {
     setKeyPromptDismissed(false);
-    if (cashierOpen) openDrawerAt("cashier", drawerPart("renew-session-key") ? "renew-session-key" : addFocus);
-  }, [cashierOpen, openDrawerAt, addFocus]);
+    // With no wallet there is no prompt: the cashier says what this browser lacks.
+    if (cashierOpen || walletMissing) openDrawerAt("cashier", drawerPart("renew-session-key") ? "renew-session-key" : addFocus);
+  }, [cashierOpen, walletMissing, openDrawerAt, addFocus]);
   const dismissKeyPrompt = useCallback(() => setKeyPromptDismissed(true), []);
   const openSettings = useCallback(() => openDrawerAt("settings"), [openDrawerAt]);
   const chatOpen = drawerOpen && drawerTab === "chat";
@@ -648,7 +656,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
     <WatchStep botsWait={botsWait} className={styles.pickBar!} button={signInButton("Sign in to play")}>
       {session.provider ? null : <Link href="/practice">Try a practice hand</Link>}
     </WatchStep>
-  ) :session.me.profile && !session.chainOk ? (
+  ) : needsNetwork ? (
     <span className={styles.pickBar}>
       {walletStep.text}
       {walletStep.button}
@@ -687,7 +695,21 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         </button>
       </span>
     ) : null;
-  const needsAccountStep = !noTable && !walletOnly && (!session.me || !session.me.profile || !session.chainOk);
+  const needsAccountStep = !noTable && !walletOnly && (!session.me || !session.me.profile || needsNetwork);
+  // The lobby balance and a session key play without a wallet; only when they do not reach a seat is one asked for.
+  const noWalletStep =
+    walletMissing && mySeat === null && session.decision !== null && (session.decision !== "ready" || (session.lobby !== null && minBuyIn !== undefined && session.lobby < parseWeiString(minBuyIn))) ? <NoWalletStep className={styles.pickBar} /> : null;
+  // An empty seat that cannot be sat in yet leads to the step that comes first.
+  const onEmptySeat = (): void => {
+    if (!session.me) return router.push(`/login?next=${encodeURIComponent(`/table/${tableId}`)}`);
+    if (!session.me.profile) return router.push(welcomeUrl);
+    if (needsNetwork) return void switching.run(askToSwitch);
+    if (walletMissing || session.decision === "first-time") return openCashier();
+    if (session.decision !== "ready") askForKey();
+  };
+  const emptySeatRef = useRef(onEmptySeat);
+  emptySeatRef.current = onEmptySeat;
+  const tapEmptySeat = useCallback((): void => emptySeatRef.current(), []);
   // On a phone the sign-in card would lie over the felt, so its content stands in the action area instead. Only without a seat and
   // without a claim line or the top-up bar: the area shows one prompt, and none on a seated player's turn or between hands, so the
   // step would be lost.
@@ -713,7 +735,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
       </span>
     );
   // In the action area the invite is for a signed-in viewer of whom nothing else is asked. The wrong network does not count.
-  const bandInvite = session.me !== null && profilePrompt === null && !topUp.bar && depositPrompt === null && accountStep === null;
+  const bandInvite = session.me !== null && profilePrompt === null && !topUp.bar && depositPrompt === null && accountStep === null && noWalletStep === null;
   // A signed-out visitor on an upright phone follows the hand under the felt: the log has no column there.
   const watchLog = stepInBand && !flat && needsAccountStep && !session.me && !remembered ? <WatchLog tracker={spoken} amounts={logAmounts} /> : null;
   // On a bot's seat the sit panel asks for the seat, so it says that instead of "sit".
@@ -842,6 +864,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
                   nowMs={nowMs}
                   heldSeats={heldForOthers(rawState, username)}
                   onSit={setSitSeat}
+                  onEmptySeat={mySeat === null && !canSit && !myPendingBuyIn && !topUp.busy ? tapEmptySeat : undefined}
                   onBotMenu={votes !== null ? onBotMenu : undefined}
                   onSeatMenu={votes !== null && (rawState?.bots?.max ?? 0) > 0 ? onSeatMenu : undefined}
                   actions={tracker.tags}
@@ -913,7 +936,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} watchLog={watchLog} invite={bandInvite} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt ?? noWalletStep} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} watchLog={watchLog} invite={bandInvite} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} data-testid={accountStep === null ? undefined : "action-band"}>
@@ -946,8 +969,12 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
           cashier:
             config && hasCashier ? (
               <Cashier session={session} txs={txs} config={config} atTable={mySeatView ? parseWeiString(mySeatView.stack) : null} atTableUnknown={remembered && state === null} rules={state?.rules ?? null} claim={claim} onPickSeat={myPendingBuyIn || tableFull ? undefined : closeDrawer} />
+            ) : walletMissing ? (
+              <p className="t-small c-2">
+                <NoWalletStep className={styles.pickBar} />
+              </p>
             ) : (
-              <p className="t-small c-2">{session.me?.profile ? "The cashier opens once your wallet is connected and the table service answers." : "Sign in with your wallet and pick a username to use the cashier."}</p>
+              <p className="t-small c-2">{session.me?.profile ?"The cashier opens once your wallet is connected and the table service answers." : "Sign in with your wallet and pick a username to use the cashier."}</p>
             ),
           ...(chat.phase === "on"
             ? {

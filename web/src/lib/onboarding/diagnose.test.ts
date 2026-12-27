@@ -21,7 +21,9 @@ function kindOf({ me = ME, tables = TABLES, ...over }: Case) {
 
 describe("diagnose", () => {
   it.each<[string, Case, object]>([
-    ["no wallet", { wallet: { kind: "none" }, settled: false }, { kind: "wallet" }],
+    ["no wallet", { me: null, wallet: { kind: "none" }, settled: false }, { kind: "wallet" }],
+    ["signed in, no wallet to be seen", { wallet: { kind: "none", app: true }, network: "unknown", walletAccount: null, balances: { lobby: 0n, wallet: MIN + GAS_MARGIN_WEI } }, { kind: "deposit", tableId: 1 }],
+    ["signed in through the app, another chain", { wallet: { kind: "found", name: null, app: true }, network: "off", balances: { lobby: MIN, wallet: 0n } }, { kind: "ready", tableId: 1 }],
     ["facts still on their way", { settled: false }, { kind: "checking" }],
     ["another network", { network: "off" }, { kind: "network" }],
     ["a refused network", { network: "refused" }, { kind: "network" }],

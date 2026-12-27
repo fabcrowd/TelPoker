@@ -64,6 +64,8 @@ export interface StageProps {
   layoutName: LayoutName;
   nowMs: number;
   onSit: (seat: number) => void;
+  /** A tap on an empty seat that cannot be sat in yet (SeatView). */
+  onEmptySeat?: (seat: number) => void;
   onBotMenu?: (seat: number, x: number, y: number) => void;
   onSeatMenu?: (seat: number, x: number, y: number) => void;
   actions?: Record<number, ActionTag>;
@@ -368,6 +370,7 @@ export function Stage(props: StageProps) {
               returned={outcome?.kind === "returned" ? outcome.amount.toString() : null}
               amounts={amounts}
               onSit={props.onSit}
+              onEmpty={props.onEmptySeat}
               onBotMenu={props.onBotMenu}
               onSeatMenu={props.onSeatMenu}
               action={tags?.[seatNo] ?? null}

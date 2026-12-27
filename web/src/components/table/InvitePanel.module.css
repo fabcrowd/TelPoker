@@ -1,5 +1,5 @@
 /* The invite button and its panel. The sheet and the dimmed table behind it are Table.module.css's. */
-.panel { max-height: 100dvh; overflow-y: auto; }
+.panel { max-height: var(--visible-h, 100dvh); overflow-y: auto; }
 .link { width: 100%; min-width: 0; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .actions > :first-child { flex: 1; }
@@ -15,7 +15,7 @@
 /* An upright phone: the sheet hangs from the top, short enough to leave the action area (the bottom 230 px) in view. */
 @media (max-width: 899px) and (orientation: portrait) {
   .scrim.scrim { align-items: flex-start; background: rgba(16, 11, 9, 0.35); }
-  .panel.panel { max-height: calc(100dvh - 300px); border-radius: 0 0 var(--r-xl) var(--r-xl); }
+  .panel.panel { max-height: calc(var(--visible-h, 100dvh) - 300px); border-radius: 0 0 var(--r-xl) var(--r-xl); }
   /* Without a seat the band is as high as its content and ends at the window's edge: the button may overhang its line by no more than
      the 6px of padding under it, and its tap area reaches up, not past the edge. */
   :global([data-testid="action-band"]:not([data-seated])) .beside > button.open:global(.tp-btn) { margin-block-end: -6px; }
