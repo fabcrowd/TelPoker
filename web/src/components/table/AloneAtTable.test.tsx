@@ -23,7 +23,7 @@ describe("alone at a table", () => {
   it("says what starts a hand and offers the invite and the tables with bots", () => {
     render(area(alone()));
     expect(screen.getByText(LINE)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Invite a friend" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Invite" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Tables with bots" }).getAttribute("href")).toBe("/#tables");
     expect(screen.getByTestId("turn-indicator").textContent).toBe("Waiting for the next hand.");
   });
@@ -33,11 +33,11 @@ describe("alone at a table", () => {
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     render(area(alone()));
     await act(async () => void fireEvent.click(screen.getByTestId("alone-invite")));
+    await act(async () => void fireEvent.click(screen.getByTestId("alone-invite-copy")));
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/table/1`);
     expect(screen.getByTestId("alone-invite-status").textContent).toBe("Link copied.");
-    // The dock's own status region announces it; a region inside it would say it twice.
-    expect(screen.getByTestId("alone-invite-status").getAttribute("role")).toBeNull();
-    expect(screen.getByTestId("alone-invite-status").closest("[role=status]")).not.toBeNull();
+    // The panel stands outside the dock's own status region, so the words are said once.
+    expect(screen.getByTestId("alone-invite-panel").closest("[role=status]")).toBeNull();
   });
 
   it("offers no other table where this one has bots", () => {

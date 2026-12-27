@@ -1,62 +1,52 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Fold } from "../Fold";
+import { InvitePanel, InviteSeats } from "./InvitePanel";
+import panelStyles from "./InvitePanel.module.css";
 import styles from "./Table.module.css";
 
-const COPIED_MS = 3_000;
+/** The one invite action, in its two parts, for a place where the button moves and the open panel must stay. */
+export function useInvite(table: number, testId = "invite", className = "tp-btn small"): { button: ReactNode; panel: ReactNode } {
+  // Where the open panel is drawn, outside the drawer or the bar that holds the button; null while it is closed.
+  const [host, setHost] = useState<Element | null>(null);
+  const { myTurn } = useContext(InviteSeats);
 
-/** Hands over the link to this table. The link carries the table's number and nothing else: no query, no name, no address. */
-export function InviteAction({ table, testId = "invite", announce = true }: { table: number; testId?: string; /** False inside a status region, which says "Link copied" itself. */ announce?: boolean }) {
-  // Counts the copies, so that a second press shows the words for the full time again; 0 shows none.
-  const [copied, setCopied] = useState(0);
-  const [byHand, setByHand] = useState<string | null>(null);
-
+  // The panel never holds up play.
   useEffect(() => {
-    if (copied === 0) return;
-    const timer = setTimeout(() => setCopied(0), COPIED_MS);
-    return () => clearTimeout(timer);
-  }, [copied]);
+    if (myTurn) setHost(null);
+  }, [myTurn]);
 
-  async function invite(): Promise<void> {
-    const url = `${window.location.origin}/table/${table}`;
-    if (typeof navigator.share === "function") {
-      try {
-        await navigator.share({ title: "TelcoinPoker", text: `Join me at table ${table} on TelcoinPoker.`, url });
-        return;
-      } catch (error) {
-        // The person closed the share sheet, or pressed again while it is open. Any other failure falls through to copying.
-        const name = (error as { name?: unknown } | null)?.name;
-        if (name === "AbortError" || name === "InvalidStateError") return;
-      }
-    }
-    try {
-      // Without a clipboard this throws too, and ends in the same field.
-      await navigator.clipboard.writeText(url);
-      setByHand(null);
-      setCopied((n) => n + 1);
-    } catch {
-      setCopied(0);
-      setByHand(url);
-    }
-  }
+  const button = (
+    <button
+      type="button"
+      className={`${className} ${panelStyles.open}${myTurn ? " is-off" : ""}`}
+      aria-haspopup="dialog"
+      // Not `disabled`: focus can still come back to it.
+      aria-disabled={myTurn || undefined}
+      onClick={(e) => {
+        if (myTurn) return;
+        // A tap does not focus a button everywhere, and the panel gives focus back to what had it.
+        e.currentTarget.focus();
+        setHost(e.currentTarget.closest(".tp") ?? document.body);
+      }}
+      data-testid={testId === "invite" ? "invite-friend" : testId}
+    >
+      Invite
+    </button>
+  );
+  const panel = host === null ? null : createPortal(<InvitePanel table={table} testId={testId} onClose={() => setHost(null)} />, host);
+  return { button, panel };
+}
 
+/** A button that opens the panel with the link to this table. */
+export function InviteAction({ table, testId, className }: { table: number; testId?: string; className?: string }) {
+  const { button, panel } = useInvite(table, testId, className);
   return (
     <>
-      <button type="button" className="tp-btn small" onClick={() => void invite()} data-testid={testId === "invite" ? "invite-friend" : testId}>
-        Invite a friend
-      </button>
-      {copied > 0 ? (
-        <span className="t-small c-2" role={announce ? "status" : undefined} data-testid={`${testId}-status`}>
-          Link copied.
-        </span>
-      ) : null}
-      {byHand !== null ? (
-        <label className={`t-small c-2 ${styles.inviteByHand}`}>
-          Copy this link:
-          <input className="tp-input" readOnly value={byHand} aria-label="Link to this table" onFocus={(e) => e.currentTarget.select()} data-testid={`${testId}-link`} />
-        </label>
-      ) : null}
+      {button}
+      {panel}
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { cleanup, render, screen } from "@testing-library/react";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "../../app/login/page";
 import PlayerPage from "../../app/players/[username]/page";
@@ -30,6 +30,20 @@ beforeEach(() => {
   vi.mocked(getMe).mockResolvedValue(null as never);
 });
 afterEach(cleanup);
+
+describe("the sign-in page for a player who is signed in", () => {
+  it.each([
+    ["/table/3", { username: "bob" }, "/table/3"],
+    ["/table/3", null, "/welcome?next=%2Ftable%2F3"],
+    ["//evil.example", { username: "bob" }, "/"],
+    [undefined, { username: "bob" }, "/"],
+    [undefined, null, "/welcome"],
+  ])("with next %s and profile %j goes to %s", async (next, profile, to) => {
+    vi.mocked(getMe).mockResolvedValue({ profile } as never);
+    await LoginPage({ searchParams: Promise.resolve(next === undefined ? {} : { next }) });
+    expect(redirect).toHaveBeenLastCalledWith(to);
+  });
+});
 
 describe("the sign-in page", () => {
   it("shows the action, then the steps for a newcomer, then what signing in does, folded", async () => {

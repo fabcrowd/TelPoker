@@ -5,6 +5,7 @@ import { unitText } from "../../lib/table/amounts";
 import { unitName } from "../../lib/unit";
 import { feeText } from "../../lib/table/fee";
 import { BarStatus, FULL_BAR_PX, useWindowAtLeast, type BarStatusProps } from "./BarStatus";
+import { InviteAction } from "./InviteFriend";
 import { MuteButton } from "./MuteButton";
 import { ChatBadge, ChatIcon } from "../chat/ChatGlance";
 import styles from "./Table.module.css";
@@ -44,6 +45,8 @@ export interface TopBarProps extends BarStatusProps {
   /** An upright phone: the lobby balance stands in the Cashier button, and the menu and chat are PhoneCorners on the felt, not in the bar. */
   phone?: boolean;
   onOpenCashier?: () => void;
+  /** False where there is no such table to invite to. */
+  invite?: boolean;
 }
 
 const chatLabel = (unread: number): string => `Chat${unread === 0 ? "" : `, ${unread} unread`}`;
@@ -87,7 +90,7 @@ export function PhoneCorners({ drawerOpen, onToggleDrawer, chat = null }: Pick<T
 }
 
 /** The one bar of the table page: back, table name and stakes on the left; account, key, balance, cashier, settings and Leave table on the right (UI-DESIGN 5.6). */
-export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onLeave, onOpenSettings, chat = null, muted = false, onToggleMuted, notes = null, resultShowing = false, phone = false, onOpenCashier, ...status }: TopBarProps) {
+export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onLeave, onOpenSettings, chat = null, muted = false, onToggleMuted, notes = null, resultShowing = false, phone = false, onOpenCashier, invite = true, ...status }: TopBarProps) {
   const hand = state?.hand ?? null;
   const fee = feeText(state?.rules);
   const full = useWindowAtLeast(FULL_BAR_PX);
@@ -176,6 +179,7 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
             </span>
           </button>
         ) : null}
+        {invite && full && !phone ? <InviteAction table={tableId} testId="topbar-invite" className="tp-btn small quiet" /> : null}
         {full && onToggleMuted ? <MuteButton muted={muted} onToggle={onToggleMuted} /> : null}
         {full && onOpenSettings ? (
           <button type="button" className="tp-btn small quiet" onClick={onOpenSettings} aria-label="Table settings" data-testid="open-settings">

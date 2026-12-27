@@ -3,6 +3,7 @@ import type { PublicTableState } from "@telcoinpoker/shared";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { tableState } from "../../lib/table/fixtures";
 import { ActionArea } from "./ActionArea";
+import { InviteSeats } from "./InvitePanel";
 
 afterEach(() => {
   cleanup();
@@ -31,6 +32,53 @@ function spot({ turnSeat, seq, toMatch, street = 0, handId = "9" }: Spot): Publi
 
 const area = (state: PublicTableState, onAct: () => void = () => {}) => <ActionArea state={state} mySeat={0} nowMs={Date.now()} hint="" onAct={onAct} />;
 const pressed = (id: string): string | null => screen.getByTestId(id).getAttribute("aria-pressed");
+
+describe("the invite in the action area", () => {
+  const waiting = spot({ turnSeat: 1, seq: 1, toMatch: 2 });
+  const myTurn = spot({ turnSeat: 0, seq: 2, toMatch: 2 });
+  const shown = (state: PublicTableState, mySeat: number | null = 0, invite = true) => render(<ActionArea state={state} mySeat={mySeat} nowMs={Date.now()} hint="watching" invite={invite} onAct={() => undefined} />);
+
+  it.each([
+    ["waiting for my turn", waiting, 0],
+    ["waiting for a hand", tableState({ status: "idle" }), 0],
+    ["watching", waiting, null],
+  ])("stands beside the line while %s", (_name, state, mySeat) => {
+    shown(state, mySeat);
+    const button = screen.getByTestId("band-invite");
+    expect(button.textContent).toBe("Invite");
+    expect(button.className).toContain("quiet");
+    // The status region says what it says; the button is not part of it.
+    expect(button.closest("[role=status]")).toBeNull();
+    fireEvent.click(button);
+    expect(screen.getByRole("dialog", { name: "Invite a friend to Table 1" })).toBeTruthy();
+  });
+
+  it("is not there on my turn, and its panel goes when my turn comes", () => {
+    // As on the table page, which says through the context whose turn it is.
+    const page = (state: PublicTableState, turn: boolean) => (
+      <InviteSeats.Provider value={{ free: 1, myTurn: turn }}>
+        <ActionArea state={state} mySeat={0} nowMs={Date.now()} hint="" invite onAct={() => undefined} />
+      </InviteSeats.Provider>
+    );
+    const view = render(page(waiting, false));
+    fireEvent.click(screen.getByTestId("band-invite"));
+    view.rerender(page(myTurn, true));
+    expect(screen.queryByTestId("band-invite")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("is not there when something is asked of the player", () => {
+    shown(waiting, null, false);
+    expect(screen.queryByTestId("band-invite")).toBeNull();
+  });
+
+  it("is not there a second time beside the alone prompt's own", () => {
+    const s = tableState();
+    shown({ ...s, status: "idle", seats: [{ ...s.seats[0]!, inHand: false }] });
+    expect(screen.getByTestId("alone-invite")).toBeTruthy();
+    expect(screen.queryByTestId("band-invite")).toBeNull();
+  });
+});
 
 describe("a queued pre-action ends with its street, its hand and its amount", () => {
   const cases: { name: string; pre: string; from: Spot; to: Spot }[] = [

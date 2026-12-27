@@ -14,6 +14,8 @@ import { ActionBar, PENDING_TIMEOUT_MS } from "./ActionBar";
 import { useMediaQuery, useWindowAtLeast } from "./BarStatus";
 import { BotTag, withBotTags } from "../BotTag";
 import { AloneAtTable } from "./AloneAtTable";
+import { useInvite } from "./InviteFriend";
+import inviteStyles from "./InvitePanel.module.css";
 import styles from "./Table.module.css";
 import { Term } from "./Term";
 import { useClockLow, useTurnClock } from "./turnClock";
@@ -56,6 +58,8 @@ export interface ActionAreaProps {
   onHideTips?: () => void;
   /** The practice table: no turn has a time limit, a move applies at once and no hand starts by itself. */
   practice?: boolean;
+  /** Nothing is asked of the viewer, so the invite to this table may stand beside the line. */
+  invite?: boolean;
   /** `shown` is the (hand, turn seq) this action bar was rendered for; the handler refuses a click whose turn is no longer the raw one. False means nothing was sent. */
   onAct: (action: 0 | 1 | 2 | 3, amount: bigint, shown: { handId: string; seq: number }, queued?: boolean) => boolean | void | Promise<boolean | void>;
 }
@@ -104,7 +108,7 @@ function LiveTurnHint({ deadlineMs, totalMs, ...hint }: Omit<TurnHintProps, "tim
 }
 
 /** The bottom band: the turn line, the clock bar and, on the player's own turn only, the action bar. Its height never changes. */
-export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal = null, refusalSeq = 0, blocked = null, log = null, watchLog = null, ownHandName = null, onHandRanks, resultShowing = false, resultVoided = false, result = null, afterHand = null, units = "tel", explain = false, onHideTips = () => undefined, practice = false, onAct }: ActionAreaProps) {
+export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal = null, refusalSeq = 0, blocked = null, log = null, watchLog = null, ownHandName = null, onHandRanks, resultShowing = false, resultVoided = false, result = null, afterHand = null, units = "tel", explain = false, onHideTips = () => undefined, practice = false, invite = false, onAct }: ActionAreaProps) {
   const hand = state.hand;
   const turn = hand?.turn ?? null;
   const mine = turn !== null && mySeat === turn.seat;
@@ -218,6 +222,18 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
   // Nobody else is seated or buying in, and no hand runs: a wait that will not end by itself.
   const alone = me !== undefined && hand === null && (state.status === "idle" || state.status === "running") && !cannotCover && state.seats.every((s) => s.seat === mySeat) && !state.pending.some((p) => p.kind === "buyIn" && p.seat !== mySeat);
   const aloneBlock = alone ? <AloneAtTable tableId={state.table} botTable={(state.bots?.max ?? state.houseBots) > 0} /> : null;
+  // The invite stands beside the line that is there, never on my turn and never a second one beside the alone prompt's own. An upright
+  // phone has no turn line: it stands beside my hand's line, or else beside what the hint region says.
+  const { button: inviteButton, panel: invitePanel } = useInvite(state.table, "band-invite", "tp-btn small quiet");
+  const aloneShown = alone && (betweenHands || prompt === null);
+  const inviteSlot = !invite || mine || aloneShown ? null : !portrait ? "turn" : dealtIn && !betweenHands ? "hand" : "hint";
+  // The wrapper is always there, so nothing inside is mounted again when the button moves.
+  const beside = (slot: "turn" | "hand" | "hint", line: ReactNode): ReactNode => (
+    <div className={inviteSlot === slot ? inviteStyles.beside : inviteStyles.through}>
+      {line}
+      {inviteSlot === slot ? inviteButton : null}
+    </div>
+  );
   // My turn with nothing sent yet.
   const hintFor = (form: NonNullable<TurnHintProps["form"]>): ReactNode => {
     if (!explain || !mine || !turn || !hand || received || autoChoice || (sentLock && sentLock.key === `${hand.handId}:${turn.seq}`)) return null;
@@ -244,7 +260,8 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
   ) : null;
 
   return (
-    <footer ref={bandRef} className={styles.actionArea} data-testid="action-band" data-seated={me !== undefined ? "true" : undefined} data-my-turn={mine ? "true" : "false"} data-log={portrait ? "none" : band.mode} data-portrait={portrait ? "true" : undefined}>
+    // Focusable by script only: the invite panel hands the focus here when its button is gone.
+    <footer ref={bandRef} tabIndex={-1} className={styles.actionArea}data-testid="action-band" data-seated={me !== undefined ? "true" : undefined} data-my-turn={mine ? "true" : "false"} data-log={portrait ? "none" : band.mode} data-portrait={portrait ? "true" : undefined}>
       <ClockBar deadlineMs={mine && turn && !received && !practice ? turnDeadlineMs(turn) : null} totalMs={state.rules.actionSeconds * 1000} />
       {column ? (
         <aside className={styles.bandLeft} data-testid="queue-column" aria-label="Your turn queue">
@@ -262,7 +279,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
         {watchLog}
         {/* On my turn the plate says it already: the line stays for screen readers, and the action bar's status line takes its place.
             On a phone the lit seat says whose turn it is, so only a stack that cannot play is said in words. */}
-        <p className={mine || (portrait && !(cannotCover && !betweenHands)) ? "sr-only" : styles.turnLine} data-testid="turn-indicator" data-seat={turn ? turn.seat : ""}>
+        {beside("turn", <p className={mine || (portrait && !(cannotCover && !betweenHands)) ? "sr-only" : styles.turnLine} data-testid="turn-indicator" data-seat={turn ? turn.seat : ""}>
           {hand === null && state.seats.length === 0
             ? "No one is seated yet."
             : resultShowing && !turn
@@ -285,8 +302,8 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
             : hand
               ? STAGE_TEXT[hand.stage]
               : "Waiting for the next hand."}
-        </p>
-        {portrait && dealtIn && !betweenHands ? <div className={styles.handLine}>{yourHand}{flat ? null : hintFor("help")}{!flat && mine && turn && !received && !practice ? <SecondsLeft deadlineMs={turnDeadlineMs(turn)} nowMs={nowMs} /> : null}</div> : !column && dealtIn ? yourHand : null}
+        </p>)}
+        {portrait && dealtIn && !betweenHands ? beside("hand", <div className={styles.handLine}>{yourHand}{flat ? null : hintFor("help")}{!flat && mine && turn && !received && !practice ? <SecondsLeft deadlineMs={turnDeadlineMs(turn)} nowMs={nowMs} /> : null}</div>) : !column && dealtIn ? yourHand : null}
         {mine && turn && hand ? (
           <ActionBar
             key={`${hand.handId}:${turn.seq}`}
@@ -306,7 +323,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
             lockedText={autoChoice && blocked === null ? `${autoChoice.label} sent (queued), waiting for the chain` : sentLock && sentLock.key === `${hand.handId}:${turn.seq}` ? sentLock.text : received ? RECEIVED_TEXT : null}
           />
         ) : (
-          <div className={styles.actionHint} role="status">
+          beside("hint", <div className={styles.actionHint} role="status">
             {betweenHands ? (
               <div className={styles.handSummary} data-testid="hand-summary">
                 {summary ? <p className={styles.handTitle}>{withBotTags(summary)}</p> : null}
@@ -319,8 +336,9 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
             {/* The result is not on display (an old one, to a player alone), but their hand may still be shown or mucked. */}
             {!practice && !betweenHands && hand === null && me !== undefined ? afterHand : null}
             {waiting && !column ? preBlock : null}
-          </div>
+          </div>)
         )}
+        {invitePanel}
       </div>
       {column ? <aside className={styles.bandRight} aria-label="Your hand">{dealtIn ? yourHand : null}</aside> : null}
     </footer>

@@ -51,7 +51,8 @@ import { ConnectionCard, connectionPhase } from "./ConnectionCard";
 import { Drawer, type DrawerTab } from "./Drawer";
 import { LiveExits } from "./Exits";
 import { HandRanks } from "./HandRanks";
-import { InviteFriend } from "./InviteFriend";
+import { InviteAction, InviteFriend } from "./InviteFriend";
+import { InviteSeats } from "./InvitePanel";
 import { ActionLog } from "./ActionLog";
 import { WatchLog, WatchStep } from "./Watching";
 import { MuteButton, useMuted } from "./MuteButton";
@@ -468,6 +469,13 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const tableFull = state !== null && state.seats.length + keptSeats >= state.rules.maxSeats && botSeats.length === 0;
   const canSit = ready && username !== null && mySeat === null && !myPendingBuyIn && !topUp.busy;
   const takeSeats = canSit && sitting === null && !seatClaim.busy ? botSeats : [];
+  // For the invite panel: the seats a friend could take, and whether the turn is mine (the panel then closes).
+  // Taken: a seat with someone in it, one kept for a bot or held for someone else, and one a buy-in is on its way to (named or not).
+  const joins = state?.pending.filter((p) => p.kind === "buyIn") ?? [];
+  const takenSeats = new Set([...(state?.seats.map((s) => s.seat) ?? []), ...joins.flatMap((p) => (p.seat === null ? [] : [p.seat])), ...(rawState?.bots?.seats ?? []), ...heldForOthers(rawState, username)]);
+  botSeats.forEach((n) => takenSeats.delete(n));
+  const freeSeats = state === null ? null : Math.max(0, state.rules.maxSeats - takenSeats.size - joins.filter((p) => p.seat === null).length);
+  const myTurn = mySeat !== null && state?.hand?.turn?.seat === mySeat;
   const claimFirst = missing > 0n && claim !== null && claimOpen(claim);
   // On a narrow screen the amount field does not take the focus: the phone's keyboard would cover the Add button.
   const addFocus = fullBar ? "add-tel-amount" : "add-tel-button";
@@ -659,20 +667,24 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
       <WatchStep botsWait={botsWait} className={styles.signInBar!} button={signInButton("Sign in to play")} />
     ) : !session.me.profile ? (
       <p data-testid="needs-profile">
-        Pick a username and country to sit at a table. <Link href="/welcome">Finish setup</Link>
+        Pick a username and country to sit at a table. <Link href={welcomeUrl}>Finish setup</Link>
       </p>
     ) : (
       <span className={styles.pickBar}>
         Your wallet is not on {session.networkName}.
         {switchButton()}
+        {/* Here the invite shares the button's row, so the band does not grow by a line. */}
+        <InviteAction table={tableId} testId="band-invite" className="tp-btn small quiet" />
       </span>
     );
+  // In the action area the invite is for a signed-in viewer of whom nothing else is asked. The wrong network does not count.
+  const bandInvite = session.me !== null && profilePrompt === null && !topUp.bar && depositPrompt === null && accountStep === null;
   // A signed-out visitor on an upright phone follows the hand under the felt: the log has no column there.
   const watchLog = stepInBand && !flat && needsAccountStep && !session.me && !remembered ? <WatchLog tracker={spoken} amounts={logAmounts} /> : null;
   // On a bot's seat the sit panel asks for the seat, so it says that instead of "sit".
   const claimingSeat = sitSeat !== null && rawState?.claims !== undefined && rawState.seats.some((s) => s.seat === sitSeat && s.bot);
   const connectionText =`${socket.connected ? "Connected to the table." : "Connecting to the table..."} ${account ? `Wallet connected${socket.authed ? " and session key proven" : ""}.` : "Watching as a spectator."}`;
-  const barStatus = { me: session.me, lobby: session.lobby, decision: session.decision, keyExpiry: session.keyExpiry ?? null, onRenewKey: askForKey };
+  const barStatus = { me: session.me, lobby: session.lobby, decision: session.decision, keyExpiry: session.keyExpiry ?? null, onRenewKey: askForKey, returnTo: `/table/${tableId}` };
   const upright = portrait && !flat;
   // A seated player on an upright phone can still act, so the account step is a strip over the felt's room, never a card on the felt.
   const stepStrip = upright && mySeat !== null && needsAccountStep;
@@ -685,12 +697,13 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const barChat = chat.phase === "on" ? { open: chatOpen, unread, onToggle: onToggleChat } : null;
 
   return (
-    <>
+    <InviteSeats.Provider value={{ free: freeSeats, myTurn, halted }}>
       <Ticker everyMs={KEY_CLOCK_TICK_MS}>
         {(nowMs) => (
           <TopBar
             {...barStatus}
             tableId={tableId}
+            invite={!noTable}
             state={state}
             seated={mySeat !== null}
             resultShowing={result !== null && state?.hand != null && state.hand.handId === result.handId}
@@ -716,7 +729,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
           />
         )}
       </Ticker>
-      <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`} data-testid="table-main">
+      <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`} data-testid="table-main" tabIndex={-1}>
         <div className={styles.mainHead}>
           {votes !== null && !noTable ? <VoteBar votes={votes} me={username} onCast={onCastVote} /> : null}
           {stepStrip ? (
@@ -828,11 +841,11 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
                 <>
                   <p>Sign in with your wallet to take a seat.</p>
                   {signInButton("Sign in with your wallet")}
-                  <Link href="/login">Sign-in page</Link>
+                  <Link href={`/login?next=${encodeURIComponent(`/table/${tableId}`)}`}>Sign-in page</Link>
                 </>
               ) : !session.me.profile ? (
                 <p data-testid="needs-profile">
-                  Pick a username and country to sit at a table. <Link href="/welcome">Finish setup</Link>
+                  Pick a username and country to sit at a table. <Link href={welcomeUrl}>Finish setup</Link>
                 </p>
               ) : (
                 <>
@@ -845,7 +858,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} watchLog={watchLog} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} watchLog={watchLog} invite={bandInvite} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} data-testid={accountStep === null ? undefined : "action-band"}>
@@ -922,6 +935,6 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         </SitPanel>
       ) : null}
       {rawState && topUp.popup ? <TopUpPanel topUp={topUp} rules={rawState.rules} lobby={session.lobby} onOpenCashier={openCashier} /> : null}
-    </>
+    </InviteSeats.Provider>
   );
 }
