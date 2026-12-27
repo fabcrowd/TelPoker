@@ -37,9 +37,15 @@ contract SliceHandler is Fixture {
     uint256 public claimsPaid;
     uint256 public voidedWithFee;
     uint256 internal relayerStart;
+    address public constant SPONSOR = address(0x5905);
+    uint256 public sponsored;
+    uint256 public renewed;
 
     constructor() {
         _deploy();
+        vm.prank(operator);
+        vault.setSponsor(SPONSOR);
+        vm.deal(SPONSOR, WALLET);
         relayerStart = relayer.balance;
         TableVault.TableConfig memory a = _cfg();
         a.maxSeats = 4;
@@ -64,7 +70,7 @@ contract SliceHandler is Fixture {
             vm.prank(o);
             vault.authorizeSessionKey(vm.addr(keyPk(i)), uint64(block.timestamp + 30 days));
         }
-        total = PLAYERS * WALLET;
+        total = (PLAYERS + 1) * WALLET;
     }
 
     function ledgerAddr() external view returns (HandLedger) {
@@ -95,6 +101,51 @@ contract SliceHandler is Fixture {
         if (o.balance < a) return;
         vm.prank(o);
         try vault.deposit{value: a}() {} catch {}
+    }
+
+    /// @dev The session key stays keyPk(i), so table calls keep working. One call in seven is signed by another
+    ///      account and must be refused.
+    function sponsorDeposit(uint8 w, uint32 amt, uint32 part, bool forged) external {
+        uint256 i = w % PLAYERS;
+        address o = ownerOf(i);
+        uint256 a = bound(amt, 1, 5000);
+        if (SPONSOR.balance < a) return;
+        address key = vm.addr(keyPk(i));
+        uint64 expiry = uint64(block.timestamp + 30 days);
+        uint64 dl = uint64(block.timestamp + 1 hours);
+        uint256 nonce = ++nonceCounter;
+        bool bad = forged && amt % 7 == 0;
+        bytes memory sig = _authSig(OWNER_BASE + i + (bad ? 1 : 0), o, key, expiry, nonce, dl, vault.domainSeparator());
+        uint256 toWallet = bound(part, 0, a); // `a` itself must be refused
+        uint256 before = vault.lobbyBalance(o);
+        uint256 wallet = o.balance;
+        vm.prank(SPONSOR);
+        try vault.sponsorDeposit{value: a}(o, toWallet, key, expiry, nonce, dl, sig) {
+            sponsored++;
+            if (bad || toWallet == a) violation = 9;
+            if (vault.lobbyBalance(o) != before + a - toWallet || o.balance != wallet + toWallet) violation = 12;
+        } catch {
+            rejected++;
+        }
+    }
+
+    function authorizeFor(uint8 w, bool forged) external {
+        uint256 i = w % PLAYERS;
+        address o = ownerOf(i);
+        address key = vm.addr(keyPk(i));
+        uint64 expiry = uint64(block.timestamp + 30 days);
+        uint64 dl = uint64(block.timestamp + 1 hours);
+        uint256 nonce = ++nonceCounter;
+        bytes memory sig =
+            _authSig(forged ? keyPk(i) : OWNER_BASE + i, o, key, expiry, nonce, dl, vault.domainSeparator());
+        vm.prank(relayer);
+        try vault.authorizeSessionKeyFor(o, key, expiry, nonce, dl, sig) {
+            renewed++;
+            if (forged) violation = 10;
+        } catch {
+            rejected++;
+            if (!forged) violation = 11;
+        }
     }
 
     function withdraw(uint8 w, uint32 amt) external {
@@ -460,11 +511,11 @@ contract SliceInvariantTest is StdInvariant, Test {
     uint256 internal constant MIN_RUNS_BEFORE_COVERAGE_CHECK = 100;
 
     function setUp() public {
-        vm.writeFile(CUM, "0,0,0");
+        vm.writeFile(CUM, "0,0,0,0,0");
         h = new SliceHandler();
         ledger = h.ledgerAddr();
         targetContract(address(h));
-        bytes4[] memory sel = new bytes4[](21);
+        bytes4[] memory sel = new bytes4[](23);
         sel[0] = SliceHandler.deposit.selector;
         sel[1] = SliceHandler.withdraw.selector;
         sel[2] = SliceHandler.seat.selector;
@@ -487,6 +538,8 @@ contract SliceInvariantTest is StdInvariant, Test {
         sel[18] = SliceHandler.wait.selector;
         sel[19] = SliceHandler.claimFees.selector;
         sel[20] = SliceHandler.setBlinds.selector;
+        sel[21] = SliceHandler.sponsorDeposit.selector;
+        sel[22] = SliceHandler.authorizeFor.selector;
         targetSelector(FuzzSelector({addr: address(h), selectors: sel}));
     }
 
@@ -530,7 +583,7 @@ contract SliceInvariantTest is StdInvariant, Test {
 
     function invariant_totalTelIsConstant() public view {
         uint256 sum = address(h.vaultAddr()).balance + address(ledger).balance + h.treasuryAddr().balance
-            + address(0x2E1A).balance;
+            + address(0x2E1A).balance + h.SPONSOR().balance;
         for (uint256 i = 0; i < 6; i++) {
             sum += _owner(i).balance;
         }
@@ -603,13 +656,25 @@ contract SliceInvariantTest is StdInvariant, Test {
         uint256 runs = vm.parseUint(parts[0]) + 1;
         uint256 voids = vm.parseUint(parts[1]) + h.voidedWithFee();
         uint256 claims = vm.parseUint(parts[2]) + h.claimsPaid();
-        vm.writeFile(CUM, string.concat(vm.toString(runs), ",", vm.toString(voids), ",", vm.toString(claims)));
+        uint256 sponsored = vm.parseUint(parts[3]) + h.sponsored();
+        uint256 renewed = vm.parseUint(parts[4]) + h.renewed();
+        vm.writeFile(
+            CUM,
+            string.concat(
+                vm.toString(runs), ",", vm.toString(voids), ",", vm.toString(claims), ",",
+                vm.toString(sponsored), ",", vm.toString(renewed)
+            )
+        );
+        emit log_named_uint("cumulative sponsored deposits", sponsored);
+        emit log_named_uint("cumulative signed renewals", renewed);
         emit log_named_uint("cumulative runs", runs);
         emit log_named_uint("cumulative voids after a fee was charged", voids);
         emit log_named_uint("cumulative claims that paid out", claims);
         if (runs >= MIN_RUNS_BEFORE_COVERAGE_CHECK) {
             assertGt(voids, 0, "the fuzzer never reached a fee-refunding void");
             assertGt(claims, 0, "the fuzzer never reached a paying claim");
+            assertGt(sponsored, 0, "the fuzzer never reached a sponsored deposit");
+            assertGt(renewed, 0, "the fuzzer never reached a signed renewal");
         }
     }
 }

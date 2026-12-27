@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity 0.8.30;
 
+import {Vm} from "forge-std/Vm.sol";
 import {Fixture} from "./Fixture.sol";
 import {ComplianceRegistry} from "../src/ComplianceRegistry.sol";
 import {PlayerVault} from "../src/PlayerVault.sol";
+import {SigLib} from "../src/SigLib.sol";
+import {TableVault} from "../src/TableVault.sol";
 
 contract ReentrantWallet {
     PlayerVault internal immutable vault;
@@ -345,5 +348,486 @@ contract PlayerVaultTest is Fixture {
         assertEq(vault.lobbyBalance(address(w)), 50);
         assertEq(address(w).balance, 50);
         assertEq(address(vault).balance, 1050);
+    }
+}
+
+/// @dev Code etched on a signer's address (as delegated code would be): refuses TEL.
+contract RevertingReceiver {
+    receive() external payable {
+        revert();
+    }
+}
+
+/// @dev Burns all the gas of the send.
+contract GasBurner {
+    receive() external payable {
+        while (true) {}
+    }
+}
+
+/// @dev On receiving TEL, calls the vault with the calldata kept as the code of `PAYLOAD` (reading code is cheap
+///      enough for the 30,000 gas of the send; reading storage is not).
+contract Reenterer {
+    address internal constant PAYLOAD = address(0xDA7A);
+    PlayerVault internal immutable vault;
+    bool internal immutable failAfter;
+
+    event Tried(bool ok, bytes4 err);
+
+    constructor(PlayerVault v, bool failAfter_) {
+        vault = v;
+        failAfter = failAfter_;
+    }
+
+    receive() external payable {
+        bytes memory data = PAYLOAD.code;
+        uint256 value = bytes4(data) == PlayerVault.deposit.selector ? msg.value : 0;
+        (bool ok, bytes memory ret) = address(vault).call{value: value}(data);
+        if (failAfter) revert();
+        emit Tried(ok, bytes4(ret));
+    }
+}
+
+/// @dev Fee-free start: a sponsor funds another account's lobby balance, and a session key is set by signature.
+contract SponsorTest is Fixture {
+    address internal sponsor = address(0x5905);
+    uint256 internal constant PK = OWNER_BASE + 1;
+    uint256 internal constant N = 77;
+
+    address internal owner;
+    address internal key;
+    uint64 internal expiry;
+    uint64 internal deadline;
+
+    function setUp() public {
+        _deploy();
+        vm.prank(operator);
+        vault.setSponsor(sponsor);
+        vm.deal(sponsor, 1000);
+        owner = ownerOf(1);
+        key = vm.addr(keyPk(1));
+        expiry = uint64(block.timestamp + 1 days);
+        deadline = uint64(block.timestamp + 1 hours);
+    }
+
+    function _sig() internal view returns (bytes memory) {
+        return _authSig(PK, owner, key, expiry, N, deadline, vault.domainSeparator());
+    }
+
+    function _sponsor(bytes memory sig) internal {
+        vm.prank(sponsor);
+        vault.sponsorDeposit{value: 100}(owner, 0, key, expiry, N, deadline, sig);
+    }
+
+    /// @dev Both functions refuse the call with `err`, and nothing changes.
+    function _bothRefuse(
+        address o,
+        address k,
+        uint64 e,
+        uint256 n,
+        uint64 dl,
+        bytes memory sig,
+        bytes4 err
+    ) internal {
+        bool used = vault.isNonceUsed(o, n);
+        vm.prank(sponsor);
+        vm.expectRevert(err);
+        vault.sponsorDeposit{value: 100}(o, 40, k, e, n, dl, sig);
+        vm.expectRevert(err);
+        vault.authorizeSessionKeyFor(o, k, e, n, dl, sig);
+        _assertUntouched(o);
+        assertEq(vault.isNonceUsed(o, n), used);
+    }
+
+    function _assertUntouched(address o) internal view {
+        (address k, uint64 e) = vault.sessionKeyOf(o);
+        assertEq(k, address(0));
+        assertEq(e, 0);
+        assertEq(vault.lobbyBalance(o), 0);
+        assertEq(address(vault).balance, 0);
+        assertEq(sponsor.balance, 1000);
+    }
+
+    function test_setSponsorOnlyOperator() public {
+        PlayerVault v = new PlayerVault(operator, address(reg));
+        assertEq(v.sponsor(), address(0));
+        vm.expectRevert(PlayerVault.NotOperator.selector);
+        v.setSponsor(address(this));
+        vm.prank(sponsor);
+        vm.expectRevert(PlayerVault.NotOperator.selector);
+        v.setSponsor(sponsor);
+        vm.startPrank(operator);
+        vm.expectEmit(true, false, false, true);
+        emit PlayerVault.SponsorSet(sponsor);
+        v.setSponsor(sponsor);
+        assertEq(v.sponsor(), sponsor);
+        v.setSponsor(address(9));
+        assertEq(v.sponsor(), address(9));
+        v.setSponsor(address(0));
+        assertEq(v.sponsor(), address(0));
+        vm.stopPrank();
+    }
+
+    function test_domainSeparator() public {
+        bytes32 expected = keccak256(
+            abi.encode(
+                DOMAIN_TYPEHASH, keccak256("TelcoinPoker"), keccak256("slice-0"), block.chainid, address(vault)
+            )
+        );
+        assertEq(vault.domainSeparator(), expected);
+        vm.chainId(999);
+        assertTrue(vault.domainSeparator() != expected);
+    }
+
+    function test_sponsorDepositFundsAndAuthorizes() public {
+        bytes memory sig = _sig();
+        vm.expectEmit(true, false, false, true, address(vault));
+        emit PlayerVault.Deposited(owner, 100);
+        vm.expectEmit(true, false, false, true, address(vault));
+        emit PlayerVault.NonceUsed(owner, N);
+        vm.expectEmit(true, true, false, true, address(vault));
+        emit PlayerVault.SessionKeyAuthorized(owner, key, expiry);
+        _sponsor(sig);
+        assertEq(vault.lobbyBalance(owner), 100);
+        assertEq(vault.lobbyBalance(sponsor), 0);
+        assertEq(address(vault).balance, 100);
+        assertTrue(vault.isNonceUsed(owner, N));
+        (address k, uint64 e) = vault.sessionKeyOf(owner);
+        assertEq(k, key);
+        assertEq(e, expiry);
+        (k,) = vault.sessionKeyOf(sponsor);
+        assertEq(k, address(0));
+        assertEq(owner.balance, 0, "the owner never held TEL");
+    }
+
+    function test_authorizeSessionKeyForByAnyRelayer() public {
+        bytes memory sig = _sig();
+        vm.expectEmit(true, false, false, true, address(vault));
+        emit PlayerVault.NonceUsed(owner, N);
+        vm.expectEmit(true, true, false, true, address(vault));
+        emit PlayerVault.SessionKeyAuthorized(owner, key, expiry);
+        vm.prank(address(0xBEEF));
+        vault.authorizeSessionKeyFor(owner, key, expiry, N, deadline, sig);
+        (address k, uint64 e) = vault.sessionKeyOf(owner);
+        assertEq(k, key);
+        assertEq(e, expiry);
+        (k,) = vault.sessionKeyOf(address(0xBEEF));
+        assertEq(k, address(0));
+    }
+
+    function test_sponsorDepositRefusesEveryoneElse() public {
+        bytes memory sig = _sig();
+        address[4] memory who = [owner, operator, relayer, address(ledger)];
+        for (uint256 i = 0; i < who.length; i++) {
+            vm.deal(who[i], 100);
+            vm.prank(who[i]);
+            vm.expectRevert(PlayerVault.NotSponsor.selector);
+            vault.sponsorDeposit{value: 100}(owner, 0, key, expiry, N, deadline, sig);
+        }
+        _assertUntouched(owner);
+    }
+
+    function test_sponsorOff() public {
+        bytes memory sig = _sig();
+        vm.prank(operator);
+        vault.setSponsor(address(0));
+        vm.prank(sponsor);
+        vm.expectRevert(PlayerVault.NotSponsor.selector);
+        vault.sponsorDeposit{value: 100}(owner, 0, key, expiry, N, deadline, sig);
+        _assertUntouched(owner);
+        // the signature still renews a key: it needs no sponsor
+        vault.authorizeSessionKeyFor(owner, key, expiry, N, deadline, sig);
+    }
+
+    function test_onlyTheOwnersSignatureCounts() public {
+        bytes32 d = vault.domainSeparator();
+        bytes4 bad = PlayerVault.BadSigner.selector;
+        // the session key itself, and another account
+        _bothRefuse(owner, key, expiry, N, deadline, _authSig(keyPk(1), owner, key, expiry, N, deadline, d), bad);
+        _bothRefuse(owner, key, expiry, N, deadline, _authSig(OWNER_BASE + 2, owner, key, expiry, N, deadline, d), bad);
+        // signed for another key, expiry, nonce, deadline or owner than submitted
+        bytes memory sig = _sig();
+        _bothRefuse(owner, address(7), expiry, N, deadline, sig, bad);
+        _bothRefuse(owner, key, expiry + 1, N, deadline, sig, bad);
+        _bothRefuse(owner, key, expiry, N + 1, deadline, sig, bad);
+        _bothRefuse(owner, key, expiry, N, deadline + 1, sig, bad);
+        _bothRefuse(ownerOf(2), key, expiry, N, deadline, sig, bad);
+    }
+
+    function test_signatureForAnotherVaultRefused() public {
+        PlayerVault v = new PlayerVault(operator, address(reg));
+        bytes memory sig = _authSig(PK, owner, key, expiry, N, deadline, v.domainSeparator());
+        _bothRefuse(owner, key, expiry, N, deadline, sig, PlayerVault.BadSigner.selector);
+    }
+
+    function test_chainIdIsReadAtCallTime() public {
+        bytes memory old = _sig();
+        vm.chainId(999);
+        _bothRefuse(owner, key, expiry, N, deadline, old, PlayerVault.BadSigner.selector);
+        _sponsor(_sig());
+        assertEq(vault.lobbyBalance(owner), 100);
+    }
+
+    function test_replayRefused() public {
+        bytes memory sig = _sig();
+        _sponsor(sig);
+        vm.prank(sponsor);
+        vm.expectRevert(PlayerVault.NonceAlreadyUsed.selector);
+        vault.sponsorDeposit{value: 100}(owner, 0, key, expiry, N, deadline, sig);
+        vm.prank(owner);
+        vault.revokeSessionKey();
+        vm.expectRevert(PlayerVault.NonceAlreadyUsed.selector);
+        vault.authorizeSessionKeyFor(owner, key, expiry, N, deadline, sig);
+        (address k,) = vault.sessionKeyOf(owner);
+        assertEq(k, address(0), "a revoked key stays revoked");
+        assertEq(vault.lobbyBalance(owner), 100);
+    }
+
+    function test_cancelledNonceRefused() public {
+        bytes memory sig = _sig();
+        vm.prank(owner);
+        vault.cancelNonce(N);
+        _bothRefuse(owner, key, expiry, N, deadline, sig, PlayerVault.NonceAlreadyUsed.selector);
+    }
+
+    function test_noncesAreSharedWithTableCalls() public {
+        uint32 table = _table();
+        _fund(1, 1000);
+        // a table call uses the nonce first
+        uint256 nonce = 500;
+        bytes memory buy = _buyInSig(table, 1, 0, 100, nonce, deadline);
+        vm.prank(relayer);
+        ledger.buyIn(owner, table, 0, 100, nonce, deadline, buy);
+        bytes memory sig = _authSig(PK, owner, key, expiry, nonce, deadline, vault.domainSeparator());
+        vm.expectRevert(PlayerVault.NonceAlreadyUsed.selector);
+        vault.authorizeSessionKeyFor(owner, key, expiry, nonce, deadline, sig);
+        // and the other way round
+        vault.authorizeSessionKeyFor(owner, key, expiry, N, deadline, _sig());
+        bytes memory leave = _leaveSig(table, 1, N, deadline);
+        vm.prank(relayer);
+        vm.expectRevert(PlayerVault.NonceAlreadyUsed.selector);
+        ledger.requestLeave(owner, table, N, deadline, leave);
+    }
+
+    function test_deadline() public {
+        bytes memory sig = _sig();
+        vm.warp(uint256(deadline) + 1);
+        _bothRefuse(owner, key, expiry, N, deadline, sig, PlayerVault.Expired.selector);
+        vm.warp(deadline);
+        _sponsor(sig);
+        assertEq(vault.lobbyBalance(owner), 100);
+    }
+
+    function test_badKeyOrExpiryRefused() public {
+        bytes32 d = vault.domainSeparator();
+        uint64 past = uint64(block.timestamp);
+        bytes memory sig = _authSig(PK, owner, key, past, N, deadline, d);
+        _bothRefuse(owner, key, past, N, deadline, sig, PlayerVault.BadExpiry.selector);
+        sig = _authSig(PK, owner, address(0), expiry, N, deadline, d);
+        _bothRefuse(owner, address(0), expiry, N, deadline, sig, PlayerVault.ZeroAddress.selector);
+    }
+
+    function test_malleableSignatureRefused() public {
+        bytes32 structHash = keccak256(abi.encode(AUTHORIZE_TYPEHASH, owner, key, expiry, N, deadline));
+        (uint8 v, bytes32 r, bytes32 s) =
+            vm.sign(PK, keccak256(abi.encodePacked(hex"1901", vault.domainSeparator(), structHash)));
+        uint256 order = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141;
+        bytes memory flipped = abi.encodePacked(r, bytes32(order - uint256(s)), uint8(v == 27 ? 28 : 27));
+        _bothRefuse(owner, key, expiry, N, deadline, flipped, SigLib.BadSignature.selector);
+    }
+
+    function test_sponsorDepositZeroValueAndUnsetTable() public {
+        bytes memory sig = _sig();
+        vm.prank(sponsor);
+        vm.expectRevert(PlayerVault.ZeroAmount.selector);
+        vault.sponsorDeposit(owner, 0, key, expiry, N, deadline, sig);
+        _assertUntouched(owner);
+
+        PlayerVault v = new PlayerVault(operator, address(reg));
+        vm.prank(operator);
+        v.setSponsor(sponsor);
+        sig = _authSig(PK, owner, key, expiry, N, deadline, v.domainSeparator());
+        vm.prank(sponsor);
+        vm.expectRevert(PlayerVault.TableVaultNotSet.selector);
+        v.sponsorDeposit{value: 100}(owner, 0, key, expiry, N, deadline, sig);
+    }
+
+    /// @dev authorizeSessionKeyFor does what authorizeSessionKey does: pause and flags do not stop a key.
+    function test_pausedVaultRefusesMoneyNotKeys() public {
+        bytes memory sig = _sig();
+        vm.prank(operator);
+        vault.pause();
+        vm.prank(sponsor);
+        vm.expectRevert(PlayerVault.PausedError.selector);
+        vault.sponsorDeposit{value: 100}(owner, 0, key, expiry, N, deadline, sig);
+        _assertUntouched(owner);
+        assertFalse(vault.isNonceUsed(owner, N));
+        vault.authorizeSessionKeyFor(owner, key, expiry, N, deadline, sig);
+        (address k,) = vault.sessionKeyOf(owner);
+        assertEq(k, key);
+    }
+
+    function test_flaggedOwnerRefusedMoneyNotKeys() public {
+        bytes memory sig = _sig();
+        vm.prank(complianceSigner);
+        reg.setFlags(owner, 1);
+        vm.prank(sponsor);
+        vm.expectRevert(PlayerVault.Flagged.selector);
+        vault.sponsorDeposit{value: 100}(owner, 0, key, expiry, N, deadline, sig);
+        _assertUntouched(owner);
+        assertFalse(vault.isNonceUsed(owner, N));
+        vault.authorizeSessionKeyFor(owner, key, expiry, N, deadline, sig);
+        (address k,) = vault.sessionKeyOf(owner);
+        assertEq(k, key);
+    }
+
+    function _split(uint256 toWallet) internal {
+        bytes memory sig = _sig();
+        vm.prank(sponsor);
+        vault.sponsorDeposit{value: 100}(owner, toWallet, key, expiry, N, deadline, sig);
+    }
+
+    function _count(Vm.Log[] memory logs, bytes32 topic) internal pure returns (uint256 n) {
+        for (uint256 i = 0; i < logs.length; i++) {
+            if (logs[i].topics[0] == topic) n++;
+        }
+    }
+
+    function test_splitBetweenLobbyAndWallet() public {
+        bytes memory sig = _sig();
+        vm.expectEmit(true, false, false, true, address(vault));
+        emit PlayerVault.Deposited(owner, 60);
+        vm.expectEmit(true, false, false, true, address(vault));
+        emit PlayerVault.SponsoredToWallet(owner, 40);
+        vm.prank(sponsor);
+        vault.sponsorDeposit{value: 100}(owner, 40, key, expiry, N, deadline, sig);
+        assertEq(vault.lobbyBalance(owner), 60);
+        assertEq(owner.balance, 40);
+        assertEq(address(vault).balance, 60);
+        assertEq(sponsor.balance, 900);
+        (address k,) = vault.sessionKeyOf(owner);
+        assertEq(k, key);
+    }
+
+    function test_zeroToWalletSendsNothing() public {
+        // a receiver that would refuse shows that no call is made
+        vm.etch(owner, address(new RevertingReceiver()).code);
+        vm.recordLogs();
+        _split(0);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        assertEq(_count(logs, PlayerVault.SponsoredToWallet.selector), 0);
+        assertEq(_count(logs, PlayerVault.Deposited.selector), 1);
+        assertEq(vault.lobbyBalance(owner), 100);
+        assertEq(owner.balance, 0);
+    }
+
+    function test_toWalletMustLeaveALobbyPart() public {
+        bytes memory sig = _sig();
+        uint256[3] memory parts = [uint256(100), 101, type(uint256).max];
+        for (uint256 i = 0; i < parts.length; i++) {
+            vm.prank(sponsor);
+            vm.expectRevert(PlayerVault.WalletPartTooLarge.selector);
+            vault.sponsorDeposit{value: 100}(owner, parts[i], key, expiry, N, deadline, sig);
+        }
+        _assertUntouched(owner);
+        assertEq(owner.balance, 0);
+        _split(99);
+        assertEq(vault.lobbyBalance(owner), 1);
+        assertEq(owner.balance, 99);
+    }
+
+    function test_badSignatureMovesNothingToTheWallet() public {
+        bytes memory sig = _authSig(keyPk(1), owner, key, expiry, N, deadline, vault.domainSeparator());
+        vm.prank(sponsor);
+        vm.expectRevert(PlayerVault.BadSigner.selector);
+        vault.sponsorDeposit{value: 100}(owner, 40, key, expiry, N, deadline, sig);
+        _assertUntouched(owner);
+        assertEq(owner.balance, 0);
+    }
+
+    /// @dev The send fails, so the whole value ends in the lobby balance and nothing reverts.
+    function _assertFellBack() internal {
+        vm.recordLogs();
+        _split(40);
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        assertEq(_count(logs, PlayerVault.SponsoredToWallet.selector), 0);
+        assertEq(_count(logs, PlayerVault.Deposited.selector), 2);
+        assertEq(vault.lobbyBalance(owner), 100);
+        assertEq(address(vault).balance, 100);
+        assertEq(owner.balance, 0);
+        assertTrue(vault.isNonceUsed(owner, N));
+        (address k,) = vault.sessionKeyOf(owner);
+        assertEq(k, key);
+    }
+
+    function test_revertingReceiverIsCreditedInTheLobby() public {
+        vm.etch(owner, address(new RevertingReceiver()).code);
+        _assertFellBack();
+    }
+
+    function test_gasBurningReceiverIsCreditedInTheLobby() public {
+        vm.etch(owner, address(new GasBurner()).code);
+        _assertFellBack();
+    }
+
+    function _reenter(bytes memory payload, bool failAfter) internal {
+        vm.etch(address(0xDA7A), payload);
+        vm.etch(owner, address(new Reenterer(vault, failAfter)).code);
+    }
+
+    function test_receiverCannotReenterWithdraw() public {
+        _reenter(abi.encodeCall(PlayerVault.withdraw, (1)), false);
+        vm.expectEmit(false, false, false, true, owner);
+        emit Reenterer.Tried(false, PlayerVault.Reentrancy.selector);
+        _split(40);
+        assertEq(vault.lobbyBalance(owner), 60);
+        assertEq(owner.balance, 40);
+        assertEq(address(vault).balance, 60);
+    }
+
+    function test_receiverReentersDepositWithItsOwnTelOnly() public {
+        _reenter(abi.encodeCall(PlayerVault.deposit, ()), false);
+        vm.expectEmit(false, false, false, true, owner);
+        emit Reenterer.Tried(true, bytes4(0));
+        _split(40);
+        assertEq(vault.lobbyBalance(owner), 100);
+        assertEq(owner.balance, 0);
+        assertEq(address(vault).balance, 100);
+    }
+
+    function test_depositInAFailedSendIsUndoneAndCreditedOnce() public {
+        _reenter(abi.encodeCall(PlayerVault.deposit, ()), true);
+        _assertFellBack();
+    }
+
+    function test_receiverCannotReplayTheSignature() public {
+        _reenter(
+            abi.encodeCall(PlayerVault.authorizeSessionKeyFor, (owner, key, expiry, N, deadline, _sig())), false
+        );
+        vm.expectEmit(false, false, false, true, owner);
+        emit Reenterer.Tried(false, PlayerVault.NonceAlreadyUsed.selector);
+        _split(40);
+        assertEq(vault.lobbyBalance(owner), 60);
+        assertEq(owner.balance, 40);
+    }
+
+    function test_ownerWithdrawsSponsoredDepositInFull() public {
+        _sponsor(_sig());
+        vm.prank(sponsor);
+        vm.expectRevert(PlayerVault.InsufficientBalance.selector);
+        vault.withdraw(100);
+        vm.startPrank(sponsor);
+        vm.expectRevert(PlayerVault.NotTableVault.selector);
+        vault.debitToTable(owner, 1);
+        vm.stopPrank();
+        vm.prank(operator);
+        vault.pause();
+        vm.prank(complianceSigner);
+        reg.setFlags(owner, 1);
+        vm.prank(owner);
+        vault.withdraw(100);
+        assertEq(owner.balance, 100);
+        assertEq(vault.lobbyBalance(owner), 0);
+        assertEq(address(vault).balance, 0);
     }
 }

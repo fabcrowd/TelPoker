@@ -1067,3 +1067,16 @@ The owner answered: build all of the proposal in order; accept one emphasized ho
 
 ## Phase 6: audit and launch
 - [ ] External audit, bug bounty, licence, mainnet behind caps **Roadmap, phase 6: needs a licence and legal sign-off.**
+
+## Fee-free start (2026-12-26, branch `fee-free-start`)
+
+Owner: "most people joining won't have gas" and "this should all be automated". Goal: a new player signs in, signs one message, and has chips and a session key without their wallet sending a transaction.
+
+Decision: a new `PlayerVault` lets one sponsor address (the test-TEL claim's key) fund another account's lobby balance, and takes a session key by the owner's EIP-712 signature. The claim is split: most goes to the lobby balance, a small part to the wallet, so that a player can always withdraw by their own transaction. `HandLedger` points to its vault for good, so both are deployed again (revision 4); the old deployment stays open for withdrawals.
+
+- [x] 1. Contracts: `PlayerVault.sol` and its tests. Gate result (2026-12-26): `forge test` 217 passed, 0 failed; runtime sizes 4,499 (`PlayerVault`) and 24,546 (`HandLedger`) of 24,576 bytes.
+- [ ] 2. Shared and server: ABIs, the message, the claim that funds and authorizes in one transaction. Gate: server and shared suites exit 0.
+- [ ] 3. Web: one press after sign-in; the wallet's own deposit stays as the second way. Gate: web suite and the new-player run on the fork `PASS`.
+- [ ] 4. Deployment tools: revision 4. Gate: `npm run launch:rehearse:fork` `PASS`.
+- [ ] 5. Two cold reviews (money and keys). Gate: no open correctness finding.
+- [ ] 6. Real deployment on Adiri, with the old balances still withdrawable. Gate: `launch:status` clean, new-player run on the live site.

@@ -18,6 +18,8 @@ abstract contract Fixture is Test {
         keccak256("Action(uint32 table,uint64 handId,uint32 seq,uint8 action,uint128 amount,uint64 deadline)");
     bytes32 internal constant SEED_TYPEHASH =
         keccak256("Seed(uint32 table,uint64 handId,uint8 seat,bytes32 playerSeed)");
+    bytes32 internal constant AUTHORIZE_TYPEHASH =
+        keccak256("AuthorizeSessionKey(address owner,address key,uint64 expiry,uint256 nonce,uint64 deadline)");
 
     uint256 internal constant OWNER_BASE = 0x1000;
     uint256 internal constant KEY_BASE = 0x2000;
@@ -109,6 +111,19 @@ abstract contract Fixture is Test {
     ) internal pure returns (bytes memory) {
         bytes32 sh = keccak256(abi.encode(RELAYED_TYPEHASH, player, sel, keccak256(args), nonce, deadline));
         return _signDigest(pk, domain, sh);
+    }
+
+    /// @dev PlayerVault's AuthorizeSessionKey message, signed with `pk` under `domain`.
+    function _authSig(
+        uint256 pk,
+        address owner,
+        address key,
+        uint64 expiry,
+        uint256 nonce,
+        uint64 deadline,
+        bytes32 domain
+    ) internal pure returns (bytes memory) {
+        return _signDigest(pk, domain, keccak256(abi.encode(AUTHORIZE_TYPEHASH, owner, key, expiry, nonce, deadline)));
     }
 
     function _buyInSig(uint32 table, uint256 i, uint8 seat, uint128 amount, uint256 nonce, uint64 dl)
