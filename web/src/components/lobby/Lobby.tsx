@@ -9,6 +9,9 @@ import { filterTables, heldSeatNeedsChips, mySeat, quickSeat, summary, type Lobb
 import { usePolled } from "../../lib/lobby/usePolled";
 import { reach } from "../../lib/table/funds";
 import { unitName } from "../../lib/unit";
+import { closedToNew, lobbyListed } from "../../lib/events/model";
+import { NextGames } from "../events/LobbyEvents";
+import { useServerNow } from "../events/useServerNow";
 import { HelpLinks } from "../faq/HelpLinks";
 import { GetStarted } from "../onboarding/GetStarted";
 import { onboardingNetwork, OnboardingScope } from "../onboarding/OnboardingScope";
@@ -59,23 +62,26 @@ export function Lobby({ initialTables, me, chainId, titleLevel = 1 }: LobbyProps
 
   const [moneyRound, setMoneyRound] = useState(0);
   const rereadMoney = (): void => setMoneyRound((n) => n + 1);
-  const all = tables ?? [];
+  const now = useServerNow((tables ?? []).some((t) => t.event != null));
+  const username = me?.profile?.username ?? null;
+  const all = (tables ?? []).filter((t) => lobbyListed(t, now, username));
+  // A table that takes no new players is no place to send one.
+  const joinable = (list: LobbyTableView[]): LobbyTableView[] => list.filter((t) => !closedToNew(t.event, now) || mySeat(t, username) !== null);
   // A lobby balance outlives the list, so the cashier keeps leading to a table that was really there.
   const lastListed = useRef(FALLBACK_TABLE);
   lastListed.current = all[0]?.id ?? lastListed.current;
   const canFilter = all.length > 1;
-  const username = me?.profile?.username ?? null;
   const visible = canFilter ? filterTables(all, filter, username) : all;
   const selected = visible.find((t) => t.id === selectedId) ?? visible[0] ?? null;
   const owner = me?.address ?? null;
   const money = useMoney(owner, all.length > 0, moneyRound);
   const reachWei = money.balances === null ? null : reach(money.balances);
-  const quick = quickSeat(visible, username, reachWei);
-  const affordable = quickSeat(all, username, reachWei);
+  const quick = quickSeat(joinable(visible), username, reachWei);
+  const affordable = quickSeat(joinable(all), username, reachWei);
   // There is a seat, but none this player can pay for: the steps say where chips come from. They exist on Adiri only, and not for a seated player.
   const seated = all.some((t) => mySeat(t, username) !== null);
   // A held seat is passed over by quickSeat, so it is asked about on its own.
-  const noSeatInReach = affordable === null && quickSeat(all, username) !== null;
+  const noSeatInReach = affordable === null && quickSeat(joinable(all), username) !== null;
   const needsChips = !seated && chainId === ADIRI_CHAIN_ID && (noSeatInReach || heldSeatNeedsChips(all, username, reachWei));
 
   return (
@@ -112,6 +118,7 @@ export function Lobby({ initialTables, me, chainId, titleLevel = 1 }: LobbyProps
           <div className={styles.main} id="tables">
             {/* The steps come first: a newcomer needs them before any way to sort the list. */}
             <GetStarted chainId={chainId} me={me} tables={all} pickHref={affordable === null ? "#table-list" : `/table/${affordable.id}`} signInHere />
+            <NextGames tables={all} nowMs={now} />
             {canFilter ? <Filters filter={filter} onChange={setFilter} /> : null}
             {tables === null ? (
               <section className={`${styles.panel} ${styles.message}`} data-testid="lobby-unknown">
@@ -135,7 +142,7 @@ export function Lobby({ initialTables, me, chainId, titleLevel = 1 }: LobbyProps
               </section>
             ) : (
               <div id="table-list">
-                <TableList tables={visible} listed={all} selected={selected} picked={selected !== null && selected.id === selectedId} onSelect={setSelectedId} username={username} quickId={quick?.id ?? null} />
+                <TableList tables={visible} listed={all} selected={selected} picked={selected !== null && selected.id === selectedId} onSelect={setSelectedId} username={username} quickId={quick?.id ?? null} nowMs={now} />
               </div>
             )}
           </div>

@@ -361,6 +361,12 @@ Settings: master volume, a switch per group (cards and chips, alerts, chain), an
 - A live line of recent transactions links to Telscan. It shows real transactions only. If there are none it reads "No hands yet today".
 - Stakes are whole TEL amounts and always show the token: "50 / 100 TEL".
 
+**Scheduled tables and tournaments** (PLAN §3.18, built 2026-12-26). Every countdown runs by the server's time (the date of a response), so a phone's wrong clock changes nothing, and it is right again when a background page returns. A countdown is never a live region; "Table 3 is open" is one.
+- Lobby: a tile with a game ahead shows its name and "Opens in 42:10", or "Opens Sat 8:00 PM" in the reader's zone when more than a day off. No Sit while the table takes no new players ("No new players"). Above the list, only when a game is ahead, a slim strip names up to three games with "See table", then "and N more". Tournament tables are listed only while an event is ahead or running there, marked "Tournament".
+- Closed table, without a seat: a calm card over the room with the name, the countdown, the day and time, the sign-in when signed out, and what is played (for a tournament five short rules). It gives way to the seats by itself. If the server still says "not yet", the card reads "Opening now..." for a few seconds and no notice is shown.
+- With a seat, and in a tournament's seating and running time: one slim strip above the room, never over the table. Seating: "Seats are open. Starts in 09:40. 3 of 6 seated, 3 needed". Running: level, next blinds and time to them, players left, "You finished 3rd". Over: the winner and places. Called off: why, and that every buy-in is back in the lobby balance.
+- Tournament buy-in: the start stack, no slider, and beside the button "If you leave, you take the chips you still have and you are out." No top-up, vote or host's button. The page never says that the contract runs the tournament.
+
 **Tournaments and Sit and Go** (PLAN phase 2b). A list with start time or "Late registration, [N] min left", buy-in plus fee, entrants, prize pool. The detail panel shows the payout table, fixed at registration, the blind levels, which run from block time, and the note "Payouts are computed by the contract from the order players bust." Registration is one transaction.
 
 ## 9. Money
