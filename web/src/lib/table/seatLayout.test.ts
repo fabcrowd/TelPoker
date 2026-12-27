@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   betBox, boardBox, bubbleBox, bubbleChars, bubblePlace, bubblesUnder, seatSlots, bubbleOverRevealed, chatDockBox, boxesIntersect, COMPACT_LOG_H, compactLogBox, compactLogRowsHeight, deckBox, fitStage, heroCardsBox, heroNoteBox, insideStage, LAYOUTS, MAX_STAGE_SCALE, MIN_TEXT_FIT, opponentCards,
-  isLowPort, LOW_PORT, LOW_PORT_MAX_W, standing, widePort, portraitStage, portraitBand, potBox, potChipsBox, potSplitBox, remainingPotsBox, resultRowPlan, revealedCards, seatPlateBox, tagBox, tagPlace, textFit, WIN_LIFT, type Box, type Layout, type LayoutName,
+  isLowPort, LOW_PORT, LOW_PORT_MAX_W, standing, widePort, portraitStage, portraitBand, potBox, potChipsBox, potSplitBox, remainingPotsBox, resultRowPlan, revealedCards, seatPlateBox, tagAnchor, tagBox, tagPlace, textFit, WIN_LIFT, type Box, type Layout, type LayoutName,
 } from "./layout";
 
 const NAMES: LayoutName[] = ["land", "port", "short"];
@@ -174,6 +174,23 @@ describe("speech bubbles", () => {
             if (j !== k) expect(boxesIntersect(box, seatPlateBox(L, seat, j === 0, fit)), `${where} over seat ${j}`).toBe(false);
           });
         });
+      }
+    }
+  });
+
+  // The bottom seat's tag stands beside its plate on a phone, where the bubble looks for room first.
+  it("leave the bottom seat's own tag free on a phone, watching and seated", () => {
+    for (const L of [LAYOUTS.port, LOW_PORT, widePort(LOW_PORT_MAX_W), LAYOUTS.short]) {
+      const name: LayoutName = L === LAYOUTS.short ? "short" : "port";
+      for (const fit of FITS[name]) {
+        for (const isHero of [true, false]) {
+          const cs = isLowPort(L) ? "s" : "m";
+          const stage = standing(L, cs, isHero);
+          const at = stage.seats[0]!;
+          const bubble = bubbleBox(stage, at, side(stage, 0), isHero, fit, stage.seats, undefined, undefined, cs);
+          const tag = tagBox(stage, at, side(stage, 0), isHero, { fit, cs, kind: "result" });
+          expect(boxesIntersect(bubble, tag), `${stage.w}x${stage.h} fit ${fit} ${isHero ? "seated" : "watching"} ${JSON.stringify(bubble)} over ${JSON.stringify(tag)}`).toBe(false);
+        }
       }
     }
   });
@@ -385,6 +402,14 @@ describe("where a tag hangs", () => {
     expect(tagPlace(LAYOUTS.land, [720, 640], "c", true)).toBe("beside");
     expect(tagPlace(LAYOUTS.land, [720, 640], "c", false)).toBe("above");
     expect(tagPlace(LAYOUTS.land, [158, 446], "l", false)).toBe("below");
+  });
+
+  it("leaves a tag beside its plate where it is when the seat shows its cards: an anchor would draw it over the plate", () => {
+    for (const L of [LAYOUTS.port, LOW_PORT, LAYOUTS.short]) {
+      const at = L.seats[0]!;
+      expect(["left", "beside"]).toContain(tagPlace(L, at, side(L, 0), false));
+      expect(tagAnchor(L, at, side(L, 0), "s", 1, true)).toEqual({ edge: null, inset: 0, lift: 0 });
+    }
   });
 });
 

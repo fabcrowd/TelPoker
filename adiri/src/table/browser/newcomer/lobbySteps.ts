@@ -12,7 +12,7 @@ import { PHONE_CONTEXT } from "../phone.js";
 import { openPage, type Ctx } from "./context.js";
 import { loadLaunchConfig } from "../../../launch/config.js";
 import { LAUNCH_CONFIG_FILE } from "../../../launch/paths.js";
-import { cashTables, CLAIM_BUTTON, claimOutcome, claimProblems, DIRECT_BUTTON, directClaimProblems, lineupProblems, LOBBY_ROWS, lobbyRowProblems, ROW_TAGS, shown, walletAddProblems } from "./expect.js";
+import { cashTables, CLAIM_BUTTON, claimOutcome, claimProblems, DIRECT_BUTTON, directClaimProblems, exactShown, lineupProblems, LOBBY_ROWS, lobbyRowProblems, ROW_TAGS, shown, walletAddProblems } from "./expect.js";
 
 const STEP_MS = 90_000;
 const METAMASK_DOWNLOAD = "https://metamask.io/download/";
@@ -38,6 +38,46 @@ async function waitText(page: Page, id: string, wanted: string): Promise<void> {
   await waitUntil(`step ${id} to say "${wanted}"`, STEP_MS, async () => ((await textOf(page, id)).includes(wanted) ? true : undefined)).catch(async (error: unknown) => {
     throw new Error(`${error instanceof Error ? error.message : String(error)}; it says "${await textOf(page, id)}"`);
   });
+}
+
+/** After sign-in the steps are gone by design: the header has the account and no steps card is left. */
+export async function waitSignedIn(page: Page): Promise<void> {
+  await waitUntil("the header to show the account and the steps to be gone", STEP_MS, async () =>
+    (await page.getByTestId("header-account").isVisible()) && (await page.getByTestId("get-started").count()) === 0 ? true : undefined,
+  );
+}
+
+/** A signed-in player's claim stands in one row above the list. */
+const chipsRow = (page: Page): Locator => page.getByTestId("get-chips-row");
+const rowText = async (page: Page): Promise<string> => ((await chipsRow(page).count()) > 0 ? ((await chipsRow(page).textContent()) ?? "") : "");
+
+/** One exact figure of the lobby's money panel. */
+async function waitBalance(page: Page, name: "wallet" | "lobby", wei: bigint): Promise<void> {
+  const figure = page.getByTestId(`money-${name}`).locator("dd");
+  const read = async (): Promise<string> => ((await figure.count()) > 0 ? ((await figure.getAttribute("title")) ?? "no figure") : "no panel");
+  await waitUntil(`the ${name} balance to read "${exactShown(wei)}"`, STEP_MS, async () => ((await read()) === exactShown(wei) ? true : undefined)).catch(async (error: unknown) => {
+    throw new Error(`${error instanceof Error ? error.message : String(error)}; it reads "${await read()}"`);
+  });
+}
+
+/** After a claim pressed in this visit the row stays, and leads to a table once the chips are enough for one. */
+async function waitClaimDone(page: Page): Promise<void> {
+  await chipsRow(page).getByRole("link", { name: "Pick a table" }).waitFor({ state: "visible", timeout: STEP_MS });
+}
+
+/** A reload forgets the visit: the chips are still there, the server still names the same claim, and no second one is offered. */
+async function claimStaysAfterReload(ctx: Ctx, hash: Hex, lobbyWei: bigint, walletWei: bigint): Promise<void> {
+  const { page } = ctx.newcomer;
+  // The row shows nothing until the page knows the claim, so its absence counts only after that answer.
+  const known = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/faucet", { timeout: STEP_MS });
+  await page.reload();
+  await known;
+  await waitBalance(page, "lobby", lobbyWei);
+  await waitBalance(page, "wallet", walletWei);
+  await chipsRow(page).waitFor({ state: "detached", timeout: STEP_MS });
+  if ((await page.getByRole("button", { name: CLAIM_BUTTON }).count()) !== 0) throw new Error("the claim button is back after a reload");
+  const again = await claimTx(ctx);
+  if (again !== hash) throw new Error(`after a reload the faucet names the claim ${again}, not ${hash}`);
 }
 
 /** Step 1: a page without a wallet, on a desktop and on a phone. */
@@ -105,9 +145,9 @@ export async function signIn(ctx: Ctx): Promise<void> {
   await page.getByTestId("welcome-submit").click();
   await page.waitForURL((url) => url.pathname !== "/welcome", { timeout: STEP_MS });
   await page.goto(`${ctx.site}/`);
-  await waitStep(page, "signIn", "done");
+  await waitSignedIn(page);
   await ctx.shot("04-signed-in", page);
-  ctx.ok("3. signed in through the page; the sign-in step is done");
+  ctx.ok("3. signed in through the page; the header shows the account and the steps are gone");
 }
 
 interface ClaimAnswer {
@@ -163,11 +203,11 @@ async function secondClaim(ctx: Ctx, faucet: Address): Promise<void> {
 /** Waits for the step's answer to the Claim button: the transfer, or on a running site the refusal for the day's cap. */
 async function claimAnswer(ctx: Ctx, amount: string): Promise<"sent" | "cap"> {
   const { page } = ctx.newcomer;
-  return waitUntil(`step tel to say "Sent ${amount} chips"`, STEP_MS, async () => {
-    const outcome = claimOutcome(ctx.mode, await textOf(page, "tel"), amount);
+  return waitUntil(`the chips row to say "Sent ${amount} chips"`, STEP_MS, async () => {
+    const outcome = claimOutcome(ctx.mode, await rowText(page), amount);
     return outcome === "other" ? undefined : outcome;
   }).catch(async (error: unknown) => {
-    throw new Error(`${error instanceof Error ? error.message : String(error)}; it says "${await textOf(page, "tel")}"`);
+    throw new Error(`${error instanceof Error ? error.message : String(error)}; it says "${await rowText(page)}"`);
   });
 }
 
@@ -176,8 +216,9 @@ async function fundFromTestWallet(ctx: Ctx, amount: string): Promise<void> {
   const { page, address } = ctx.newcomer;
   const operator = await makeActor("operator", loadTestKey(), ctx.mode);
   await send(operator, ctx.log, { kind: "fund", to: address, abi: [], functionName: "", args: [], gas: GAS.transfer, value: ctx.claimWei });
-  await waitText(page, "tel", `Your wallet holds ${amount} chips`);
-  await waitStep(page, "tel", "done");
+  await waitBalance(page, "wallet", ctx.claimWei);
+  // With enough for a table and nothing claimed in this visit, the row is gone.
+  await chipsRow(page).waitFor({ state: "detached", timeout: STEP_MS });
   await ctx.shot("06-test-tel-from-test-wallet", page);
 }
 
@@ -190,7 +231,7 @@ async function fundAfterRefusal(ctx: Ctx, amount: string): Promise<void> {
   if (balance !== 0n) throw new Error(`the claim was refused, yet the newcomer holds ${balance} wei`);
   await fundFromTestWallet(ctx, amount);
   ctx.notChecked.push("step 4: the claim transfer, the second claim and the claim after a reload (the day's claims of this network are used up)");
-  ctx.ok(`4. claim: refused for the day's cap of this network (429 RATE_LIMITED, nothing sent); the newcomer got the same ${ctx.claimWei} wei (${amount} chips) from the test wallet instead and the step is done; the claim transfer itself was not checked in this run`);
+  ctx.ok(`4. claim: refused for the day's cap of this network (429 RATE_LIMITED, nothing sent); the newcomer got the same ${ctx.claimWei} wei (${amount} chips) from the test wallet instead and the wallet balance shows it; the claim transfer itself was not checked in this run`);
 }
 
 /** A claim that was made: `direct` is there when it was the one-signature way, which pays into the lobby balance. */
@@ -232,6 +273,7 @@ async function checkDirectClaimOnChain(ctx: Ctx, hash: Hex, walletPart: bigint):
 
 /** Step 4 where the site offers it: one message to sign, and the chips are in the lobby balance. */
 async function claimIntoLobby(ctx: Ctx, button: Locator, amount: string): Promise<Claimed | null> {
+  // `button` is the chips row's.
   const { page } = ctx.newcomer;
   const walletPart = await toWalletWei(ctx);
   await ctx.shot("05-test-tel-before-claim", page);
@@ -242,14 +284,11 @@ async function claimIntoLobby(ctx: Ctx, button: Locator, amount: string): Promis
   }
   const hash = await claimTx(ctx);
   const { faucet, lobbyWei } = await checkDirectClaimOnChain(ctx, hash, walletPart);
-  await waitStep(page, "tel", "done");
+  await waitClaimDone(page);
   await ctx.shot("06-test-tel-claimed", page);
   await secondClaim(ctx, faucet);
-  await page.reload();
-  await waitText(page, "tel", `already claimed its ${amount} chips`);
-  await waitStep(page, "tel", "done");
-  if ((await step(page, "tel").getByRole("button", { name: CLAIM_BUTTON }).count()) !== 0) throw new Error("the claim button is back after a reload");
-  ctx.ok(`4. claim: one signature, no transaction of the newcomer: ${ctx.claimWei} wei (${amount} chips) left the faucet (plus its gas), ${lobbyWei} wei into the lobby balance and ${walletPart} wei to the wallet; a second claim answered 409 FAUCET_CLAIMED and moved nothing; a reload still shows the claim`);
+  await claimStaysAfterReload(ctx, hash, lobbyWei, walletPart);
+  ctx.ok(`4. claim: one signature, no transaction of the newcomer: ${ctx.claimWei} wei (${amount} chips) left the faucet (plus its gas), ${lobbyWei} wei into the lobby balance and ${walletPart} wei to the wallet; a second claim answered 409 FAUCET_CLAIMED and moved nothing; after a reload the chips are there, the faucet names the same claim and no second one is offered`);
   return { faucet, hash, direct: { lobbyWei } };
 }
 
@@ -257,16 +296,18 @@ async function claimIntoLobby(ctx: Ctx, button: Locator, amount: string): Promis
 export async function claim(ctx: Ctx): Promise<Claimed | null> {
   const { page } = ctx.newcomer;
   const amount = shown(ctx.claimWei);
-  await waitText(page, "tel", `Your wallet holds ${shown(0n)} chip`);
+  await waitBalance(page, "wallet", 0n);
+  await waitBalance(page, "lobby", 0n);
+  await chipsRow(page).waitFor({ state: "visible", timeout: STEP_MS });
   if (!ctx.makeClaim) {
     await fundFromTestWallet(ctx, amount);
     ctx.notChecked.push("step 4: the claim (not made: a hosted walk does not spend the site's claims; pass --claim to make it)");
-    ctx.ok(`4. no claim made: the newcomer was funded from the test wallet with ${ctx.claimWei} wei (${amount} chips) and the step is done; pass --claim to make the site's claim`);
+    ctx.ok(`4. no claim made: the newcomer was funded from the test wallet with ${ctx.claimWei} wei (${amount} chips) and the wallet balance shows it; pass --claim to make the site's claim`);
     return null;
   }
-  const button = step(page, "tel").getByRole("button", { name: CLAIM_BUTTON });
-  // A server that knows the network's cap is reached offers no button and says so in the step.
-  if ((await waitUntil("the claim button or the day's cap", STEP_MS, async () => ((await button.count()) > 0 ? "button" : claimOutcome(ctx.mode, await textOf(page, "tel"), amount) === "cap" ? "cap" : undefined))) === "cap") {
+  const button = chipsRow(page).getByRole("button", { name: CLAIM_BUTTON });
+  // A server that knows the network's cap is reached offers no button and says so in the row.
+  if ((await waitUntil("the claim button or the day's cap", STEP_MS, async () => ((await button.count()) > 0 ? "button" : claimOutcome(ctx.mode, await rowText(page), amount) === "cap" ? "cap" : undefined))) === "cap") {
     await fundAfterRefusal(ctx, amount);
     return null;
   }
@@ -281,15 +322,12 @@ export async function claim(ctx: Ctx): Promise<Claimed | null> {
   }
   const hash = await claimTx(ctx);
   const faucet = await checkClaimOnChain(ctx, hash);
-  await waitText(page, "tel", `Your wallet holds ${amount} chips`);
-  await waitStep(page, "tel", "done");
+  await waitBalance(page, "wallet", ctx.claimWei);
+  await waitClaimDone(page);
   await ctx.shot("06-test-tel-claimed", page);
   await secondClaim(ctx, faucet);
-  await page.reload();
-  await waitText(page, "tel", `already claimed its ${amount} chips`);
-  await waitStep(page, "tel", "done");
-  if ((await button.count()) !== 0) throw new Error("the claim button is back after a reload");
-  ctx.ok(`4. claim: ${ctx.claimWei} wei (${amount} chips) left the faucet (plus its gas) and arrived; the step is done; a second claim answered 409 FAUCET_CLAIMED and moved nothing; a reload still shows the claim`);
+  await claimStaysAfterReload(ctx, hash, 0n, ctx.claimWei);
+  ctx.ok(`4. claim: ${ctx.claimWei} wei (${amount} chips) left the faucet (plus its gas) and arrived; the row offers a table; a second claim answered 409 FAUCET_CLAIMED and moved nothing; after a reload the chips are there, the faucet names the same claim and no second one is offered`);
   return { faucet, hash };
 }
 

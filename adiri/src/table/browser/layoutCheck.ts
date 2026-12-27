@@ -69,14 +69,16 @@ export interface PhoneReading {
   band: { id: string; rect: Rect }[];
   /** The table page's own boxes. The shell clips what sticks out of it, so a stretched column never makes the page scroll. */
   containers: { id: string; rect: Rect }[];
-  /** The drawer covers the table as a sheet: nobody sees the layout under it, so the page is not judged. */
+  /** The drawer covers the table as a sheet: nobody sees the layout under it, so only the sheet's parts and the vote notice are judged. */
   sheetOpen?: boolean;
 }
 
 /** The top bar's elements measured by their own box. The key chip, the lobby balance and the hand number are collected apart. */
 export const TOP_CONTROL_IDS = ["back-link", "table-meta-head", "header-account", "header-sign-in", "mute-toggle", "how-it-works", "testnet-banner", "connection-state", "toggle-drawer", "open-chat", "open-settings", "leave-table"] as const;
 /** The head of the side drawer; a closed drawer has no size, so these count only while it is open. */
-export const DRAWER_CONTROL_IDS = ["drawer-tab-cashier", "drawer-tab-chat", "drawer-tab-receipt", "drawer-tab-votes", "drawer-tab-settings", "drawer-tab-help", "drawer-close"] as const;
+export const DRAWER_CONTROL_IDS = ["drawer-tab-cashier", "drawer-tab-receipt", "drawer-tab-votes", "drawer-tab-settings", "drawer-tab-help", "drawer-chat", "drawer-menu", "drawer-close"] as const;
+/** What stands over or beside an open sheet, and so is judged while the table under it is not. */
+const OVER_SHEET_GROUPS = ["drawer-control", "drawer-strip", "vote-notice"];
 
 // Plain JavaScript run in the page, as a string like the snapshot, so no bundler helper is injected into it.
 const COLLECT_JS = `(() => {
@@ -112,7 +114,17 @@ const COLLECT_JS = `(() => {
   // The hand number itself is for screen readers (1 px); the line that shows it, cut with an ellipsis by design, is what takes room.
   const handNo = q('hand-number');
   if (handNo) add(handNo.closest('[data-testid="table-meta-tail"]'), 'hand-number', ['top-control']);
-  for (const id of ${JSON.stringify(DRAWER_CONTROL_IDS)}) { const e = q(id); if (e) add(e, id, ['drawer-control']); }
+  for (const id of ${JSON.stringify(DRAWER_CONTROL_IDS)}) {
+    const e = q(id);
+    if (!e) continue;
+    // The tabs scroll where they do not all fit: only what of a tab is inside its row can lie on anything.
+    const row = e.closest('[role="tablist"]');
+    if (!row) { add(e, id, ['drawer-control']); continue; }
+    const r = rectOf(e);
+    const b = rectOf(row);
+    const x = Math.max(r.x, b.x);
+    add(e, id, ['drawer-control'], { rect: { x, y: r.y, w: Math.max(0, Math.min(r.x + r.w, b.x + b.w) - x), h: r.h } });
+  }
 
   for (let n = 0; n < 9; n++) {
     const plate = q('seat-' + n + '-plate');
@@ -151,6 +163,8 @@ const COLLECT_JS = `(() => {
   }
 
   const one = (id, groups, name) => { const e = q(id); if (e) add(e, name || id, groups); };
+  one('drawer-strip', ['drawer-strip']);
+  one('vote-bar', ['vote-notice']);
   one('pot', ['pot']);
   // The chip pile hangs left of the pot total and has no test id of its own.
   const potEl = q('pot');
@@ -197,11 +211,15 @@ const COLLECT_JS = `(() => {
     const hitOf = (e) => {
       const r = rectOf(e);
       const a = getComputedStyle(e, '::after');
-      if (a.content === 'none' || a.content === 'normal' || a.position !== 'absolute' || a.pointerEvents === 'none' || getComputedStyle(e).position === 'static') return r;
+      if (a.content === 'none' || a.content === 'normal' || a.position !== 'absolute' || a.pointerEvents === 'none') return r;
+      // A static button's ::after hangs from the nearest positioned ancestor (the empty seat's whole tile is its button).
+      const base = getComputedStyle(e).position === 'static' ? e.offsetParent : e;
+      if (!base || getComputedStyle(base).position === 'static') return r;
+      const b = rectOf(base);
       const w = parseFloat(a.width);
       const h = parseFloat(a.height);
-      let x = e.clientLeft + parseFloat(a.left);
-      let y = e.clientTop + parseFloat(a.top);
+      let x = base.clientLeft + parseFloat(a.left);
+      let y = base.clientTop + parseFloat(a.top);
       if (![w, h, x, y].every(Number.isFinite)) return r;
       const shift = (v, size) => (v === undefined ? 0 : v.endsWith('%') ? (parseFloat(v) / 100) * size : parseFloat(v) || 0);
       const t = a.translate && a.translate !== 'none' ? a.translate.split(' ') : [];
@@ -209,9 +227,9 @@ const COLLECT_JS = `(() => {
       y += shift(t[1], h);
       if (a.transform && a.transform !== 'none') { const m = new DOMMatrixReadOnly(a.transform); x += m.e; y += m.f; }
       const s = scaleOf(e);
-      const left = Math.min(r.x, r.x + x * s);
-      const top = Math.min(r.y, r.y + y * s);
-      return { x: left, y: top, w: Math.max(r.x + r.w, r.x + (x + w) * s) - left, h: Math.max(r.y + r.h, r.y + (y + h) * s) - top };
+      const left = Math.min(r.x, b.x + x * s);
+      const top = Math.min(r.y, b.y + y * s);
+      return { x: left, y: top, w: Math.max(r.x + r.w, b.x + (x + w) * s) - left, h: Math.max(r.y + r.h, b.y + (y + h) * s) - top };
     };
     const bandEl = q('action-band');
     const controls = [...document.querySelectorAll('button, [role="button"], a.tp-btn, a.tp-iconbtn, .tp-slider')]
@@ -319,17 +337,20 @@ export async function readLayout(page: Page): Promise<PageReading> {
   return (await page.evaluate(COLLECT_JS)) as PageReading;
 }
 
+/** Pure: under an open sheet only what is over or beside it is left to judge; the stage is covered. */
+const seen = (reading: PageReading): PageReading =>
+  reading.phone?.sheetOpen !== true ? reading : { ...reading, stage: null, phone: null, items: reading.items.filter((i) => i.groups.some((g) => OVER_SHEET_GROUPS.includes(g))) };
+
 /** Reads the layout of one page and returns its problems; a page that cannot be read (closing, navigating) has none. `onMeasured` tells that the table was really there to judge. */
 export async function checkLayout(page: Page, moment: string, prefix: string, onMeasured?: () => void): Promise<LayoutProblem[]> {
   try {
-    const reading = (await page.evaluate(COLLECT_JS)) as PageReading;
-    if (reading.phone?.sheetOpen === true) return [];
+    const reading = seen((await page.evaluate(COLLECT_JS)) as PageReading);
     if (reading.stage !== null) onMeasured?.();
     const found = problemsOfReading(reading, moment, prefix);
     if (animatingCount(reading) + phoneCount(reading) === 0) return found;
     // An element mid-animation is not judged now; the page is read again once the animation has had time to settle.
     await new Promise((resolve) => setTimeout(resolve, ANIMATION_RECHECK_MS));
-    const again = problemsOfReading((await page.evaluate(COLLECT_JS)) as PageReading, moment, prefix);
+    const again = problemsOfReading(seen((await page.evaluate(COLLECT_JS)) as PageReading), moment, prefix);
     return [...found, ...dedupeProblems(found, again)];
   } catch {
     return [];

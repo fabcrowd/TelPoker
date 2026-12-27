@@ -13,7 +13,7 @@ import { sleep, waitUntil, type Player } from "../player.js";
 import { snapshotOf } from "../snapshot.js";
 import { addBotByTab } from "./botVotes.js";
 import { openPage, type Ctx, type TableInfo } from "./context.js";
-import { waitStep } from "./lobbySteps.js";
+import { waitSignedIn, waitStep } from "./lobbySteps.js";
 import { act, botsGone, openTableAt, sitWithBots, turnOf, waitBots, waitProven, type Turn } from "./playSteps.js";
 
 const STEP_MS = 90_000;
@@ -70,7 +70,7 @@ async function prepare(ctx: Ctx, table: TableInfo): Promise<Player> {
   await player.page.goto(`${ctx.site}/`);
   await waitStep(player.page, "wallet", "done");
   await player.page.getByTestId("step-signIn").getByTestId("login-button").click();
-  await waitStep(player.page, "signIn", "done");
+  await waitSignedIn(player.page);
   await openTableAt(ctx, table, player);
   await renewSessionKeyIfAsked(player);
   await waitProven(player, table);

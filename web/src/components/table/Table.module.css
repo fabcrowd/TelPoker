@@ -571,6 +571,8 @@
   /* Between turns, with no hand and no queue to show, the one line stands in the middle, not over a blank panel. */
   .actionArea[data-seated] .actionMain:not(:has(.handLine)):not(:has(.preRow)) { justify-content: center; }
   .actionArea[data-seated] .actionMain:not(:has(.handLine)):not(:has(.preRow)) .actionHint { flex: none; justify-content: center; text-align: center; }
+  /* Beside the invite the line gives way instead: a long result would push the button off the screen. */
+  .actionArea[data-seated] .actionMain:not(:has(.handLine)):not(:has(.preRow)) > div:has(> [data-testid="band-invite"]) > .actionHint { flex: 1 1 0; min-width: 0; }
   .drawerHow { min-height: 44px; align-self: flex-start; }
   /* The drawer is a sheet over the top of the table: it ends at 55 % of the screen (Drawer.tsx sets the height), and the table under it
      stays as it is. */

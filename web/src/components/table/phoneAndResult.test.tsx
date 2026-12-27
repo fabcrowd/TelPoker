@@ -202,6 +202,10 @@ describe("the action area on a phone", () => {
     expect(module).not.toContain("tp-testnet");
     expect(module).toContain(".topBar .notes { grid-area: notes; flex-wrap: nowrap; }");
   });
+  it("lets the result give way to the invite beside it, so a long one never pushes the button off the screen", () => {
+    const module = css("src/components/table/Table.module.css");
+    expect(module).toContain(`.actionArea[data-seated] .actionMain:not(:has(.handLine)):not(:has(.preRow)) > div:has(> [data-testid="band-invite"]) > .actionHint { flex: 1 1 0; min-width: 0; }`);
+  });
   it("has no This hand panel on the narrow stage", () => {
     render(<Stage {...stageProps} layoutName="port" state={live()} result={null} />);
     expect(screen.queryByTestId("compact-log")).toBeNull();

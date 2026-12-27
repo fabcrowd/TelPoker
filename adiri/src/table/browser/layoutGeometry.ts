@@ -85,6 +85,8 @@ export interface PairRule {
   a: string;
   b: string;
   otherSeat?: boolean;
+  /** Limits the rule to items of one seat. */
+  ownSeat?: boolean;
 }
 
 /** The stage's own groups: elements of these groups must lie inside the stage. */
@@ -94,6 +96,16 @@ export const PAIR_RULES: readonly PairRule[] = [
   { rule: "key-chip over lobby balance", a: "key-chip", b: "lobby" },
   { rule: "top bar controls overlap", a: "top-control", b: "top-control" },
   { rule: "drawer tabs overlap", a: "drawer-control", b: "drawer-control" },
+  { rule: "drawer strip over drawer controls", a: "drawer-strip", b: "drawer-control" },
+  { rule: "vote notice over a top bar control", a: "vote-notice", b: "top-control" },
+  { rule: "vote notice over drawer controls", a: "vote-notice", b: "drawer-control" },
+  { rule: "vote notice over drawer strip", a: "vote-notice", b: "drawer-strip" },
+  { rule: "vote notice over seat plate", a: "vote-notice", b: "seat-plate" },
+  { rule: "vote notice over card", a: "vote-notice", b: "card" },
+  { rule: "vote notice over action tag", a: "vote-notice", b: "tag" },
+  { rule: "vote notice over bet amount", a: "vote-notice", b: "bet" },
+  { rule: "vote notice over pot", a: "vote-notice", b: "pot" },
+  { rule: "vote notice over action bar buttons", a: "vote-notice", b: "action-button" },
   { rule: "result line over board card", a: "result", b: "board-card" },
   { rule: "result line over deck", a: "result", b: "deck" },
   { rule: "result line over pot", a: "result", b: "pot" },
@@ -119,7 +131,7 @@ export const PAIR_RULES: readonly PairRule[] = [
   { rule: "compact log over bet amount", a: "compact-log", b: "bet" },
   { rule: "compact log over action band", a: "compact-log", b: "band" },
   { rule: "speech bubble over board card", a: "speech", b: "board-card" },
-  { rule: "speech bubble over action tag", a: "speech", b: "tag" },
+  { rule: "speech bubble over action tag", a: "speech", b: "tag", ownSeat: true },
   { rule: "speech bubble over bet amount", a: "speech", b: "bet" },
   { rule: "speech bubble over pot", a: "speech", b: "pot" },
   { rule: "speech bubble over the corner panels", a: "speech", b: "compact-log" },
@@ -146,6 +158,7 @@ export function pairProblems(items: readonly LayoutItem[], rules: readonly PairR
         if (sameItem(x, y)) continue;
         if (r.a === r.b && ib <= ia) continue;
         if (r.otherSeat === true && (x.seat === undefined || y.seat === undefined || x.seat === y.seat)) continue;
+        if (r.ownSeat === true && x.seat !== y.seat) continue;
         if (!intersects(x.rect, y.rect)) continue;
         problems.push({ rule: r.rule, a: x.id, b: y.id, rectA: roundRect(x.rect), rectB: roundRect(y.rect), moment });
       }

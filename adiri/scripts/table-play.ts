@@ -223,7 +223,8 @@ async function main(): Promise<number> {
         await answers.getByTestId("vote-no").waitFor({ state: "visible", timeout: VOTE_WAIT_MS });
         await shots.take("vote", [{ name: "asks", page: asks }, { name: "answers", page: answers }, { name: "spectator", page: browsers.spectator.page }]);
         await press(answers, answers.getByTestId("vote-no"));
-        await waitForBar(asks, /did not pass/);
+        // Everybody at the table is told how it ended, for a few seconds, with the drawer closed: the pages are read at once.
+        await Promise.all([asks, answers, browsers.spectator.page].map((page) => waitForBar(page, /Not passed/)));
         if ((await bigBlindOf(reader)) !== BIG_BLIND_WEI) stats.violations.push("a vote that failed changed the blinds");
         print("Votes: one page asked for higher blinds, the phone page tapped No, and the vote did not pass.");
       }
