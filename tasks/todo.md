@@ -1077,6 +1077,6 @@ Decision: a new `PlayerVault` lets one sponsor address (the test-TEL claim's key
 - [x] 1. Contracts: `PlayerVault.sol` and its tests. Gate result (2026-12-26): `forge test` 217 passed, 0 failed; runtime sizes 4,499 (`PlayerVault`) and 24,546 (`HandLedger`) of 24,576 bytes.
 - [x] 2. Shared and server: the signed message and the claim that funds and authorizes in one transaction. Gate result (2026-12-26): server 1,962 passed, shared 258 passed, both exit 0; typecheck exit 0.
 - [ ] 3. Web: one press after sign-in; the wallet's own deposit stays as the second way. Gate: web suite and the new-player run on the fork `PASS`.
-- [ ] 4. Deployment tools: revision 4. Gate: `npm run launch:rehearse:fork` `PASS`.
-- [ ] 5. Two cold reviews (money and keys). Gate: no open correctness finding.
+- [x] 4. Deployment tools: revision 4. Gate result (2026-12-26): `npm run launch:rehearse:fork` printed `LAUNCH rehearsal fork: PASS`, with a visitor who sat down without having sent any transaction and the move from one deployment to the next.
+- [x] 5. Two cold reviews (money and keys). Gate result (2026-12-26): the first rejected (a claim that could hang, a key lost or taken from a seated player), all fixed; the second accepted, its three minor points are closed.
 - [ ] 6. Real deployment on Adiri, with the old balances still withdrawable. Gate: `launch:status` clean, new-player run on the live site.

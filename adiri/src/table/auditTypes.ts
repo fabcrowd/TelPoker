@@ -112,6 +112,8 @@ export interface AuditExpected {
   coverage?: "full" | "settled-only";
   /** The hand fee the run is configured with, wei; the table's on-chain config must carry the same. */
   handFee: bigint;
+  /** The faucet's claim amount, wei, where the run knows it: no sponsored owner may have got more in total. */
+  claimWei?: bigint;
   /**
    * Set only by an open table on the real chain: a stall or force-exit void in the seed round is accepted when a seat dealt
    * into the hand belongs to none of `ownAddresses` (every address of the run's own keys). Absent: no such void is accepted.

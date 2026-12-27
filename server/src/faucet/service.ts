@@ -62,6 +62,8 @@ const pending = (): FaucetError => new FaucetError(409, "FAUCET_PENDING", "Your 
 const refused = (): FaucetError =>
   new FaucetError(409, "FAUCET_DIRECT_REFUSED", "The chain refused the deposit and no test TEL moved. Please sign a new request and try again.");
 
+const directOff = (): FaucetError => new FaucetError(409, "FAUCET_DIRECT_OFF", "This server cannot pay test TEL into the lobby balance.");
+
 // No word about the public faucet: the page puts its own line with the link under every refusal.
 const failed = (): FaucetError =>
   new FaucetError(409, "FAUCET_CLAIMED", "The transfer of test TEL to this wallet failed and will not be tried again.");
@@ -87,7 +89,7 @@ export class FaucetService {
   readonly #deps: FaucetDeps;
   /** Claims run one after another, so nonces stay in order and the caps and the balance are never read stale. */
   #queue: Promise<unknown> = Promise.resolve();
-  /** The last reading of the vault's sponsor: whether it is this faucet. */
+  /** The last reading of the vault: whether its sponsor is this faucet and it is not paused. */
   #sponsorRead: { at: number; on: Promise<boolean> } | null = null;
 
   constructor(deps: FaucetDeps) {
@@ -138,14 +140,14 @@ export class FaucetService {
     return turn;
   }
 
-  /** The vault to pay into, or null when its sponsor is not this faucet or cannot be read. */
+  /** The vault to pay into, or null when its sponsor is not this faucet, it is paused, or it cannot be read. */
   async #direct(): Promise<FaucetDirectDeps | null> {
     const { direct, wallet, log, now } = this.#deps;
     if (!direct) return null;
     const at = now().getTime();
     if (this.#sponsorRead === null || at - this.#sponsorRead.at >= SPONSOR_READ_MS) {
-      const on = wallet.sponsorOf(direct.vault).then(
-        (sponsor) => sponsor.toLowerCase() === wallet.address.toLowerCase(),
+      const on = Promise.all([wallet.sponsorOf(direct.vault), wallet.pausedOf(direct.vault)]).then(
+        ([sponsor, paused]) => !paused && sponsor.toLowerCase() === wallet.address.toLowerCase(),
         (error: unknown) => {
           // A vault without the function answers like this every time, so it is not an error.
           log.debug({ reason: safeReason(error) }, "faucet: the vault's sponsor could not be read");
@@ -157,9 +159,26 @@ export class FaucetService {
     return (await this.#sponsorRead.on) ? direct : null;
   }
 
+  /**
+   * Why a sponsored deposit would not go through: a paused vault or a flagged account cannot be helped by signing again, so
+   * the direct way is off for it. Anything else, or a chain that cannot say, asks for a new signature.
+   */
+  async #sponsorRefusal(owner: Address, vault: Address): Promise<FaucetError> {
+    const { wallet, log } = this.#deps;
+    try {
+      const paused = await wallet.pausedOf(vault);
+      // The kept reading is out of date: the next one drops the offer.
+      if (paused) this.#sponsorRead = null;
+      if (paused || (await wallet.flaggedIn(vault, owner))) return directOff();
+    } catch (error) {
+      log.error({ reason: safeReason(error), to: owner }, "faucet: the vault could not be asked why");
+    }
+    return refused();
+  }
+
   async #authorized(owner: Address, authorization: FaucetSessionAuthorization): Promise<SignedAuthorization & { direct: FaucetDirectDeps }> {
     const direct = await this.#direct();
-    if (!direct) throw new FaucetError(409, "FAUCET_DIRECT_OFF", "This server cannot pay test TEL into the lobby balance.");
+    if (!direct) throw directOff();
     const { vault, chainId, forbiddenKeys } = direct;
     const nowSeconds = Math.floor(this.#deps.now().getTime() / 1000);
     const checked = await checkAuthorization(authorization, { owner, vault, chainId, nowSeconds, forbiddenKeys });
@@ -326,7 +345,8 @@ export class FaucetService {
     if (signed === null) {
       log.error({ to: address }, "faucet: the deposit would revert and was not sent");
       await repo.release(address, null);
-      throw refused();
+      // Only a sponsored call is simulated, so there is a vault to ask.
+      throw sponsored ? await this.#sponsorRefusal(address, sponsored.direct.vault) : refused();
     }
     const { serialized, hash } = signed;
     await wallet.broadcast(serialized).catch((error: unknown) => {

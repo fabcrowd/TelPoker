@@ -141,7 +141,7 @@ export function useFaucet(address: string | null, { enabled = true, onClaimed }:
     switch (outcome.kind) {
       case "done":
         stop();
-        setIntoLobby(true);
+        setIntoLobby(outcome.inLobby);
         arrived(outcome.claim);
         return false;
       case "pending":

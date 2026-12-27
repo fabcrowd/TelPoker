@@ -29,6 +29,10 @@ export class FakeWallet implements FaucetWallet {
   /** What the vault's `sponsor()` answers; null: a vault without that function. */
   vaultSponsor: Address | null = null;
   sponsorReads = 0;
+  /** What the vault's `paused()` answers. */
+  vaultPaused = false;
+  /** Lower-case accounts with a compliance flag. */
+  readonly flaggedOwners = new Set<string>();
   simulation: "succeeds" | "reverts" | "fails" = "succeeds";
   /** Appended to the error of a broadcast that gives no answer, as a node's message may quote the call. */
   errorDetail = "";
@@ -94,6 +98,14 @@ export class FakeWallet implements FaucetWallet {
     this.sponsorReads += 1;
     if (this.vaultSponsor === null) throw new Error("execution reverted");
     return this.vaultSponsor;
+  }
+
+  async pausedOf(): Promise<boolean> {
+    return this.vaultPaused;
+  }
+
+  async flaggedIn(_vault: Address, who: Address): Promise<boolean> {
+    return this.flaggedOwners.has(who.toLowerCase());
   }
 
   async simulate(): Promise<boolean> {

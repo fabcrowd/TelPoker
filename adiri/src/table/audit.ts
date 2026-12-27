@@ -2,7 +2,7 @@ import { leaverProblems, coverageProblems } from "./auditCoverage.js";
 import { toleratedVoids, voidReasonProblems } from "./auditVoid.js";
 import { claimProblems, configuredFeeProblems, feeProblems, feeSummary, removeSeatProblems, settledFees, timeoutProblems } from "./auditFees.js";
 import { replayHands } from "./auditHands.js";
-import { countProblems, duplicateActProblems, lateActs, receiptProblems, rakeProblems, relayerOrderProblems, seqProblems, snapshotProblems, sponsorProblems, walletProblems, walletProblemsOf } from "./auditMoney.js";
+import { countProblems, duplicateActProblems, lateActs, receiptProblems, rakeProblems, relayerOrderProblems, seqProblems, snapshotProblems, sponsorNotes, sponsorProblems, walletProblems, walletProblemsOf } from "./auditMoney.js";
 import { toleratedReverts } from "./auditReverts.js";
 import { stackLinkProblems } from "./auditStacks.js";
 import { contractIdentityProblems, earlierVoidNotes, earlierVoidProblems, relayerSessionOrderProblems, sessionSlice, skippedNonceNotes, splitVoids } from "./auditSession.js";
@@ -95,6 +95,7 @@ export function auditRun(raw: AuditInput): AuditReport {
   const byTimeout = late.filter((a) => a.by === "timeout").length;
   const byPlayer = late.length - byTimeout;
   const notes = [
+    ...sponsorNotes(input),
     ...earlierVoidNotes(voids, accepted), ...(session === undefined ? [] : skippedNonceNotes(input, session.startBlock)),
     ...accepted.filter((v) => voids.later.includes(BigInt(v.handId))).map((v) => `hand ${v.handId} was voided in this session (reason ${v.reason}) in the seed round, accepted: outside owner ${v.outsideOwners.join(", ")} was dealt in; every chip and the fee went back unless a problem says otherwise`),
     ...(reverts.length === 0 ? [] : [`${reverts.length} tolerated reverted relayer transactions: ${reverts.map((r) => `${r.fn} ${r.hash} (${r.reason})`).join(", ")}`]),

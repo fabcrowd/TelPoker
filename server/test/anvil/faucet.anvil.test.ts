@@ -113,7 +113,8 @@ describe.skipIf(!RUN)("test-TEL claim on a local anvil", () => {
 
     await operate("pause", []);
     const { body } = await press(privateKeyToAccount(generatePrivateKey()));
-    expect(body.success ? null : body.error.code).toBe("FAUCET_DIRECT_REFUSED");
+    // A paused vault cannot be helped by signing again: the direct way is off.
+    expect(body.success ? null : body.error.code).toBe("FAUCET_DIRECT_OFF");
     expect(await db.query("select address from faucet_claims")).toHaveLength(2);
   }, 90_000);
 });

@@ -8,7 +8,7 @@ import { chainHasKey, endSentClaim, loadSentClaim, signatureRanOut, type SentCla
 import { CLAIM_POLL_MS, CLAIM_POLL_TRIES, CLAIM_SLOW_POLL_MS } from "./useClaimWatch";
 
 export interface SentClaimHandlers {
-  /** The server shows the claim; `inLobby` when the chain shows the signed key too. */
+  /** The server shows the claim; `inLobby` when the chain shows the signed key and expiry too. */
   onClaim: (claim: FaucetClaimView, inLobby: boolean) => void;
   onFailed: (view: FaucetView) => void;
   /** The signature ran out and the server shows no claim. */
@@ -55,7 +55,7 @@ export function useSentClaim(address: string | null, enabled: boolean, handlers:
       if (!live) return;
       if (view.claim) {
         end(false);
-        return on.current.onClaim(view.claim, landed === true);
+        return on.current.onClaim(view.claim, landed === "signed");
       }
       if (view.failed) {
         end(true);

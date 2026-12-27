@@ -160,6 +160,7 @@ async function auditStep(run: Run, ctx: Ctx, proof: Awaited<ReturnType<typeof ru
   run.auditProblems = report.problems.length;
   const perTable = Object.entries(report.settledByTable).map(([id, n]) => `table ${id}: ${n}`).join(", ");
   print(`Audit: ${report.hands} hands (${report.settled} settled, ${report.voided} voided; ${perTable}), ${report.transactions} transactions, ${report.problems.length} problems`);
+  for (const note of report.notes) print(note);
   if (report.problems.length > 0) throw new Error(`audit: ${report.problems.length} problem(s):\n${report.problems.join("\n")}`);
   if (stopProblem !== null) throw new Error(stopProblem);
   ctx.ok("11. audit from the chain alone: every hand settled, chips conserved per hand, both contracts hold exactly what they owe");

@@ -56,6 +56,13 @@ let signed: { owner: string; data: { domain: Record<string, unknown>; primaryTyp
 let storedAtSign: number;
 const claimed = vi.fn();
 
+/** The sponsored deposit is in: the chain shows the signed key with the signed expiry. */
+const lands = (body: unknown): typeof CLAIM => {
+  const authorization = (body as { authorization?: { key: Address; expiry: string } } | undefined)?.authorization;
+  if (authorization !== undefined) [chainKey, chainExpiry] = [authorization.key, BigInt(authorization.expiry)];
+  return CLAIM;
+};
+
 const pendingSlots = (): string[] => Object.keys(localStorage).filter((k) => k.includes(":pending:"));
 const provider: Eip1193Provider = {
   request: async ({ method, params }) => {
@@ -100,7 +107,7 @@ beforeEach(() => {
   code = "0x";
   chainKey = zeroAddress;
   sign = async () => SIGNATURE;
-  post = async () => CLAIM;
+  post = async (body) => lands(body);
   posts = [];
   signed = [];
   storedAtSign = 0;
@@ -253,8 +260,8 @@ describe("the claim that needs one signature", () => {
     expect(BigInt(data.message.nonce!)).toBeGreaterThan(1n << 128n);
     const body = posts[0] as { authorization: Record<string, string> };
     expect({ ...body.authorization, key: body.authorization.key!.toLowerCase() }).toEqual({ key: data.message.key!.toLowerCase(),expiry: data.message.expiry, nonce: data.message.nonce, deadline: data.message.deadline, signature: SIGNATURE });
-    const slot = pendingSlots()[0]!;
-    const secret = (JSON.parse(localStorage.getItem(slot)!) as { key: string }).key;
+    // The chain shows the signed key, so the candidate is the session key by now.
+    const secret = loadSessionKey(localStorage, OWNER, 2017, VAULT)!;
     expect(accountOf(secret)).toBe(body.authorization.key);
     expect(JSON.stringify(posts)).not.toContain(secret.slice(2));
     expect(claimed).toHaveBeenCalledOnce();
@@ -376,13 +383,28 @@ describe("the claim that needs one signature", () => {
     expect(direct()).toBeNull();
     expect(pendingSlots()).toEqual(slots);
     expect(posts).toHaveLength(1);
-    chainKey = keyOfPost(0) as Address;
+    lands(posts[0]);
     view = { ...OFFER, claim: CLAIM };
     await settle(31_000);
     expect(pendingSlots()).toEqual([]);
     expect(localStorage.getItem(sessionKeyStorageKey(OWNER, 2017, VAULT))).not.toBeNull();
     expect(claimed).toHaveBeenCalled();
     expect(status()).toBe("Your chips are in your lobby balance.");
+  });
+
+  it.each([
+    ["answers the press with it", async () => CLAIM],
+    ["shows it after a lost answer", async () => Promise.reject(new ApiError("NETWORK", "lost", 0))],
+  ])("does not say the chips are in the lobby balance when the server %s: an earlier plain claim", async (_how, answer) => {
+    // The chain names this browser's key from before, so the key alone proves nothing.
+    chainKey = holdKey(SECRET);
+    post = answer;
+    await show();
+    await press();
+    view = { ...OFFER, claim: CLAIM };
+    await settle(31_000);
+    expect(status()).not.toContain("lobby balance");
+    expect(claimed).toHaveBeenCalled();
   });
 
   it("offers the claim again once the signature has run out and the chain never showed the key", async () => {

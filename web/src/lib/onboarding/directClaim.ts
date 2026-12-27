@@ -48,10 +48,13 @@ export interface SentClaim {
   key: Address;
   /** Unix seconds. */
   deadline: number;
+  /** The signed key's expiry, unix seconds: with the key it tells this signature from an earlier authorization. */
+  expiry: number;
 }
 
 export type DirectOutcome =
-  | { kind: "done"; claim: FaucetClaimView }
+  /** `inLobby` when the chain shows the signed key and expiry: the server may answer with an earlier plain claim. */
+  | { kind: "done"; claim: FaucetClaimView; inLobby: boolean }
   /** Sent, or perhaps sent: the key stays and the chain decides. */
   | { kind: "pending"; sent: SentClaim }
   /** This wallet or server cannot do it: claim today's way. */
@@ -194,15 +197,15 @@ export async function claimDirect(target: DirectTarget, maxExpirySeconds: number
     discard();
     return { kind: "today" };
   }
-  const sent: SentClaim = { chainId: config.chainId, vault, key, deadline };
+  const sent: SentClaim = { chainId: config.chainId, vault, key, deadline, expiry: Number(expiry) };
   // Written before the request leaves: a reload while it is open must go on watching.
   localStorage.setItem(storageKey(owner), JSON.stringify(sent));
   try {
     const authorization = { key, expiry: expiry.toString(), nonce: nonce.toString(), deadline: String(deadline), signature };
     const { data } = await apiRequest<FaucetClaimView>("/api/faucet/claim", { method: "POST", body: { authorization } });
     parseWeiString(data.amountWei);
-    await finishDirect(target, sent, secret);
-    return { kind: "done", claim: data };
+    const inLobby = await finishDirect(target, sent, secret);
+    return { kind: "done", claim: data, inLobby };
   } catch (error) {
     // A lost or unreadable answer says nothing about what the server did.
     if (!(error instanceof ApiError) || error.code === "FAUCET_PENDING" || error.code === "NETWORK" || error.code === "INTERNAL") return { kind: "pending", sent };
@@ -217,15 +220,21 @@ export async function claimDirect(target: DirectTarget, maxExpirySeconds: number
   }
 }
 
-/** The server says the deposit is in: the candidate is finished as after the wallet's own deposit. */
-async function finishDirect({ owner, provider, config }: DirectTarget, sent: SentClaim, secret: Hex): Promise<void> {
+const signedExpiry = (sent: SentClaim, onChain: { expiry: bigint }): boolean => Number(onChain.expiry) === sent.expiry;
+
+/** The server answered with a claim: the candidate is finished as after the wallet's own deposit. True when this signature is on the chain. */
+async function finishDirect({ owner, provider, config }: DirectTarget, sent: SentClaim, secret: Hex): Promise<boolean> {
   const onChain = await within(sessionKeyOf(await chainOf(provider, config), owner));
   finishCandidate(localStorage, owner, sent.chainId, sent.vault, secret, "included", onChain?.key ?? null);
   forgetSentClaim(owner);
+  return onChain !== null && onChain.key.toLowerCase() === sent.key.toLowerCase() && signedExpiry(sent, onChain);
 }
 
-/** Whether the chain's session key is the one this claim signed for; null when the chain cannot be read. Promotes it when it is. */
-export async function chainHasKey(owner: Address, sent: SentClaim): Promise<boolean | null> {
+/**
+ * Whether the chain's session key is the one this claim signed for ("signed" when its expiry is the signed one too);
+ * null when the chain cannot be read. Promotes the key when it is.
+ */
+export async function chainHasKey(owner: Address, sent: SentClaim): Promise<"signed" | "key" | false | null> {
   const config = await tableConfig();
   if (config === null || config.chainId !== sent.chainId) return null;
   const { provider } = await resolveWallet();
@@ -234,7 +243,7 @@ export async function chainHasKey(owner: Address, sent: SentClaim): Promise<bool
   if (onChain === null) return null;
   if (onChain.key.toLowerCase() !== sent.key.toLowerCase()) return false;
   promotePendingKey(localStorage, owner, sent.chainId, sent.vault, onChain.key);
-  return true;
+  return signedExpiry(sent, onChain) ? "signed" : "key";
 }
 
 /** True once no deposit with this claim's signature can be mined any more. */

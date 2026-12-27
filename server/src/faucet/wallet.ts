@@ -1,5 +1,5 @@
 // The faucet's own wallet on the chain. It shares nothing with the relayer: another key, another nonce line.
-import { playerVaultAbi } from "@telcoinpoker/shared";
+import { complianceRegistryAbi, playerVaultAbi } from "@telcoinpoker/shared";
 import { BaseError, createPublicClient, createWalletClient, ExecutionRevertedError, http, keccak256, RawContractError, TransactionReceiptNotFoundError, type Address, type Chain, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { pollReceipt } from "../table/receiptPoll";
@@ -27,6 +27,10 @@ export interface FaucetWallet {
   transferGasWei(gas?: bigint): Promise<bigint>;
   /** What the vault's `sponsor()` answers; rejects for a vault without that function. */
   sponsorOf(vault: Address): Promise<Address>;
+  /** What the vault's `paused()` answers: while true it takes no money in. */
+  pausedOf(vault: Address): Promise<boolean>;
+  /** Whether the vault's compliance registry flags the account: then the vault takes no money in for it. */
+  flaggedIn(vault: Address, who: Address): Promise<boolean>;
   /** Runs the call without sending it: false when it would revert. Rejects when the node cannot say. */
   simulate(to: Address, value: bigint, call: FaucetCall): Promise<boolean>;
   /** Signs at the account's pending nonce. Nothing reaches the node's pool. */
@@ -73,6 +77,12 @@ export function createFaucetWallet(input: { chain: Chain; rpcUrl: string; privat
     balance: () => guard(() => reader.getBalance({ address: account.address })),
     transferGasWei: (gas = TRANSFER_GAS) => guard(async () => (await reader.estimateFeesPerGas()).maxFeePerGas * gas),
     sponsorOf: (vault) => guard(() => reader.readContract({ address: vault, abi: playerVaultAbi, functionName: "sponsor" })),
+    pausedOf: (vault) => guard(() => reader.readContract({ address: vault, abi: playerVaultAbi, functionName: "paused" })),
+    flaggedIn: (vault, who) =>
+      guard(async () => {
+        const registry = await reader.readContract({ address: vault, abi: playerVaultAbi, functionName: "registry" });
+        return (await reader.readContract({ address: registry, abi: complianceRegistryAbi, functionName: "flagsOf", args: [who] })) !== 0;
+      }),
     simulate: (to, value, call) =>
       guard(async () => {
         try {

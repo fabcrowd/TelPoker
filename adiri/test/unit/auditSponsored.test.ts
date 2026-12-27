@@ -82,6 +82,19 @@ describe("the audit and a sponsored deposit", () => {
     expect(problemsOf({ ...input, logs: [...input.logs, stray] })).toMatch(/SponsoredToWallet .* not a successful sponsorDeposit/);
   });
 
+  const withClaim = (input: AuditInput, claimWei: bigint): AuditInput => ({ ...input, expected: { ...input.expected, claimWei } });
+
+  it("notices an owner who got more than one claim amount in total", () => {
+    expect(auditRun(withClaim(sponsored(), FIXTURE.deposit + PART)).problems).toEqual([]);
+    expect(problemsOf(withClaim(sponsored(), FIXTURE.deposit + PART - 1n))).toMatch(/got 3070 wei from the faucet, more than one claim of 3069/);
+  });
+
+  it("says so when the claim amount is not known", () => {
+    expect(auditRun(sponsored()).notes?.join("\n")).toMatch(/claim amount is not known/);
+    expect(auditRun(withClaim(sponsored(), FIXTURE.deposit + PART)).notes?.join("\n")).not.toMatch(/claim amount/);
+    expect(auditRun(buildFixture().input).notes?.join("\n")).not.toMatch(/claim amount/);
+  });
+
   it("counts sponsored deposits against the runner", () => {
     expect(COUNTED_KINDS).toContain("sponsorDeposit");
   });

@@ -69,6 +69,6 @@ export async function auditFork(args: ForkAuditArgs): Promise<ForkAudit> {
   const txCounts = scannedCounts({
     logged: chain.log.countsByKind(), known: chain.log.hashes(), txs: fetched.txs, logs: fetched.logs, addresses: fetched.addresses, outsiders: [...bots, args.faucet],
   });
-  const input: AuditInput = { ...fetched, expected: { hands: args.handsSeen, txCounts, voidedHands: [], handFee: 0n } };
+  const input: AuditInput = { ...fetched, expected: { hands: args.handsSeen, txCounts, voidedHands: [], handFee: 0n, claimWei: chain.claimWei } };
   return { report: auditTables(input, tables), input };
 }

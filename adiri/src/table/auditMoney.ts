@@ -108,9 +108,24 @@ const sponsorTxs = (txs: readonly ChainTx[]): ChainTx[] => txs.filter((t) => t.f
  * owner the call names, and the wallet part is the one the call asked for (sent to the wallet, or to the lobby balance
  * when the wallet would not take it). The wallet checks take the amounts from these events.
  */
-export function sponsorProblems(input: Pick<AuditInput, "txs" | "logs">): string[] {
+export function sponsorProblems(input: Pick<AuditInput, "txs" | "logs" | "expected">): string[] {
   const problems: string[] = [];
   const calls = sponsorTxs(input.txs);
+  const { claimWei } = input.expected;
+  if (claimWei !== undefined) {
+    // Everything an owner got from the faucet: its sponsored deposits and any plain claim from the same account.
+    const sponsors = new Set(calls.map((t) => t.from.toLowerCase()));
+    const owners = new Set(calls.flatMap((t) => (t.sponsored === undefined ? [] : [t.sponsored.owner.toLowerCase()])));
+    for (const owner of owners) {
+      const got = sum(
+        input.txs
+          .filter((t) => t.status === "success" && sponsors.has(t.from.toLowerCase()))
+          .filter((t) => (t.fn === "transfer" ? t.to : t.sponsored?.owner)?.toLowerCase() === owner)
+          .map((t) => t.value),
+      );
+      if (got > claimWei) problems.push(`${owner} got ${got} wei from the faucet, more than one claim of ${claimWei}`);
+    }
+  }
   for (const tx of calls) {
     const name = `sponsorDeposit ${tx.hash}`;
     const paid = input.logs.filter((l) => l.txHash === tx.hash && (l.name === "Deposited" || l.name === "SponsoredToWallet"));
@@ -131,6 +146,12 @@ export function sponsorProblems(input: Pick<AuditInput, "txs" | "logs">): string
     if (log.name === "SponsoredToWallet" && !calls.some((t) => t.hash === log.txHash)) problems.push(`SponsoredToWallet of ${amountOf(log)} wei in ${log.txHash}, which is not a successful sponsorDeposit`);
   }
   return problems;
+}
+
+/** What the sponsor checks could not do, to be said beside the result. */
+export function sponsorNotes(input: Pick<AuditInput, "txs" | "expected">): string[] {
+  const count = sponsorTxs(input.txs).length;
+  return count === 0 || input.expected.claimWei !== undefined ? [] : [`${count} sponsored deposit(s): the claim amount is not known, so the total each owner got was not checked`];
 }
 
 /** Each wallet change is exact, and the players together lose the rake and nothing else (fees aside). */

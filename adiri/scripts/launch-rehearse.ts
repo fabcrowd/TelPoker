@@ -294,7 +294,9 @@ async function main(): Promise<number> {
       senders: [addressOf(loadLaunchKey(target.keyDir, "faucet"))],
     });
     // auditFromChain expects the hand fee of the table runs; this table charges its own.
-    const report = auditRun({ ...input, expected: { ...input.expected, handFee } });
+    const claimWei = config.funding.faucetClaimWei;
+    const report = auditRun({ ...input, expected: { ...input.expected, handFee, ...(claimWei === undefined ? {} : { claimWei }) } });
+    for (const note of report.notes ?? []) print(note);
     const timedOut = timedOutTurns(input.logs, deployment.config.actTimeout);
     for (const turn of timedOut) print(timedOutLine(turn));
     expect(timedOut.every((t) => t.why !== "unexplained"), `every timed-out turn has its reason (${timedOut.length})`);

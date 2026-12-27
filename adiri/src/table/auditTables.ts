@@ -3,7 +3,7 @@
 import { leaverProblems } from "./auditCoverage.js";
 import { claimProblems, configuredFeeProblems, feeProblems, removeSeatProblems, settledFees, timeoutProblems } from "./auditFees.js";
 import { replayHands, type HandRecord } from "./auditHands.js";
-import { countProblems, duplicateActProblems, rakeProblems, receiptProblems, relayerOrderProblems, seqProblems, snapshotProblems, sponsorProblems, walletProblems } from "./auditMoney.js";
+import { countProblems, duplicateActProblems, rakeProblems, receiptProblems, relayerOrderProblems, seqProblems, snapshotProblems, sponsorNotes, sponsorProblems, walletProblems } from "./auditMoney.js";
 import { stackLinkProblems } from "./auditStacks.js";
 import type { AuditConfig, AuditInput, BalanceSnapshot, ChainLog } from "./auditTypes.js";
 
@@ -19,6 +19,8 @@ export interface TableReading {
 
 export interface TablesReport {
   problems: string[];
+  /** Things a check could not do. */
+  notes: string[];
   hands: number;
   settled: number;
   voided: number;
@@ -81,6 +83,7 @@ export function auditTables(base: AuditInput, tables: readonly TableReading[]): 
   ];
   return {
     problems,
+    notes: sponsorNotes(input),
     hands: hands.length,
     settled: hands.filter((h) => h.outcome === "settled").length,
     voided: hands.filter((h) => h.outcome === "voided").length,

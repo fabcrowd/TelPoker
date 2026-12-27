@@ -222,6 +222,29 @@ describe("test-TEL claim to the lobby balance", () => {
     expect((await direct(instance, cookie)).status).toBe(200);
   });
 
+  it("makes no direct offer while the vault is paused", async () => {
+    wallet.vaultPaused = true;
+    const instance = await build();
+    const cookie = await session();
+    expect((await view(instance, cookie)).direct).toBeUndefined();
+    expect(await direct(instance, cookie)).toMatchObject({ status: 409, code: "FAUCET_DIRECT_OFF" });
+    expect([await rows(), wallet.sent.length]).toEqual([0, 0]);
+  });
+
+  it.each([
+    ["the vault was paused within the last minute", () => void (wallet.vaultPaused = true)],
+    ["the account is flagged", () => void wallet.flaggedOwners.add(player.address.toLowerCase())],
+  ])("does not ask for a new signature when the simulation reverts because %s", async (_why, arrange) => {
+    const instance = await build();
+    const cookie = await session();
+    expect((await view(instance, cookie)).direct).toBeDefined();
+    arrange();
+    wallet.simulation = "reverts";
+    expect(await direct(instance, cookie)).toMatchObject({ status: 409, code: "FAUCET_DIRECT_OFF" });
+    expect([await rows(), wallet.sent.length]).toEqual([0, 0]);
+    if (wallet.vaultPaused) expect((await view(instance, cookie)).direct).toBeUndefined();
+  });
+
   it("pays once for two presses at once", async () => {
     const instance = await build();
     const cookie = await session();
