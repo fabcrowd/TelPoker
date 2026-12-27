@@ -9,7 +9,7 @@ export const EASE = { out: "cubic-bezier(0.22, 1, 0.36, 1)", inOut: "cubic-bezie
 // Timings taken from the prototype's choreography.
 export const TIMES = { blindFly: 280, actionFly: 280, streetEnd: 360, streetEndStagger: 40, payoutFly: 520, payoutStagger: 50, flip: 220, arc: 36, dealFly: 240, dealStagger: 70, boardStagger: 160, cardTurn: 260, tableStagger: 120 } as const;
 
-let mode: MotionMode = "normal";
+let mode: MotionMode = "cinematic";
 let reducedOverride: boolean | null = null;
 
 export function setMotionMode(next: MotionMode): void {

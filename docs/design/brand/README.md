@@ -90,7 +90,7 @@ Never a large background.
 
 Brass is the one warm accent. The bright brass appears on most screens in the logo, one solid button, the edges of the other buttons, the links and the inlay under the current page.
 
-Outside the table, the bright brass has seven jobs and no other:
+Outside the table, the bright brass has these jobs and no other:
 
 - **The logo:** the mark, its body `--brass-500`, its lid and stem `--brass-300`. The name beside it stays `--text`, and the print on the felt stays one ink.
 
@@ -98,6 +98,7 @@ Outside the table, the bright brass has seven jobs and no other:
 - **The edge of an ordinary button:** `--brass-500` around the wood fill: the header's "Sign in", a row's "Sit", "Quick seat", the chat's "Send", the labelled buttons of the table's bar and, on an upright phone, its "Chat" and "Menu" corners. A quiet button with no fill, such as a row's "Watch", takes a `--felt-line` edge, and so does every control without a label that stands on felt. The table's icon buttons on the wooden bar and the room behind the table keep the rim, which is over 3:1 on wood. At the table three other controls are outlined in bright brass. "Sit" on an empty seat has no fill: it is an offer and not the main action. Several seats show it at once, so it fills only under the pointer or focus. The key chip reading "Renew session key" (short: "Renew") says that the session key needs renewal, and pressing it renews the key. The chip has the same outline, but is not a button, when the key has under an hour left. The chosen bet preset is outlined to say which preset set the raise amount, until the player changes it by hand. The landing section has one brass action, "Take a seat", and two quiet ones. Signed out, the lobby's "Open table" further down `/` is brass too, below the first screen.
 - **A text link:** `--brass-300`, and `--text` under the pointer. So are the buttons drawn as links. A link keeps its underline, and so does the chat's "Show everyone" button, which stands in running text. A username in the leaderboard is `--text` and turns `--brass-300` with an underline under the pointer. Links drawn as buttons or as navigation keep their own colors.
 - **The current page or item:** the inlay (`--inlay`, 2 px, `--brass-500`) under a header link, beside a menu item, under an entry of a contents list, beside the chosen row of the lobby's table list, and under its chosen filter. A switched-on switch takes a `--brass-500` edge and a ticked box a `--brass-500` fill. The words stay `--text`.
+- **A lobby table with live players:** a 2 px `--brass-500` border on that row or tile. House bots alone do not count. The chosen row keeps its inlay as well.
 - **The focus ring:** `--brass-300`, on every control.
 - **A drawing of the table or the lamp:** the landing scene, the lamp of the error pages, the rail of the account head, the small table of the lobby's preview.
 

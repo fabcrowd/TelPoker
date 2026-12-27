@@ -1,5 +1,5 @@
 // A player who goes straight to a table can get the free chips there, add them and find a seat, without the lobby.
-import type { FaucetView } from "@telcoinpoker/shared";
+import { ADIRI_FAUCET_URL, type FaucetView } from "@telcoinpoker/shared";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIG, tableState } from "../../lib/table/fixtures";
@@ -91,8 +91,10 @@ describe("the free claim at a table", () => {
   it("a player who has used the claim still finds the public faucet in the cashier", async () => {
     faucet = { enabled: true, amountWei: CLAIM.amountWei, available: true, claim: CLAIM };
     await show(1280, { lobby: 100n * TEL });
-    const cashier = within(screen.getByTestId("table-drawer")).getAllByRole("link", { name: "Telcoin's public Adiri faucet" });
-    expect(cashier.some((link) => link.parentElement?.textContent?.includes("Out of test TEL? Telcoin's public Adiri faucet, a separate site, sends more."))).toBe(true);
+    const faucetButton = within(screen.getByTestId("table-drawer")).getByTestId("adiri-faucet-button");
+    expect(faucetButton.getAttribute("href")).toBe(ADIRI_FAUCET_URL);
+    expect(faucetButton.className).toContain("tp-btn");
+    expect(faucetButton.textContent).toBe("Adiri faucet");
   });
 
   it("on a phone, the bar that stays after the prompt is dismissed leads to the claim first, and to the deposit once there are chips", async () => {

@@ -55,11 +55,11 @@ export function ShowCards({ result, mySeat, mode, onShow }: { result: HandResult
   if (mine === null) return null;
   const { hole, shown } = mine;
   const none = !shown[0] && !shown[1];
-  if (shown[0] && shown[1]) return <p className="t-small c-2" data-testid="cards-shown">The table sees your hand.</p>;
-  if (none && (mucked || mode === "muck")) return <p className="t-small c-2" data-testid="cards-mucked">Your hand is mucked.</p>;
+  if (shown[0] && shown[1]) return <p className={`t-small c-2 a-rise ${styles.cardChoiceNote}`} data-testid="cards-shown">The table sees your hand.</p>;
+  if (none && (mucked || mode === "muck")) return <p className={`t-small c-2 a-rise ${styles.cardChoiceNote}`} data-testid="cards-mucked">Your hand is mucked.</p>;
   const show = (cards: [boolean, boolean]): void => void onShow(result.handId, cards);
   return (
-    <div className={styles.showCards} role="group" aria-label="Your cards" data-testid="show-cards" data-keeps-result="">
+    <div className={`${styles.showCards} a-rise`} role="group" aria-label="Your cards" data-testid="show-cards" data-keeps-result="">
       {none ? (
         <button type="button" className="tp-btn small" onClick={() => show([true, true])} data-testid="show-both">
           Show both

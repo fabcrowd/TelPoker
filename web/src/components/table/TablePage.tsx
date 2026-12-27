@@ -26,7 +26,7 @@ import { needsRenewal } from "../../lib/table/sessionKey";
 import { displayChainKnown, setDisplayChain, unitName } from "../../lib/unit";
 import { useTableSettings } from "../../lib/table/settings";
 import { FLAT_QUERY, PHONE_QUERY } from "../../lib/table/layout";
-import { heldForOthers } from "../../lib/table/topUp";
+import { bustHeldForOthers, heldForOthers } from "../../lib/table/topUp";
 import { newClaimId, takeableSeats } from "../../lib/table/seatClaim";
 import type { Signer } from "../../lib/table/signing";
 import { viewProbes } from "../../lib/table/txGuard";
@@ -634,6 +634,8 @@ function LiveTable({ tableId, initialMe, meKnown, initialNumber }: { tableId: nu
   if (openedAt.current === undefined && rawState !== null) openedAt.current = rawState.lastResult?.handId ?? null;
   const staleAlone = state !== null && state.hand === null && mySeat !== null && state.seats.length === 1 && result?.handId === openedAt.current;
   const feltResult = staleAlone || (state !== null && state.hand === null && state.seats.length === 0) ? null : result;
+  // Sitting alone hides an old result line, but that hand can still be shown or mucked.
+  const choiceResult = feltResult ?? (staleAlone ? result : null);
   const shownHand = state?.hand ?? null;
   const ownHandTitle = useMemo(() => (hole && shownHand && !held.runout && hole.handId === shownHand.handId ? handTitle([...hole.cards, ...shownHand.board]) : null), [hole, shownHand, held.runout]);
   const ownHandName = useMemo(() => (hole && shownHand && !held.runout && hole.handId === shownHand.handId ? handName([...hole.cards, ...shownHand.board]) : null), [hole, shownHand, held.runout]);
@@ -1052,6 +1054,7 @@ function LiveTable({ tableId, initialMe, meKnown, initialNumber }: { tableId: nu
                   layoutName={flat ? "short" : portrait ? "port" : "land"}
                   nowMs={nowMs}
                   heldSeats={heldForOthers(rawState, username)}
+                  bustHeld={bustHeldForOthers(rawState, username)}
                   onSit={setSitSeat}
                   onEmptySeat={mySeat === null && !canSit && !myPendingBuyIn && !topUp.busy && !game.noEntry ? tapEmptySeat : undefined}
                   onBotMenu={votes !== null ? onBotMenu : undefined}
@@ -1068,6 +1071,7 @@ function LiveTable({ tableId, initialMe, meKnown, initialNumber }: { tableId: nu
                   chat={chatGlance && !chatOpen ? { ...chatGlance, onRead: markRead } : null}
                   speech={speech}
                   onOpenChat={openChat}
+                  choice={choiceResult !== null && mySeat !== null && socket.authed && (state.hand == null || state.hand.handId === choiceResult.handId) ? <ShowCards key={choiceResult.handId} result={choiceResult} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null}
                 />
               )}
             </Ticker>
@@ -1126,7 +1130,7 @@ function LiveTable({ tableId, initialMe, meKnown, initialNumber }: { tableId: nu
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={withRecovery(state.recovering, noGameBar ?? claimBar ?? (promptInBand ? stepPrompt : null) ?? profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt ?? noWalletStep)} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} watchLog={watchLog} invite={bandInvite} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={withRecovery(state.recovering, noGameBar ?? claimBar ?? (promptInBand ? stepPrompt : null) ?? profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt ?? noWalletStep)} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} watchLog={watchLog} invite={bandInvite} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} data-testid={accountStep === null ? undefined : "action-band"}>

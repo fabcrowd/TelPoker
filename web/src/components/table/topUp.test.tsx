@@ -490,8 +490,16 @@ describe("one buy-in sheet at a time", () => {
 });
 
 describe("a seat held for another player", () => {
-  it("shows Held and cannot be picked", async () => {
+  it("shows the player still at the table, not as leaving, and the seat cannot be picked", async () => {
     await show(held({ holds: [{ ...hold, username: "dan" }] }));
+    expect(text("seat-2-held")).toContain("dan");
+    expect(text("seat-2-held")).not.toMatch(/Leaving|Held/);
+    expect(screen.getByTestId("seat-2-stack").getAttribute("data-wei")).toBe("0");
+    expect(screen.queryByTestId("sit-here-2")).toBeNull();
+  });
+
+  it("still says Held for a seat claimed from a bot", async () => {
+    await show(held({ holds: [{ ...hold, username: "dan", claim: true }] }));
     expect(text("seat-2-held")).toContain("Held");
     expect(screen.queryByTestId("sit-here-2")).toBeNull();
   });

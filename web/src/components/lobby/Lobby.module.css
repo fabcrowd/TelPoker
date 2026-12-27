@@ -80,6 +80,8 @@
 .row ~ .row { border-top: 1px solid var(--line); }
 /* The row whose table the preview shows: the current item, so it carries the inlay as well as the tint. */
 .row[data-selected="true"] { background: var(--ink-750); box-shadow: inset var(--inlay) 0 0 var(--brass-500); }
+/* A table with live players: a gold edge in the brand brass, inside the row so the list does not clip it. */
+.row[data-live="true"] { outline: 2px solid var(--brass-500); outline-offset: -2px; }
 /* A long name takes a second line; it never pushes the amounts or the action out of the list. */
 .name { min-width: 0; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
 .pick { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -175,6 +177,7 @@
     border: 1px solid var(--line-strong); border-radius: var(--r-l); background: var(--ink-800);
   }
   .row[data-selected="true"] { border-color: var(--line-strong); background: var(--ink-800); }
+  .row[data-live="true"], .row[data-live="true"][data-selected="true"] { border-width: 2px; border-color: var(--brass-500); }
   .name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 15px; line-height: 20px; }
   /* The button keeps its 44 px to tap and takes 28 of the tile's height. It is positioned, so what follows does not cover it. */
   .pick { position: relative; max-width: 100%; margin: -8px 0; }

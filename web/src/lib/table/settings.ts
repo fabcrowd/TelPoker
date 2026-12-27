@@ -30,7 +30,7 @@ export interface TableSettings {
   explainOptions: boolean;
 }
 
-export const DEFAULT_SETTINGS: TableSettings = { felt: "teal", deck: "4c", cards: "m", view: "seat", motion: "normal", sound: false, muted: false, vibrate: true, keepAwake: true, units: "tel", afterHand: "ask", autoTopUp: false, explainOptions: true };
+export const DEFAULT_SETTINGS: TableSettings = { felt: "teal", deck: "4c", cards: "m", view: "seat", motion: "cinematic", sound: false, muted: false, vibrate: true, keepAwake: true, units: "tel", afterHand: "ask", autoTopUp: false, explainOptions: true };
 const STORAGE_KEY = "tp-table-settings";
 
 const FELTS: readonly string[] = ["teal", "green", "blue", "wine", "slate"];
@@ -45,7 +45,7 @@ export function parseSettings(raw: string | null): TableSettings {
       deck: v.deck === "2c" ? "2c" : "4c",
       cards: v.cards === "s" || v.cards === "l" ? v.cards : "m",
       view: v.view === "classic" ? "classic" : "seat",
-      motion: v.motion === "off" || v.motion === "fast" || v.motion === "cinematic" ? v.motion : "normal",
+      motion: v.motion === "off" || v.motion === "fast" || v.motion === "normal" || v.motion === "cinematic" ? v.motion : DEFAULT_SETTINGS.motion,
       sound: v.sound === true,
       muted: v.muted === true,
       vibrate: v.vibrate !== false,

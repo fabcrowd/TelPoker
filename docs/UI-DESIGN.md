@@ -239,7 +239,7 @@ Top bar, left to right: back to lobby, table name, game and stakes, hand number.
 
 - **People, not seats.** A portrait, a flag and a name on every seat. Tapping a seat opens a small card: the HUD stats, your notes, and **head to head** ("You and Mika: 132 hands, you are up 4,200 TEL"), computed from hand history.
 - **Tempo is visible.** Everyone sees the ring drain on the seat to act. A snap call and a long tank look different, as they do live. In the prototype each simulated opponent keeps a rhythm of their own, so the table reads as five different people.
-- **Cards have owners.** Two card backs lie in front of every live seat and slide to the muck on a fold. The hero's cards sit in the hero's hand, large, and lift slightly on hover.
+- **Cards have owners.** Two card backs lie in front of every live seat and slide to the muck on a fold. The hero's cards sit in the hero's hand, large, and lift slightly on hover. After the hand, Show and Muck rise over those cards, not in the action band.
 - **Chips have weight.** A bet is a stack that leaves the player's side and lands on the felt with a sound panned to that seat. Stacks beside the plates grow and shrink with the money.
 - **The lamp reacts.** When players are all-in the room dims and the lamp narrows to the board. A pot of 100 big blinds or more gets a longer push and a low thump. A walk gets almost nothing. Feedback scales with the pot, measured in big blinds.
 - **Everyone cuts the deck.** Before each deal, every seat's seed is mixed into the shuffle (PLAN §3.5). The table shows it as a half-second ritual: a brass dot lands on the deck from each seat, the deck is squared, the deal begins. It is the real mechanism, shown once per hand.
@@ -321,7 +321,7 @@ Operators do not publish their timings, so these are our own starting values at 
 | Hand final | 600 ms | in-out | One pulse travels the brass inlay |
 | Seat joins or leaves | 240 ms | out | The seat fades and rises 10 px |
 
-**Speed modes.** Off: no travel, states change at once. Fast: half the durations, sweat 250 ms. Normal: as above. Cinematic: 1.4 times the durations and a slower sweat, meant for one table. The mode is a setting in the table's own menu, not buried in a page.
+**Speed modes.** Off: no travel, states change at once. Fast: half the durations, sweat 250 ms. Normal: as above. Cinematic: 1.4 times the durations and a slower sweat, meant for one table. Cinematic is the default until the player picks another mode. The mode is a setting in the table's own menu, not buried in a page.
 
 **Rules.**
 1. No animation hides, pauses or delays the clock.
@@ -356,6 +356,7 @@ Settings: master volume, a switch per group (cards and chips, alerts, chain), an
 - Filters are a single row of segmented controls: game, table size, stakes band, "Hide full". The filter state is remembered.
 - Columns: table name, stakes in TEL, buy-in range in big blinds, seats (drawn as small filled and empty dots as well as a count), average pot in big blinds, hands per hour, players waiting. Average pot and hands per hour come from settled hands and show a dash until a table has enough hands.
 - Selecting a row shows a live preview of the table on the right with its seats and names. A "Quick seat" button takes the first open seat at the chosen stakes.
+- Tables with live players stand at the top of the list, and each of those rows or tiles has a 2 px gold border (`--brass-500`). A person seated, or a seat held for a person, counts; house bots alone do not. The order inside each group stays as listed.
 - At 900 px wide and under, the list is tiles in two columns (2026-12-26, at the owner's request). A tile shows the name with its tag, the blinds as the largest number, the buy-in range, the seats, and Sit beside Watch. It leaves out the average pot, the hands per hour and the sentence about joining bots, which screen readers still hear. The preview appears only after a tap on a tile, across both columns under that tile's row.
 - The right column holds the lobby balance with Add TEL, Buy TEL and Withdraw, and the rakeback meter for the week.
 - A live line of recent transactions links to Telscan. It shows real transactions only. If there are none it reads "No hands yet today".

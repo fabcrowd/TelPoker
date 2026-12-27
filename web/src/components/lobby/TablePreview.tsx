@@ -65,10 +65,20 @@ export function TablePreview({ table, username }: { table: LobbyTableView; usern
                       {feltAmount(player.stack)}
                     </span>
                   </>
+                ) : held?.username ? (
+                  <>
+                    <span className={styles.face}>
+                      <Portrait name={held.username} />
+                    </span>
+                    <span className={styles.seatName} title={held.username}>
+                      {held.username}
+                    </span>
+                    <span className={styles.stack}>{username !== null && held.username === username ? "Held for you" : feltAmount("0")}</span>
+                  </>
                 ) : (
                   <>
                     <span className={`${styles.face} ${styles.free}`} />
-                    <span className={styles.freeText}>{held === undefined ? "Open seat" : username !== null && held.username === username ? "Held for you" : "Seat held"}</span>
+                    <span className={styles.freeText}>{held === undefined ? "Open seat" : "Seat held"}</span>
                   </>
                 )}
               </li>

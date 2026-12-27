@@ -25,6 +25,14 @@ export const isFull = (table: LobbyTableView): boolean => seatsTaken(table) >= t
 
 export const hasFreeSeat = (table: LobbyTableView): boolean => isOpen(table) && !isFull(table);
 
+/** A person is seated, or a seat is held for one. House bots alone do not count. */
+export const hasLivePlayers = (table: LobbyTableView): boolean => table.seats.some((seat) => !seat.bot) || (table.held ?? []).some((seat) => seat.username !== null);
+
+/** Tables with live players first; the order inside each group stays as listed. */
+export function livePlayersFirst(tables: readonly LobbyTableView[]): LobbyTableView[] {
+  return [...tables].sort((a, b) => Number(hasLivePlayers(b)) - Number(hasLivePlayers(a)));
+}
+
 /** House bot seats at a full table that a player can still ask for; none on a table service that takes no claims. */
 export function botSeatsToTake(table: LobbyTableView): number {
   const { claims } = table;

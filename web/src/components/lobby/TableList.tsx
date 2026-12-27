@@ -2,7 +2,7 @@ import type { LobbyTableView } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { useId, type ReactNode } from "react";
 import { EMPTY_VALUE, formatCount } from "../../lib/format";
-import { avgPotText, botSeatsText, botSeatsToTake, botsJoinText, hasBots, hasSeatFor, isFull, isOpen, seatsTaken, shortAmount, stakeTier, type StakeTier } from "../../lib/lobby/tables";
+import { avgPotText, botSeatsText, botSeatsToTake, botsJoinText, hasBots, hasLivePlayers, hasSeatFor, isFull, isOpen, seatsTaken, shortAmount, stakeTier, type StakeTier } from "../../lib/lobby/tables";
 import { stepsShown } from "../../lib/onboarding/steps";
 import { unitName } from "../../lib/unit";
 import { closedToNew, noGameAt } from "../../lib/events/model";
@@ -60,7 +60,7 @@ export function TableList({ tables, listed, selected, picked, onSelect, username
           const { handsPerHour, avgPotBb } = table.stats;
           const tier = stakeTier(listed, table);
           const row = (
-            <li key={table.id} className={styles.row} data-selected={on} data-testid={`lobby-row-${table.id}`} onClick={() => onSelect(table.id)}>
+            <li key={table.id} className={styles.row} data-selected={on} data-live={hasLivePlayers(table)} data-testid={`lobby-row-${table.id}`} onClick={() => onSelect(table.id)}>
               <span className={styles.name}>
                 {/* A lone table has it too: on a phone it is the only way to its preview for a keyboard or a screen reader. */}
                 <button type="button" className={tables.length > 1 ? styles.pick : `${styles.pick} ${styles.lone}`} aria-pressed={on} onClick={() => onSelect(table.id)}>

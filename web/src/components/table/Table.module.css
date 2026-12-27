@@ -176,8 +176,21 @@
 .handSummary { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .handSummary p { margin: 0; }
 .handSummary .handTitle { line-height: 1.25; }
-.showCards { position: relative; display: flex; flex-wrap: wrap; gap: 8px; margin-block: 4px; }
-/* The time left to show or muck: a line under the buttons that runs out, outside the flow so that the band keeps its height. */
+/* Show or muck rises over the cards, where those cards sit, not in the action band. */
+.showCards, .cardChoiceNote {
+  position: absolute; left: 50%; top: 50%; bottom: auto; translate: -50% -50%; z-index: 5;
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; width: max-content; max-width: min(92vw, 420px); margin: 0;
+  padding: 6px; border-radius: var(--r-m); background: color-mix(in srgb, var(--ink-900) 90%, transparent);
+}
+.cardChoiceNote { padding: 4px 8px; white-space: nowrap; color: var(--text); }
+.heroHand > .cardChoiceNote { left: 50%; top: 50%; bottom: auto; translate: -50% -50%; width: max-content; text-align: center; }
+/* Portrait bets sit at z-index 31, above the hero hand; the choice has to cover them. */
+.heroHand:has(.showCards), .heroHand:has(.cardChoiceNote) { z-index: 32; }
+.heroHand:has(.showCards) .heroCards, .heroHand:has(.cardChoiceNote) .heroCards { opacity: 0.28; transition: opacity 280ms var(--ease-out); }
+@media (prefers-reduced-motion: reduce) {
+  .heroHand:has(.showCards) .heroCards, .heroHand:has(.cardChoiceNote) .heroCards { transition: none; }
+}
+/* The time left to show or muck: a line under the buttons that runs out. */
 .choiceBar { position: absolute; left: 0; bottom: -4px; height: 2px; width: 100%; background: var(--brass-500); transform-origin: left; animation: tp-clock-bar var(--turn-ms) linear var(--turn-at) both; }
 @media (prefers-reduced-motion: reduce) { .choiceBar { display: none; } }
 .cardText { display: inline-flex; align-items: center; gap: 2px; font-weight: 800; }
@@ -359,6 +372,7 @@
 @media (max-width: 899px), (max-width: 999px) and (max-height: 500px) and (orientation: landscape) {
   .topRight { gap: 6px; }
   .heroHand > p { left: 50%; top: auto; bottom: calc(100% + 4px); translate: -50% 0; width: 230px; text-align: center; }
+  .heroHand > .cardChoiceNote { left: 50%; top: 50%; bottom: auto; translate: -50% -50%; width: max-content; }
 }
 @media (max-height: 520px) and (min-width: 700px) {
   .actionArea { min-height: 96px; }

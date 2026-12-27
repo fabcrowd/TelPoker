@@ -1,7 +1,7 @@
 "use client";
 
 import { parseWeiString, type HandResultView, type PublicTableState } from "@telcoinpoker/shared";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { ActionTag } from "../../lib/table/actionLog";
 import { amountText, type AmountContext } from "../../lib/table/amounts";
 import { emptyTracker, type ActionTracker } from "../../lib/table/actionLog";
@@ -59,6 +59,10 @@ export interface StageProps {
   takeSeats?: number[];
   /** Free seats the table service keeps for other players. */
   heldSeats?: number[];
+  /** Players who ran out of chips and have not left: shown at their held seat until they decide. */
+  bustHeld?: { seat: number; username: string }[];
+  /** Show or muck, drawn where my cards sit. */
+  choice?: ReactNode;
   /** The Sit buttons are shown but wait for the table service to accept the session key. */
   keyPending?: boolean;
   settings: TableSettings;
@@ -368,6 +372,7 @@ export function Stage(props: StageProps) {
               canSit={props.canSit}
               take={props.takeSeats?.includes(seatNo)}
               held={props.heldSeats?.includes(seatNo)}
+              heldName={props.bustHeld?.find((h) => h.seat === seatNo)?.username}
               kept={state.bots?.seats.includes(seatNo)}
               keyPending={props.keyPending}
               minBuyIn={state.rules.minBuyIn}
@@ -425,6 +430,7 @@ export function Stage(props: StageProps) {
         ) : null}
         {ownHole ? (
           <div className={`${styles.pos} ${styles.heroHand}`} style={place(L.hero)} data-testid="own-hole" data-check={props.practice ? undefined : (commitment ?? "pending")}>
+            {props.choice}
             <div className={styles.heroCards}>
               {ownHole.cards.map((c, i) => (
                 <CardFace key={c} card={c} win={winning?.has(c)} dim={heroFolded || (winning !== null && !winning.has(c))} style={HERO_CARD_STYLES[i]} />
@@ -485,6 +491,10 @@ export function Stage(props: StageProps) {
               // Still checking: nothing is drawn, so nothing can be read as checked. A screen reader is told.
               <span className="sr-only" data-testid="commitment-unknown">Checking chain...</span>
             )}
+          </div>
+        ) : props.choice ? (
+          <div className={`${styles.pos} ${styles.heroHand}`} style={place(L.hero)} data-testid="own-hole">
+            {props.choice}
           </div>
         ) : null}
       </div>
