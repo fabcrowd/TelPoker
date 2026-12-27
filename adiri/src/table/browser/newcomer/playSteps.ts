@@ -63,13 +63,20 @@ async function leave(ctx: Ctx, table: TableInfo): Promise<void> {
   await waitUntil(`table ${table.id}: the newcomer's seat to be free`, HAND_END_MS, async () => ((await seatedAt(table.reader, ctx.newcomer.address)).seated ? undefined : true));
 }
 
+/** A player who came by the direct claim sits down without having sent any transaction. */
+export async function expectNoTransaction(ctx: Ctx, p: Player): Promise<void> {
+  const nonce = await ctx.client.getTransactionCount({ address: p.address });
+  if (nonce !== 0) throw new Error(`${p.label}: seated after a direct claim, yet the wallet's nonce is ${nonce}, expected 0`);
+}
+
 /** Step 6: at a table without bots nobody joins and no hand starts; leaving returns the stack. */
-export async function quietTable(ctx: Ctx, table: TableInfo, depositWei: bigint): Promise<void> {
+export async function quietTable(ctx: Ctx, table: TableInfo, depositWei: bigint, direct = false): Promise<void> {
   const p = ctx.newcomer;
   await openTableAt(ctx, table);
-  await addTel(p, depositWei, table.reader);
+  if (!direct) await addTel(p, depositWei, table.reader);
   await renewSessionKeyIfAsked(p);
   const seat = await sitDown(p, table.minBuyIn, 0, table.reader);
+  if (direct) await expectNoTransaction(ctx, p);
   if (ctx.failAfterSit) throw new Error(DELIBERATE_FAILURE);
   const until = Date.now() + NO_BOT_WATCH_MS;
   while (Date.now() < until) {
@@ -87,7 +94,7 @@ export async function quietTable(ctx: Ctx, table: TableInfo, depositWei: bigint)
   await leave(ctx, table);
   const lobby = await lobbyOf(table.reader, p.address);
   if (lobby !== depositWei) throw new Error(`after leaving, the lobby balance is ${lobby} wei, expected the deposit ${depositWei}`);
-  ctx.ok(`6. table ${table.id} (no bots): deposited ${shown(depositWei)} chips, sat with ${shown(table.minBuyIn)}, no bot and no hand for 20 s, left and the stack is back in the lobby balance`);
+  ctx.ok(`6. table ${table.id} (no bots): ${direct ? "claimed with no deposit, the wallet's nonce 0 when seated," : "deposited"} ${shown(depositWei)} chips, sat with ${shown(table.minBuyIn)}, no bot and no hand for 20 s, left and the stack is back in the lobby balance`);
 }
 
 export async function sitWithBots(ctx: Ctx, table: TableInfo): Promise<number> {

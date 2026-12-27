@@ -76,8 +76,9 @@ export async function runSteps(ctx: Ctx): Promise<{ faucet: Address; claimHash: 
   await listTables(ctx);
   // The dearest players-only table: the claim has to be enough for it, and no bot starts a hand the second newcomer would
   // have to sit through. Not on a running site, where a second claim would use up the network's cap.
-  const straight = ctx.mode === "fork" && !ctx.failAfterSit ? await straightToTable(ctx, picked.straight) : null;
-  await quietTable(ctx, picked.quiet, depositFor(picked, ctx.claimWei));
+  const straight = ctx.mode === "fork" && !ctx.failAfterSit ? await straightToTable(ctx, picked.straight, claimed?.direct !== undefined) : null;
+  // After a direct claim the chips are in the lobby balance already: nothing is deposited.
+  await quietTable(ctx, picked.quiet, claimed?.direct?.lobbyWei ?? depositFor(picked, ctx.claimWei), claimed?.direct !== undefined);
   await openWatchers(ctx, picked.bots);
   const votes = ctx.makeVotes ? { votes: { hands: HEADS_UP_HANDS, shots: HEADS_UP_SHOTS } } : {};
   await botTable(ctx, picked.bots, FULL_HANDS, { number: 7, measure: true, shots: BOTS_SHOTS, ...votes });

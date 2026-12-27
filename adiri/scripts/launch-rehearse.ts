@@ -10,6 +10,7 @@ import { KEY_ENV_NAME } from "../src/key.js";
 import { parseFlags } from "../src/launch/args.js";
 import { botCount, botSlots, loadLaunchConfig, operatorNeedWei } from "../src/launch/config.js";
 import { deployLaunch } from "../src/launch/deploy.js";
+import { claimBySignature } from "../src/launch/directClaimRehearsal.js";
 import { proveDrain, proveMove } from "../src/launch/drainRehearsal.js";
 import { cleanStops, DockerStack, STACK_API_ORIGIN, STACK_WS_URL, stackSettings } from "../src/launch/dockerStack.js";
 import { portOffset } from "../src/ports.js";
@@ -61,6 +62,10 @@ const STACK_HANDS = { restart: 1, stop: 4, all: 6 } as const;
 const FUNDER_WEI = parseEther("10");
 /** What fund-bots sends to each house bot: enough to deposit two buy-ins of the first table. */
 const BOT_FUND_TEL = "0.001";
+/** The visitor who claims by one signature and never funds its wallet. */
+const SIGNING_VISITOR = 1;
+/** What the faucet holds above its one claim, for the gas of sending it. */
+const FAUCET_GAS_TEL = "0.1";
 const vaultAbi = (): Abi => loadAllArtifacts().PlayerVault.abi;
 
 const print = (line: string): void => void process.stdout.write(`${line}\n`);
@@ -152,13 +157,16 @@ async function main(): Promise<number> {
     await run("launch-deploy", ["real", ...fork], { code: 1, says: /Nothing was sent/ });
     await forkTestClient().setBalance({ address: addressOf(funderKey), value: FUNDER_WEI });
     // A deployment's need, and what the house bots are filled with afterwards: the operator's reserve alone does not cover twenty.
-    const operatorTel = formatEther(operatorNeedWei(config) + parseEther(BOT_FUND_TEL) * BigInt(botCount(config)));
+    const faucetWei = (config.funding.faucetClaimWei ?? parseEther("1")) + parseEther(FAUCET_GAS_TEL);
+    const operatorTel = formatEther(operatorNeedWei(config) + parseEther(BOT_FUND_TEL) * BigInt(botCount(config)) + faucetWei);
     await run("launch-ops", ["fund-operator", ...fork, "--amount", operatorTel], { code: 0 }, { [KEY_ENV_NAME]: funderKey });
-    await run("launch-deploy", ["real", ...fork], { code: 0, says: /Read back at block/ });
+    await run("launch-deploy", ["real", ...fork], { code: 0, says: /Read back at block[\s\S]*is the sponsor/ });
+    await run("launch-ops", ["sponsor", ...fork], { code: 0, says: /already the sponsor\. Nothing was sent/ });
     await run("launch-deploy", ["real", ...fork], { code: 1, says: /already deployed/ });
     await run("launch-ops", ["env", ...fork, "--out", join(REPO_ROOT, "launch.env")], { code: 1, says: /inside the repo/ });
     await run("launch-ops", ["env", ...fork, "--out", envFile, "--bots-out", join(secretDir, "bots.env"), "--api-origin", API_ORIGIN, "--web-origin", WEB_ORIGIN]);
-    await run("launch-ops", ["fund-faucet", ...fork, "--amount", "0.001"], { code: 0, says: /Done in block/ });
+    await run("launch-ops", ["fund-faucet", ...fork, "--amount", formatEther(faucetWei)], { code: 0, says: /Done in block/ });
+    await run("launch-ops", ["status", ...fork], { code: 0, says: /sponsor +0x\w+ is the faucet's address/ });
     const lastBot = botSlots(config.tables.map((t, i) => ({ id: i + 1, config: t }))).at(-1);
     await run("launch-ops", ["fund-bots", ...fork, "--amount", BOT_FUND_TEL], { code: 0, says: new RegExp(`bot-${lastBot?.bot} \\(table ${lastBot?.tableId}\\)`) });
     await run("launch-ops", ["fund-gifts", ...fork, "--amount", "0.001"], { code: 0, says: /Done in block/ });
@@ -176,6 +184,10 @@ async function main(): Promise<number> {
     await run("launch-ops", ["add-tables", ...grow], { code: 0, says: new RegExp(`Record written: .*\\(${tableCount} tables`) });
     await run("launch-ops", ["add-tables", ...grow], { code: 0, says: /Nothing was sent/ });
     await run("launch-ops", ["status", ...grow], { code: 0, says: new RegExp(`Table ${tableCount}:[\\s\\S]*hold exactly what they owe`) });
+    // This deployment was made without the script's last step, so it has no sponsor yet.
+    await run("launch-ops", ["sponsor", ...grow, "--dry-run"], { code: 0, says: /Would send PlayerVault\.setSponsor[\s\S]*nothing was sent/ });
+    await run("launch-ops", ["sponsor", ...grow], { code: 0, says: /is the sponsor/ });
+    await run("launch-ops", ["sponsor", ...grow], { code: 0, says: /Nothing was sent/ });
 
     const record = loadRecord(target);
     const deployment = deploymentOf(record, TABLE_ID);
@@ -212,7 +224,7 @@ async function main(): Promise<number> {
     }
 
     const log = new RunLog();
-    for (const v of visitors) await forkTestClient().setBalance({ address: addressOf(v.wallet), value: PLAYER_FUNDING_WEI });
+    for (const [i, v] of visitors.entries()) if (i !== SIGNING_VISITOR) await forkTestClient().setBalance({ address: addressOf(v.wallet), value: PLAYER_FUNDING_WEI });
     const wallets = await Promise.all(visitors.map((v, i) => makeActor(`visitor${i}`, v.wallet, "fork")));
     const before = { wallets: await Promise.all(wallets.map((w) => client.getBalance({ address: w.signer.address }))), treasury: await client.getBalance({ address: deployment.treasury }) };
     const startBlock = (await client.getBlockNumber({ cacheTime: 0 })) + 1n;
@@ -232,9 +244,13 @@ async function main(): Promise<number> {
     film.start();
 
     await Promise.all(players.map((p, i) => signInAndClaim(p, PLAYER_COUNTRIES[i] as string)));
-    await together(players.map((p) => addTel(p, maxBuyIn, reader)));
+    const signer = players[SIGNING_VISITOR] as Player;
+    // The container stack's web app calls the API on its own origin; the other web app forwards it.
+    problems.push(...(await claimBySignature(signer, visitors[SIGNING_VISITOR]!, reader, docker ? STACK_API_ORIGIN : "")));
+    await together(players.filter((p) => p !== signer).map((p) => addTel(p, maxBuyIn, reader)));
     await together(players.map((p) => sitDown(p, maxBuyIn / 2n, p.index, reader)));
-    print("Two visitors signed in, deposited and sat down");
+    expect((await client.getTransactionCount({ address: signer.address })) === 0, "the visitor who claimed by a signature sat down without having sent any transaction");
+    print("Two visitors signed in and sat down: one deposited, one claimed by one signature");
     const owners = players.map((p) => p.address);
     const snapshots = [await takeSnapshot(client, deployment, owners, "after buy-ins")];
     const env: RunEnv = {
@@ -275,6 +291,7 @@ async function main(): Promise<number> {
     await waitForRelayerIdle(relayer);
     const { input } = await auditFromChain({
       client, deployment, relayer, wallets: players.map((p) => p.wallet), log, stats, snapshots, before, treasury: deployment.treasury, startBlock, voidedHands, openTable: true, print,
+      senders: [addressOf(loadLaunchKey(target.keyDir, "faucet"))],
     });
     // auditFromChain expects the hand fee of the table runs; this table charges its own.
     const report = auditRun({ ...input, expected: { ...input.expected, handFee } });

@@ -146,7 +146,7 @@ describe("add-tables and the contract revision", () => {
     const target: LaunchTarget = { ...targetIn("add-earlier"), mode: "fork" };
     writeRecord(target, { ...recordOf(1), mode: "fork", revision: 2 });
     const printed: string[] = [];
-    await expect(addTables(target, config, true, (line) => void printed.push(line))).rejects.toThrow(/contract revision 2.*revision 3's rules/);
+    await expect(addTables(target, config, true, (line) => void printed.push(line))).rejects.toThrow(/contract revision 2.*revision 4's rules/);
     expect(printed).toEqual([]);
   });
 });

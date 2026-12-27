@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
-import { encodeFunctionData } from "viem";
-import type { PrivateKeyAccount } from "viem/accounts";
+import { authorizeSessionKeyTypedData, pokerDomain } from "@telcoinpoker/shared";
+import { encodeFunctionData, getTypesForEIP712Domain, recoverTypedDataAddress, serializeTypedData, type Hex } from "viem";
+import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { describe, expect, it } from "vitest";
 import { loadAllArtifacts } from "../../src/table/artifacts.js";
 import { PlayerWallet } from "../../src/table/browser/walletBridge.js";
@@ -27,6 +28,26 @@ describe("the reads the injected wallet passes to the node", () => {
     const { ask, wallet } = await installed();
     expect(await ask("eth_sign", [])).toEqual({ ok: false, code: 4001, message: "this wallet does not serve eth_sign" });
     expect(wallet.failures).toEqual([]);
+  });
+});
+
+describe("the direct claim's one signature", () => {
+  it("serves eth_getCode, by which the page tells an ordinary account from a contract", async () => {
+    const { ask } = await installed();
+    expect(await ask("eth_getCode", ["0x1", "latest"])).toEqual({ ok: true, result: { method: "eth_getCode", params: ["0x1", "latest"] } });
+  });
+
+  it("signs eth_signTypedData_v4 as the page writes it, so the server recovers the wallet's address", async () => {
+    const account = privateKeyToAccount(generatePrivateKey());
+    const actor = { signer: { publicClient: {}, guard: (fn: () => unknown) => fn() } } as unknown as Actor;
+    const wallet = new PlayerWallet(actor, account, new RunLog());
+    let ask: Ask | undefined;
+    await wallet.install({ exposeFunction: async (_: string, fn: Ask) => void (ask = fn), addInitScript: async () => undefined } as unknown as Page);
+    const typed = authorizeSessionKeyTypedData(pokerDomain(2017, `0x${"11".repeat(20)}`), { owner: account.address, key: `0x${"22".repeat(20)}`, expiry: 1_800_000_000n, nonce: 2n ** 200n + 1n, deadline: 1_799_000_000n });
+    const request = serializeTypedData({ ...typed, types: { EIP712Domain: getTypesForEIP712Domain({ domain: typed.domain }), ...typed.types } } as unknown as Parameters<typeof serializeTypedData>[0]);
+    const answer = (await (ask as Ask)("eth_signTypedData_v4", [account.address, request])) as { ok: boolean; result: Hex };
+    expect(answer.ok).toBe(true);
+    expect(await recoverTypedDataAddress({ ...typed, signature: answer.result } as unknown as Parameters<typeof recoverTypedDataAddress>[0])).toBe(account.address);
   });
 });
 

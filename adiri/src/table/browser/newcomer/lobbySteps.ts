@@ -3,13 +3,14 @@ import { metaMaskDeepLink } from "@telcoinpoker/shared";
 import type { Locator, Page } from "@playwright/test";
 import type { Address, Hex } from "viem";
 import { loadTestKey } from "../../../key.js";
+import { takeSnapshot } from "../../auditFetch.js";
 import { ADIRI } from "../../../network.js";
 import { makeActor, send } from "../../chain.js";
 import { GAS } from "../../config.js";
 import { waitUntil } from "../player.js";
 import { PHONE_CONTEXT } from "../phone.js";
 import { openPage, type Ctx } from "./context.js";
-import { claimOutcome, claimProblems, lineupProblems, lobbyRowProblems, ROW_TAGS, shown, walletAddProblems } from "./expect.js";
+import { CLAIM_BUTTON, claimOutcome, claimProblems, DIRECT_BUTTON, directClaimProblems, lineupProblems, lobbyRowProblems, ROW_TAGS, shown, walletAddProblems } from "./expect.js";
 
 const STEP_MS = 90_000;
 const METAMASK_DOWNLOAD = "https://metamask.io/download/";
@@ -190,8 +191,68 @@ async function fundAfterRefusal(ctx: Ctx, amount: string): Promise<void> {
   ctx.ok(`4. claim: refused for the day's cap of this network (429 RATE_LIMITED, nothing sent); the newcomer got the same ${ctx.claimWei} wei (${amount} chips) from the test wallet instead and the step is done; the claim transfer itself was not checked in this run`);
 }
 
+/** A claim that was made: `direct` is there when it was the one-signature way, which pays into the lobby balance. */
+export interface Claimed {
+  faucet: Address;
+  hash: Hex;
+  direct?: { lobbyWei: bigint };
+}
+
+/** The part of a direct claim the server says it sends to the wallet. */
+async function toWalletWei(ctx: Ctx): Promise<bigint> {
+  const answer = await faucetCall(ctx, "GET", "/api/faucet");
+  const wei = (JSON.parse(answer.text) as { data?: { direct?: { toWalletWei?: string } } }).data?.direct?.toWalletWei;
+  if (wei === undefined) throw new Error(`the page offers the direct claim, the faucet does not: ${answer.status} ${answer.text}`);
+  return BigInt(wei);
+}
+
+/** The direct claim's transaction against the chain; returns the faucet's address and what went into the lobby balance. */
+async function checkDirectClaimOnChain(ctx: Ctx, hash: Hex, walletPart: bigint): Promise<{ faucet: Address; lobbyWei: bigint }> {
+  const { client, claimWei } = ctx;
+  const receipt = await client.waitForTransactionReceipt({ hash, timeout: STEP_MS });
+  if (receipt.status !== "success") throw new Error(`the claim transaction ${hash} reverted`);
+  const tx = await client.getTransaction({ hash });
+  const { reader } = ctx.tables[0]!;
+  const { vault } = reader.deployment;
+  const at = (address: Address, blockNumber: bigint): Promise<bigint> => client.getBalance({ address, blockNumber });
+  const before = receipt.blockNumber - 1n;
+  const newcomer = ctx.newcomer.address;
+  const lobbyAt = async (block: bigint): Promise<bigint> => (await takeSnapshot(client, reader.deployment, [newcomer], "claim", block)).lobby[0] as bigint;
+  const lobbyAfter = await lobbyAt(receipt.blockNumber);
+  must(directClaimProblems({
+    claimWei, toWalletWei: walletPart, value: tx.value, fee: receipt.gasUsed * receipt.effectiveGasPrice, toIsVault: tx.to?.toLowerCase() === vault.toLowerCase(),
+    faucetBefore: await at(tx.from, before), faucetAfter: await at(tx.from, receipt.blockNumber),
+    walletBefore: await at(newcomer, before), walletAfter: await at(newcomer, receipt.blockNumber),
+    lobbyBefore: await lobbyAt(before), lobbyAfter, nonce: await client.getTransactionCount({ address: newcomer }),
+  }), "the direct claim on chain");
+  return { faucet: tx.from, lobbyWei: lobbyAfter };
+}
+
+/** Step 4 where the site offers it: one message to sign, and the chips are in the lobby balance. */
+async function claimIntoLobby(ctx: Ctx, button: Locator, amount: string): Promise<Claimed | null> {
+  const { page } = ctx.newcomer;
+  const walletPart = await toWalletWei(ctx);
+  await ctx.shot("05-test-tel-before-claim", page);
+  await button.click();
+  if ((await claimAnswer(ctx, amount)) === "cap") {
+    await fundAfterRefusal(ctx, amount);
+    return null;
+  }
+  const hash = await claimTx(ctx);
+  const { faucet, lobbyWei } = await checkDirectClaimOnChain(ctx, hash, walletPart);
+  await waitStep(page, "tel", "done");
+  await ctx.shot("06-test-tel-claimed", page);
+  await secondClaim(ctx, faucet);
+  await page.reload();
+  await waitText(page, "tel", `already claimed its ${amount} chips`);
+  await waitStep(page, "tel", "done");
+  if ((await step(page, "tel").getByRole("button", { name: CLAIM_BUTTON }).count()) !== 0) throw new Error("the claim button is back after a reload");
+  ctx.ok(`4. claim: one signature, no transaction of the newcomer: ${ctx.claimWei} wei (${amount} chips) left the faucet (plus its gas), ${lobbyWei} wei into the lobby balance and ${walletPart} wei to the wallet; a second claim answered 409 FAUCET_CLAIMED and moved nothing; a reload still shows the claim`);
+  return { faucet, hash, direct: { lobbyWei } };
+}
+
 /** Step 4: a zero balance, one claim of test TEL, and no second one. Null when there is no claim transaction: none was made, or a running site refused it for the day's cap. */
-export async function claim(ctx: Ctx): Promise<{ faucet: Address; hash: Hex } | null> {
+export async function claim(ctx: Ctx): Promise<Claimed | null> {
   const { page } = ctx.newcomer;
   const amount = shown(ctx.claimWei);
   await waitText(page, "tel", `Your wallet holds ${shown(0n)} chip`);
@@ -201,13 +262,14 @@ export async function claim(ctx: Ctx): Promise<{ faucet: Address; hash: Hex } | 
     ctx.ok(`4. no claim made: the newcomer was funded from the test wallet with ${ctx.claimWei} wei (${amount} chips) and the step is done; pass --claim to make the site's claim`);
     return null;
   }
-  const button = step(page, "tel").getByRole("button", { name: /^Claim / });
+  const button = step(page, "tel").getByRole("button", { name: CLAIM_BUTTON });
   // A server that knows the network's cap is reached offers no button and says so in the step.
   if ((await waitUntil("the claim button or the day's cap", STEP_MS, async () => ((await button.count()) > 0 ? "button" : claimOutcome(ctx.mode, await textOf(page, "tel"), amount) === "cap" ? "cap" : undefined))) === "cap") {
     await fundAfterRefusal(ctx, amount);
     return null;
   }
   const label = (await button.textContent({ timeout: STEP_MS })) ?? "";
+  if (label.trim() === DIRECT_BUTTON) return claimIntoLobby(ctx, button, amount);
   if (!label.includes(`${amount} chips`)) throw new Error(`the claim button reads "${label}", expected ${amount} chips`);
   await ctx.shot("05-test-tel-before-claim", page);
   await button.click();

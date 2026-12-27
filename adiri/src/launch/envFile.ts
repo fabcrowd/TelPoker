@@ -13,6 +13,8 @@ import { assertCurrentRevision, loadRecord, type LaunchRecord } from "./record.j
 export interface ServerHelpers {
   faucetKey: Hex;
   claimWei?: bigint;
+  /** The part of a sponsored claim sent to the wallet. Without it the server's own default holds. */
+  toWalletWei?: bigint;
   bots: readonly { tableId: number; value: string }[];
   /** The AdminPass contract, when one is recorded for this launch. */
   adminPass?: Address;
@@ -40,6 +42,7 @@ export function serverSettings(record: LaunchRecord, relayerKey: Hex, relayerLow
     RELAYER_MIN_BALANCE_WEI: relayerLowWei.toString(),
     FAUCET_PRIVATE_KEY: helpers.faucetKey,
     ...(helpers.claimWei === undefined ? {} : { FAUCET_CLAIM_WEI: helpers.claimWei.toString() }),
+    ...(helpers.toWalletWei === undefined ? {} : { FAUCET_TO_WALLET_WEI: helpers.toWalletWei.toString() }),
     ...(helpers.bots.length === 0 ? {} : { HOUSE_BOTS: byTable(helpers.bots) }),
     // The bots of one process connect from one address: without this they would use up what that address is allowed.
     ...(helpers.bots.length === 0 ? {} : { WS_MAX_CONNECTIONS_PER_IP: String(WS_PER_ADDRESS_WITHOUT_BOTS + helpers.bots.length) }),
@@ -94,7 +97,11 @@ const writtenLines = (out: string, what: string, settings: Readonly<Record<strin
 ];
 
 /** Writes the server's env file outside the repo. Never overwrites. Returns the lines to print, which never hold a key. */
-export function writeServerEnv(target: LaunchTarget, out: string, relayerLowWei: bigint, claimWei?: bigint): string[] {
+export function writeServerEnv(target: LaunchTarget, out: string, relayerLowWei: bigint, claimWei?: bigint, toWalletWei?: bigint): string[] {
+  // The server does not start with such a value.
+  if (toWalletWei !== undefined && claimWei !== undefined && toWalletWei >= claimWei) {
+    throw new Error(`the part sent to the wallet (${toWalletWei} wei) must be below the claim amount (${claimWei} wei)`);
+  }
   assertSecretOut(out);
   const record = loadRecord(target);
   assertCurrentRevision(record);
@@ -103,6 +110,7 @@ export function writeServerEnv(target: LaunchTarget, out: string, relayerLowWei:
     ...(adminPass === null ? {} : { adminPass: adminPass.address }),
     faucetKey: loadLaunchKey(target.keyDir, "faucet"),
     ...(claimWei === undefined ? {} : { claimWei }),
+    ...(toWalletWei === undefined ? {} : { toWalletWei }),
     bots: botKeys(target, record).map(({ tableId, key }) => ({ tableId, value: addressOf(key) })),
   };
   const settings = serverSettings(record, loadRecordedKey(target.keyDir, "relayer", record.roles.relayer), relayerLowWei, helpers);
@@ -135,7 +143,7 @@ export interface EnvOutputs extends PublicOrigins {
 }
 
 /** The server's file, the bots' file or both. Everything is checked before the first one is written. */
-export function writeEnvFiles(target: LaunchTarget, outputs: EnvOutputs, relayerLowWei: bigint, claimWei?: bigint): string[] {
+export function writeEnvFiles(target: LaunchTarget, outputs: EnvOutputs, relayerLowWei: bigint, claimWei?: bigint, toWalletWei?: bigint): string[] {
   const { out, botsOut } = outputs;
   if (out === undefined && botsOut === undefined) throw new Error("--out or --bots-out is needed");
   if (out !== undefined && botsOut !== undefined && resolve(out) === resolve(botsOut)) throw new Error("--out and --bots-out must be two different files");
@@ -147,7 +155,7 @@ export function writeEnvFiles(target: LaunchTarget, outputs: EnvOutputs, relayer
     assertCurrentRevision(record);
     bots = botsSettings(record, botKeys(target, record), outputs);
   }
-  const lines = out === undefined ? [] : writeServerEnv(target, out, relayerLowWei, claimWei);
+  const lines = out === undefined ? [] : writeServerEnv(target, out, relayerLowWei, claimWei, toWalletWei);
   if (botsOut === undefined || bots === undefined) return lines;
   const { ownerOnly } = writeSecretFile(botsOut, envFileText(bots, BOTS_HEADER));
   return [...lines, ...writtenLines(botsOut, "House-bot", bots, ownerOnly, "Keep it with the bot process only.")];

@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { ADIRI } from "../../src/network.js";
 import { auditTables, combinedSnapshot, logsOfTable, type TableReading } from "../../src/table/auditTables.js";
 import { parseNewcomerArgs } from "../../src/table/browser/newcomer/args.js";
-import { CAP_REFUSAL, cashOutProblems, claimOutcome, claimProblems, lobbyRowProblems, netOfSeats, walletAddProblems } from "../../src/table/browser/newcomer/expect.js";
+import { CAP_REFUSAL, cashOutProblems, claimOutcome, claimProblems, directClaimProblems, lobbyRowProblems, netOfSeats, walletAddProblems } from "../../src/table/browser/newcomer/expect.js";
 import { depositFor, pickTables } from "../../src/table/browser/newcomer/flow.js";
 import type { TableInfo } from "../../src/table/browser/newcomer/context.js";
 import { perTable, rolesOf } from "../../src/table/browser/newcomer/forkStack.js";
@@ -91,6 +91,17 @@ describe("the newcomer's money", () => {
     expect(claimProblems(claim)).toEqual([]);
     expect(claimProblems({ ...claim, faucetAfter: 500n })).toHaveLength(1);
     expect(claimProblems({ ...claim, newcomerAfter: 499n })).toHaveLength(1);
+  });
+
+  const direct = { claimWei: 500n, toWalletWei: 10n, value: 500n, fee: 7n, toIsVault: true, faucetBefore: 1_000n, faucetAfter: 493n, walletBefore: 0n, walletAfter: 10n, lobbyBefore: 0n, lobbyAfter: 490n, nonce: 0 };
+
+  it("accepts a direct claim that splits the amount between the lobby balance and the wallet, with no transaction of the newcomer", () => {
+    expect(directClaimProblems(direct)).toEqual([]);
+    expect(directClaimProblems({ ...direct, walletAfter: 0n, lobbyAfter: 500n })).toHaveLength(2);
+    expect(directClaimProblems({ ...direct, lobbyAfter: 489n })).toHaveLength(1);
+    expect(directClaimProblems({ ...direct, faucetAfter: 500n })).toHaveLength(1);
+    expect(directClaimProblems({ ...direct, toIsVault: false })).toHaveLength(1);
+    expect(directClaimProblems({ ...direct, nonce: 1 })).toEqual(["the newcomer's wallet has sent 1 transaction(s), expected none"]);
   });
 
   it("counts what the owner's seats paid out less what they bought in", () => {

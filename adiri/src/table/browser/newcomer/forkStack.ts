@@ -1,13 +1,14 @@
 // The fork run's own site: the launch tables deployed on a fork, a server with the faucet and the house bots, the web
 // build and the bot process. Every process started here is recorded in `stack` at once, so a failure still stops it.
 import type { ChildProcess } from "node:child_process";
-import type { Address } from "viem";
+import type { Abi, Address } from "viem";
 import { loadLaunchConfig, botSlots, tableInput, type LaunchConfig } from "../../../launch/config.js";
 import { LAUNCH_CONFIG_FILE } from "../../../launch/paths.js";
 import { loadTestKey } from "../../../key.js";
 import { rpcUrlFor } from "../../../mode.js";
 import { forgeBuild, startFork } from "../../anvil.js";
-import { forkTestClient, makeActor, RunLog, sendBatch, type Actor, type Call } from "../../chain.js";
+import { loadAllArtifacts } from "../../artifacts.js";
+import { forkTestClient, makeActor, RunLog, send, sendBatch, type Actor, type Call } from "../../chain.js";
 import { GAS } from "../../config.js";
 import { createTable, deploySlice, type Deployment } from "../../deploy.js";
 import { writeDeploymentFile } from "../../deployFile.js";
@@ -25,6 +26,7 @@ import { startBotsOf } from "./expect.js";
 const BOT_GAS_WEI = 20_000_000_000_000_000n;
 /** A bot keeps this many buy-ins of the middle of its table's range (server/src/bot/rules.ts). */
 const BOT_BUY_INS = 3n;
+const SPONSOR_GAS = 100_000n;
 /** The faucet holds this many claims. */
 const FAUCET_CLAIMS = 10n;
 /** The bots leave an empty table after this long (the default is 30 s). */
@@ -134,6 +136,8 @@ async function prepare(print: (line: string) => void): Promise<ForkChain> {
   ]);
   const deployments = await deployTables(operator, log, config, relayer.signer.address, treasury);
   writeDeploymentFile(keys.runId, deployments[0] as Deployment);
+  // The faucet is the sponsor, so the site offers the one-signature claim.
+  await send(operator, log, { kind: "setSponsor", to: (deployments[0] as Deployment).vault, abi: loadAllArtifacts().PlayerVault.abi as Abi, functionName: "setSponsor", args: [addressOf(roles.faucet)], gas: SPONSOR_GAS });
   print(`Deployed ${deployments.length} tables of the launch config (ids ${deployments.map((d) => d.table).join(", ")}).`);
   return { config, keys, roles, log, operator, relayer, treasury, deployments, startBlock, claimWei };
 }

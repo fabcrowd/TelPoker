@@ -24,8 +24,16 @@ export interface DeploymentRecord {
  * current one cannot be resumed or rescued.
  * Revision 3: the `removeSeat` guard and the covered short big blind. Its ABI is the one of revision 2, but the
  * server of this repo now drives revision 3 only.
+ * Revision 4: the vault with `sponsor()`, `sponsorDeposit` and the signed session key. The table's rules are those of
+ * revision 3, so the server drives both; a revision 3 vault only lacks the sponsored claim.
  */
-export const DEPLOYMENT_REVISION = 3;
+export const DEPLOYMENT_REVISION = 4;
+
+/** The first revision whose PlayerVault has `sponsor()`. */
+export const SPONSOR_REVISION = 4;
+
+/** The revisions whose rules the server of this repo plays. */
+export const SERVER_REVISIONS: readonly number[] = [3, DEPLOYMENT_REVISION];
 
 const addressSchema = z.string().refine((v) => isAddress(v), "not an address").transform((v) => getAddress(v));
 const recordSchema = z.object({
@@ -96,7 +104,7 @@ function failureText(path: string): string {
 
 /** Pure: why this record cannot be resumed or rescued by the current server; null when it can. */
 export function revisionRefusal(record: DeploymentRecord, runId: string): string | null {
-  if (record.revision === DEPLOYMENT_REVISION) return null;
+  if (record.revision !== undefined && SERVER_REVISIONS.includes(record.revision)) return null;
   return `run ${runId} deployed the earlier revision of the contracts (its deployment record has no revision ${DEPLOYMENT_REVISION}): the new server cannot drive them, so it cannot be resumed here, and a run from before revision 2 cannot be rescued here either. Its vault ${record.vault} still works: the lobby balances in it stay withdrawable by their owners (PlayerVault.withdraw).`;
 }
 
@@ -108,8 +116,8 @@ export function loadCurrentDeploymentRecord(runId: string, mode: Mode, dir: stri
   return record;
 }
 
-/** Revisions with the ABI of the current one. The rescue plays no hand: it ends one by the contract's own timeouts and frees the seats. */
-const RESCUE_REVISIONS: readonly number[] = [2, 3];
+/** Revisions with the table ABI of the current one. The rescue plays no hand: it ends one by the contract's own timeouts and frees the seats. */
+const RESCUE_REVISIONS: readonly number[] = [2, 3, DEPLOYMENT_REVISION];
 
 /** The record of a run the rescue can work on: throws with the reason for a run from before revision 2. */
 export function loadRescueRecord(runId: string, mode: Mode, dir: string = defaultRunDir(), resultsRoot: string = RESULTS_ROOT): DeploymentRecord {

@@ -92,9 +92,49 @@ export function lobbyRowProblems(table: TableFigures, row: RowText): string[] {
 /** What the page and the server's refusal both say first when this network has used its claims of the day. */
 export const CAP_REFUSAL = "Too many claims from your network today.";
 
+/** The button of the one-signature claim, the site's other claim button, and either of them. */
+export const DIRECT_BUTTON = "Get free chips";
+export const CLAIM_BUTTON = /^(Claim |Get free chips$)/;
+/** What the test-TEL step says once the one-signature claim has arrived. */
+export const PAID_INTO_LOBBY = "Your chips are in your lobby balance.";
+
+export interface DirectClaimReadings {
+  claimWei: bigint;
+  /** The part of the claim the server sends to the wallet, as it says itself. */
+  toWalletWei: bigint;
+  /** The claim transaction. */
+  value: bigint;
+  fee: bigint;
+  toIsVault: boolean;
+  /** Balances at the block before the claim's and at the claim's block. */
+  faucetBefore: bigint;
+  faucetAfter: bigint;
+  walletBefore: bigint;
+  walletAfter: bigint;
+  lobbyBefore: bigint;
+  lobbyAfter: bigint;
+  /** Transactions the newcomer's wallet has ever sent. */
+  nonce: number;
+}
+
+/** The faucet pays the claim into the vault and its own gas; the newcomer gets the lobby balance and the wallet part, and sends nothing. */
+export function directClaimProblems(r: DirectClaimReadings): string[] {
+  const problems: string[] = [];
+  if (r.value !== r.claimWei) problems.push(`the claim transaction sends ${r.value} wei, expected ${r.claimWei}`);
+  if (!r.toIsVault) problems.push("the claim transaction does not go to the vault");
+  const fell = r.faucetBefore - r.faucetAfter;
+  if (fell !== r.claimWei + r.fee) problems.push(`the faucet fell by ${fell} wei, expected the claim ${r.claimWei} plus its gas ${r.fee}`);
+  const toWallet = r.walletAfter - r.walletBefore;
+  if (toWallet !== r.toWalletWei) problems.push(`the newcomer's wallet rose by ${toWallet} wei, expected ${r.toWalletWei}`);
+  const toLobby = r.lobbyAfter - r.lobbyBefore;
+  if (toLobby !== r.claimWei - r.toWalletWei) problems.push(`the newcomer's lobby balance rose by ${toLobby} wei, expected ${r.claimWei - r.toWalletWei}`);
+  if (r.nonce !== 0) problems.push(`the newcomer's wallet has sent ${r.nonce} transaction(s), expected none`);
+  return problems;
+}
+
 /** What the test-TEL step says after Claim was pressed. Only a running site may refuse for the day's cap: a fork is its own site. */
 export function claimOutcome(mode: Mode, text: string, amount: string): "sent" | "cap" | "other" {
-  if (text.includes(`Sent ${amount} chips`)) return "sent";
+  if (text.includes(`Sent ${amount} chips`) || text.includes(PAID_INTO_LOBBY)) return "sent";
   return mode === "real" && text.includes(CAP_REFUSAL) ? "cap" : "other";
 }
 

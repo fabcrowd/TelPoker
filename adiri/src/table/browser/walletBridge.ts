@@ -7,7 +7,7 @@ import { loadAllArtifacts } from "../artifacts.js";
 import type { Actor, RunLog } from "../chain.js";
 import type { WalletChains } from "./newcomer/walletChain.js";
 
-const READ_METHODS = new Set(["eth_getBalance", "eth_blockNumber", "eth_call", "eth_getLogs", "eth_getTransactionReceipt", "eth_getBlockByNumber", "eth_getTransactionByHash", "eth_getTransactionCount"]);
+const READ_METHODS = new Set(["eth_getBalance", "eth_blockNumber", "eth_call", "eth_getLogs", "eth_getTransactionReceipt", "eth_getBlockByNumber", "eth_getTransactionByHash", "eth_getTransactionCount", "eth_getCode"]);
 const GAS_MARGIN_NUM = 3n;
 const GAS_MARGIN_DEN = 2n;
 const USER_REJECTED = 4001;
@@ -91,6 +91,11 @@ export class PlayerWallet {
       case "personal_sign": {
         const raw = String(params[0]);
         return this.account.signMessage({ message: isHex(raw) ? hexToString(raw) : raw });
+      }
+      case "eth_signTypedData_v4": {
+        // The domain's own type is left to viem, which derives it from the domain.
+        const { domain, types: { EIP712Domain: _, ...types }, primaryType, message } = JSON.parse(String(params[1]));
+        return this.account.signTypedData({ domain, types, primaryType, message });
       }
       case "wallet_switchEthereumChain":
       case "wallet_addEthereumChain": {

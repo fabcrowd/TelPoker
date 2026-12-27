@@ -3,6 +3,7 @@ import { Phase } from "@telcoinpoker/shared";
 import { formatEther, type Abi, type Address, type PublicClient } from "viem";
 import { loadAllArtifacts } from "../table/artifacts.js";
 import { takeSnapshot } from "../table/auditFetch.js";
+import { SPONSOR_REVISION } from "../table/deployFile.js";
 import { addressOf } from "../table/keys.js";
 import { botSlots, type BotSlot } from "./config.js";
 import { identityProblems, readerAt, readIdentity } from "./identity.js";
@@ -42,6 +43,8 @@ export interface LaunchStatus {
   identity: string[];
   /** Absent when the helper wallets were not asked for. A null address: the key folder has no such key. */
   faucet?: { address: Address | null; balance: bigint };
+  /** The vault's `sponsor()`; the zero address when none is set, null when this revision's vault has no sponsor. */
+  sponsor?: Address | null;
   bots?: (BotSlot & { address: Address | null; balance: bigint; lobby: bigint })[];
 }
 
@@ -104,8 +107,10 @@ export async function readStatus(client: PublicClient, record: LaunchRecord, atB
       ...b, balance: await held(b.address), lobby: b.address === null ? 0n : ((await read("PlayerVault", "lobbyBalance", [b.address])) as bigint),
     }))),
   };
+  const sponsor = record.revision >= SPONSOR_REVISION ? ((await read("PlayerVault", "sponsor")) as Address) : null;
   return {
     ...helpers,
+    sponsor,
     block, paused: (await read("PlayerVault", "paused")) as boolean, balances, ledgerBalance: shared.ledgerBalance, vaultBalance: shared.vaultBalance,
     lobbies: owners.map((owner, i) => ({ owner, lobby: shared.lobby[i] as bigint })), tables, identity: identityProblems(record, await readIdentity(client, record, block)),
   };
@@ -139,6 +144,18 @@ function helperLines(s: Pick<LaunchStatus, "faucet" | "bots">): string[] {
   return [...faucet, ...bots];
 }
 
+/** Who may pay a claim into a lobby balance, and whether that is the faucet. */
+function sponsorLines(s: Pick<LaunchStatus, "sponsor" | "faucet">): string[] {
+  const { sponsor } = s;
+  if (sponsor === undefined) return [];
+  if (sponsor === null) return ["  sponsor    none: this contract revision has no sponsored claim (docs/LAUNCH.md section 9a)"];
+  if (NO_OWNER.test(sponsor)) return ["  sponsor    not set, so a claim pays the wallet only: npm run launch:sponsor"];
+  const faucet = s.faucet?.address ?? null;
+  if (faucet === null) return [`  sponsor    ${sponsor} (the key folder has no faucet key to compare it with)`];
+  if (faucet.toLowerCase() === sponsor.toLowerCase()) return [`  sponsor    ${sponsor} is the faucet's address`];
+  return [`  sponsor    ${sponsor} is NOT the faucet's address ${faucet}: npm run launch:sponsor`];
+}
+
 /** Pure: the report of `launch:status`. */
 export function statusLines(record: LaunchRecord, s: LaunchStatus, relayerLowWei: bigint): string[] {
   const problems = statusProblems(s);
@@ -149,6 +166,7 @@ export function statusLines(record: LaunchRecord, s: LaunchStatus, relayerLowWei
     `  HandLedger         ${record.contracts.ledger} holds ${formatEther(s.ledgerBalance)} TEL`,
     ...LAUNCH_ROLES.map((role) => `  ${role.padEnd(10)} ${record.roles[role]} holds ${formatEther(s.balances[role])} TEL${role === "relayer" && relayerLow(s, relayerLowWei) ? ` LOW (mark ${formatEther(relayerLowWei)}): npm run launch:fund-relayer` : ""}`),
     ...helperLines(s),
+    ...sponsorLines(s),
     ...s.tables.flatMap((t) => {
       const c = record.tables.find((r) => r.id === t.id)?.config;
       return [

@@ -4,7 +4,7 @@ import { getAddress, isAddress } from "viem";
 import { z } from "zod";
 import { ADIRI } from "../network.js";
 import type { Deployment } from "../table/deploy.js";
-import { DEPLOYMENT_REVISION } from "../table/deployFile.js";
+import { DEPLOYMENT_REVISION, SERVER_REVISIONS } from "../table/deployFile.js";
 import { launchTableSchema, plain, tableInput } from "./config.js";
 import type { LaunchTarget } from "./paths.js";
 
@@ -37,14 +37,15 @@ export function recordText(record: LaunchRecord): string {
 }
 
 /**
- * The contract revisions whose records the launch tools read. Both have one ABI and these tools play no hand, so the
- * old deployment is wound down (paused, drained, swept) with this code before the new one is deployed.
+ * The contract revisions whose records the launch tools read. Their table ABI is one and these tools play no hand, so the
+ * old deployment is wound down (paused, drained, swept) with this code before the new one is deployed. Only what a
+ * revision 4 vault added (the sponsor) is asked for by revision.
  */
-export const LAUNCH_TOOL_REVISIONS = [2, 3] as const;
+export const LAUNCH_TOOL_REVISIONS = [2, 3, 4] as const;
 
 /** Refuses what would put the server of this code on contracts whose rules it does not play by. */
 export function assertCurrentRevision(record: Pick<LaunchRecord, "revision">): void {
-  if (record.revision === DEPLOYMENT_REVISION) return;
+  if (SERVER_REVISIONS.includes(record.revision)) return;
   throw new Error(`the deployment record has contract revision ${record.revision}: the server of this code plays hands by revision ${DEPLOYMENT_REVISION}'s rules and must not be pointed at these contracts, deploy again (docs/LAUNCH.md section 9a)`);
 }
 

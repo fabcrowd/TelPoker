@@ -192,10 +192,10 @@ describe("the deployment record", () => {
     expect(() => parseRecord(JSON.stringify({ ...raw, revision: 1 }))).toThrow(/revision 1/);
   });
 
-  it("is read for revisions 2 and 3, which have one ABI, and for no other", () => {
+  it("is read for revisions 2, 3 and 4, and for no other", () => {
     const raw = JSON.parse(recordText(recordOf(roles))) as Record<string, unknown>;
-    for (const revision of [2, 3]) expect(parseRecord(JSON.stringify({ ...raw, revision })).revision).toBe(revision);
-    for (const revision of [1, 4]) expect(() => parseRecord(JSON.stringify({ ...raw, revision }))).toThrow(new RegExp(`contract revision ${revision}, this code drives revision 3`));
+    for (const revision of [2, 3, 4]) expect(parseRecord(JSON.stringify({ ...raw, revision })).revision).toBe(revision);
+    for (const revision of [1, 5]) expect(() => parseRecord(JSON.stringify({ ...raw, revision }))).toThrow(new RegExp(`contract revision ${revision}, this code drives revision 4`));
   });
 
   it("of the live deployment still parses, before the move at revision 2 and after it at revision 3", () => {
@@ -290,11 +290,11 @@ describe("the server's env file", () => {
     expect(() => writeServerEnv(target, out, 1n)).toThrow(/refusing to overwrite/);
   });
 
-  it("is refused for a deployment of revision 2, and written for one of revision 3", () => {
+  it("is refused for a deployment of revision 2, and written for one of revision 3, the live one", () => {
     const earlier: LaunchTarget = { ...target, recordFile: join(dir, "env-earlier", "deployment.adiri.json"), resultsDir: join(dir, "env-earlier", "results") };
     writeRecord(earlier, recordOf(addresses, { revision: 2 }));
     const refused = join(dir, "refused.env");
-    const message = /contract revision 2.*revision 3's rules.*must not be pointed at these contracts.*docs\/LAUNCH\.md section 9a/;
+    const message = /contract revision 2.*revision 4's rules.*must not be pointed at these contracts.*docs\/LAUNCH\.md section 9a/;
     expect(() => writeServerEnv(earlier, refused, 1n)).toThrow(message);
     expect(() => writeEnvFiles(earlier, { botsOut: refused, apiOrigin: "https://api.example.test", webOrigin: "https://example.test" }, 1n)).toThrow(message);
     expect(existsSync(refused)).toBe(false);

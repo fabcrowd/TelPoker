@@ -3,7 +3,7 @@
 import { leaverProblems } from "./auditCoverage.js";
 import { claimProblems, configuredFeeProblems, feeProblems, removeSeatProblems, settledFees, timeoutProblems } from "./auditFees.js";
 import { replayHands, type HandRecord } from "./auditHands.js";
-import { countProblems, duplicateActProblems, rakeProblems, receiptProblems, relayerOrderProblems, seqProblems, snapshotProblems, walletProblems } from "./auditMoney.js";
+import { countProblems, duplicateActProblems, rakeProblems, receiptProblems, relayerOrderProblems, seqProblems, snapshotProblems, sponsorProblems, walletProblems } from "./auditMoney.js";
 import { stackLinkProblems } from "./auditStacks.js";
 import type { AuditConfig, AuditInput, BalanceSnapshot, ChainLog } from "./auditTypes.js";
 
@@ -77,7 +77,7 @@ export function auditTables(base: AuditInput, tables: readonly TableReading[]): 
     ...results.flatMap((r) => r.problems),
     ...(covered === opened ? [] : [`${opened - covered} hand(s) belong to a table that was not audited`]),
     ...receiptProblems(input), ...relayerOrderProblems(input), ...seqProblems(input.logs), ...duplicateActProblems(input), ...snapshotProblems(input),
-    ...walletProblems(input, sum(results.map((r) => r.loss))), ...rakeProblems(input, sum(results.map((r) => r.rake))), ...countProblems(input, hands.length),
+    ...walletProblems(input, sum(results.map((r) => r.loss))), ...sponsorProblems(input), ...rakeProblems(input, sum(results.map((r) => r.rake))), ...countProblems(input, hands.length),
   ];
   return {
     problems,
