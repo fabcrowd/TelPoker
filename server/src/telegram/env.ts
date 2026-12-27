@@ -21,6 +21,12 @@ export interface TelegramEnv {
   allowedHosts: string[];
   /** Whether the group hears that a player sat down. Without a group there are no alerts. */
   tableAlerts: boolean;
+  /** Whether the group hears of a large pot. Without a group it does not. */
+  potAlerts: boolean;
+  /** Whether the group gets the week's leaderboard on Mondays. Without a group it does not. */
+  weeklyLeaderboard: boolean;
+  /** Whether the group gets the day's numbers. Without a group it does not. */
+  dailyRecap: boolean;
   /** The CAS key. Null: nobody is checked and nothing is sent to CAS. Secret. */
   casKey: string | null;
   /** People CAS never bans. */
@@ -87,6 +93,9 @@ export function parseTelegramEnv(env: Env): TelegramEnv {
     adminChatId: optional(env, "TELEGRAM_ADMIN_CHAT_ID", chatId, id),
     allowedHosts: optional(env, "TELEGRAM_ALLOWED_HOSTS", hosts, "must be a comma list of host names") ?? [],
     tableAlerts: optional(env, "TELEGRAM_TABLE_ALERTS", z.enum(["on", "off"]), 'must be "on" or "off"') !== "off",
+    potAlerts: optional(env, "TELEGRAM_POT_ALERTS", z.enum(["on", "off"]), 'must be "on" or "off"') !== "off",
+    weeklyLeaderboard: optional(env, "TELEGRAM_WEEKLY_LEADERBOARD", z.enum(["on", "off"]), 'must be "on" or "off"') !== "off",
+    dailyRecap: optional(env, "TELEGRAM_DAILY_RECAP", z.enum(["on", "off"]), 'must be "on" or "off"') !== "off",
     casKey: optional(env, "TELEGRAM_CAS_KEY", token, "must have no spaces"),
     casAllowed: optional(env, "TELEGRAM_CAS_ALLOWED", ids, "must be a comma list of user ids") ?? [],
     network: testnet(env),

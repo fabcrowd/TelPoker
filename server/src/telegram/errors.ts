@@ -8,6 +8,9 @@ export function describeError(error: unknown): { error: string; method?: string;
   return { error: error instanceof Error ? error.name : "unknown" };
 }
 
+/** Telegram said no. A timeout, a network error or a server error leaves open whether the message arrived. */
+export const refused = (error: unknown): boolean => error instanceof GrammyError && error.error_code < 500;
+
 /** Runs one call that may fail (missing right, message already gone) without stopping the rest. */
 export async function attempt(log: Logger, what: string, call: () => Promise<unknown>): Promise<boolean> {
   try {

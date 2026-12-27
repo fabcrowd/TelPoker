@@ -17,6 +17,7 @@ import {
   type MyHandView,
   type PlayerProfileView,
   type PublicPlayer,
+  type RecapView,
   type UsernameAvailability,
 } from "@telcoinpoker/shared";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from "fastify";
@@ -54,7 +55,7 @@ export interface AppDeps {
   health?: TableHealth;
   /** Replaces the faucet's chain wallet (tests). Used only when config.faucet is set. */
   faucetWallet?: FaucetWallet;
-  /** The clock of the faucet's daily caps (tests). */
+  /** The clock of the faucet's daily caps and of the kept recap (tests). */
   now?: () => Date;
 }
 
@@ -70,6 +71,8 @@ const MAX_HANDS_PAGE = 50;
 const MAX_CURSOR_LENGTH = 512;
 const DEFAULT_LEADERBOARD_LIMIT = 50;
 const MAX_LEADERBOARD_LIMIT = 100;
+/** The recap reads a day of hands, so one answer serves every caller for this long. */
+const RECAP_KEPT_MS = 30_000;
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_FIELD_LENGTH = 64;
 /** The largest real body is the sign-in: a message of up to MAX_MESSAGE_LENGTH and its signature. */
@@ -335,6 +338,21 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       // Only the caller ever receives their own entry.
       ...(caller ? { you: page.you } : {}),
     });
+  });
+
+  // The promise is kept, so that callers who arrive while it is being read share the one query.
+  let recap: { at: number; view: Promise<RecapView> } | null = null;
+  app.get("/api/recap", async () => {
+    const at = (deps.now?.() ?? new Date()).getTime();
+    if (recap === null || at - recap.at >= RECAP_KEPT_MS) {
+      const read = { at, view: stats.recap() };
+      recap = read;
+      // A failed read is not kept.
+      read.view.catch(() => {
+        if (recap === read) recap = null;
+      });
+    }
+    return ok(await recap.view);
   });
 
   app.get("/api/faucet", async (req) => {

@@ -8,6 +8,8 @@ const HOUR_MS = 60 * 60_000;
 /** Fewer hands than this in the last hour say too little about a table, so no rate is given. */
 const MIN_HANDS_FOR_RATES = 10;
 const GAME = "No-limit hold'em";
+/** The settled hands a table lists with their pots. */
+const LISTED_POTS = 5;
 
 /** What was played for: every committed chip except the uncalled part. Rake is included. */
 export function settledPot(result: HandResultView): bigint {
@@ -19,11 +21,19 @@ export class SettledHands {
   #hands: { atMs: number; pot: bigint }[] = [];
   /** The state repeats the last result until the next hand ends: it is noted once, also after it has left the hour. */
   #lastId: string | null = null;
+  #pots: NonNullable<LobbyTableView["pots"]> = [];
 
   note(result: HandResultView, nowMs: number): void {
     if (result.voided || result.handId === this.#lastId) return;
     this.#lastId = result.handId;
-    this.#hands = [...this.#recent(nowMs), { atMs: nowMs, pot: settledPot(result) }];
+    const pot = settledPot(result);
+    this.#hands = [...this.#recent(nowMs), { atMs: nowMs, pot }];
+    this.#pots = [...this.#pots, { hand: result.handId, pot: pot.toString(), players: result.seats.filter((s) => !s.bot).length }].slice(-LISTED_POTS);
+  }
+
+  /** The last few settled hands, oldest first. */
+  pots(): NonNullable<LobbyTableView["pots"]> {
+    return this.#pots;
   }
 
   rates(nowMs: number, bigBlind: bigint): Pick<LobbyTableStats, "handsPerHour" | "avgPotBb"> {
@@ -76,6 +86,7 @@ function tableView(state: PublicTableState, settled: SettledHands): LobbyTableVi
     stats: { handsSettled: state.handsPlayed, ...settled.rates(Date.now(), BigInt(rules.bigBlind)) },
     claims: (state.claims ?? []).map((c) => c.seat),
     held: heldSeats(state),
+    pots: settled.pots(),
   };
 }
 
