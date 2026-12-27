@@ -260,7 +260,6 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
         <div className="tp-avatar is-ring" role="img" aria-label={`Seat ${p.seatNo + 1}, empty`} data-testid={`seat-${p.seatNo}-plate`} />
       ) : (
         <>
-          <div className="tp-avatar" style={{ borderStyle: "dashed", background: "transparent" }} aria-hidden="true" />
           <div className="tp-plate" data-testid={`seat-${p.seatNo}-plate`}>
             {p.sitting ? (
               <div className="name" data-testid={`seat-${p.seatNo}-sitting`} role="status">

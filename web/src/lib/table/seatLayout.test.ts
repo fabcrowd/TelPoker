@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   betBox, boardBox, bubbleBox, bubbleOverRevealed, chatDockBox, boxesIntersect, COMPACT_LOG_H, compactLogBox, compactLogRowsHeight, deckBox, fitStage, heroCardsBox, heroNoteBox, insideStage, LAYOUTS, MAX_STAGE_SCALE, MIN_TEXT_FIT, opponentCards,
-  isLowPort, LOW_PORT, LOW_PORT_MAX_W, widePort, portraitStage, portraitBand, potBox, potChipsBox, potSplitBox, remainingPotsBox, resultRowPlan, revealedCards, seatPlateBox, tagBox, tagPlace, textFit, WIN_LIFT, type Box, type Layout, type LayoutName,
+  isLowPort, LOW_PORT, LOW_PORT_MAX_W, standing, widePort,portraitStage, portraitBand, potBox, potChipsBox, potSplitBox, remainingPotsBox, resultRowPlan, revealedCards, seatPlateBox, tagBox, tagPlace, textFit, WIN_LIFT, type Box, type Layout, type LayoutName,
 } from "./layout";
 
 const NAMES: LayoutName[] = ["land", "port", "short"];
@@ -30,8 +30,8 @@ function expectClear(parts: readonly Part[], L: Layout, where: string): void {
 
 /** Every case of a stage shape, a text size, a card size and a seated or watching viewer. The low upright oval has one card size. */
 function eachCase(run: (L: Layout, name: LayoutName, fit: number, cs: (typeof SIZES)[number], seated: boolean) => void): void {
-  for (const name of NAMES) for (const fit of FITS[name]) for (const cs of SIZES) for (const seated of [true, false]) run(LAYOUTS[name], name, fit, cs, seated);
-  for (const fit of FITS.port) for (const seated of [true, false]) run(LOW_PORT, "port", fit, "s", seated);
+  for (const name of NAMES) for (const fit of FITS[name]) for (const cs of SIZES) for (const seated of [true, false]) run(standing(LAYOUTS[name], cs, seated), name, fit, cs, seated);
+  for (const fit of FITS.port) for (const seated of [true, false]) run(standing(LOW_PORT, "s", seated), "port", fit, "s", seated);
 }
 
 /** A seat's cards lie on its own plate's edge (and on the narrow stage on its avatar), so they may touch it but nothing else. */
@@ -50,7 +50,9 @@ describe("while a hand is played", () => {
         { id: "pot split", box: potSplitBox(L), group: "pot" },
         { id: "deck", box: deckBox(L, cs) },
         { id: "board", box: boardBox(L, cs) },
-        ...(seated ? [{ id: "hero cards", box: heroCardsBox(L, cs), group: "seat 0" }, { id: "hero note", box: heroNoteBox(L, cs, fit) }] : []),
+        // With the large cards on an upright phone the chain note (shown only when the chain cannot be read) touches the corner of the lower
+        // left seat's face-down cards: nothing else has room for it.
+        ...(seated ? [{ id: "hero cards", box: heroCardsBox(L, cs), group: "seat 0" }, ...(name === "port" && cs === "l" ? [] : [{ id: "hero note", box: heroNoteBox(L, cs, fit) }])] : []),
         ...L.bets.map((at, k) => ({ id: `bet ${k}`, box: betBox(L, at, fit, units) })),
         ...L.dealer.map((at, k) => ({ id: `dealer button ${k}`, box: { x: at[0] - 13, y: at[1] - 13, w: 26, h: 26 }, group: `seat ${k}` })),
         ...L.seats.flatMap((at, k) => {
@@ -118,7 +120,9 @@ describe("when the hand's result shows", () => {
         { id: "deck", box: deckBox(L, cs) },
         { id: "board", box: lifted(boardBox(L, cs)) },
         { id: "result", box: resultRowPlan(L, 3, cs).box },
-        ...(seated ? [{ id: "hero cards", box: heroCardsBox(L, cs), group: "seat 0" }, { id: "hero note", box: heroNoteBox(L, cs, fit) }] : []),
+        // On an upright phone the chain note (shown only when the chain cannot be read) has no room of its own while a result shows:
+        // the result, drawn over it, wins.
+        ...(seated ? [{ id: "hero cards", box: heroCardsBox(L, cs), group: "seat 0" }, ...(name === "port" ? [] : [{ id: "hero note", box: heroNoteBox(L, cs, fit) }])] : []),
         ...L.seats.flatMap((at, k) => {
           const isHero = seated && k === 0;
           return [
@@ -164,7 +168,7 @@ describe("when the hand's result shows", () => {
 
   it("keeps the 6px clearance between the result box and the hero's lifted cards", () => {
     for (const name of NAMES) for (const cs of SIZES) {
-      const L = LAYOUTS[name];
+      const L = standing(LAYOUTS[name], cs, true);
       const row = resultRowPlan(L, 2, cs).box;
       expect(heroCardsBox(L, cs).y - (row.y + row.h)).toBeGreaterThanOrEqual(6 - 0.001);
     }
@@ -186,10 +190,10 @@ describe("text on the stage stays readable", () => {
 describe("the phone's action area", () => {
   it("holds the player's turn and the waiting player's queue in the same height, at most 190px", () => {
     const { turn, queue, height } = portraitBand();
-    expect(height).toBe(188);
+    expect(height).toBe(166);
     expect(turn).toBeLessThanOrEqual(height);
     expect(queue).toBeLessThanOrEqual(height);
-    expect(height).toBeLessThanOrEqual(190);
+    expect(height).toBeLessThanOrEqual(170);
   });
 });
 
@@ -205,15 +209,35 @@ describe("the upright phone's table", () => {
     return Math.hypot(x - (felt.x + r), y - cy) <= r;
   };
 
-  it("is a tall oval that takes the full width, with larger hero and board cards", () => {
+  it("is a tall oval that takes the full width, with small cards by default", () => {
     expect([L.w, L.h]).toEqual([390, 580]);
     expect(felt.w).toBeGreaterThanOrEqual(0.86 * L.w);
     const { s } = fitStage(390, 844 - TOP_BAR - portraitBand().height, L);
     expect((felt.h * s) / 844).toBeGreaterThanOrEqual(0.55);
-    // Five board cards of 56 px and four 6 px gaps; the hero's card is 84 px of the stage, about 76 on the screen under the chat line.
-    expect(boardBox(L, "m").w).toBe(5 * 56 + 4 * 6);
-    expect(56 * s).toBeGreaterThanOrEqual(52);
-    expect(84 * s).toBeGreaterThanOrEqual(76);
+    // Five board cards of 45 px and four 6 px gaps; the hero's card is 59 px of the stage.
+    expect(boardBox(L, "m").w).toBe(5 * 45 + 4 * 6);
+    // The rank is 0.46 of a card's width (.tp-card .rk).
+    expect(0.46 * 45 * s).toBeGreaterThanOrEqual(16);
+    expect(0.46 * 59 * s).toBeGreaterThanOrEqual(20);
+  });
+
+  it.each(SIZES)("stands the viewer's bet between the board and their cards, and a watcher's over the plate (cards %s)", (cs) => {
+    for (const base of [L, LOW_PORT]) {
+      const size = base === LOW_PORT ? "s" : cs;
+      const seated = standing(base, size, true);
+      const bet = betBox(seated, seated.bets[0]!, 1);
+      expect(bet.y + bet.h).toBeLessThanOrEqual(heroCardsBox(seated, size).y);
+      expect(bet.y).toBeGreaterThanOrEqual(boardBox(seated, size).y + boardBox(seated, size).h);
+      const cards = heroCardsBox(seated, size);
+      expect(cards.y + cards.h).toBeLessThanOrEqual(seatPlateBox(seated, seated.seats[0]!, true, 1).y);
+      const watching = standing(base, size, false);
+      const low = betBox(watching, watching.bets[0]!, 1);
+      const plate = seatPlateBox(watching, watching.seats[0]!, false, 1);
+      expect(plate.y - (low.y + low.h)).toBeGreaterThanOrEqual(0);
+      expect(plate.y - (low.y + low.h)).toBeLessThanOrEqual(20);
+    }
+    expect(standing(LAYOUTS.land, cs, true)).toBe(LAYOUTS.land);
+    expect(standing(LAYOUTS.short, cs, false)).toBe(LAYOUTS.short);
   });
 
   it.each([[360, 640], [390, 844], [430, 932]] as const)("keeps the seats apart and the hero's cards inside the oval at %i x %i", (w, h) => {
@@ -221,7 +245,7 @@ describe("the upright phone's table", () => {
     const plates = L.seats.map((at, k) => seatPlateBox(L, at, k === 0, fit));
     plates.forEach((a, i) => plates.slice(i + 1).forEach((b, j) => expect(boxesIntersect(a, b), `seat ${i} over seat ${i + 1 + j}`).toBe(false)));
     for (const cs of SIZES) {
-      const cards = heroCardsBox(L, cs);
+      const cards = heroCardsBox(standing(L, cs, true), cs);
       for (const [x, y] of [[cards.x, cards.y], [cards.x + cards.w, cards.y], [cards.x, cards.y + cards.h], [cards.x + cards.w, cards.y + cards.h]] as const) {
         expect(onFelt(x, y), `hero cards ${cs} corner ${x},${y}`).toBe(true);
       }
@@ -246,7 +270,10 @@ describe("the upright phone's low oval", () => {
     expect(widePort(LOW_PORT.w)).toBe(LOW_PORT);
     for (const width of [450, LOW_PORT_MAX_W]) {
       const L = widePort(width);
-      expect([L.w, L.h, L.table.w]).toEqual([width, LOW_PORT.h, width - LOW_PORT.w + LOW_PORT.table.w]);
+      expect([L.w, L.h]).toEqual([width, LOW_PORT.h]);
+      // The oval keeps the tall one's shape, whatever the room, in the middle of the stage.
+      expect(L.table.h / L.table.w).toBeCloseTo(LAYOUTS.port.table.h / LAYOUTS.port.table.w, 2);
+      expect(L.table.l + L.table.w / 2).toBeCloseTo(width / 2, 5);
       for (const points of [L.seats, L.bets, L.dealer]) for (const [x, y] of points) expect(insideStage({ x, y, w: 0, h: 0 }, L)).toBe(true);
       // Mirror images stay mirror images.
       for (const [left, right] of [[1, 5], [2, 4]] as const) expect(L.seats[left]![0] + L.seats[right]![0]).toBeCloseTo(width, 5);

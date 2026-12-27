@@ -254,7 +254,7 @@ describe("the upright phone's controls", () => {
     expect(phone).toContain(".tp-presets { order: 0; flex: 1 1 100%;");
     expect(phone).toContain(".tp-preset { flex: 1 1 0; min-width: 0;");
     expect(phone).toContain(".tp-slider { order: 2;");
-    expect(lamplight).toContain(".tp-stage.portrait { --c-board: 56px; --c-hero: 84px; --c-opp: 28px; }");
+    expect(lamplight).toContain(".tp-stage.portrait { --c-board: 45px; --c-hero: 59px; --c-opp: 28px; --c-shown: 42px; }");
   });
 });
 

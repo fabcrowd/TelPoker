@@ -17,7 +17,7 @@ import { ChipStack } from "./ChipStack";
 import { BrandLockup } from "../../app/BrandMark";
 import type { CommitmentCheck } from "../../lib/table/commitment";
 import { turnDeadlineMs } from "../../lib/table/fee";
-import { boardBox, bubbleOverRevealed,CHAT_DOCK_MAX_SEATS, chatDockBox, compactLogBox, feltMarkPx, remainingPotsBox, resultRowPlan, revealShift, fitStage, isLowPort, LAYOUTS, portraitStage, seatSlots, slotOf, tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
+import { boardBox, bubbleOverRevealed,CHAT_DOCK_MAX_SEATS, chatDockBox, compactLogBox, feltMarkPx, remainingPotsBox, resultRowPlan, revealShift, fitStage, isLowPort, LAYOUTS, portraitStage, seatSlots, slotOf, standing,tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
 import type { TableSettings } from "../../lib/table/settings";
 import type { OwnHole } from "../../lib/table/useTableSocket";
 import { CompactLog } from "./ActionLog";
@@ -131,8 +131,10 @@ function useFit(layoutName: LayoutName) {
 
 export function Stage(props: StageProps) {
   const { state, mySeat, hole, commitment, result, settings, layoutName, nowMs } = props;
-  const { roomRef, fit, L } = useFit(layoutName);
-  const cardSize = isLowPort(L) ? "s" : settings.cards;
+  const { roomRef, fit, L: oval } = useFit(layoutName);
+  const cardSize = isLowPort(oval) ? "s" : settings.cards;
+  // A viewer with cards in this hand has them at the bottom, seated or not.
+  const L = standing(oval, cardSize, mySeat !== null || (hole !== null && hole.handId === state.hand?.handId));
   const textScale = textFit(layoutName, fit.s);
   const count = state.rules.maxSeats;
   const slots = seatSlots(L, count);

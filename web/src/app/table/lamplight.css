@@ -59,9 +59,8 @@
 .tp-btn.chain { background: var(--tel-600); border-color: var(--tel-400); color: #fff; }
 .tp-btn.chain:hover { background: var(--tel-500); color: #fff; }
 .tp-btn.quiet { background: transparent; border-color: var(--felt-line); color: var(--text-2); }
-/* An offer, not the main action: several empty seats show it at once, so it is an outline until the pointer or focus is on it. */
-.tp-btn.sit { background: transparent; border-color: var(--brass-500); color: var(--brass-300); }
-.tp-btn.sit:hover, .tp-btn.sit:focus-visible { background: var(--brass-500); border-color: var(--brass-300); color: var(--text-on-brass); }
+/* An offer, not the main action: several empty seats show it at once, so "Sit here" is the ordinary wood button, never brass. At an empty
+   seat the seat's tile is that button (.tp-seat.is-empty below). */
 .tp-btn.danger { background: transparent; border-color: var(--coral-600); color: var(--coral-400); }
 .tp-btn.small { position: relative; min-height: 36px; padding: 0 12px; font-size: 13px; border-radius: var(--r-s); }
 /* A 44 px click area around the smaller drawn button; it takes no room. */
@@ -167,7 +166,8 @@
     linear-gradient(160deg, #1b6e78, #0c3d45);
   box-shadow: inset 0 0 0 3px #f3efe2, inset 0 0 0 4px rgba(0, 0, 0, 0.25), 0 3px 8px rgba(0, 0, 0, 0.45);
 }
-.tp-card.slot { background: rgba(0, 0, 0, 0.16); border: 1.5px dashed rgba(255, 255, 255, 0.16); box-shadow: none; }
+/* A board place with no card yet is bare felt; it keeps its room, so nothing moves when the card comes. */
+.tp-card.slot { background: none; border: none; box-shadow: none; }
 .tp-card.dim { filter: brightness(0.5) saturate(0.6); }
 .tp-card.win { transform: translateY(-8px); box-shadow: 0 0 0 2px var(--brass-400), 0 10px 22px rgba(0, 0, 0, 0.55); }
 .card-s { --card-w: 40px; }
@@ -234,7 +234,13 @@
 .tp-seat.is-folded .tp-plate { border-color: var(--line); }
 .tp-seat.is-winner .tp-plate { border-color: var(--brass-300); background: rgba(60, 44, 14, 0.92); }
 .tp-seat.is-winner .stack { color: var(--brass-300); }
-.tp-seat.is-empty .tp-plate { background: transparent; border-style: dashed; border-color: rgba(255, 255, 255, 0.22); color: var(--text-2); }
+/* An empty seat is one solid wood tile with the gold edge, so that neither the felt's line nor the rim runs through its words. */
+.tp-stage .tp-seat.is-empty .tp-plate { position: relative; width: max-content; min-width: 80px; padding: 4px 6px; background: var(--wood-600); border-color: var(--brass-500); color: var(--text); }
+.tp-stage .tp-seat.is-empty .tp-plate:has(.sit:hover:not([disabled])) { background: var(--wood-500); }
+.tp-stage .tp-seat.is-empty .tp-plate .t-small { color: var(--text-2); }
+/* The whole tile presses the button, over 44 px at least on the screen. A press must not move the button: a transform would shrink that area to it. */
+.tp-stage .tp-seat.is-empty .tp-btn.sit { position: static; min-height: 30px; padding: 0 4px; border: 0; background: none; box-shadow: none; transform: none; filter: none; }
+.tp-stage .tp-seat.is-empty .tp-btn.sit::after { left: 0; right: 0; top: 50%; height: max(100%, calc(44px / var(--read, var(--fit, 1)))); translate: 0 -50%; }
 .tp-seat.is-hero { width: 190px; }
 .tp-seat.is-hero > .tp-avatar { margin-bottom: 0; }
 .tp-seat.is-hero .tp-plate { padding: 7px 12px; }
@@ -337,15 +343,16 @@
 .tp-stage { font-family: var(--font); font-variant-numeric: tabular-nums lining-nums; --c-board: 68px; --c-hero: 104px; --c-opp: 40px; }
 .tp-stage[data-cs="s"] { --c-board: 56px; --c-hero: 86px; --c-opp: 34px; }
 .tp-stage[data-cs="l"] { --c-board: 86px; --c-hero: 120px; --c-opp: 48px; }
-.tp-stage.portrait { --c-board: 56px; --c-hero: 84px; --c-opp: 28px; }
-.tp-stage.portrait[data-cs="s"] { --c-board: 48px; --c-hero: 74px; --c-opp: 24px; }
-.tp-stage.portrait[data-cs="l"] { --c-board: 58px; --c-hero: 90px; --c-opp: 32px; }
+.tp-stage.portrait { --c-board: 45px; --c-hero: 59px; --c-opp: 28px; --c-shown: 42px; }
+.tp-stage.portrait[data-cs="s"] { --c-board: 40px; --c-hero: 54px; --c-opp: 24px; --c-shown: 37px; }
+.tp-stage.portrait[data-cs="l"] { --c-board: 58px; --c-hero: 90px; --c-opp: 32px; --c-shown: 45px; }
 .tp-seat.is-hero { flex-direction: row; width: 250px; gap: 10px; z-index: 3; }
 .tp-seat.is-hero > .tp-avatar { width: 52px; height: 52px; flex: none; }
 .tp-seat.is-hero .tp-plate { flex: 1; text-align: left; }
 .tp-plate .name { max-width: 100%; }
 .tp-seat.is-empty .tp-avatar { background: transparent; }
-.tp-seat.is-empty .tp-avatar.is-ring { border: 1.5px dashed rgba(255, 255, 255, 0.18); box-shadow: none; }
+/* For someone who cannot sit: a small quiet mark. */
+.tp-stage .tp-seat.is-empty .tp-avatar.is-ring { width: 12px; height: 12px; margin: 0; border: 0; background: rgba(255, 255, 255, 0.18); box-shadow: none; }
 .tp-bet { white-space: nowrap; z-index: 2; }
 .tp-bet.rev { flex-direction: row-reverse; }
 .tp-pot { z-index: 2; }
@@ -377,7 +384,8 @@
 .tp-stage.portrait .tp-plate { padding: 14px 3px 4px; border-radius: 8px; }
 .tp-stage.portrait .tp-seat.is-hero .tp-plate { padding: 5px 10px; }
 .tp-stage.portrait .tp-act { height: auto; min-height: 20px; padding: 0 5px; line-height: 1.2; letter-spacing: 0; text-transform: none; text-align: center; justify-content: center; }
-.tp-stage.portrait .tp-bet { gap: 2px; }
+/* Over a chip in flight (z-index 30), which would otherwise hide the amount it flies to. */
+.tp-stage.portrait .tp-bet { gap: 2px; z-index: 31; }
 .tp-stage.portrait .tp-chip { width: 14px; height: 10px; }
 .tp-stage.portrait .tp-chipstack > .tp-chip + .tp-chip { margin-bottom: -8px; }
 .tp-stage.portrait .tp-pot { gap: 2px; }
@@ -464,11 +472,12 @@
 
 /* The upright phone (UPRIGHT_QUERY in lib/table/layout.ts): all the presets on one row, then one row with the amount and the slider. */
 @media (max-width: 899px) and (orientation: portrait), (max-width: 899px) and (min-height: 501px) {
-  .tp-actionbar { gap: 4px; }
+  .tp-actionbar { gap: 2px; }
+  .tp .tp-action { min-height: 44px; height: 44px; }
   /* The amount and its share of the pot take a second line on a narrow button rather than being cut. */
   .tp-action small { white-space: normal; line-height: 1.15; font-size: 11px; text-align: center; }
-  .tp-actionbar > .tp-actstatus { top: -24px; height: 20px; line-height: 20px; font-size: 13px; }
-  .tp-sizing { gap: 4px 6px; }
+  .tp-actionbar > .tp-actstatus { top: -20px; height: 18px; line-height: 18px; font-size: 13px; }
+  .tp-sizing { gap: 2px 6px; }
   .tp-presets { order: 0; flex: 1 1 100%; overflow: visible; }
   .tp-preset { flex: 1 1 0; min-width: 0; padding: 0 2px; font-size: 13px; }
   .tp-sizing > .tp-iconbtn, .tp-sizing > .tp-input { order: 1; }

@@ -163,7 +163,7 @@ The back office is out of scope here. Its wireframe stays in `docs/wireframes/`.
 | **Seat view** (default) | One table on a desktop | The table plane tilts 24° away from the hero. Far seats are 8% smaller. The hero's cards are large and close. Seats, cards and text stay flat on screen, so nothing is blurred by the tilt. |
 | **Classic view** | The player's choice, and the default for nine seats | Flat oval seen from above. Denser. All seats the same size. |
 | **Tile view** | Two or more tables open | Classic view scaled to the tile. Chat, ledger drawer and felt mark are hidden. Card size and name size keep the player's setting until the tile is under 480 px wide, then step down one size and no further. |
-| **Portrait view** | Phones | A tall oval. The hero sits at the bottom centre. The action area is the bottom 230 px, inside one thumb's reach. |
+| **Portrait view** | Phones | A tall oval, the same shape at every height (a browser's bars only change its size). The hero sits at the bottom centre, with small cards by default. Each bet stands by its own plate, at least 1.5 times as far from every other. The action area is the bottom 166 px, inside one thumb's reach. |
 
 The hero always sits at the bottom centre. The table is rotated for each player.
 
@@ -195,7 +195,7 @@ A seat is an avatar with a timer ring, and a plate with the name and the stack.
 | Sitting out | Plate reads "Sitting out", avatar greyed |
 | Leaving | Plate reads "Leaving after this hand" |
 | Away (connection lost) | A small broken-link icon and "Away"; the clock keeps running, as PLAN §3.2 requires |
-| Empty | Dashed plate with "Sit here" and the minimum buy-in |
+| Empty | One solid wood tile with the gold edge: "Sit here" and the minimum buy-in. For someone who cannot sit, a small quiet dot. The board's empty places are bare felt. |
 
 Optional lines the player can turn on: the HUD line under the plate (`VPIP 24 · PFR 18 · 3B 7 · 212 hands`), a note colour square beside the name, the stack in big blinds.
 
@@ -536,7 +536,7 @@ Notes on the list. Third-party trackers cannot be barred, because every hand is 
 
 - Pages (lobby, cashier, account) are fluid from 360 px to 1,440 px and beyond. Side columns stack under the main column on a phone. Data tables scroll sideways inside their own box.
 - The table has its own layouts and does not reflow: Seat or Classic view from 900 px wide, Portrait view below. In landscape on a phone (below 1000 px wide and at most 500 px high) a low, wide version of the Portrait view takes the screen, with the action bar in a column on the right (presets in two rows; no slider under 400 px high). Fold, Call and Raise never leave that column's screen, and the vote bar stays over the felt; the smallest phones also drop the top bar's "How this table works" link (under 620 px wide) and the pot odds (under 340 px high). Without a seat, and unless a seat is held for the viewer, the phone's action area is only as tall as its one line and the sign-in or network button, which stand there instead of on a card over the felt.
-- The phone action area keeps Fold, Call and Raise as three full-width-thirds buttons, 56 px tall, with the presets in one scrolling row above and the slider above that.
+- The phone action area keeps Fold, Call and Raise as three full-width-thirds buttons, 44 px tall on an upright phone (52 px on its side), with the presets in one row above and the slider under the presets.
 - An upright phone is kept uncrowded. It has four quick raises in one row (before the flop 2.5×, 3×, Pot, All-in; after it 25%, 50%, Pot, All-in). The pot odds are in what the "?" opens (with tips switched off there is no "?", and they stand beside the hand's name). The felt names the hand number only while the viewer holds no cards. The viewer's plate says "YOUR TURN" without the clock, and on the low oval the name then takes a row of its own. "Adiri testnet. Test TEL has no value." is one line of small text without a box.
 - When the viewer's cards match the chain, a check mark beside them says so on hover, focus or tap, on every screen size. While the check runs, or when it cannot start, nothing is drawn (screen readers hear "Checking chain..."). A mismatch or a check that could not be made keeps its words on the felt.
 

@@ -107,6 +107,7 @@
 .tagSlot { position: absolute; top: calc(100% + 4px); left: 50%; translate: -50% 0; display: flex; flex-direction: column; align-items: center; gap: 4px; white-space: nowrap; z-index: 4; }
 .tagSlot[data-place="above"] { top: auto; bottom: calc(100% + 8px); }
 .tagSlot[data-place="beside"] { top: 50%; left: calc(100% + 8px); translate: 0 -50%; align-items: flex-start; }
+.tagSlot[data-place="left"] { top: 50%; left: auto; right: calc(100% + 8px); translate: 0 -50%; align-items: flex-end; }
 /* On the narrow stage "Won 0.0038" takes two lines. The widths are PORT_TAG_MAX_W. */
 :global(.tp-stage.portrait) .tagSlot { width: max-content; max-width: 80px; white-space: normal; }
 :global(.tp-stage.portrait) .tagSlot[data-place="beside"] { max-width: 70px; }
@@ -451,11 +452,16 @@
 .compactDock { z-index: 5; }
 /* The shares of the hero's card are REVEAL_SCALE in lib/table/layout.ts. The narrow stage has no room for the winning lift; the brass outline stays. */
 .cardsRowRevealed { --card-w: calc(var(--c-hero) * 0.8); }
-:global(.tp-stage.portrait) .cardsRowRevealed { --card-w: calc(var(--c-hero) * 0.5); }
+:global(.tp-stage.portrait) .cardsRowRevealed { --card-w: var(--c-shown); }
 :global(.tp-stage.portrait) .cardsRowRevealed > :global(.tp-card.win) { transform: none; }
 .heroHand > .commit { top: 0; translate: none; width: auto; white-space: nowrap; padding: 2px 8px; }
-/* Between the cards and the plate (heroNoteBox). */
-:global(.tp-stage.portrait) .heroHand > .commit { left: 50%; top: calc(100% + 6px); bottom: auto; translate: -50% 0; min-height: 18px; padding: 0 8px; line-height: 18px; font-size: max(11px, calc(11.1px / var(--fit, 1))); }
+/* Above the cards, left of the viewer's bet, on two lines: the plate is right under the cards (heroNoteBox). */
+:global(.tp-stage.portrait) .heroHand > .commit { left: calc(50% - 97px); top: -45px; bottom: auto; translate: none; width: 61px; white-space: normal; text-align: center; min-height: 32px; padding: 0; line-height: 16px; font-size: max(11px, calc(11.1px / var(--fit, 1))); }
+/* The low oval draws its cards so small that the rank takes a floor in screen px, and the corner suit makes room for it (the pip stays). */
+:global(.tp-stage.portrait[data-low="true"]) .board :global(.rk) { font-size: max(calc(var(--card-w) * 0.46), calc(16.1px / var(--read, 1))); }
+:global(.tp-stage.portrait[data-low="true"]) .heroHand .heroCards :global(.rk) { font-size: max(calc(var(--card-w) * 0.46), calc(20.1px / var(--read, 1))); }
+:global(.tp-stage.portrait[data-low="true"]) .board :global(.st),
+:global(.tp-stage.portrait[data-low="true"]) .heroCards :global(.st) { display: none; }
 
 :global(.tp-stage.short) .cardsRowRevealed { --card-w: calc(var(--c-hero) * 0.7); }
 /* Above the viewer's plate, left of the cards (heroNoteBox). */
@@ -463,7 +469,7 @@
 
 /* ---------- The phone's action area (PORTRAIT_BAND in lib/table/layout.ts); its bar is in lamplight.css ---------- */
 @media (max-width: 899px), (max-width: 999px) and (max-height: 500px) and (orientation: landscape) {
-  .actionArea { min-height: calc(188px + env(safe-area-inset-bottom)); padding: 0 12px env(safe-area-inset-bottom); }
+  .actionArea { min-height: calc(166px + env(safe-area-inset-bottom)); padding: 0 12px env(safe-area-inset-bottom); }
   .actionArea[data-portrait="true"] { grid-template-rows: minmax(0, 1fr); }
   .actionMain { justify-content: flex-start; gap: 4px; padding: 8px 0 6px; }
   /* Without a seat there are no buttons to keep room for. A seated player's band keeps its height, so the felt never jumps at a turn. */
@@ -541,6 +547,16 @@
   .netStrip { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 8px; background: var(--wood-800); border-bottom: 1px solid var(--wood-600); font-size: 12px; line-height: 15px; color: var(--text-2); }
   .netStrip > :global(.tp-btn) { flex: none; min-height: 44px; }
   .drawerHow { min-height: 44px; }
+  /* The block under the felt is as low as three rows of 44 px allow: the oval needs the height. */
+  .actionMain { justify-content: flex-start; gap: 2px; padding: 6px 0 2px; }
+  /* Without a seat the band holds one line and a button, which keep their room above and below. */
+  .actionArea:not([data-seated]) .actionMain { gap: 4px; padding: 8px 0 6px; }
+  .handLine { flex: none; height: 18px; }
+  /* The invite is taller than that line: the row it shares makes room for it, so it never lies on the queued actions under it. */
+  .actionMain > div:has(> [data-testid="band-invite"]) { min-height: 40px; }
+  /* Between turns, with no hand and no queue to show, the one line stands in the middle, not over a blank panel. */
+  .actionArea[data-seated] .actionMain:not(:has(.handLine)):not(:has(.preRow)) { justify-content: center; }
+  .actionArea[data-seated] .actionMain:not(:has(.handLine)):not(:has(.preRow)) .actionHint { flex: none; justify-content: center; text-align: center; }
   /* The waiting player's queue fills the room under the hand's name. */
   .actionHint:has(> .preRow) { align-content: stretch; align-items: stretch; }
   .actionHint > .preRow { align-self: stretch; align-items: stretch; grid-auto-rows: minmax(44px, 1fr); }
@@ -558,7 +574,8 @@
 :global(.tp-stage.portrait:not(.short)) .heroTurn { line-height: 17px; }
 :global(.tp-stage.portrait:not(.short)) .heroTurn time { display: none; }
 /* The clock's seconds keep the same 11 px floor as the plates. */
-:global(.tp-stage.portrait:not(.short)) .count { font-size: max(12px, calc(11.1px / var(--read, var(--fit, 1)))); }
+/* Upright the plate's text starts right under the avatar, so the seconds stand on the avatar, not below it. */
+:global(.tp-stage.portrait:not(.short)) .count { top: 50%; bottom: auto; translate: -50% -50%; font-size: max(12px, calc(11.1px / var(--read, var(--fit, 1)))); }
 :global(.tp-stage.portrait:not(.short)) .heroTurn { font-size: max(11px, calc(11.1px / var(--read, var(--fit, 1)))); }
 :global(.tp-stage.portrait:not(.short)) .heroTurn time { font-size: max(14px, calc(11.1px / var(--read, var(--fit, 1)))); }
 :global(.tp-stage.portrait:not(.short)) .board { gap: 6px; }
@@ -618,7 +635,7 @@
   @media (max-width: 1100px) {
     .shell { grid-template-rows: auto minmax(0, 1fr); }
     .main { grid-row: 2; }
-    .drawer { position: absolute; grid-row: 1 / -1; left: 0; right: 0; top: 56px; bottom: calc(188px + env(safe-area-inset-bottom)); }
+    .drawer { position: absolute; grid-row: 1 / -1; left: 0; right: 0; top: 56px; bottom: calc(166px + env(safe-area-inset-bottom)); }
   }
   /* The upright phone's bar is taller. */
   @media (max-width: 899px) and (orientation: portrait) {

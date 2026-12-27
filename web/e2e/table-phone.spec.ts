@@ -3,7 +3,8 @@
 import { ADIRI_PRESET_ENV, handLedgerAbi, loadTelcoinNetwork, type PublicSeatView, type PublicTableState, type TableServiceConfig } from "@telcoinpoker/shared";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { encodeAbiParameters, encodeEventTopics, encodeFunctionResult, encodePacked, keccak256, toFunctionSelector, type Hex } from "viem";
-import { installWallet } from "./wallet";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { installWallet, type TestWallet } from "./wallet";
 
 interface Size {
   width: number;
@@ -16,7 +17,8 @@ interface Box {
   height: number;
 }
 
-const PORTRAIT: Size[] = [{ width: 390, height: 844 }, { width: 390, height: 664 }, { width: 360, height: 640 }, { width: 320, height: 568 }];
+// 393 x 675 is what an iPhone's Chrome really shows of its page.
+const PORTRAIT: Size[] = [{ width: 390, height: 844 }, { width: 390, height: 664 }, { width: 360, height: 640 }, { width: 320, height: 568 }, { width: 393, height: 675 }];
 const LANDSCAPE: Size[] = [{ width: 956, height: 440 }, { width: 932, height: 430 }, { width: 844, height: 390 }, { width: 812, height: 375 }, { width: 740, height: 360 }, { width: 667, height: 375 }];
 const MIN_HIT_PX = 44;
 const TOLERANCE_PX = 0.5;
@@ -27,7 +29,9 @@ const WATCHER_BAND_MAX_PX = 150;
 const WATCH_LOG_MAX_PX = 72;
 const BRASS = "rgb(233, 180, 76)";
 /** An upright phone's control block on the player's turn (no safe-area inset in this browser). */
-const CONTROLS_MAX_PX = 190;
+const CONTROLS_MAX_PX = 170;
+/** An upright phone's table is an oval: this much taller than wide, at the least. */
+const OVAL_MIN_RATIO = 1.25;
 /** An upright phone's top bar with the testnet notice, and the strip a seated player on another network has under it. */
 const CHROME_MAX_PX = 75;
 const STRIP_MAX_PX = 56;
@@ -426,6 +430,164 @@ test.describe("signed in", () => {
     await unscript();
   });
 
+  test("upright, every bet stands by its own plate, clear of the pot, the board, the cards, the button and the tags", async () => {
+    const unscript = await scriptCommitment(page);
+    // A watcher's state before the page loads: an earlier test's seated one would deal this page cards.
+    push(stateFor(null, 1));
+    await page.goto("/table/1");
+    await expect(page.getByTestId("seat-1-plate")).toBeVisible();
+    let seq = 0;
+    // Watching first: the page keeps the cards it was dealt, so a seated round would leave them on a watcher's felt.
+    for (const seated of [false, true]) {
+      for (const size of PORTRAIT) {
+        for (const amount of [4, 125]) {
+          // 40,000 and 1,250,000 chips at every seat. Each seat also has a fresh action, so its tag is up.
+          const base = stateFor(seated ? me : null, seated ? 0 : 1);
+          const state: PublicTableState = { ...base, seats: base.seats.map((s) => ({ ...s, streetBet: wei(amount), committed: wei(amount) })) };
+          push(state);
+          await resize(page, size);
+          seq += 10;
+          // A player's own seat has its tag beside the plate; a watcher's bottom seat has it above, like the others.
+          const actions = [0, 1, 2, 3, 4, 5].slice(seated ? 1 : 0).map((seat) => ({ seq: seq + seat, seat, street: 1, kind: "raise" as const, amount: wei(amount), to: wei(amount) }));
+          push({ ...state, hand: { ...state.hand!, actions } });
+          await expect(page.getByTestId("seat-5-bet")).toBeVisible();
+          if (seated) await expect(page.getByTestId("commitment-ok")).toBeVisible();
+          await page.waitForTimeout(600);
+          const where = `${seated ? "seated" : "watching"}, ${amount === 4 ? "40,000" : "1,250,000"} at ${size.width}x${size.height}`;
+          await shot(page, `bets-${seated ? "seated" : "watching"}-${amount === 4 ? "small" : "big"}`, size);
+          const found = await page.evaluate(({ seated, tolerance }) => {
+            const stage = document.querySelector<HTMLElement>('[data-testid="stage"]')!;
+            const scale = stage.getBoundingClientRect().width / stage.offsetWidth;
+            const all = (selector: string) => [...stage.querySelectorAll<HTMLElement>(selector)].filter((e) => e.getBoundingClientRect().width > 1);
+            const rect = (e: Element) => e.getBoundingClientRect();
+            const hero = all('[data-testid="own-hole"] .tp-card').map(rect);
+            const areas = [0, 1, 2, 3, 4, 5].map((seat) => [rect(all(`[data-testid="seat-${seat}-plate"]`)[0]!), ...(seated && seat === 0 ? hero : [])]);
+            const distance = (x: number, y: number, boxes: DOMRect[]) => Math.min(...boxes.map((b) => Math.hypot(Math.max(b.left - x, 0, x - b.right), Math.max(b.top - y, 0, y - b.bottom))));
+            const covered = [
+              ...all('[data-testid="pot"], .tp-pot .label, [data-testid="board"], .tp-dealer, .tp-card:not(.slot), .tp-act, [data-testid="commitment-ok"], [data-testid="felt-hand"]').map((e) => ({ name: e.getAttribute("data-testid") ?? e.textContent ?? e.className, box: rect(e) })),
+              ...areas.map((boxes, seat) => ({ name: `plate ${seat}`, box: boxes[0]! })),
+            ];
+            const bets = [0, 1, 2, 3, 4, 5].map((seat) => ({ seat, box: rect(all(`[data-testid="seat-${seat}-bet"]`)[0]!.closest(".tp-bet")!) }));
+            const view = rect(document.querySelector('[data-testid="table-view"]')!);
+            const bad: string[] = [];
+            const ratios: string[] = [];
+            const meet = (a: DOMRect, b: DOMRect) => Math.min(Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+            for (const bet of bets) {
+              const [x, y] = [(bet.box.left + bet.box.right) / 2, (bet.box.top + bet.box.bottom) / 2];
+              const own = distance(x, y, areas[bet.seat]!);
+              const other = Math.min(...areas.filter((_, seat) => seat !== bet.seat).map((boxes) => distance(x, y, boxes)));
+              ratios.push(`${bet.seat}:${Math.round(own)}/${Math.round(other)}`);
+              if (other < 1.5 * own) bad.push(`bet ${bet.seat} is ${Math.round(own)} px from its plate and ${Math.round(other)} px from another`);
+              for (const part of covered) if (meet(bet.box, part.box) > tolerance) bad.push(`bet ${bet.seat} over ${part.name} by ${meet(bet.box, part.box).toFixed(1)}`);
+              for (const b of bets) if (b.seat > bet.seat && meet(bet.box, b.box) > tolerance) bad.push(`bet ${bet.seat} over bet ${b.seat}`);
+              if (bet.box.left < view.left - tolerance || bet.box.right > view.right + tolerance) bad.push(`bet ${bet.seat} is off the screen`);
+            }
+            const mine = bets[0]!.box;
+            if (seated && !(mine.bottom <= Math.min(...hero.map((h) => h.top)) + tolerance && Math.abs((mine.left + mine.right) / 2 - (view.left + view.right) / 2) <= 2)) bad.push("the viewer's bet is not directly above the own cards");
+            const card = (selector: string) => {
+              const e = all(selector)[0]!;
+              return { width: e.offsetWidth * scale, rank: parseFloat(getComputedStyle(e.querySelector(".rk")!).fontSize) * scale };
+            };
+            return { bad, ratios, board: card('[data-testid="board"] .tp-card:not(.slot)'), own: seated ? card('[data-testid="own-hole"] .tp-card') : null };
+          }, { seated, tolerance: TOLERANCE_PX });
+          console.log(`${where}: board card ${found.board.width.toFixed(1)} px (rank ${found.board.rank.toFixed(1)}), own ${found.own ? `${found.own.width.toFixed(1)} px (rank ${found.own.rank.toFixed(1)})` : "-"}; own/other ${found.ratios.join(" ")}`);
+          expect.soft(found.bad, where).toEqual([]);
+          expect.soft(found.board.rank, `the board's rank ${where}`).toBeGreaterThanOrEqual(16 - 0.05);
+          if (found.own) expect.soft(found.own.rank, `the own cards' rank ${where}`).toBeGreaterThanOrEqual(20 - 0.05);
+        }
+      }
+    }
+    await unscript();
+  });
+
+  test("upright, no clock lies on a name, no button on another, and no flying chip on an amount", async () => {
+    const size = { width: 393, height: 675 };
+    await page.goto("/table/1");
+    await expect(page.getByTestId("seat-1-plate")).toBeVisible();
+    const meets = (a: Box, b: Box): boolean => overlap(a, b) > TOLERANCE_PX;
+    for (const turn of [1, 2, 3, 4, 5]) {
+      push(stateFor(me, turn));
+      await page.setViewportSize(size);
+      await expect(page.getByTestId(`seat-${turn}-seconds`)).toBeVisible();
+      await page.waitForTimeout(600);
+      const clock = await boxOf(page, `[data-testid="seat-${turn}-seconds"]`);
+      for (const [seat] of [0, 1, 2, 3, 4, 5].entries()) {
+        for (const line of await page.locator(`[data-testid="seat-${seat}-plate"] :is(.name, .stack)`).all()) {
+          expect.soft(meets(clock, (await line.boundingBox()) as Box), `seat ${turn}'s clock on seat ${seat}'s plate text`).toBe(false);
+        }
+      }
+      expect.soft(inside(clock, size), `seat ${turn}'s clock on the screen`).toBe(true);
+    }
+    // Waiting with a free seat: the invite stands beside my hand's line, over the four queued actions.
+    const state = stateFor(me, 2);
+    push({ ...state, seats: state.seats.filter((s) => s.seat !== 4).map((s) => ({ ...s, streetBet: wei(4), committed: wei(4) })) });
+    await expect(page.getByTestId("band-invite")).toBeVisible();
+    await page.waitForTimeout(600);
+    await shot(page, "waiting-invite", size);
+    const invite = await boxOf(page, '[data-testid="band-invite"]');
+    for (const button of await page.locator('[data-testid="pre-actions"] :is(label, button)').all()) {
+      const box = (await button.boundingBox()) as Box;
+      expect.soft(meets(invite, box), "the invite on a queued action").toBe(false);
+      expect.soft(box.height, "a queued action's height").toBeGreaterThanOrEqual(MIN_HIT_PX - TOLERANCE_PX);
+      expect.soft(inside(box, size), "a queued action on the screen").toBe(true);
+    }
+    await expect(page.getByTestId("felt-hand"), "no hand number beside my cards").toHaveCount(0);
+    // A chip in flight passes under the bets' amounts, never over them.
+    const layers = await page.evaluate(() => {
+      const stage = document.querySelector('[data-testid="stage"]')!;
+      const chip = stage.appendChild(Object.assign(document.createElement("div"), { className: "tp-flight-chip" }));
+      const layer = (e: Element) => Number(getComputedStyle(e).zIndex);
+      const found = [layer(chip), Math.min(...[...stage.querySelectorAll(".tp-bet")].map(layer))];
+      chip.remove();
+      return found;
+    });
+    expect.soft(layers[1]!, "a bet's layer over a flying chip's").toBeGreaterThan(layers[0]!);
+  });
+
+  test("upright, the table is an upright oval, seated or watching, waiting or on turn, and stays put at the turn", async () => {
+    await page.goto("/table/1");
+    await expect(page.getByTestId("seat-1-plate")).toBeVisible();
+    const between: PublicTableState = { ...stateFor(me, 2), hand: null };
+    // Watching first: the page keeps the cards it was dealt.
+    const states: [string, PublicTableState][] = [["watching", stateFor(null, 1)], ["waiting", stateFor(me, 2)], ["between", between], ["on-turn", stateFor(me, 0)]];
+    for (const size of PORTRAIT) {
+      const boxes: Record<string, Box> = {};
+      for (const [name, state] of states) {
+        push(state);
+        await page.setViewportSize(size);
+        await expect(page.getByTestId("action-bar")).toHaveCount(name === "on-turn" ? 1 : 0);
+        await page.waitForTimeout(600);
+        const table = await boxOf(page, '[data-testid="stage"] .tp-table-wrap');
+        boxes[name] = table;
+        const where = `${name} at ${size.width}x${size.height}`;
+        console.log(`oval ${where}: ${Math.round(table.width)}x${Math.round(table.height)} (${(table.height / table.width).toFixed(2)}), block ${Math.round((await boxOf(page, BAND)).height)} px`);
+        expect.soft(table.height / table.width, `the oval's height over its width, ${where}`).toBeGreaterThanOrEqual(OVAL_MIN_RATIO);
+        // Three cards lie there (stateFor): the five places, the two empty ones too, stay in the middle of the felt.
+        if (state.hand !== null && ((size.width === 390 && size.height === 844) || (size.width === 393 && size.height === 675))) {
+          const places = page.locator('[data-testid="board"] .tp-card');
+          await expect(places).toHaveCount(5);
+          await expect(page.locator('[data-testid="board"] .tp-card.slot')).toHaveCount(2);
+          const [first, last] = [(await places.first().boundingBox()) as Box, (await places.last().boundingBox()) as Box];
+          expect.soft(Math.abs((first.x + last.x + last.width) / 2 - (table.x + table.width / 2)), `the board's five places are centered, ${where}`).toBeLessThanOrEqual(TOLERANCE_PX);
+        }
+        await shot(page, `oval-${name}`, size);
+      }
+      for (const name of ["waiting", "between"]) expect.soft(boxes[name], `the table does not move from ${name} to my turn at ${size.width}x${size.height}`).toEqual(boxes["on-turn"]);
+    }
+    // A browser's bars come and go while the page is open (an iPhone's Chrome, after being minimized): the oval only changes size.
+    push(stateFor(me, 2));
+    const shapes: number[] = [];
+    for (const size of [{ width: 393, height: 760 }, { width: 393, height: 675 }, { width: 393, height: 760 }]) {
+      await page.setViewportSize(size);
+      await page.waitForTimeout(600);
+      const table = await boxOf(page, '[data-testid="stage"] .tp-table-wrap');
+      console.log(`oval resized to ${size.width}x${size.height}: ${Math.round(table.width)}x${Math.round(table.height)} (${(table.height / table.width).toFixed(3)})`);
+      shapes.push(table.height / table.width);
+      await shot(page, "oval-resized", size);
+    }
+    for (const shape of shapes) expect.soft(shape, `the same shape at each height: ${shapes.map((s) => s.toFixed(3)).join(", ")}`).toBeCloseTo(shapes[0]!, 2);
+  });
+
   test("upright, a seated player has the result and no hand number beside their cards", async () => {
     await page.goto("/table/1");
     await expect(page.getByTestId("seat-1-plate")).toBeVisible();
@@ -646,6 +808,73 @@ test("upright, the blinds, the hand fee and the link each take their own taps", 
     await how.tap();
     await expect(page.getByTestId("trust-note")).toBeVisible();
     await page.getByTestId("drawer-close").tap();
+  }
+  await context.close();
+});
+
+test("an empty table is bare felt, with one solid thing to press at each seat", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: PORTRAIT[0]!, hasTouch: true });
+  const page = await context.newPage();
+  const { address } = await installWallet(page);
+  await page.goto("/login");
+  await page.getByTestId("login-button").click();
+  await page.waitForURL("**/welcome");
+  await page.getByTestId("username-input").fill(`e2e_${Math.random().toString(36).slice(2, 10)}`);
+  await expect(page.getByTestId("username-availability")).toContainText("Available");
+  await page.getByTestId("country-select").selectOption("NL");
+  await page.getByTestId("welcome-submit").click();
+  await page.waitForURL((url) => url.pathname === "/");
+
+  // A player who can sit (as in table-invite.spec.ts): chips in the lobby balance, the stored session key on chain, the right network.
+  const network = loadTelcoinNetwork(ADIRI_PRESET_ENV);
+  const key = generatePrivateKey();
+  const config: TableServiceConfig = { ...CONFIG, chainId: network.chainId };
+  const word = (value: string): string => value.replace(/^0x/, "").padStart(64, "0");
+  type Call = { id: number; method: string; params?: { data?: string }[] };
+  const answer = ({ id, method, params }: Call) => {
+    const data = method === "eth_call" ? (params?.[0]?.data ?? "") : "";
+    const result = data.startsWith(toFunctionSelector("lobbyBalance(address)"))
+      ? `0x${word(BigInt(wei(150)).toString(16))}`
+      : data.startsWith(toFunctionSelector("sessionKeyOf(address)"))
+        ? `0x${word(privateKeyToAccount(key).address)}${word((4_000_000_000).toString(16))}`
+        : method === "eth_getCode" ? "0x01" : method === "eth_getBalance" ? "0x0" : `0x${"0".repeat(128)}`;
+    return { jsonrpc: "2.0", id, result };
+  };
+  await page.route(`${network.rpcUrls[0]}/**`, (route) => {
+    const body = route.request().postDataJSON() as Call | Call[];
+    return route.fulfill({ json: Array.isArray(body) ? body.map(answer) : answer(body) });
+  });
+  await page.addInitScript(({ entry, value }) => localStorage.setItem(entry, value), { entry: `tp-session-key:${network.chainId}:${config.contracts.playerVault.toLowerCase()}:${address.toLowerCase()}`, value: key });
+  await page.route("**/api/table/config", (route) => route.fulfill({ json: { success: true, data: config } }));
+  await page.routeWebSocket("**/scripted-table", (ws) => {
+    ws.onMessage((message) => {
+      if (String(message).includes('"auth"')) ws.send(JSON.stringify({ type: "authed" }));
+    });
+    ws.send(JSON.stringify({ type: "hello", nonce: "ab", chainId: network.chainId, handLedger: LEDGER, authMessage: "x" }));
+    ws.send(JSON.stringify({ type: "state", state: { ...stateFor(null, 1), seats: [], hand: null, status: "idle" } }));
+  });
+
+  for (const size of [PORTRAIT[0]!, PORTRAIT[4]!, PORTRAIT[3]!, { width: 1440, height: 900 }]) {
+    const where = `at ${size.width}x${size.height}`;
+    await page.setViewportSize(size);
+    await page.goto("/table/1");
+    await page.evaluate((id) => (window as unknown as { __testWallet: TestWallet }).__testWallet.setChain(id), `0x${network.chainId.toString(16)}`);
+    await expect(page.getByTestId("sit-here-3")).toBeEnabled();
+    await page.waitForTimeout(600);
+    await shot(page, "empty", size);
+    for (let seat = 0; seat < 6; seat++) {
+      // A tap 21 px over and under the tile's middle still reaches the button: its press area is 44 px at least.
+      const reached = await page.getByTestId(`sit-here-${seat}`).evaluate((button) => {
+        const r = button.closest(".tp-plate")!.getBoundingClientRect();
+        return [-21, 21].every((dy) => button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2 + dy)));
+      });
+      expect.soft(reached, `seat ${seat} takes a tap over 44 px ${where}`).toBe(true);
+      const look = await page.getByTestId(`seat-${seat}-plate`).evaluate((e) => [getComputedStyle(e).borderStyle, getComputedStyle(e).backgroundColor]);
+      expect.soft(look, `seat ${seat} has a solid ground ${where}`).toEqual(["solid", "rgb(61, 44, 34)"]);
+    }
+    expect.soft(await page.locator('[data-testid="stage"] .tp-seat .tp-avatar').count(), `no empty circles ${where}`).toBe(0);
+    const places = await page.locator('[data-testid="board"] .tp-card.slot').evaluateAll((all) => all.map((e) => [getComputedStyle(e).borderStyle, getComputedStyle(e).backgroundColor, (e as HTMLElement).offsetWidth > 0]));
+    expect.soft(places, `the board's places are bare felt, their room kept ${where}`).toEqual(Array(5).fill(["none", "rgba(0, 0, 0, 0)", true]));
   }
   await context.close();
 });
