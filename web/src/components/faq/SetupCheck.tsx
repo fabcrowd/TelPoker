@@ -4,6 +4,7 @@ import { ADIRI_FAUCET_URL, metaMaskDeepLink, type LobbyTableView, type MyAccount
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { diagnose, type Diagnosis } from "../../lib/onboarding/diagnose";
+import { networkApplies } from "../../lib/onboarding/steps";
 import { WALLET_SILENT_TEXT } from "../../lib/walletWait";
 import { amountLabel, shortAddress } from "../../lib/table/amounts";
 import { unitName } from "../../lib/unit";
@@ -39,9 +40,12 @@ export function SetupCheck(props: SetupCheckProps) {
 function Facts({ onboarding, me, checking }: SharedOnboarding & { me: MyAccount | null; checking: boolean }) {
   const { wallet, network, balances } = onboarding;
   const amount = (wei: bigint | undefined): string => (wei === undefined ? (me === null ? "Sign in to see it" : checking ? "Checking…" : "Not known") : amountLabel(wei));
+  const noWallet = (): string => (me !== null ? shortAddress(me.address) : wallet.kind === "none" && wallet.app ? "MetaMask app, not connected" : "None in this browser");
+  const networkRow: [string, string] = ["Network", network === "on" ? "Adiri" : wallet.kind !== "found" ? "Needs a wallet" : checking ? "Checking…" : network === "unknown" ? "Not known" : "Not on Adiri"];
   const rows: readonly [string, string][] = [
-    ["Wallet", wallet.kind === "found" ? (wallet.name ?? "Found") : wallet.kind === "none" ? "None in this browser" : "Checking…"],
-    ["Network", network === "on" ? "Adiri" : wallet.kind !== "found" ? "Needs a wallet" : checking ? "Checking…" : network === "unknown" ? "Not known" : "Not on Adiri"],
+    ["Wallet", wallet.kind === "found" ? (wallet.name ?? (wallet.app ? "MetaMask app" : "Found")) : wallet.kind === "none" ? noWallet() : "Checking…"],
+    // The steps leave the network out on the same rule.
+    ...(networkApplies(wallet, me !== null) ? [networkRow] : []),
     ["Account", me === null ? "Not signed in" : (me.profile?.username ?? shortAddress(me.address))],
     ["In your wallet", amount(balances?.wallet)],
     ["Lobby balance", amount(balances?.lobby)],
@@ -73,7 +77,15 @@ function Fix({ found, onboarding, network, me, chainId }: SetupCheckProps & Shar
       return say("Checking your wallet and balances…");
     case "wallet":
       if (connectsHere) {
-        return say("Sign in with MetaMask from this browser: the app opens, you approve, and you come back.", <LoginButton chainId={chainId} signedIn={me !== null} />);
+        return say(
+          "Sign in with MetaMask from this browser: the app opens, you approve, and you come back.",
+          <>
+            <LoginButton chainId={chainId} />
+            <a className="btn btn-secondary" href="https://metamask.io/download/" target="_blank" rel="noopener noreferrer">
+              Get MetaMask
+            </a>
+          </>,
+        );
       }
       return say(
         "This browser has no wallet. Install one, then reload this page.",

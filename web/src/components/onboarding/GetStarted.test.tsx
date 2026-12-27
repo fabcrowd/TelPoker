@@ -100,6 +100,47 @@ describe("GetStarted without a wallet", () => {
   });
 });
 
+describe("GetStarted on a phone without a wallet in the page", () => {
+  const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+  beforeEach(() => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(IPHONE);
+    vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] });
+  });
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("asks a signed-in player for no wallet and no network, and leads on to a table", async () => {
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: TEL });
+    await show();
+    expect(screen.queryByTestId("step-wallet")).toBeNull();
+    expect(screen.queryByTestId("step-network")).toBeNull();
+    expect(screen.queryByRole("link", { name: /MetaMask/ })).toBeNull();
+    expect(screen.queryByText(/reload|Needs attention/)).toBeNull();
+    expect(screen.getByText("3 of 4 done")).toBeTruthy();
+    expect(screen.getByTestId("step-play").getAttribute("data-open")).toBe("true");
+  });
+
+  it("offers a visitor sign-in through MetaMask first and installing second, with no reload", async () => {
+    await show(null);
+    expect(stateOf("wallet")).toBe("todo");
+    expect(step("wallet").getByTestId("login-button")).toBeTruthy();
+    expect(screen.getAllByTestId("login-button")).toHaveLength(1);
+    expect(step("wallet").getByRole("link", { name: "Install MetaMask" }).classList.contains("btn-secondary")).toBe(true);
+    expect(screen.queryByText(/reload/)).toBeNull();
+    expect(screen.queryByTestId("step-network")).toBeNull();
+    expect(screen.getByText("0 of 4 done")).toBeTruthy();
+  });
+});
+
+describe("GetStarted signed in with no wallet to be seen, on a desktop", () => {
+  it("shows no wallet warning and no install link", async () => {
+    vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] });
+    await show();
+    expect(screen.queryByTestId("step-wallet")).toBeNull();
+    expect(screen.queryByTestId("step-network")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Install MetaMask" })).toBeNull();
+  });
+});
+
 describe("GetStarted progress", () => {
   const rail = (name: string) => screen.getByRole("img", { name });
   const segments = (name: string): (string | null)[] => [...rail(name).children].map((s) => s.getAttribute("data-state"));

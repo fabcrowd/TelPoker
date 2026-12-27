@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef } from "react";
+import { useVisibleHeight } from "../../lib/visibleHeight";
 import { handName } from "../../lib/table/handName";
 import { useTableSettings } from "../../lib/table/settings";
 import { Drawer } from "../table/Drawer";
@@ -21,6 +22,7 @@ export function PracticeTable() {
   const { view, handNo, tracker, act, nextHand } = usePracticeGame();
   const { settings, update } = useTableSettings();
   const drawer = useDrawer();
+  useVisibleHeight();
   const { openAt } = drawer;
   const openHandRanks = useCallback(() => openAt("help"), [openAt]);
   const openSettings = useCallback(() => openAt("settings"), [openAt]);

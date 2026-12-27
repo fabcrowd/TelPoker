@@ -4,7 +4,8 @@ import { parseWeiString, TEL_DECIMALS, type LobbyTableView } from "@telcoinpoker
 export type StepState = "done" | "todo" | "attention";
 export type StepId = "wallet" | "network" | "signIn" | "tel" | "play";
 
-export type WalletFact = { kind: "checking" } | { kind: "none" } | { kind: "found"; name: string | null };
+/** `app`: the wallet is the MetaMask app, reached from a phone browser that has none in the page. */
+export type WalletFact = { kind: "checking" } | { kind: "none"; app?: boolean } | { kind: "found"; name: string | null; app?: boolean };
 export type NetworkFact = "unknown" | "on" | "off" | "refused";
 
 export interface OnboardingFacts {
@@ -41,15 +42,31 @@ function telState(f: OnboardingFacts): StepState {
   return stuck ? "attention" : "todo";
 }
 
+/**
+ * Whether the network is something the player can act on here. The MetaMask app is asked to add or switch to it when a transaction needs
+ * it, and a signed-in player whose wallet cannot be seen has no wallet here to put on it.
+ */
+export function networkApplies(wallet: WalletFact, signedIn: boolean): boolean {
+  if (wallet.kind === "checking") return true;
+  return !wallet.app && !(wallet.kind === "none" && signedIn);
+}
+
 function networkState(f: OnboardingFacts): StepState {
+  if (!networkApplies(f.wallet, f.signedIn)) return "done";
   if (f.wallet.kind !== "found") return "todo";
   if (f.network === "on") return "done";
   return f.network === "refused" ? "attention" : "todo";
 }
 
+/** Signing in took a wallet. A phone that can reach the app has one to offer, so its missing wallet is no warning. */
+function walletState({ wallet, signedIn }: OnboardingFacts): StepState {
+  if (signedIn || wallet.kind === "found") return "done";
+  return wallet.kind === "none" && !wallet.app ? "attention" : "todo";
+}
+
 export function stepStates(f: OnboardingFacts): Record<StepId, StepState> {
   return {
-    wallet: f.wallet.kind === "found" ? "done" : f.wallet.kind === "none" ? "attention" : "todo",
+    wallet: walletState(f),
     network: networkState(f),
     signIn: f.signedIn ? "done" : "todo",
     tel: telState(f),
@@ -72,8 +89,8 @@ export interface PathStep {
   current: boolean;
 }
 
-/** The whole path, whatever is on the page: a step is only left out once it is finished, so a hidden one counts as done. */
-export function progress(states: Record<StepId, StepState>, shown: readonly (StepId | null)[]): PathStep[] {
+/** The whole path, whatever is on the page: a step is only left out once it is finished, so a hidden one counts as done. `without` is no part of this player's path. */
+export function progress(states: Record<StepId, StepState>, shown: readonly (StepId | null)[], without: StepId | null = null): PathStep[] {
   const current = PATH.find((id) => shown.includes(id) && states[id] !== "done");
-  return PATH.map((id) => ({ id, done: !shown.includes(id) || states[id] === "done", current: id === current }));
+  return PATH.filter((id) => id !== without).map((id) => ({ id, done: !shown.includes(id) || states[id] === "done", current: id === current }));
 }
