@@ -1,5 +1,7 @@
 /* The lobby (docs/UI-DESIGN.md section 8, artboards Lobby and PhoneLobby). Colours, radii and type are the tokens of globals.css. */
 .lobby { display: flex; flex-direction: column; gap: 18px; color: var(--text); font-family: var(--font); }
+/* /#tables: the title stands clear of what is above it. */
+.lobby { scroll-margin-top: 16px; }
 .lobby p { margin: 0; }
 .lobby :focus-visible { outline: 2px solid var(--brass-300); outline-offset: 2px; }
 

@@ -103,9 +103,10 @@ async function atTable(page: Page, { own = false } = {}): Promise<{ address: str
 const networkStep = (page: Page) => page.getByTestId("step-network");
 const addButton = (page: Page) => networkStep(page).getByRole("button", { name: "Add Adiri to my wallet" });
 
-/** The signed-in player on the lobby, the wallet on another chain. */
+/** A visitor on the lobby, the wallet on another chain. A signed-in player has no steps there: the table offers them the switch. */
 async function atLobbyOffChain(page: Page): Promise<void> {
-  await signedIn(page);
+  await installWallet(page);
+  await page.goto("/");
   await expect(addButton(page)).toBeVisible();
   await setChain(page, ETHEREUM);
 }
@@ -113,18 +114,19 @@ async function atLobbyOffChain(page: Page): Promise<void> {
 test.beforeEach(async ({ request }) => roomUnderLimit(request));
 
 test.describe("the wallet leaves the table's network", () => {
-  test("the lobby asks for it again, and drops the step when the wallet is back", async ({ page }) => {
-    await signedIn(page);
+  test("the lobby asks a visitor for it again, and the step is done when the wallet is back", async ({ page }) => {
+    await installWallet(page);
+    await page.goto("/");
     await expect(addButton(page)).toBeVisible();
     await setChain(page, ADIRI);
-    await expect(networkStep(page)).toBeHidden();
+    await expect(networkStep(page)).toHaveAttribute("data-state", "done");
 
     await setChain(page, ETHEREUM);
     await expect(networkStep(page)).toContainText(`Your wallet still needs ${network.chainName}.`);
     await expect(addButton(page)).toBeEnabled();
 
     await setChain(page, ADIRI);
-    await expect(networkStep(page)).toBeHidden();
+    await expect(networkStep(page)).toHaveAttribute("data-state", "done");
     expect(await asked(page)).not.toContain("eth_sendTransaction");
     expect(await chainRequests(page)).toEqual([]);
   });
@@ -158,7 +160,7 @@ test.describe("the wallet refuses the switch", () => {
     await atLobbyOffChain(page);
     await refuseNext(page, "wallet_switchEthereumChain", UNKNOWN_CHAIN);
     await addButton(page).click();
-    await expect(networkStep(page)).toBeHidden();
+    await expect(networkStep(page)).toHaveAttribute("data-state", "done");
 
     const sent = (await requests(page)).filter((r) => r.method.startsWith("wallet_"));
     expect(sent.map((r) => r.method)).toEqual(["wallet_switchEthereumChain", "wallet_addEthereumChain", "wallet_switchEthereumChain"]);
@@ -175,7 +177,7 @@ test.describe("the wallet refuses the switch", () => {
     expect(await asked(page)).not.toContain("wallet_addEthereumChain");
 
     await addButton(page).click();
-    await expect(networkStep(page)).toBeHidden();
+    await expect(networkStep(page)).toHaveAttribute("data-state", "done");
   });
 
   test("the table says the player declined, and the button works again", async ({ page }) => {

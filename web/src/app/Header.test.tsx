@@ -42,22 +42,31 @@ function entries(button: HTMLElement): [string | null, string | null][] {
 }
 
 describe("Header", () => {
-  it("links the brand and Cash games to the lobby, and Leaderboard to its page", () => {
+  it("goes to the top of the page from the logo when already on /, where the link alone would not move", () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal("scrollTo", scrollTo);
+    show("/");
+    fireEvent.click(screen.getByRole("link", { name: "TelcoinPoker" }));
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    vi.unstubAllGlobals();
+  });
+
+  it("links the brand to the landing, Cash games to the table list, and Leaderboard to its page", () => {
     show("/");
     expect(screen.getByRole("link", { name: "TelcoinPoker" }).getAttribute("href")).toBe("/");
-    expect(screen.getByRole("link", { name: "Cash games" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("link", { name: "Cash games" }).getAttribute("href")).toBe("/#tables");
     expect(screen.getByRole("link", { name: "Leaderboard" }).getAttribute("href")).toBe("/leaderboard");
   });
 
   it("shows a visitor four things: two links, the Help menu and Sign in", () => {
     show("/");
-    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/", "/", "/leaderboard", "/login"]);
+    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/", "/#tables", "/leaderboard", "/login"]);
     expect(screen.getAllByRole("button")).toEqual([helpButton()]);
   });
 
   it("shows a signed-in player four things: two links, the Help menu and the account menu", () => {
     show("/", account);
-    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/", "/", "/leaderboard"]);
+    expect(screen.getAllByRole("link").map((a) => a.getAttribute("href"))).toEqual(["/", "/#tables", "/leaderboard"]);
     expect(screen.getAllByRole("button")).toEqual([helpButton(), accountButton()]);
     expect(accountButton().textContent).toBe("river_fox");
   });

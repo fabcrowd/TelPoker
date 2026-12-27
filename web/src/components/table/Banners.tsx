@@ -8,9 +8,10 @@ export const TRUST_FACTS = [
   "The session key moves TEL only between your lobby balance and tables.",
 ] as const;
 
+/** One quiet line in the table's menu; the footer, About, Terms and the claim say it too. */
 export function TestnetBanner() {
   return (
-    <p className="tp-testnet" data-testid="testnet-banner">
+    <p className="t-small c-3" data-testid="testnet-banner">
       Adiri testnet. Test TEL has no value.
     </p>
   );

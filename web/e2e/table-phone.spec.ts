@@ -28,7 +28,7 @@ const WATCH_LOG_MAX_PX = 72;
 const BRASS = "rgb(233, 180, 76)";
 /** An upright phone's control block on the player's turn (no safe-area inset in this browser). */
 const CONTROLS_MAX_PX = 190;
-/** An upright phone's top bar with the testnet notice, and the strip a seated player on another network has under it. */
+/** An upright phone's top bar, and the strip a seated player on another network has under it. */
 const CHROME_MAX_PX = 75;
 const STRIP_MAX_PX = 56;
 const MIN_TEXT_PX = 11;
@@ -510,7 +510,7 @@ test.describe("signed in", () => {
   });
 
   // The fork layout run (adiri/src/table/browser/layoutCheck.ts) compares the elements' boxes, clipped or not, so this does too.
-  test("upright, the testnet notice starts under the whole title block in every status", async () => {
+  test("upright, the bar has no testnet notice and the whole title block stays inside it in every status", async () => {
     await page.goto("/table/1");
     await expect(page.getByTestId("seat-1-plate")).toBeVisible();
     for (const size of [PORTRAIT[3]!, PORTRAIT[2]!, PORTRAIT[0]!]) {
@@ -525,14 +525,15 @@ test.describe("signed in", () => {
           await expect(page.getByTestId("leave-table")).toHaveCount(seated ? 1 : 0);
           const boxes = await page.evaluate(() => {
             const box = (id: string) => document.querySelector(`[data-testid="${id}"]`)!.getBoundingClientRect();
-            const [head, tail, banner] = [box("table-meta-head"), box("table-meta-tail"), box("testnet-banner")];
+            const [head, tail, bar] = [box("table-meta-head"), box("table-meta-tail"), box("top-bar")];
             const drawn = [head, tail].filter((r) => r.width > 1 && r.height > 1);
-            return { gap: banner.top - Math.max(...drawn.map((r) => r.bottom)) };
+            return { gap: bar.bottom - Math.max(...drawn.map((r) => r.bottom)) };
           });
+          await expect(page.getByTestId("top-bar")).not.toContainText("no value");
           gaps.push(`${name} ${boxes.gap.toFixed(1)}`);
-          expect.soft(boxes.gap, `${name}, ${seated ? "seated" : "watching"}, at ${size.width}: the title block ends above the notice`).toBeGreaterThanOrEqual(0);
+          expect.soft(boxes.gap, `${name}, ${seated ? "seated" : "watching"}, at ${size.width}: the title block ends inside the bar`).toBeGreaterThanOrEqual(0);
         }
-        console.log(`notice gap at ${size.width} ${seated ? "seated" : "watching"}: ${gaps.join(", ")}`);
+        console.log(`title gap at ${size.width} ${seated ? "seated" : "watching"}: ${gaps.join(", ")}`);
       }
     }
   });
@@ -625,7 +626,7 @@ test("upright, the blinds, the hand fee and the link each take their own taps", 
   for (const size of [PORTRAIT[0]!, PORTRAIT[3]!]) {
     await resize(page, size);
     await shot(page, "bar-terms", size);
-    // Upright, the bar is one row and the testnet notice: the chat line and the link are behind the felt's Chat and Menu buttons.
+    // Upright, the bar is one row: the chat line and the link are behind the felt's Chat and Menu buttons.
     await expect(page.getByTestId("chat-ticker")).toHaveCount(0);
     await expect(page.getByTestId("how-it-works")).toBeHidden();
     for (const selector of ['[data-term="blinds"]', '[data-term="hand-fee"]']) {

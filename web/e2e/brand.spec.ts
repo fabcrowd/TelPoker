@@ -176,14 +176,14 @@ test.describe("brass is one button a screen", () => {
     expect(filled.filter((button) => button.top < DESKTOP.height).map((button) => button.name), JSON.stringify(filled)).toEqual(["Take a seat"]);
   });
 
-  test("signed in, a lobby with tables: Open table is the one, and the chosen row carries the inlay", async ({ page }) => {
+  test("signed in, a lobby with tables: Take a seat above and Open table below, and the chosen row carries the inlay", async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     await signIn(page);
     await createProfile(page, freshName());
     await page.route("**/api/tables", (route) => route.fulfill({ json: { success: true, data: TABLES } }));
     await settle(page, "/");
     await expect(page.getByTestId("lobby-row-2")).toBeVisible();
-    expect((await page.evaluate(filledWith, BRASS)).map((button) => button.name)).toEqual(["Open table"]);
+    expect((await page.evaluate(filledWith, BRASS)).map((button) => button.name)).toEqual(["Take a seat", "Open table"]);
     // The rows' own buttons are there, and quiet.
     await expect(page.getByRole("link", { name: /^Sit at / })).toHaveCount(TABLES.length);
 

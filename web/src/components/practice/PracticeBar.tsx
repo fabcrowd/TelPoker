@@ -52,7 +52,7 @@ export function PracticeBar({ onHandRanks, onSettings }: { onHandRanks: () => vo
         <button type="button" className="tp-btn quiet" onClick={pick(onSettings)}>
           Settings
         </button>
-        <a href="/" className="tp-btn primary">
+        <a href="/#tables" className="tp-btn primary">
           Take a seat
         </a>
       </nav>

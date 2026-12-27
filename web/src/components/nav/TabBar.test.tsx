@@ -25,7 +25,7 @@ describe("TabBar", () => {
   it("holds four links with a visible label and a hidden icon each", () => {
     show("/");
     expect(tabs().map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["Tables", "/"],
+      ["Tables", "/#tables"],
       ["Practice", "/practice"],
       ["Leaderboard", "/leaderboard"],
       ["Account", "/account"],

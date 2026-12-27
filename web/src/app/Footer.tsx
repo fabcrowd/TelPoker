@@ -12,7 +12,7 @@ const COLUMNS: readonly { title: string; links: readonly { href: string; label: 
   {
     title: "Play",
     links: [
-      { href: "/", label: "Cash games" },
+      { href: "/#tables", label: "Cash games" },
       { href: "/leaderboard", label: "Leaderboard" },
       { href: "/practice", label: "Practice table" },
       { href: "/learn", label: "How to play" },

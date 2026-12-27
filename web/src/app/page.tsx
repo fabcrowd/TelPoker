@@ -1,7 +1,6 @@
 import { ADIRI_PRESET_ENV, type LobbyTableView, type TableServiceConfig } from "@telcoinpoker/shared";
 import type { Metadata } from "next";
 import { LobbyChat } from "../components/chat/LobbyChat";
-import { Landing } from "../components/landing/Landing";
 import { Lobby } from "../components/lobby/Lobby";
 import { ApiError } from "../lib/api";
 import { tablesFrom } from "../lib/lobby/load";
@@ -31,14 +30,14 @@ export default async function LobbyPage() {
   ]);
   const chainId = config?.data.chainId ?? null;
   // The landing speaks of free test chips, so like the get-started steps it is not shown for another chain.
-  const showLanding = me === null && (chainId === null || chainId === ADIRI_CHAIN_ID);
+  const showLanding = chainId === null || chainId === ADIRI_CHAIN_ID;
   return (
     <>
-      {showLanding ? <Landing /> : null}
       <Lobby
         initialTables={tables}
         me={me}
         chainId={chainId}
+        showLanding={showLanding}
         titleLevel={showLanding ? 2 : 1}
       />
       <LobbyChat me={me} />

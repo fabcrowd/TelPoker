@@ -52,18 +52,21 @@ describe("the list of a player's hands", () => {
   it("links a settled hand to its transaction, and shows no link without one", () => {
     show([hand({ handId: "a" }), hand({ handId: "b", settleTxHash: null })]);
     const [linked, bare] = rows();
-    expect(within(linked as HTMLElement).getByRole("link", { name: "View on chain" }).getAttribute("href")).toBe(`https://explorer.example/tx/${TX}`);
+    const link = within(linked as HTMLElement).getByRole("link", { name: /^View on explorer, hand \d+$/ });
+    expect(link.textContent).toBe("View on explorer");
+    expect(link.getAttribute("href")).toBe(`https://explorer.example/tx/${TX}`);
+    expect(link.getAttribute("rel")).toContain("noopener");
     expect(within(bare as HTMLElement).queryByRole("link")).toBeNull();
   });
 
   it.each(["0xaaa", `${TX}0`, `0x${"g".repeat(64)}`, `${TX}/../x`, ""])("shows no link for the malformed hash %j", (settleTxHash) => {
     show([hand({ settleTxHash })]);
-    expect(screen.queryByRole("link", { name: "View on chain" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /View on explorer/ })).toBeNull();
   });
 
   it("shows no link when the network has no explorer", () => {
     render(<HandHistory hands={[hand()]} nextBefore={null} explorerUrl={null} />);
-    expect(screen.queryByRole("link", { name: "View on chain" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /View on explorer/ })).toBeNull();
   });
 
   it("says so when the cards were not recorded", () => {
@@ -81,7 +84,7 @@ describe("the list of a player's hands", () => {
   it("says when there are no hands, with a link to the lobby", () => {
     show([]);
     expect(screen.getByText("No hands yet.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Go to the lobby" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("link", { name: "Go to the lobby" }).getAttribute("href")).toBe("/#tables");
     expect(screen.queryByRole("list")).toBeNull();
   });
 

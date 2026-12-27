@@ -264,6 +264,11 @@
 .inline > input { flex: 1; min-width: 120px; }
 .exit { display: flex; flex-direction: column; gap: 4px; }
 .txRow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+/* The explorer links of the past hands: each a thumb's height. */
+.handLink { display: inline-flex; align-items: center; min-height: 44px; }
+.handMore { flex: 1 0 100%; }
+.handMore > summary { min-height: 44px; line-height: 44px; cursor: pointer; }
+.handTxs { margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .settingRow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; font-size: 14px; }
 /* A control shares its row among its options, and goes under its label only as a whole. */
 .settingRow .tp-seg { display: flex; flex: 1 0 auto; max-width: 100%; min-width: 0; }
@@ -528,12 +533,10 @@
   .topBar .metaHead { display: inline; white-space: normal; }
   .topBar .metaHead > [data-term] { white-space: nowrap; }
   /* No hand in play: the status stands first, and a watcher's stakes beside it, or under it where both do not fit. Never clipped: a
-     clipped line still has a box, which would lie on the testnet notice. */
+     clipped line still has a box, which would lie on what is under the bar. */
   .topBar .metaRow:has(> .metaSaid) { display: flex; flex-wrap: wrap; column-gap: 8px; }
   .topBar .metaSaid { order: -1; min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-  .topBar .notes { grid-area: notes; flex-wrap: nowrap; height: 15px; }
-  /* The testnet words stay whole and always there, as one quiet line without a box. */
-  .topBar .notes :global(.tp-testnet) { padding: 0; border: 0; background: none; color: var(--text-2); font-size: 11px; line-height: 14px; font-weight: 600; }
+  .topBar .notes { grid-area: notes; flex-wrap: nowrap; }
   .topBar .topRight { grid-area: actions; align-self: center; }
   .topBar .topRight > :global(.tp-btn) { min-height: 44px; padding: 0 8px; }
   .topBar .topRight > .cashierBtn { flex-direction: column; gap: 0; line-height: 15px; }

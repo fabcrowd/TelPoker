@@ -26,7 +26,7 @@ describe("Footer", () => {
         .getAllByRole("link")
         .map((link) => [link.textContent, link.getAttribute("href")]);
     expect(column("Play")).toEqual([
-      ["Cash games", "/"],
+      ["Cash games", "/#tables"],
       ["Leaderboard", "/leaderboard"],
       ["Practice table", "/practice"],
       ["How to play", "/learn"],
