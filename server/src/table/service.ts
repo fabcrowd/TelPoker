@@ -4,7 +4,7 @@ import type { ServerConfig } from "../config";
 import type { Db } from "../db/types";
 import type { TableHealth, TableHealthState } from "../http/health";
 import { playersRepo, type PlayersRepo } from "../repos/players";
-import { statsRepo } from "../repos/stats";
+import { allHouseBots, statsRepo, type StatsRepo } from "../repos/stats";
 import { watchBalance } from "./balanceWatch";
 import { createChainAdapter } from "./chain";
 import { HandRecorder, RECORDER_FLUSH_LIMIT_MS } from "./handRecorder";
@@ -45,6 +45,9 @@ export function identityFrom(players: PlayersRepo): IdentityResolver {
   };
 }
 
+/** Where settled hands are stored: it knows every table's house bots, whose chips count nothing on the leaderboard. */
+export const handStore = (db: Db, env: Pick<NonNullable<ServerConfig["table"]>, "houseBots">): StatsRepo => statsRepo(db, allHouseBots(env.houseBots));
+
 export async function startTableService(config: ServerConfig, db: Db, log: LoopLogger): Promise<TableService | null> {
   const env = config.table;
   if (env === null) return null;
@@ -76,7 +79,7 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
   const players = playersRepo(db);
   const identity = identityFrom(players);
   const recorder = new HandRecorder({
-    store: statsRepo(db),
+    store: handStore(db, env),
     scope: `${config.telcoin.network.chainId}:${env.handLedger.toLowerCase()}`,
     logger: log,
   });

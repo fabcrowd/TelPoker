@@ -44,7 +44,7 @@ afterEach(async () => {
   await db.close();
 });
 
-const store = (hand: HandRecord & HandReveal, source: "seed" | "chain" = "chain") => statsRepo(db).ingestHand(hand, source);
+const store = (hand: HandRecord & HandReveal, source: "seed" | "chain" = "chain") => statsRepo(db, new Set()).ingestHand(hand, source);
 
 describe("a player's own hands", () => {
   it("lists them newest first, with the caller's own cards and never another player's", async () => {

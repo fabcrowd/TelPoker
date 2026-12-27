@@ -22,7 +22,7 @@ describe("stats repo (PGlite)", () => {
 
   beforeAll(async () => {
     db = await freshDb();
-    stats = statsRepo(db);
+    stats = statsRepo(db, new Set());
     for (let i = 0; i < 120; i++) {
       const hand = generateHand(rng, {
         handId: `h${i}`,
@@ -113,7 +113,7 @@ describe("stats repo (PGlite)", () => {
     expect(await stats.hasSampleData()).toBe(true);
     const other = await freshDb();
     try {
-      const chain = statsRepo(other);
+      const chain = statsRepo(other, new Set());
       expect(await chain.hasSampleData()).toBe(false);
       await chain.ingestHand(hands[0] as HandRecord, "chain");
       expect(await chain.hasSampleData()).toBe(false);
@@ -145,7 +145,9 @@ describe("leaderboard (PGlite)", () => {
 
   beforeAll(async () => {
     db = await freshDb();
-    stats = statsRepo(db);
+    // These hands end up to some minutes before the migration ran, so the reset is moved before them.
+    await db.query("update leaderboard_reset set since = '-infinity'");
+    stats = statsRepo(db, new Set());
     const profiles = playersRepo(db);
     await profiles.createProfile(A, "Alpha_A", "US");
     await profiles.createProfile(B, "Bravo_B", "GB");

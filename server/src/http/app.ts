@@ -37,7 +37,7 @@ import { faucetRepo } from "../repos/faucet";
 import { decodeHandCursor, handsRepo } from "../repos/hands";
 import { CountryInvalidError, ProfileExistsError, UsernameInvalidError, UsernameTakenError } from "../repos/errors";
 import { playersRepo, type PlayerRow } from "../repos/players";
-import { statsRepo } from "../repos/stats";
+import { allHouseBots, statsRepo } from "../repos/stats";
 import { chainFor, DEFAULT_RECEIPT_POLL_MS } from "../table/viemTransport";
 import { registerTableRoutes, type TableRoutesDeps } from "../table/ws";
 import { clientIp, limitKey } from "./clientAddress";
@@ -145,9 +145,6 @@ const leaderboardQuery = z.object({
   limit: z.coerce.number().int().min(1).max(MAX_LEADERBOARD_LIMIT).default(DEFAULT_LEADERBOARD_LIMIT),
 });
 
-/** Every table's house bots together: a profile and a leaderboard row belong to no one table. */
-const allHouseBots = (config: ServerConfig): ReadonlySet<string> => new Set([...(config.table?.houseBots.values() ?? [])].flatMap((bots) => [...bots]));
-
 const toPublic = (p: PlayerRow, houseBots: ReadonlySet<string>): PublicPlayer => ({
   username: p.username,
   country: p.country,
@@ -194,7 +191,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger: deps.logger ?? false, trustProxy: config.trustedProxies, bodyLimit: BODY_LIMIT_BYTES });
   const players = playersRepo(db);
   const auth = authRepo(db);
-  const houseBots = allHouseBots(config);
+  const houseBots = allHouseBots(config.table?.houseBots);
   const stats = statsRepo(db, houseBots);
   const hands = handsRepo(db);
   const faucet = createFaucet(deps, app.log);

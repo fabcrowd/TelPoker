@@ -9,6 +9,7 @@ import {
 import type { Db } from "../db/types";
 import { tableNumber } from "./hands";
 import { extractFacts } from "../stats/facts";
+import { peopleNets } from "../stats/people";
 import { emptySums, toPlayerStats } from "../stats/ratios";
 import type { HandRecord, StatSums } from "../stats/types";
 import { assertHandRecord } from "../stats/validate";
@@ -31,7 +32,7 @@ const PERIOD_SQL: Record<StatsPeriod, string> = {
   all: "",
 };
 
-const FACT_COLUMNS = 18;
+const FACT_COLUMNS = 21;
 
 export interface LeaderboardRow {
   rank: number;
@@ -103,20 +104,31 @@ const toSums = (r: RawSums): StatSums => ({
   netCentiBb: BigInt(r.net_centi_bb),
 });
 
+// The people_ columns hold what moved between people (stats/people.ts).
 const ORDER_SQL: Record<LeaderboardMetric, string> = {
-  net: "sum(f.net_wei) desc",
-  bb100: "sum(f.net_centi_bb)::numeric / count(*) desc",
+  net: "coalesce(sum(f.people_net_wei), 0) desc",
+  bb100: "coalesce(sum(f.people_net_centi_bb), 0) / nullif(count(*) filter (where f.with_people), 0) desc",
   hands: "count(*) desc",
 };
 
-/** `houseBots` holds lower-case addresses; it only marks leaderboard rows, whose addresses never leave this file. */
-export function statsRepo(db: Db, houseBots: ReadonlySet<string> = new Set()) {
+/** Every table's house bots together: a profile and a leaderboard row belong to no one table. */
+export const allHouseBots = (byTable: ReadonlyMap<number, ReadonlySet<string>> | undefined): ReadonlySet<string> =>
+  new Set([...(byTable?.values() ?? [])].flatMap((bots) => [...bots]));
+
+/**
+ * `houseBots` holds lower-case addresses. Their chips count nothing on the leaderboard and they are never listed, so
+ * every repo that stores hands needs them: pass an empty set only when there are none. Leaderboard addresses never leave
+ * this file.
+ */
+export function statsRepo(db: Db, houseBots: ReadonlySet<string>) {
   return {
     /** Validates, then stores the hand and its per-player facts in one transaction. Returns false when hand_id was already stored. */
     async ingestHand(hand: HandRecord & HandReveal, source: HandSource): Promise<boolean> {
       assertHandRecord(hand);
       const facts = extractFacts(hand);
       const holeCards = new Map(hand.seats.map((s) => [s.player.toLowerCase(), hand.holes?.get(s.seat)?.join(",") ?? null]));
+      const nets = peopleNets(hand, houseBots);
+      const people = new Map(hand.seats.map((s, i) => [s.player.toLowerCase(), nets[i] ?? null]));
       // The uncalled bet is not in `committedWei` (table/handRecorder.ts), so this is the settled pot.
       const potWei = hand.results.reduce((sum, r) => sum + r.committedWei, 0n);
       return db.transaction(async (tx) => {
@@ -131,18 +143,21 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string> = new Set()) {
         const params: unknown[] = [];
         const tuples = facts.map((f, i) => {
           const o = i * FACT_COLUMNS;
+          const mine = people.get(f.player.toLowerCase());
           params.push(
             f.handId, f.player.toLowerCase(), f.endedAt.toISOString(),
             f.vpip, f.pfr, f.threeBetOpp, f.threeBet, f.cbetOpp, f.cbet,
             f.aggPostflop, f.callsPostflop, f.sawFlop, f.wentToShowdown, f.wonAtShowdown, f.wonWhenSawFlop,
             f.netWei.toString(), f.netCentiBb.toString(), holeCards.get(f.player.toLowerCase()) ?? null,
+            mine?.netWei.toString() ?? null, mine?.netCentiBb.toString() ?? null, mine?.withPeople ?? null,
           );
           const p = (n: number): string => `$${o + n}`;
-          return `(${p(1)}, ${p(2)}, ${p(3)}::timestamptz, ${p(4)}, ${p(5)}, ${p(6)}, ${p(7)}, ${p(8)}, ${p(9)}, ${p(10)}, ${p(11)}, ${p(12)}, ${p(13)}, ${p(14)}, ${p(15)}, ${p(16)}::numeric, ${p(17)}::numeric, ${p(18)})`;
+          return `(${p(1)}, ${p(2)}, ${p(3)}::timestamptz, ${p(4)}, ${p(5)}, ${p(6)}, ${p(7)}, ${p(8)}, ${p(9)}, ${p(10)}, ${p(11)}, ${p(12)}, ${p(13)}, ${p(14)}, ${p(15)}, ${p(16)}::numeric, ${p(17)}::numeric, ${p(18)}, ${p(19)}::numeric, ${p(20)}::numeric, ${p(21)}::boolean)`;
         });
         await tx.query(
           `insert into player_hand_facts (hand_id, address, ended_at, vpip, pfr, three_bet_opp, three_bet, cbet_opp, cbet,
-             agg_postflop, calls_postflop, saw_flop, went_to_showdown, won_at_showdown, won_when_saw_flop, net_wei, net_centi_bb, hole_cards)
+             agg_postflop, calls_postflop, saw_flop, went_to_showdown, won_at_showdown, won_when_saw_flop, net_wei, net_centi_bb, hole_cards,
+             people_net_wei, people_net_centi_bb, with_people)
            values ${tuples.join(", ")}`,
           params,
         );
@@ -162,15 +177,18 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string> = new Set()) {
       return toPlayerStats(await this.playerSums(address, period));
     },
 
-    /** Only players with a profile, show_on_leaderboards and no excluded_reason. Ties break by username_key. */
+    /**
+     * Only people with a profile, show_on_leaderboards and no excluded_reason, and only hands since the reset
+     * (leaderboard_reset). Ties break by username_key.
+     */
     async leaderboard(metric: LeaderboardMetric, period: StatsPeriod, limit: number): Promise<LeaderboardRow[]> {
       return (await this.leaderboardPage(metric, period, limit, null)).rows;
     },
 
     /** The first `limit` rows, how many players are ranked in all, and the caller's own row (null when the caller is not ranked). One query, so the three agree. */
     async leaderboardPage(metric: LeaderboardMetric, period: StatsPeriod, limit: number, caller: string | null): Promise<LeaderboardPage> {
-      const having = metric === "bb100" ? "having count(*) >= $3" : "";
-      const params: unknown[] = [limit, caller?.toLowerCase() ?? null, ...(metric === "bb100" ? [MIN_HANDS_FOR_WINRATE] : [])];
+      const having = metric === "bb100" ? "having count(*) filter (where f.with_people) >= $4" : "";
+      const params: unknown[] = [limit, caller?.toLowerCase() ?? null, [...houseBots], ...(metric === "bb100" ? [MIN_HANDS_FOR_WINRATE] : [])];
       const rows = await db.query<{
         rank: number;
         total: number;
@@ -180,18 +198,21 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string> = new Set()) {
         country: CountryCode;
         portrait: string | null;
         hands: number;
+        people_hands: number;
         net_wei: string;
         net_centi_bb: string;
       }>(
         `with ranked as (
            select p.address, p.username, p.country, p.portrait, count(*)::int as hands,
-                  sum(f.net_wei)::text as net_wei, sum(f.net_centi_bb)::text as net_centi_bb,
+                  (count(*) filter (where f.with_people))::int as people_hands,
+                  coalesce(sum(f.people_net_wei), 0)::text as net_wei, coalesce(sum(f.people_net_centi_bb), 0)::text as net_centi_bb,
                   (row_number() over (order by ${ORDER_SQL[metric]}, p.username_key))::int as rank,
                   (count(*) over ())::int as total,
                   coalesce(p.address = $2::text, false) as is_caller
            from player_hand_facts f
            join players p on p.address = f.address
-           where p.show_on_leaderboards and p.excluded_reason is null ${PERIOD_SQL[period]}
+           where p.show_on_leaderboards and p.excluded_reason is null and f.address <> all($3::text[])
+             and f.ended_at >= (select since from leaderboard_reset) ${PERIOD_SQL[period]}
            group by p.address, p.username, p.username_key, p.country, p.portrait
            ${having}
          )
@@ -199,9 +220,10 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string> = new Set()) {
         params,
       );
       const toRow = (r: (typeof rows)[number]): LeaderboardRow => {
+        // Its BB/100 is over the hands with another person, and under the minimum there is none: `hands` counts all.
         const stats = toPlayerStats({
           ...emptySums(),
-          hands: r.hands,
+          hands: r.people_hands,
           netWei: BigInt(r.net_wei),
           netCentiBb: BigInt(r.net_centi_bb),
         });
@@ -210,9 +232,9 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string> = new Set()) {
           username: r.username,
           country: r.country,
           portrait: r.portrait,
-          hands: stats.hands,
+          hands: r.hands,
           netWei: stats.netWei,
-          bb100: stats.bb100,
+          bb100: r.people_hands < MIN_HANDS_FOR_WINRATE ? null : stats.bb100,
           bot: houseBots.has(r.address),
         };
       };

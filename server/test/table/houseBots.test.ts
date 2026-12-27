@@ -11,6 +11,7 @@ import { statsRepo } from "../../src/repos/stats";
 import type { HandRecord } from "../../src/stats/types";
 import { TableHub } from "../../src/table/hub";
 import type { TableLoop } from "../../src/table/tableLoop";
+import { handStore } from "../../src/table/service";
 import { LEDGER } from "./fakeLedger";
 import { setup, until } from "./harness";
 
@@ -61,6 +62,24 @@ describe("HOUSE_BOTS", () => {
   it("lists the addresses per table, in lower case", () => {
     const bots = loadConfig({ ...tableEnv, HOUSE_BOTS: `2:${BOT_A}, ${BOT_B} ; 3:${BOT_C};` }).table?.houseBots;
     expect(bots).toEqual(new Map([[2, new Set([BOT_A, BOT_B.toLowerCase()])], [3, new Set([BOT_C])]]));
+  });
+
+  it("reaches the table service's hand store: a bot at any table counts nothing on the leaderboard", async () => {
+    const db = createDb("pglite:memory");
+    await migrate(db);
+    try {
+      const table = loadConfig({ ...tableEnv, HOUSE_BOTS: `2:${BOT_A};3:${BOT_B}` }).table!;
+      const players = playersRepo(db);
+      await players.createProfile(BOT_C, "Visitor_Vic", "US");
+      const person = BOT_C as `0x${string}`;
+      const store = handStore(db, table);
+      await store.ingestHand(blindWon("s1", person, BOT_A as `0x${string}`, 10n ** 18n), "chain");
+      await store.ingestHand(blindWon("s2", person, BOT_B.toLowerCase() as `0x${string}`, 10n ** 18n), "chain");
+      const [row] = await statsRepo(db, new Set()).leaderboard("net", "all", 50);
+      expect(row).toMatchObject({ username: "Visitor_Vic", hands: 2, netWei: "0" });
+    } finally {
+      await db.close();
+    }
   });
 
   it.each([
@@ -161,7 +180,7 @@ describe("house-bot marks", () => {
     await s.loop.stop(0);
   });
 
-  it("marks a bot's profile, account and leaderboard row, and no visitor's", async () => {
+  it("marks a bot's profile and account, and no visitor's; a bot has no leaderboard row", async () => {
     const db = createDb("pglite:memory");
     await migrate(db);
     const config = loadConfig({ ...tableEnv, HOUSE_BOTS: `3:${BOT_B}` });
@@ -169,7 +188,7 @@ describe("house-bot marks", () => {
     const players = playersRepo(db);
     await players.createProfile(BOT_B, "House_Helper", "US");
     await players.createProfile(BOT_A, "Visitor_Vic", "US");
-    await statsRepo(db).ingestHand(blindWon("h1", BOT_B.toLowerCase() as `0x${string}`, BOT_A, 10n ** 18n), "chain");
+    await statsRepo(db, new Set()).ingestHand(blindWon("h1", BOT_B.toLowerCase() as `0x${string}`, BOT_A, 10n ** 18n), "chain");
     const get = async <T>(url: string, cookie?: string): Promise<T> => {
       const res = await app.inject({ method: "GET", url, headers: cookie ? { cookie } : {} });
       return (res.json() as { data: T }).data;
@@ -177,7 +196,7 @@ describe("house-bot marks", () => {
     expect((await get<PlayerProfileView>("/api/players/House_Helper")).player.bot).toBe(true);
     expect((await get<PlayerProfileView>("/api/players/Visitor_Vic")).player.bot).toBe(false);
     const rows = await get<LeaderboardEntry[]>("/api/leaderboard?metric=hands");
-    expect(Object.fromEntries(rows.map((r) => [r.username, r.bot]))).toEqual({ House_Helper: true, Visitor_Vic: false });
+    expect(Object.fromEntries(rows.map((r) => [r.username, r.bot]))).toEqual({ Visitor_Vic: false });
     const account = await get<MyAccount>("/api/me", `tp_session=${await authRepo(db).createSession(BOT_B)}`);
     expect(account.profile?.bot).toBe(true);
     await app.close();

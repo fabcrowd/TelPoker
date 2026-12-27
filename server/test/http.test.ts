@@ -293,7 +293,7 @@ describe("http api", () => {
     const account = privateKeyToAccount(generatePrivateKey());
     const { token } = await signIn(account);
     await post("/api/me/profile", { username: "Public_Pat", country: "CA" }, withCookie(token));
-    const stats = statsRepo(db);
+    const stats = statsRepo(db, new Set());
     const rng = createRng(5);
     for (let i = 0; i < 3; i++) {
       await stats.ingestHand(
@@ -324,7 +324,7 @@ describe("http api", () => {
     const account = privateKeyToAccount(generatePrivateKey());
     const { token } = await signIn(account);
     await post("/api/me/profile", { username: "Real_Rita", country: "CA" }, withCookie(token));
-    const stats = statsRepo(db);
+    const stats = statsRepo(db, new Set());
     const rng = createRng(6);
     const hand = (handId: string, players: `0x${string}`[]) =>
       generateHand(rng, { handId, tableId: "t", endedAt: new Date(), bigBlindWei: 10n ** 18n, players });

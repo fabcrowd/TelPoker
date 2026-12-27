@@ -63,7 +63,7 @@ describe("GET /api/recap", () => {
     await db.close();
   });
 
-  const store = (record: HandRecord, source: HandSource = "chain") => statsRepo(db).ingestHand(record, source);
+  const store = (record: HandRecord, source: HandSource = "chain") => statsRepo(db, new Set()).ingestHand(record, source);
   const read = async () => (await app.inject({ method: "GET", url: "/api/recap" })).json().data;
 
   it("is empty with no hands", async () => {
@@ -161,7 +161,7 @@ describe("the stored pot", () => {
         },
         "2017:0xab",
       );
-      await statsRepo(db).ingestHand(record, "chain");
+      await statsRepo(db, new Set()).ingestHand(record, "chain");
       const result = { uncalled: "60", seats: seats.map((s) => ({ committed: s.committed.toString() })) } as unknown as HandResultView;
       expect(await db.query("select pot_wei::text as pot from hands")).toEqual([{ pot: settledPot(result).toString() }]);
     } finally {
@@ -201,7 +201,7 @@ describe("the stored pot", () => {
       );
       let asked: { sql: string; params: unknown[] } | undefined;
       const spy: Db = { ...db, query: (sql, params) => ((asked = { sql, params: params ?? [] }), db.query(sql, params)) };
-      await statsRepo(spy).recap();
+      await statsRepo(spy, new Set()).recap();
       const plan = await db.query<Record<string, string>>(`explain ${asked!.sql}`, asked!.params);
       const text = plan.map((row) => Object.values(row)[0]).join("\n");
       expect(text).toContain("player_hand_facts_ended_at_idx");

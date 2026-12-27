@@ -28,7 +28,7 @@ describe("the known player of the browser tests", () => {
       }
       expect(hands.find((h) => h.handNumber === "6")?.endedAt).toBe(hands.find((h) => h.handNumber === "5")?.endedAt);
       // Off the leaderboard: the pages other browser tests measure must not change.
-      expect((await statsRepo(db).leaderboardPage("net", "all", 100, E2E_PLAYER_ADDRESS)).total).toBe(0);
+      expect((await statsRepo(db, new Set()).leaderboardPage("net", "all", 100, E2E_PLAYER_ADDRESS)).total).toBe(0);
     } finally {
       await db.close();
     }

@@ -1,6 +1,11 @@
 import { MIN_HANDS_FOR_WINRATE } from "@telcoinpoker/shared";
 import type { FastifyInstance } from "fastify";
+import { copyFile, mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createDb, migrate } from "../src/db";
 import type { Db } from "../src/db/types";
 import { buildApp } from "../src/http/app";
 import { authRepo } from "../src/repos/auth";
@@ -43,7 +48,7 @@ describe("GET /api/leaderboard: total and the caller's own rank", () => {
   beforeAll(async () => {
     db = await freshDb();
     const players = playersRepo(db);
-    const stats = statsRepo(db);
+    const stats = statsRepo(db, new Set());
     await players.createProfile(TOP, "Topper", "US");
     await players.createProfile(TIE_Z, "Zed_Tie", "GB");
     await players.createProfile(TIE_A, "amy_tie", "NL");
@@ -92,7 +97,7 @@ describe("GET /api/leaderboard: total and the caller's own rank", () => {
     const { data, meta } = await board("metric=net&period=all&limit=2", LOSER);
     expect(data.map((r) => r.username)).toEqual(["Topper", "amy_tie"]);
     expect(meta.total).toBe(4);
-    expect(meta.you).toEqual({ rank: 4, username: "Lower", country: "JP", hands: 6, netWei: (-34n * TEL).toString(), bb100: -50, bot: false, portrait: null });
+    expect(meta.you).toEqual({ rank: 4, username: "Lower", country: "JP", hands: 6, netWei: (-34n * TEL).toString(), bb100: null, bot: false, portrait: null });
   });
 
   it("carries each player's portrait in the list and in the caller's own entry", async () => {
@@ -123,10 +128,108 @@ describe("GET /api/leaderboard: total and the caller's own rank", () => {
     expect(meta).toMatchObject({ total: 0, you: null });
   });
 
+  it("counts no hand from before the reset, and deletes none", async () => {
+    const other = await freshDb();
+    try {
+      const stats = statsRepo(other, new Set());
+      const players = playersRepo(other);
+      await players.createProfile(TOP, "Topper", "US");
+      await players.createProfile(LOSER, "Lower", "JP");
+      await stats.ingestHand(blindWon("before", TOP, LOSER, 7n * TEL, new Date(Date.now() - DAY_MS)), "chain");
+      for (const metric of ["net", "hands", "bb100"] as const) {
+        for (const period of ["7d", "30d", "all"] as const) {
+          expect(await stats.leaderboardPage(metric, period, 50, TOP), `${metric} ${period}`).toEqual({ rows: [], total: 0, you: null });
+        }
+      }
+      expect((await stats.playerSums(TOP, "all")).netWei).toBe(7n * TEL);
+      expect(await other.query("select 1 from hands")).toHaveLength(1);
+      expect(await other.query("select 1 from player_hand_facts")).toHaveLength(2);
+      await stats.ingestHand(blindWon("after", TOP, LOSER, TEL), "chain");
+      expect((await stats.leaderboardPage("net", "all", 50, TOP)).you).toMatchObject({ hands: 1, netWei: TEL.toString() });
+      expect((await stats.playerSums(TOP, "all")).hands).toBe(2);
+    } finally {
+      await other.close();
+    }
+  });
+
+  it("runs the reset's migration over stored hands and leaves them in place", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "tp-migrations-"));
+    const old = createDb("pglite:memory");
+    try {
+      const all = fileURLToPath(new URL("../migrations", import.meta.url));
+      for (const name of await readdir(all)) if (name < "010") await copyFile(join(all, name), join(dir, name));
+      await migrate(old, dir);
+      await playersRepo(old).createProfile(TOP, "Topper", "US");
+      await old.query("insert into hands (hand_id, table_id, ended_at, big_blind_wei, source) values ('old', 't', now(), 2, 'chain')");
+      await old.query(
+        `insert into player_hand_facts (hand_id, address, ended_at, vpip, pfr, three_bet_opp, three_bet, cbet_opp, cbet,
+           agg_postflop, calls_postflop, saw_flop, went_to_showdown, won_at_showdown, won_when_saw_flop, net_wei, net_centi_bb)
+         values ('old', $1, now(), false, false, false, false, false, false, 0, 0, false, false, false, false, 5, 250)`,
+        [TOP],
+      );
+      expect(await migrate(old)).toEqual(["010_leaderboard_reset.sql"]);
+      expect(await statsRepo(old, new Set()).playerSums(TOP, "all")).toMatchObject({ hands: 1, netWei: 5n });
+      expect(await old.query("select people_net_wei, people_net_centi_bb, with_people from player_hand_facts")).toEqual([
+        { people_net_wei: null, people_net_centi_bb: null, with_people: null },
+      ]);
+      expect((await statsRepo(old, new Set()).leaderboardPage("net", "all", 50, TOP)).total).toBe(0);
+    } finally {
+      await old.close();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("counts hands with a bot, but none of its chips, and never lists it", async () => {
+    const other = await freshDb();
+    try {
+      const BOT = addr(9);
+      const stats = statsRepo(other, new Set([BOT]));
+      const players = playersRepo(other);
+      await players.createProfile(TOP, "Topper", "US");
+      await players.createProfile(LOSER, "Lower", "JP");
+      await players.createProfile(BOT, "House_Bot", "US");
+      await stats.ingestHand(blindWon("people", TOP, LOSER, TEL), "chain");
+      await stats.ingestHand(blindWon("from-bot", TOP, BOT, 50n * TEL), "chain");
+      await stats.ingestHand(blindWon("to-bot", BOT, LOSER, 20n * TEL), "chain");
+      for (const period of ["7d", "30d", "all"] as const) {
+        const net = await stats.leaderboardPage("net", period, 50, TOP);
+        expect(net.rows.map((r) => [r.username, r.hands, r.netWei])).toEqual([["Topper", 2, TEL.toString()], ["Lower", 2, (-TEL).toString()]]);
+        expect(net.total).toBe(2);
+        expect(net.you).toMatchObject({ netWei: TEL.toString(), bot: false });
+        expect((await stats.leaderboardPage("hands", period, 50, BOT)).you).toBeNull();
+      }
+      // The profile's own numbers keep every chip.
+      expect((await stats.playerSums(TOP, "all")).netWei).toBe(51n * TEL);
+    } finally {
+      await other.close();
+    }
+  });
+
+  it("counts only hands with another person towards the BB/100 minimum", async () => {
+    const other = await freshDb();
+    try {
+      const BOT = addr(9);
+      const stats = statsRepo(other, new Set([BOT]));
+      const players = playersRepo(other);
+      await players.createProfile(TOP, "Topper", "US");
+      await players.createProfile(LOSER, "Lower", "JP");
+      for (let i = 0; i < MIN_HANDS_FOR_WINRATE - 1; i++) await stats.ingestHand(blindWon(`p-${i}`, TOP, LOSER, TEL), "chain");
+      await stats.ingestHand(blindWon("bot", TOP, BOT, TEL), "chain");
+      expect(await stats.leaderboardPage("bb100", "all", 50, TOP)).toEqual({ rows: [], total: 0, you: null });
+      expect((await stats.leaderboardPage("hands", "all", 50, TOP)).you).toMatchObject({ hands: MIN_HANDS_FOR_WINRATE, bb100: null });
+      await stats.ingestHand(blindWon("last", TOP, LOSER, TEL), "chain");
+      expect((await stats.leaderboardPage("bb100", "all", 50, TOP)).you).toMatchObject({ rank: 1, hands: MIN_HANDS_FOR_WINRATE + 1, bb100: 50 });
+    } finally {
+      await other.close();
+    }
+  });
+
   it("applies the BB/100 minimum to the total and to the caller's own rank, inside the period", async () => {
     const other = await freshDb();
     try {
-      const stats = statsRepo(other);
+      // The hand of 10 days ago counts here: the reset is moved before it.
+      await other.query("update leaderboard_reset set since = '-infinity'");
+      const stats = statsRepo(other, new Set());
       const players = playersRepo(other);
       await players.createProfile(TOP, "Topper", "US");
       await players.createProfile(LOSER, "Lower", "JP");
@@ -141,6 +244,7 @@ describe("GET /api/leaderboard: total and the caller's own rank", () => {
       expect(all.rows.map((r) => r.username)).toEqual(["Topper"]);
       expect(all.total).toBe(2);
       expect(all.you).toMatchObject({ rank: 2, username: "Lower", bb100: -50 });
+      expect((await stats.leaderboardPage("net", "all", 50, TIE_A)).you).toMatchObject({ hands: 1, bb100: null });
       expect((await stats.leaderboardPage("bb100", "all", 50, TIE_A)).you).toBeNull();
       // Topper reaches the minimum again through the extra hand; Lower is one short this week.
       expect(await stats.leaderboardPage("bb100", "7d", 50, LOSER)).toMatchObject({ total: 1, you: null });

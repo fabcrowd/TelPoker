@@ -5,7 +5,7 @@ import styles from "./Leaderboard.module.css";
 import { unitName } from "../../lib/unit";
 
 /** Why a BB/100 is missing from a row. The BB/100 ranking shows it above the list; elsewhere it is folded here. */
-export const MINIMUM_LINE = `BB/100 needs at least ${MIN_HANDS_FOR_WINRATE} hands in the period. With fewer, a player has no BB/100 and is not ranked by it.`;
+export const MINIMUM_LINE = `BB/100 needs at least ${MIN_HANDS_FOR_WINRATE} hands with another player in the period. With fewer, a player has no BB/100 and is not ranked by it.`;
 
 /** `profile` is the signed-in player's own, or null for a visitor. */
 export function SidePanels({ profile, explainMinimum }: { profile: MyProfile | null; explainMinimum: boolean }) {
@@ -13,8 +13,9 @@ export function SidePanels({ profile, explainMinimum }: { profile: MyProfile | n
     <aside className={styles.side} aria-label="About this leaderboard">
       {profile && !profile.showOnLeaderboards ? <p className={styles.hiddenNow}>You are hidden now, so you have no rank here.</p> : null}
       <Fold summary="How it is computed">
-        <p>Winnings are the {unitName()} a player collected minus the {unitName()} they put in, after rake, over the period. A table&apos;s flat fee per hand is not counted.</p>
-        <p>BB/100 is the big blinds won per 100 hands. Each hand counts in its own big blind, so different stakes compare fairly.</p>
+        <p>Winnings are the {unitName()} a player took from others minus what others took from them, after rake, over the period. A table&apos;s flat fee per hand is not counted.</p>
+        <p>Winnings count only chips won from and lost to other players. Chips won from or lost to bots do not count.</p>
+        <p>BB/100 is the big blinds won per 100 hands with another player. Each hand counts in its own big blind, so different stakes compare fairly.</p>
         {explainMinimum ? <p>{MINIMUM_LINE}</p> : null}
         <p>A hand counts only once it has settled. In the 7 and 30 day rankings, older hands drop out as time passes.</p>
       </Fold>
