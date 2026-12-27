@@ -1,0 +1,228 @@
+{
+  "network": "adiri",
+  "mode": "real",
+  "chainId": 2017,
+  "revision": 4,
+  "configHash": "0x2e406cea26e69edaa184510e7085d810e95e9ee3678c77ba2d8a71095898ccb5",
+  "deployedAt": "2026-12-27T02:03:36.551Z",
+  "deploymentBlock": "576105",
+  "contracts": {
+    "registry": "0x23a6af5ba943c747694be6c70cad1a7a0efe2d46",
+    "vault": "0xa05725b2a90e404aa2bde46f9d76a9950f0a7535",
+    "ledger": "0x356fd50dbbfd56483084105913cf3096f8608bd2"
+  },
+  "roles": {
+    "operator": "0xa45e88bb2401b44b961E984df991f43869358D16",
+    "compliance": "0x87b8aF1eB37DdbFc0EfC17b041258bF556f49A2A",
+    "relayer": "0xFe4ba9AaD9Dc43f0bC77d030523DC1bA4193F077",
+    "treasury": "0xAA2Ee3F1854160121604965A5aA8304772D85476"
+  },
+  "tables": [
+    {
+      "id": 1,
+      "config": {
+        "smallBlindWei": "5000000000000",
+        "bigBlindWei": "10000000000000",
+        "minBuyInWei": "200000000000000",
+        "maxBuyInWei": "1000000000000000",
+        "maxSeats": 6,
+        "rakeBps": 500,
+        "rakeCapWei": "20000000000000",
+        "actTimeoutSeconds": 45,
+        "seedTimeoutSeconds": 45,
+        "settleTimeoutSeconds": 60,
+        "handFeeWei": "100000000000",
+        "houseBots": 5
+      }
+    },
+    {
+      "id": 2,
+      "config": {
+        "smallBlindWei": "5000000000000",
+        "bigBlindWei": "10000000000000",
+        "minBuyInWei": "200000000000000",
+        "maxBuyInWei": "1000000000000000",
+        "maxSeats": 6,
+        "rakeBps": 500,
+        "rakeCapWei": "20000000000000",
+        "actTimeoutSeconds": 45,
+        "seedTimeoutSeconds": 45,
+        "settleTimeoutSeconds": 60,
+        "handFeeWei": "100000000000",
+        "houseBots": 5
+      }
+    },
+    {
+      "id": 3,
+      "config": {
+        "smallBlindWei": "50000000000000",
+        "bigBlindWei": "100000000000000",
+        "minBuyInWei": "2000000000000000",
+        "maxBuyInWei": "10000000000000000",
+        "maxSeats": 6,
+        "rakeBps": 500,
+        "rakeCapWei": "200000000000000",
+        "actTimeoutSeconds": 45,
+        "seedTimeoutSeconds": 45,
+        "settleTimeoutSeconds": 60,
+        "handFeeWei": "1000000000000",
+        "houseBots": 5
+      }
+    },
+    {
+      "id": 4,
+      "config": {
+        "smallBlindWei": "500000000000000",
+        "bigBlindWei": "1000000000000000",
+        "minBuyInWei": "20000000000000000",
+        "maxBuyInWei": "100000000000000000",
+        "maxSeats": 6,
+        "rakeBps": 500,
+        "rakeCapWei": "2000000000000000",
+        "actTimeoutSeconds": 45,
+        "seedTimeoutSeconds": 45,
+        "settleTimeoutSeconds": 60,
+        "handFeeWei": "10000000000000",
+        "houseBots": 5
+      }
+    },
+    {
+      "id": 5,
+      "config": {
+        "smallBlindWei": "5000000000000",
+        "bigBlindWei": "10000000000000",
+        "minBuyInWei": "200000000000000",
+        "maxBuyInWei": "1000000000000000",
+        "maxSeats": 6,
+        "rakeBps": 500,
+        "rakeCapWei": "20000000000000",
+        "actTimeoutSeconds": 45,
+        "seedTimeoutSeconds": 45,
+        "settleTimeoutSeconds": 60,
+        "handFeeWei": "100000000000"
+      }
+    },
+    {
+      "id": 6,
+      "config": {
+        "smallBlindWei": "5000000000000",
+        "bigBlindWei": "10000000000000",
+        "minBuyInWei": "200000000000000",
+        "maxBuyInWei": "1000000000000000",
+        "maxSeats": 6,
+        "rakeBps": 500,
+        "rakeCapWei": "20000000000000",
+        "actTimeoutSeconds": 45,
+        "seedTimeoutSeconds": 45,
+        "settleTimeoutSeconds": 60,
+        "handFeeWei": "100000000000"
+      }
+    },
+    {
+      "id": 7,
+      "config": {
+        "smallBlindWei": "50000000000000",
+        "bigBlindWei": "100000000000000",
+        "minBuyInWei": "2000000000000000",
+        "maxBuyInWei": "10000000000000000",
+        "maxSeats": 6,
+        "rakeBps": 500,
+        "rakeCapWei": "200000000000000",
+        "actTimeoutSeconds": 45,
+        "seedTimeoutSeconds": 45,
+        "settleTimeoutSeconds": 60,
+        "handFeeWei": "1000000000000"
+      }
+    },
+    {
+      "id": 8,
+      "config": {
+        "smallBlindWei": "500000000000000",
+        "bigBlindWei": "1000000000000000",
+        "minBuyInWei": "20000000000000000",
+        "maxBuyInWei": "100000000000000000",
+        "maxSeats": 6,
+        "rakeBps": 500,
+        "rakeCapWei": "2000000000000000",
+        "actTimeoutSeconds": 45,
+        "seedTimeoutSeconds": 45,
+        "settleTimeoutSeconds": 60,
+        "handFeeWei": "10000000000000"
+      }
+    }
+  ],
+  "transactions": [
+    {
+      "kind": "fund",
+      "hash": "0x53a25c00ba7d121297370b64d1cff286bcf51dcdb6a452b86afa140d45504a04"
+    },
+    {
+      "kind": "deployComplianceRegistry",
+      "hash": "0x60d6cde52e7776d10454a66b7700b74b9fd069a9a1eeea23ba944881a31ef5b7"
+    },
+    {
+      "kind": "deployPlayerVault",
+      "hash": "0xa6b3544a0cd9871d8b52496f6fd34d9193b050782a0453f8d048a388ba298daa"
+    },
+    {
+      "kind": "deployHandLedger",
+      "hash": "0x23eb59516142ae26a42fc05416ac8726facf59fe7250ac45867f2f8deabddf57"
+    },
+    {
+      "kind": "setFlags",
+      "hash": "0xaf55e7d5999be6438f6b4838b1e2ce018a484959882095560fd932756cf1a62e"
+    },
+    {
+      "kind": "setFlags",
+      "hash": "0x2c294e4ef331744d44118bea8389e1c650b1a9ee0a451fd274327e4083939249"
+    },
+    {
+      "kind": "setFlags",
+      "hash": "0x155dbf1b829f63e31e8f9383d677b879ece596f1e33c4703aed0f442ba12bd3a"
+    },
+    {
+      "kind": "setFlags",
+      "hash": "0x9a8d3032cf1ae7f968c91dd84fa0e3c8938eec0fedaa299b2aa4bcc4c3723945"
+    },
+    {
+      "kind": "createTable",
+      "hash": "0x9020b36a017d61041ce6cefc700f64760c0f8a3b8842011dece5cce28fbe861f"
+    },
+    {
+      "kind": "createTable",
+      "hash": "0x0eab20380bb35f765383adb43f253355edf8dc4bbbc57a5e37a8ba26eecb6669"
+    },
+    {
+      "kind": "createTable",
+      "hash": "0x633bcebda369854eb293ed17c0dc43588f8c7a200b19d4f1f134cc3e434d669b"
+    },
+    {
+      "kind": "createTable",
+      "hash": "0xf6885013f94f6c83f53db7ab858cdc3c84e79ad527a65ffa75e07d610a5ebfd5"
+    },
+    {
+      "kind": "createTable",
+      "hash": "0xabd844955805f047d70d2e828d458f4c25bf95100e62bbd4e6af712bc40f3087"
+    },
+    {
+      "kind": "createTable",
+      "hash": "0x9a5fcf32de66449a73d3262fe14fa26fb7b8e233b9b0b699a6d0ccdb32b6e350"
+    },
+    {
+      "kind": "createTable",
+      "hash": "0x643cf48882054281826957d336e630bf8a05d1b35711b1a79036e5f6b499eb9d"
+    },
+    {
+      "kind": "createTable",
+      "hash": "0xddf3acb19e72603388729e7725bf3aafc28056c521bb408568dd3a65089efb49"
+    },
+    {
+      "kind": "setTableVault",
+      "hash": "0x52d7cb8837694de225aea05ce8e6cbb19e83eebb64f11eeb7518f1f13958f6bf"
+    },
+    {
+      "kind": "fund",
+      "hash": "0xa79f17ae05939441337e9d39017cda39b00916c8124825ab6d408566752a2854"
+    }
+  ]
+}
