@@ -5,6 +5,7 @@ import type { Balances } from "../../lib/lobby/load";
 import { stackAtTables } from "../../lib/lobby/tables";
 import { balanceText, exactLabel } from "../../lib/table/amounts";
 import { showsChips, unitName } from "../../lib/unit";
+import { useSharedOnboarding } from "../onboarding/OnboardingScope";
 import styles from "./Lobby.module.css";
 
 export interface MoneyPanelProps {
@@ -38,9 +39,17 @@ export function MoneyPanel({ balances: known, lost, username, tables, tablesLost
       <p role="status" className={styles.sub}>
         {lost ? "The lobby and wallet balances cannot be read from the chain right now. Trying again." : null}
       </p>
+      <DirectLine />
       <NetworkLine />
     </section>
   );
+}
+
+/** Only where the server can pay a claim into the lobby balance, and only to someone who has not claimed. */
+function DirectLine() {
+  const faucet = useSharedOnboarding()?.onboarding.faucet;
+  const open = faucet?.direct !== undefined && faucet.available && !faucet.failed && faucet.claim === null;
+  return open ? <p className={styles.sub}>Free chips: sign one message in your wallet, with no fee.</p> : null;
 }
 
 function Balance({ name, wei, testId }: { name: string; wei: bigint | null; testId: string }) {

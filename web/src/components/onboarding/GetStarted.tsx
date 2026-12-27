@@ -68,7 +68,7 @@ function Steps({ chainId, me, pickHref, signInHere, network, onboarding }: GetSt
           {showNetwork ? <NetworkStep onboarding={onboarding} chainName={network.chainName} open={open === "network"} /> : null}
           <SignInStep state={states.signIn} wallet={wallet} me={me} chainId={chainId} signInHere={signInHere} open={open === "signIn"} />
           <TelStep onboarding={onboarding} signedIn={me !== null} network={network} open={open === "tel"} />
-          <PlayStep state={states.play} seatedAt={seatedAt} seatHeld={seatHeld} pickHref={pickHref} ready={states.signIn === "done" && states.tel === "done"} open={open === "play"} />
+          <PlayStep state={states.play} seatedAt={seatedAt} seatHeld={seatHeld} pickHref={pickHref} ready={states.signIn === "done" && states.tel === "done"} open={open === "play"} intoLobby={onboarding.claiming.intoLobby} />
         </ol>
       </section>
       {/* Under the box, so its words do not count against the steps' own. */}

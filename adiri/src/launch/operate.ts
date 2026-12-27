@@ -1,10 +1,12 @@
 import { formatEther, getAddress, isAddress, type Abi, type Address } from "viem";
+import { createReadClient } from "../client.js";
 import { KEY_ENV_NAME, loadTestKey } from "../key.js";
 import { ADIRI } from "../network.js";
 import { loadAllArtifacts, type ContractName } from "../table/artifacts.js";
-import { makeActor, RunLog, send, type Actor } from "../table/chain.js";
+import { makeActor, RunLog, send, transportFor, type Actor } from "../table/chain.js";
 import { GAS } from "../table/config.js";
 import { STAFF_FLAG } from "../table/deploy.js";
+import { SPONSOR_REVISION } from "../table/deployFile.js";
 import { claimHandFees, sweepRake, type MoneyEnv } from "../table/driverMoney.js";
 import { addressOf } from "../table/keys.js";
 import type { LaunchConfig } from "./config.js";
@@ -112,6 +114,29 @@ export async function setPaused(target: LaunchTarget, paused: boolean, print: Pr
   if ((await readAt(l, receipt.blockNumber, "PlayerVault", "paused")) !== paused) throw new Error(`the vault does not read back as ${word} after ${hash}`);
   print(`Done in block ${receipt.blockNumber} (${hash}): money-in is ${word}`);
   if (paused) print(STILL_OPEN_LINE);
+}
+
+/**
+ * Names the test-TEL claim's key as the vault's sponsor, so that a claim can be paid into the lobby balance. It reads
+ * `sponsor()` first and sends nothing when that is the faucet's address already.
+ */
+export async function setSponsor(target: LaunchTarget, dryRun: boolean, print: Print): Promise<void> {
+  const record = loadRecord(target);
+  if (record.revision < SPONSOR_REVISION) {
+    throw new Error(`the deployment has contract revision ${record.revision}: its PlayerVault has no sponsor(), so no claim can be paid into the lobby balance there (a new deployment is needed, docs/LAUNCH.md section 9a). Nothing was sent.`);
+  }
+  const faucet = helperAddress(target, "faucet");
+  const client = createReadClient(target.mode, transportFor(target.mode));
+  const sponsorAt = async (block: bigint): Promise<Address> => (await readerAt(client, record.contracts, block)("PlayerVault", "sponsor")) as Address;
+  const before = await sponsorAt(await client.getBlockNumber({ cacheTime: 0 }));
+  if (before.toLowerCase() === faucet.toLowerCase()) return print(`The faucet ${faucet} is already the sponsor. Nothing was sent.`);
+  const change = `PlayerVault.setSponsor(${faucet}) from the operator ${record.roles.operator}; the sponsor now is ${before}`;
+  if (dryRun) return print(`Would send ${change}. Dry run: nothing was sent.`);
+  const l = await open(target, "operator");
+  print(`Sending ${change}`);
+  const { hash, receipt } = await send(l.actor, l.log, { kind: "setSponsor", to: record.contracts.vault, abi: loadAllArtifacts().PlayerVault.abi as Abi, functionName: "setSponsor", args: [faucet], gas: PAUSE_GAS });
+  if ((await sponsorAt(receipt.blockNumber)).toLowerCase() !== faucet.toLowerCase()) throw new Error(`the vault does not name the faucet as its sponsor after ${hash}`);
+  print(`Done in block ${receipt.blockNumber} (${hash}): the faucet ${faucet} is the sponsor`);
 }
 
 /** The flag bits of ComplianceRegistry. */

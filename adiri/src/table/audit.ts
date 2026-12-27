@@ -2,7 +2,7 @@ import { leaverProblems, coverageProblems } from "./auditCoverage.js";
 import { toleratedVoids, voidReasonProblems } from "./auditVoid.js";
 import { claimProblems, configuredFeeProblems, feeProblems, feeSummary, removeSeatProblems, settledFees, timeoutProblems } from "./auditFees.js";
 import { replayHands } from "./auditHands.js";
-import { countProblems, duplicateActProblems, lateActs, receiptProblems, rakeProblems, relayerOrderProblems, seqProblems, snapshotProblems, walletProblems, walletProblemsOf } from "./auditMoney.js";
+import { countProblems, duplicateActProblems, lateActs, receiptProblems, rakeProblems, relayerOrderProblems, seqProblems, snapshotProblems, sponsorNotes, sponsorProblems, walletProblems, walletProblemsOf } from "./auditMoney.js";
 import { toleratedReverts } from "./auditReverts.js";
 import { stackLinkProblems } from "./auditStacks.js";
 import { contractIdentityProblems, earlierVoidNotes, earlierVoidProblems, relayerSessionOrderProblems, sessionSlice, skippedNonceNotes, splitVoids } from "./auditSession.js";
@@ -76,7 +76,7 @@ export function auditRun(raw: AuditInput): AuditReport {
   if (session === undefined) {
     problems.push(
       ...voidReasonProblems(input), ...receiptProblems(input), ...relayerOrderProblems(input), ...seqProblems(input.logs), ...snapshotProblems(input),
-      ...walletProblems(input, loss), ...rakeProblems(input, totalRake), ...countProblems(input, hands.length), ...feeRules, ...coverage,
+      ...walletProblems(input, loss), ...sponsorProblems(input), ...rakeProblems(input, totalRake), ...countProblems(input, hands.length), ...feeRules, ...coverage,
     );
   } else {
     // Every check keeps its strength over the whole history, except the ones that compare with the runner's own memory or a session-start reading.
@@ -84,7 +84,7 @@ export function auditRun(raw: AuditInput): AuditReport {
     const sessionHands = mine.logs.filter((l) => l.name === "HandOpened").length;
     problems.push(
       ...earlierVoidProblems(voids, accepted),...voidReasonProblems(input), ...receiptProblems(input), ...relayerSessionOrderProblems(input, session.startBlock, session.relayerNonceAtStart),
-      ...seqProblems(input.logs), ...snapshotProblems(input), ...walletProblemsOf(mine, loss, false), ...contractIdentityProblems(input, loss),
+      ...seqProblems(input.logs), ...snapshotProblems(input), ...walletProblemsOf(mine, loss, false), ...sponsorProblems(input), ...contractIdentityProblems(input, loss),
       ...rakeProblems(input, totalRake, session.startBlock), ...countProblems(mine, sessionHands), ...feeRules, ...coverage,
     );
   }
@@ -95,6 +95,7 @@ export function auditRun(raw: AuditInput): AuditReport {
   const byTimeout = late.filter((a) => a.by === "timeout").length;
   const byPlayer = late.length - byTimeout;
   const notes = [
+    ...sponsorNotes(input),
     ...earlierVoidNotes(voids, accepted), ...(session === undefined ? [] : skippedNonceNotes(input, session.startBlock)),
     ...accepted.filter((v) => voids.later.includes(BigInt(v.handId))).map((v) => `hand ${v.handId} was voided in this session (reason ${v.reason}) in the seed round, accepted: outside owner ${v.outsideOwners.join(", ")} was dealt in; every chip and the fee went back unless a problem says otherwise`),
     ...(reverts.length === 0 ? [] : [`${reverts.length} tolerated reverted relayer transactions: ${reverts.map((r) => `${r.fn} ${r.hash} (${r.reason})`).join(", ")}`]),

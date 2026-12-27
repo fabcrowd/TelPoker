@@ -15,6 +15,8 @@ export interface FaucetClaimRow {
   /** The transfer reverted: final. */
   failedAt: Date | null;
   createdAt: Date;
+  /** The vault of a sponsored deposit; null for a plain transfer. */
+  sponsorVault: string | null;
   /** Null until a successful receipt was seen. */
   confirmedAt: Date | null;
 }
@@ -36,13 +38,14 @@ interface Raw {
   failed_at: Date | string | null;
   created_at: Date | string;
   confirmed_at: Date | string | null;
+  sponsor_vault: string | null;
 }
 
 export function faucetRepo(db: Db) {
   return {
     async find(address: string): Promise<FaucetClaimRow | null> {
       const rows = await db.query<Raw>(
-        "select amount_wei::text as amount_wei, nonce, tx_hash, raw_tx, broadcast_at, replaced_seen_at, failed_at, created_at, confirmed_at from faucet_claims where address = $1",
+        "select amount_wei::text as amount_wei, nonce, tx_hash, raw_tx, broadcast_at, replaced_seen_at, failed_at, created_at, confirmed_at, sponsor_vault from faucet_claims where address = $1",
         [address.toLowerCase()],
       );
       const row = rows[0];
@@ -57,16 +60,17 @@ export function faucetRepo(db: Db) {
         replacedSeenAt: row.replaced_seen_at === null ? null : new Date(row.replaced_seen_at),
         failedAt: row.failed_at === null ? null : new Date(row.failed_at),
         createdAt: new Date(row.created_at),
+        sponsorVault: row.sponsor_vault,
         confirmedAt,
       };
     },
 
     /** False when the account already has a row: the primary key decides. */
-    async reserve(input: { address: string; amountWei: bigint; clientKey: string; createdAt: Date }): Promise<boolean> {
+    async reserve(input: { address: string; amountWei: bigint; clientKey: string; createdAt: Date; sponsorVault?: string }): Promise<boolean> {
       const rows = await db.query(
-        `insert into faucet_claims (address, amount_wei, client_key, created_at) values ($1, $2::numeric, $3, $4::timestamptz)
+        `insert into faucet_claims (address, amount_wei, client_key, created_at, sponsor_vault) values ($1, $2::numeric, $3, $4::timestamptz, $5)
          on conflict (address) do nothing returning address`,
-        [input.address.toLowerCase(), input.amountWei.toString(), input.clientKey, input.createdAt.toISOString()],
+        [input.address.toLowerCase(), input.amountWei.toString(), input.clientKey, input.createdAt.toISOString(), input.sponsorVault ?? null],
       );
       return rows.length === 1;
     },

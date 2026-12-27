@@ -89,7 +89,8 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
   // A request whose wallet prompt never answers stops counting as busy after the key request timeout (same rule as the key guard).
   // A deposit or key request with a hash has no such limit, also one restored after a reload: a second press would send it twice.
   // The lock ends with the tracking, after 20 minutes or once the chain shows the transaction was replaced: no receipt will come then.
-  const onItsWay = txs.txs.find((t) => isMoneyIn(t.label) && t.status === "sent" && t.hash !== null && !t.unwatched);
+  // So does one that the MetaMask app may still be holding, hash or none.
+  const onItsWay = txs.txs.find((t) => isMoneyIn(t.label) && t.status === "sent" && (t.open === true || (t.hash !== null && !t.unwatched)));
   // Another account's request says nothing about this one's buttons.
   const asked = busyState !== null && busyState.account === session.account && requestBusy(busyState.since, Date.now()) ? busyState.key : null;
   const busy = asked ?? (onItsWay === undefined ? null : onItsWay.label === "Renew session key" ? "renew" : "add");

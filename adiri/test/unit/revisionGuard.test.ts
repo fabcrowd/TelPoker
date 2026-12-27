@@ -20,11 +20,11 @@ const writeRaw = (runId: string, body: Record<string, unknown>): void => {
 };
 
 describe("contract revision of a run's deployment record", () => {
-  it("a record written now carries revision 3", () => {
+  it("a record written now carries revision 4", () => {
     writeDeploymentFile("new-run", { registry: REGISTRY, vault: VAULT, ledger: LEDGER, table: 1, deploymentBlock: 5n }, dir);
-    expect(DEPLOYMENT_REVISION).toBe(3);
+    expect(DEPLOYMENT_REVISION).toBe(4);
     const record = loadDeploymentRecord("new-run", "fork", dir, resultsRoot);
-    expect(record.revision).toBe(3);
+    expect(record.revision).toBe(4);
     expect(revisionRefusal(record, "new-run")).toBeNull();
     expect(loadCurrentDeploymentRecord("new-run", "fork", dir, resultsRoot).ledger.toLowerCase()).toBe(LEDGER);
   });
@@ -45,9 +45,16 @@ describe("contract revision of a run's deployment record", () => {
     expect(() => loadCurrentDeploymentRecord("rev2", "fork", dir, resultsRoot)).toThrow(/earlier revision/);
   });
 
-  it("lets the rescue work on a run of revision 2 or 3, which have one ABI, and on no other", () => {
+  it("resumes a run of revision 3, whose rules the server still plays", () => {
+    writeRaw("rev3", { revision: 3 });
+    expect(loadCurrentDeploymentRecord("rev3", "fork", dir, resultsRoot).revision).toBe(3);
+  });
+
+  it("lets the rescue work on a run of revision 2, 3 or 4, and on no other", () => {
     writeRaw("rescue2", { revision: 2 });
     writeRaw("rescue3", { revision: 3 });
+    writeRaw("rescue4", { revision: 4 });
+    expect(loadRescueRecord("rescue4", "fork", dir, resultsRoot).revision).toBe(4);
     writeRaw("rescue1", { revision: 1 });
     writeRaw("rescue0", {});
     expect(loadRescueRecord("rescue2", "fork", dir, resultsRoot).ledger.toLowerCase()).toBe(LEDGER);

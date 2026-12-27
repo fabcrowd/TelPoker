@@ -76,6 +76,13 @@ afterEach(() => {
 describe("GetStarted without a wallet", () => {
   beforeEach(() => vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] }));
 
+  it("offers sign-in from this browser on a phone", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile");
+    await show(null);
+    expect(screen.getByRole("button", { name: "Sign in with your wallet" })).toBeTruthy();
+    vi.restoreAllMocks();
+  });
+
   it("links to the MetaMask download and, for a phone, into the MetaMask app", async () => {
     await show(null);
     expect(stateOf("wallet")).toBe("attention");

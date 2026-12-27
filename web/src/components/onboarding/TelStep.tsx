@@ -31,7 +31,7 @@ export function TelStep({ onboarding, signedIn, network, open }: { onboarding: O
       {signedIn ? null : balance}
       <p>Test TEL has no value and is only for play.</p>
       {rate ? <p>{rate}</p> : null}
-      {onboarding.faucet?.enabled === true && onboarding.faucet.available && !onboarding.faucet.failed && onboarding.faucet.claim === null && onboarding.claiming.refusal === null ? <p>This site sends them to your wallet. You do not need a faucet.</p> : null}
+      {onboarding.faucet?.enabled === true && onboarding.faucet.available && !onboarding.faucet.failed && onboarding.faucet.claim === null && onboarding.claiming.refusal === null ? <p>{onboarding.faucet.direct ? "This site puts them in your lobby balance. You do not need a faucet." : "This site sends them to your wallet. You do not need a faucet."}</p> : null}
       {signedIn ? null : claim}
     </Step>
   );

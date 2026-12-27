@@ -1,6 +1,6 @@
 "use client";
 
-import { ensureTelcoinNetwork, type FaucetView, type LobbyTableView, type MyAccount, type TelcoinNetwork } from "@telcoinpoker/shared";
+import { ensureTelcoinNetwork, type FaucetDirectView, type LobbyTableView, type MyAccount, type TelcoinNetwork } from "@telcoinpoker/shared";
 import type { EIP1193Provider } from "viem";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadBalances, type Balances } from "../lobby/load";
@@ -30,7 +30,7 @@ export interface Onboarding {
   /** The first read of the balances is still on its way. */
   balancesPending: boolean;
   /** What the server offers this account; the same as in `claiming`. */
-  faucet: FaucetView | null;
+  faucet: FaucetDirectView | null;
   /** The free claim, shared by every place that shows it. */
   claiming: Faucet;
   /** The account the wallet has active, or null when it does not say (locked, or not connected to this site). */

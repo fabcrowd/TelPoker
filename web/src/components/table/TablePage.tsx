@@ -4,7 +4,7 @@ import type { HandResultView, Motion, MyAccount } from "@telcoinpoker/shared";
 import { ADIRI_PRESET_ENV, parseWeiString } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { eventAnnouncements, announcement } from "../../lib/table/announce";
 import { networkForChain, publicChain } from "../../lib/table/readClient";
 import { missingFor } from "../../lib/table/funds";
@@ -33,10 +33,11 @@ import { useTableSocket } from "../../lib/table/useTableSocket";
 import { useTxList } from "../../lib/table/useTxList";
 import { useWalletSession } from "../../lib/table/useWalletSession";
 import { useAutoSignIn } from "../../lib/useAutoSignIn";
-import { useAppLink, useWalletHandoff } from "../../lib/useWalletHandoff";
-import { resolveWallet } from "../../lib/wallet";
+import { isRemoteProvider, reconnectRemoteWallet, remoteWalletUsable, walletStalled, watchAppLink } from "../../lib/remoteWallet";
+import { useAppLink, useWalletHandoff, walletForSignIn } from "../../lib/useWalletHandoff";
+import { walletErrorText } from "../../lib/wallet";
 import { WalletHandoff } from "../WalletHandoff";
-import { useSilentWallet, WAITING_LABEL, WALLET_SILENT_TEXT } from "../../lib/walletWait";
+import { anyOpenSend, useSilentWallet, WAITING_LABEL, WALLET_SILENT_TEXT, watchOpenSends } from "../../lib/walletWait";
 import { verifyDeckOnChain } from "../../lib/table/verifyDeck";
 import chatStyles from "../chat/Chat.module.css";
 import { ChatPanel } from "../chat/ChatPanel";
@@ -93,6 +94,15 @@ function useMounted(): boolean {
   useEffect(() => setMounted(true), []);
   return mounted;
 }
+
+const watchOpenSendsAndTime = (changed: () => void): (() => void) => {
+  const stop = watchOpenSends(changed);
+  const timer = setInterval(changed, 1000);
+  return () => {
+    stop();
+    clearInterval(timer);
+  };
+};
 
 /** One button's wallet request: numbered while it is open, so that a second press sends nothing and each request is timed afresh. */
 function useButtonRequest() {
@@ -384,10 +394,15 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   // Numbers the finished sign-in and network presses: a second press that ends in the same words as the first shows them again.
   const [walletPresses, setWalletPresses] = useState(0);
   const walletHandoff = useWalletHandoff();
-  const { appLink, takeLateWallet } = useAppLink();
+  const { appLink, takeLateWallet, holding } = useAppLink({ connectsHere: true, chainId: config?.chainId ?? null, chainPending: config === null });
   const askToSignIn = async (onWallet: (waiting: boolean) => void): Promise<void> => {
     walletHandoff.clear();
-    if (!session.provider && !(await resolveWallet()).provider) return walletHandoff.handOff();
+    try {
+      if (!(await walletForSignIn(session.provider, walletHandoff.connect)).provider) return walletHandoff.handOff();
+    } catch (cause) {
+      notify(walletErrorText(cause, "Could not connect to MetaMask. Please try again."));
+      return;
+    }
     await session.signIn(onWallet);
     setWalletPresses((n) => n + 1);
   };
@@ -584,7 +599,11 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   );
   const signInButton = (idle: string) => (
     <>
-      {appLink !== null && !session.provider ? (
+      {holding && !session.provider ? (
+        <button type="button" className="tp-btn primary" disabled data-testid="connect-button">
+          {idle}
+        </button>
+      ) : appLink !== null && !session.provider ? (
         <a
           className="tp-btn primary"
           href={appLink}
@@ -604,19 +623,35 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
       <WalletHandoff handoff={walletHandoff.handoff} />
     </>
   );
+  const stalled = useSyncExternalStore(watchAppLink, walletStalled, () => false);
+  // The question the reconnect itself asks, about any account's request. Asked again each second too: a lock also ends by time.
+  const requestOpen = useSyncExternalStore(watchOpenSendsAndTime, anyOpenSend, () => false);
+  const reconnect = async (): Promise<void> => {
+    try {
+      await reconnectRemoteWallet();
+    } catch (cause) {
+      notify(walletErrorText(cause, "Could not connect to MetaMask. Please try again."));
+    }
+  };
   const askToSwitch = async (): Promise<void> => {
     await session.switchChain(switching.done);
     setWalletPresses((n) => n + 1);
   };
   const switchButton = () => walletButton(switching, askToSwitch, "switch-network", "tp-btn chain", "Switch network");
+  // A phone that connects from this browser can be signed in with the connection gone: then it is the wallet that is missing, not the network.
+  // The words and the button apart: each place lays them out itself.
+  const walletStep =
+    session.me !== null && !session.provider && remoteWalletUsable()
+      ? { text: "Your wallet is not connected in this browser.", button: walletButton(switching, askToSwitch, "reconnect-wallet", "tp-btn primary", "Reconnect MetaMask") }
+      : { text: `Your wallet is not on ${session.networkName}.`, button: switchButton() };
   const stepPrompt = !session.me ? (
     <WatchStep botsWait={botsWait} className={styles.pickBar!} button={signInButton("Sign in to play")}>
       {session.provider ? null : <Link href="/practice">Try a practice hand</Link>}
     </WatchStep>
   ) :session.me.profile && !session.chainOk ? (
     <span className={styles.pickBar}>
-      Your wallet is not on {session.networkName}.
-      {switchButton()}
+      {walletStep.text}
+      {walletStep.button}
     </span>
   ) : null;
   // Until the first deposit no seat can be taken. This stays in view after the prompt is dismissed, on every screen size.
@@ -671,8 +706,8 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
       </p>
     ) : (
       <span className={styles.pickBar}>
-        Your wallet is not on {session.networkName}.
-        {switchButton()}
+        {walletStep.text}
+        {walletStep.button}
         {/* Here the invite shares the button's row, so the band does not grow by a line. */}
         <InviteAction table={tableId} testId="band-invite" className="tp-btn small quiet" />
       </span>
@@ -764,10 +799,26 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
       <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`} data-testid="table-main" tabIndex={-1}>
         <div className={styles.mainHead}>
           {votes !== null && !noTable ? <VoteBar votes={votes} me={username} onCast={onCastVote} /> : null}
+          {stalled && session.provider !== null && isRemoteProvider(session.provider) ? (
+            // In the flow of the page, so that it covers no way out of the table. Only the player's press ends the old connection.
+            <div className={styles.netStrip} data-testid="reconnect-strip">
+              {/* A request that may still be approved keeps its connection: no new one until its lock ends. */}
+              {requestOpen ? (
+                <span>MetaMask is not answering. Reconnect waits for a request still open there: answer or decline it in MetaMask.</span>
+              ) : (
+                <>
+                  <span>MetaMask is not answering.</span>
+                  <button type="button" className="tp-btn small" onClick={() => void reconnect()}>
+                    Reconnect MetaMask
+                  </button>
+                </>
+              )}
+            </div>
+          ) : null}
           {stepStrip ? (
             <div className={styles.netStrip} data-testid="network-strip">
-              <span>Your wallet is not on {session.networkName}.</span>
-              {switchButton()}
+              <span>{walletStep.text}</span>
+              {walletStep.button}
             </div>
           ) : null}
         </div>
@@ -824,6 +875,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
               }}
               waiting={renewing.waiting}
               onItsWay={renewalOnItsWay}
+              locked={txs.txs.some((t) => t.open)}
               slow={renewing.slow}
               onOpenCashier={openCashier}
               onDismiss={dismissKeyPrompt}
@@ -852,8 +904,8 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
                 </p>
               ) : (
                 <>
-                  <p>Your wallet is not on {session.networkName}.</p>
-                  {switchButton()}
+                  <p>{walletStep.text}</p>
+                  {walletStep.button}
                 </>
               )}
             </div>

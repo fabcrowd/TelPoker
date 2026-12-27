@@ -34,6 +34,8 @@ export interface AuditPlan {
   voidedHands: readonly bigint[];
   /** Open-table mode: outside owners are found from the chain's logs and added to the money identity; one settled hand is the coverage rule. */
   openTable?: boolean;
+  /** Addresses whose transactions the runner did not send and that own nothing in the vault: the sponsor of a direct claim. */
+  senders?: readonly Address[];
   /** Open table on the real chain only: every address of the run's own keys, so the audit can tell a void with an outside owner dealt in. */
   outsiderVoids?: { ownAddresses: readonly Address[] };
   /** A resumed table: the relayer's nonce when this session began. The audit then reads the whole history but counts only this session. */
@@ -156,7 +158,7 @@ export async function auditFromChain(plan: AuditPlan): Promise<{ report: AuditRe
     ...(open ? { outsiders } : {}),
   });
   const txCounts = scannedCounts({
-    logged: plan.log.countsByKind(), known: plan.log.hashes(), txs: fetched.txs, logs: fetched.logs, addresses: fetched.addresses, outsiders,
+    logged: plan.log.countsByKind(), known: plan.log.hashes(), txs: fetched.txs, logs: fetched.logs, addresses: fetched.addresses, outsiders: [...outsiders, ...(plan.senders ?? [])],
     ...(plan.resume !== undefined ? { fromBlock: plan.startBlock } : {}),
   });
   // The last-read snapshot's stack for each player's own seat is by seat number, which is the player's index only at the start.

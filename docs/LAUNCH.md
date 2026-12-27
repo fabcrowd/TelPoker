@@ -55,7 +55,7 @@ The keys are made in `.telcoinpoker/launch/adiri/` in your home folder, outside 
 
 1. Make the keys: `npm run launch:keygen`. It also makes the faucet and house-bot keys of section 3a. A new deployment creates every table of `infra/launch/adiri.json` at once.
 2. Send the operator test TEL from the test wallet: `npm run launch:fund-operator`
-3. Deploy the contracts and create the table on Adiri: `npm run launch:deploy`. This also gives the relayer its first gas.
+3. Deploy the contracts and create the table on Adiri: `npm run launch:deploy`. This also gives the relayer its first gas, and as its last step names the faucet key as the vault's sponsor (`launch:sponsor`, section 3a), so that the test-TEL claim can be paid into a player's lobby balance.
 4. Write the host's table values to a file outside the repository: `npm run launch:env -- --out <file>`. It holds the relayer key and the balance under which the server warns. Copy its lines over the same names in `infra/.env` on the VPS (section 7), then delete the file.
 5. Check the contracts, the table and the relayer's balance: `npm run launch:status`
 6. Copy all four keys to offline storage now. Section 10 says what happens when one is lost.
@@ -89,6 +89,13 @@ Run these on your own machine, in this order:
    `npm run launch:env -- --out <server file> --bots-out <bots file> --api-origin https://api.telcoinpoker.com --web-origin https://telcoinpoker.com`
 8. Check tables, seats, the faucet and the bots: `npm run launch:status`
 
+**The claim without a fee.** A `PlayerVault` of contract revision 4 lets one address, its sponsor, pay a player's first deposit. The player signs one message and sends no transaction: the claim goes into the lobby balance, a small part of it into the wallet, and the message authorizes the session key. The server offers this only while the vault's `sponsor()` is the faucet key's address; otherwise a claim is sent to the wallet as before.
+
+- `npm run launch:sponsor` names the faucet as the sponsor. The operator signs and pays the gas. It reads `sponsor()` first and sends nothing when it is already the faucet, so it can be run again. `-- --dry-run` shows what it would send. `launch:deploy` runs it by itself.
+- `npm run launch:status` shows the sponsor, whether it is the faucet's address, and the faucet's balance.
+- On a deployment of revision 3 or earlier the vault has no sponsor: `launch:sponsor` says so and sends nothing.
+- The part sent to the wallet is 0.01 TEL unless the server is told otherwise. To change it, add `--to-wallet <TEL>` to `launch:env`; it must be below the claim amount. Without the flag the env file does not name it.
+
 The server file now also holds:
 
 | Name | Value |
@@ -97,8 +104,9 @@ The server file now also holds:
 | `FAUCET_PRIVATE_KEY` | secret: the key that pays the test-TEL claim, never the relayer key |
 | `FAUCET_CLAIM_WEI` | what one claim sends, from `funding.faucetClaimWei` in `infra/launch/adiri.json`: `1000000000000000000` (1 TEL, shown as 10,000,000 chips) |
 | `HOUSE_BOTS` | the bots' addresses by table: `1:0xAbc...,0xDef...;2:0x123...` (five for each of tables 1 to 4) |
+| `FAUCET_TO_WALLET_WEI` | only when `--to-wallet` was given: the part of a claim without a fee that goes to the wallet |
 
-`infra/docker-compose.yml` passes the server only the names it lists. `FAUCET_PRIVATE_KEY`, `FAUCET_CLAIM_WEI` and `HOUSE_BOTS` must be listed there before the hosted server sees them.
+`infra/docker-compose.yml` passes the server only the names it lists. `FAUCET_PRIVATE_KEY`, `FAUCET_CLAIM_WEI` and `HOUSE_BOTS` must be listed there before the hosted server sees them. `FAUCET_TO_WALLET_WEI` is not listed there yet, so the hosted server uses its default of 0.01 TEL until it is.
 
 The server file also sets `WS_MAX_CONNECTIONS_PER_IP` to 20 plus the number of bots (40 for twenty bots), and it must reach `infra/.env` with the other values. The server allows 20 WebSocket connections per address by default, and the twenty bots connect from one address, so they would use all of it.
 
@@ -365,6 +373,15 @@ With the web app on the host (section 7a), this update moves the server and the 
 
 Done twice on the real chain, both on 2026-12-25: from contract revision 2 to revision 3, and then to the eight six-seat tables, for which the keys of the day's first deployment were set aside as `adiri-rev3` because `adiri-old` was taken (`tasks/handoff.md` has both records). On the host, `/root/tp-move-stop.sh bots|server` does steps 4 and 7, and `/root/tp-move-start.sh <full commit>` does steps 17 and 18 from two files copied to `/root/tp-move-server.env` and `/root/tp-move-bots.env`.
 
+**The move from revision 3 to revision 4** (the claim without a fee) follows the steps below with these differences:
+
+- Step 1 applies as written, and can be done days ahead: a server of revision 4 also works with a revision 3 vault, where it simply does not offer the new claim. Pull the change that carries revision 4 into your own checkout before step 14.
+- Before step 3, `npm run launch:status` on the revision 3 record says that there is no sponsored claim in this revision. All the other tools of steps 3 to 10 work on that record.
+- After step 14, check that `infra/launch/deployment.adiri.json` says `"revision": 4` and stop if it does not.
+- Step 14 also sets the sponsor, from the `faucet.key` of step 12. If it ends by saying that the sponsor is not set, the contracts are deployed all the same: fix the cause and run `npm run launch:sponsor`, not the deployment.
+- At step 20 the status must show `sponsor ... is the faucet's address`. The server reads the sponsor again within a minute of a change.
+- Players then see "Get free chips": one message to sign, no network fee, and the chips are in the lobby balance. An account that claimed before the move cannot claim again (see "What players see afterwards").
+
 A contract change needs a new deployment: new contracts, a new relayer and so a new set of keys. Nothing is copied from the old contracts. Money left in the old `PlayerVault` stays there until its owner withdraws it. Votes to double the blinds are one reason to move: the contracts deployed on Adiri before 2026-12-23 have no `setBlindLevel`.
 
 `npm` commands run on your own machine. `dc` commands run on the host. `npm run launch:rehearse:fork` rehearses the drain, the second deployment with `--again`, the clearing of seats still held on the first deployment with a hand open, and the withdrawals from the first vault afterwards. It does not rehearse the host or the players' part.
@@ -402,7 +419,7 @@ A contract change needs a new deployment: new contracts, a new relayer and so a 
 17. On the host, copy the server file's lines over the same names in `infra/.env` and the bots file into `infra/.env.bots`. Set `ADMIN_GIFT_KEY` by hand from the new `gifts.key`. Then delete both files.
 18. `dc up -d`, then `dc --profile bots up -d bots`. Check `/readyz` (section 7, step 9).
 19. Set `NEXT_PUBLIC_EARLIER_VAULTS` in `infra/launch/web.env` to the old `PlayerVault` address (several are separated by commas), merge it, and update the web app with the new image (section 7a).
-20. `npm run launch:status`. Proves: the new contracts, tables, seats, faucet and bots, with no problem found.
+20. `npm run launch:status`. Proves: the new contracts, tables, seats, faucet, sponsor and bots, with no problem found.
 
 **What players see afterwards**
 

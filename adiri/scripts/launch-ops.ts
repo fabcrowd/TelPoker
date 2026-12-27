@@ -8,15 +8,15 @@ import { loadRecord } from "../src/launch/record.js";
 import { forgeBuild } from "../src/table/anvil.js";
 
 // The operator commands of a deployed launch: launch-ops.ts <command> [flags]. Real chain unless --fork <folder> is given.
-const COMMANDS = ["status", "env", "add-tables", "fund-operator", "fund-relayer", "fund-faucet", "fund-gifts", "fund-bots", "pause", "unpause", "flag", "sweep", "drain", "clear-seats"] as const;
+const COMMANDS = ["status", "env", "add-tables", "fund-operator", "fund-relayer", "fund-faucet", "fund-gifts", "fund-bots", "sponsor", "pause", "unpause", "flag", "sweep", "drain", "clear-seats"] as const;
 type Command = (typeof COMMANDS)[number];
 const VALUE_FLAGS: Record<Command, readonly string[]> = {
-  status: [], env: ["--out", "--bots-out", "--api-origin", "--web-origin"], "add-tables": [], "fund-operator": ["--amount"], "fund-relayer": ["--amount"],
+  status: [], env: ["--out", "--bots-out", "--api-origin", "--web-origin", "--to-wallet"], sponsor: [],"add-tables": [], "fund-operator": ["--amount"], "fund-relayer": ["--amount"],
   "fund-faucet": ["--amount"], "fund-gifts": ["--amount"], "fund-bots": ["--amount"], pause: [], unpause: [], flag: ["--address", "--flags"], sweep: [], drain: ["--return-to", "--keys"],
   "clear-seats": ["--record", "--max-wait-minutes"],
 };
 const BARE_FLAGS: Partial<Record<Command, readonly string[]>> = {
-  "add-tables": ["--dry-run"], sweep: ["--server-stopped"],
+  "add-tables": ["--dry-run"], sponsor: ["--dry-run"], sweep: ["--server-stopped"],
   drain: ["--server-stopped", "--bots-stopped", "--admin-stopped", "--dry-run", "--help"],
   "clear-seats": ["--server-stopped", "--dry-run", "--help"],
 };
@@ -74,7 +74,8 @@ async function main(): Promise<number> {
       const { writeEnvFiles } = await import("../src/launch/envFile.js");
       const file = (name: string): string | undefined => (flags.has(name) ? fromCaller(required(flags, name)) : undefined);
       const outputs = { out: file("--out"), botsOut: file("--bots-out"), apiOrigin: flags.get("--api-origin"), webOrigin: flags.get("--web-origin") };
-      for (const line of writeEnvFiles(target, outputs, config.funding.relayerLowWei, config.funding.faucetClaimWei)) print(line);
+      const toWallet = flags.has("--to-wallet") ? telAmount("--to-wallet", flags.get("--to-wallet")) : undefined;
+      for (const line of writeEnvFiles(target, outputs, config.funding.relayerLowWei, config.funding.faucetClaimWei, toWallet)) print(line);
       return 0;
     }
     case "add-tables": {
@@ -96,6 +97,9 @@ async function main(): Promise<number> {
       return 0;
     case "fund-relayer":
       await ops.fundRelayer(target, telAmount("--amount", flags.get("--amount")), print);
+      return 0;
+    case "sponsor":
+      await ops.setSponsor(target, flags.has("--dry-run"), print);
       return 0;
     case "pause":
     case "unpause":

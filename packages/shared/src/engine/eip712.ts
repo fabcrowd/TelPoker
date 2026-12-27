@@ -1,4 +1,5 @@
-// EIP-712 definitions of PLAN 3.12. The verifying contract is HandLedger for every message.
+// EIP-712 definitions of PLAN 3.12. The verifying contract is HandLedger for every message but AuthorizeSessionKey,
+// whose verifying contract is PlayerVault.
 import { encodeAbiParameters, type Address, type Hex } from "viem";
 
 export const POKER_DOMAIN_NAME = "TelcoinPoker";
@@ -45,6 +46,25 @@ export const relayedCallTypes = {
   ],
 } as const;
 
+/** PlayerVault's message: `pokerDomain(chainId, playerVault)`. */
+export const authorizeSessionKeyTypes = {
+  AuthorizeSessionKey: [
+    { name: "owner", type: "address" },
+    { name: "key", type: "address" },
+    { name: "expiry", type: "uint64" },
+    { name: "nonce", type: "uint256" },
+    { name: "deadline", type: "uint64" },
+  ],
+} as const;
+
+export interface AuthorizeSessionKeyMessage {
+  readonly owner: Address;
+  readonly key: Address;
+  readonly expiry: bigint;
+  readonly nonce: bigint;
+  readonly deadline: bigint;
+}
+
 export interface ActionMessage {
   readonly table: number;
   readonly handId: bigint;
@@ -74,6 +94,13 @@ export interface PokerTypedData<T, P extends string, M> {
   readonly types: T;
   readonly primaryType: P;
   readonly message: M;
+}
+
+export function authorizeSessionKeyTypedData(
+  domain: PokerDomain,
+  message: AuthorizeSessionKeyMessage,
+): PokerTypedData<typeof authorizeSessionKeyTypes, "AuthorizeSessionKey", AuthorizeSessionKeyMessage> {
+  return { domain, types: authorizeSessionKeyTypes, primaryType: "AuthorizeSessionKey", message };
 }
 
 export function actionTypedData(

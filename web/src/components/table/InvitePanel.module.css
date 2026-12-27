@@ -16,4 +16,8 @@
 @media (max-width: 899px) and (orientation: portrait) {
   .scrim.scrim { align-items: flex-start; background: rgba(16, 11, 9, 0.35); }
   .panel.panel { max-height: calc(100dvh - 300px); border-radius: 0 0 var(--r-xl) var(--r-xl); }
+  /* Without a seat the band is as high as its content and ends at the window's edge: the button may overhang its line by no more than
+     the 6px of padding under it, and its tap area reaches up, not past the edge. */
+  :global([data-testid="action-band"]:not([data-seated])) .beside > button.open:global(.tp-btn) { margin-block-end: -6px; }
+  :global([data-testid="action-band"]:not([data-seated])) .beside > button.open:global(.tp-btn)::after { top: auto; bottom: 0; translate: none; }
 }

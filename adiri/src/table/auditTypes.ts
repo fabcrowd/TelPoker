@@ -37,6 +37,8 @@ export interface ChainTx {
   act?: { handId: bigint; seq: number };
   /** Only for a `buyIn` or `requestLeave` call: the player it was relayed for (and the seat and amount of a buy-in), from its calldata. */
   relayed?: { player: Address; seat?: number; amount?: bigint };
+  /** Only for a `sponsorDeposit` call: whose lobby balance it pays and the part it asks to send to that wallet, from its calldata. */
+  sponsored?: { owner: Address; toWallet: bigint };
   /** Only for a reverted `openHand`, `timeout`, `voidHand`, `buyIn` or `requestLeave`: what a replay at its block answered (see replayRevert). Absent: the node could not replay it. */
   revertReason?: string;
 }
@@ -110,6 +112,8 @@ export interface AuditExpected {
   coverage?: "full" | "settled-only";
   /** The hand fee the run is configured with, wei; the table's on-chain config must carry the same. */
   handFee: bigint;
+  /** The faucet's claim amount, wei, where the run knows it: no sponsored owner may have got more in total. */
+  claimWei?: bigint;
   /**
    * Set only by an open table on the real chain: a stall or force-exit void in the seed round is accepted when a seat dealt
    * into the hand belongs to none of `ownAddresses` (every address of the run's own keys). Absent: no such void is accepted.

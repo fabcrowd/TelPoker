@@ -97,6 +97,29 @@ export interface TxRecord {
   amount?: bigint;
   /** When the wallet returned the hash, ms; only on records restored after a reload. */
   sentAt?: number;
+  /** Money coming in that the MetaMask app may still be holding: it locks a second send, although there is no hash. */
+  open?: boolean;
+  /** The record of the lock this send holds (`walletWait.ts`). */
+  lockId?: string;
+}
+
+// What the list says of a deposit that the MetaMask app may still be holding. The page never sends it again by itself.
+
+export const STILL_OPEN_TEXT = "Still open in your wallet. Answer it in MetaMask; this page is watching for it.";
+export const OPEN_SENT_TEXT = "Your wallet sent a transaction. Check your lobby balance before you add again.";
+export const MAYBE_OPEN_TEXT = "This request may still be waiting in MetaMask. Decline it there, or check your lobby balance, before you press Add again.";
+
+export async function countOf(reader: Eip1193Provider, account: string, block: "pending" | "latest"): Promise<number | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const late = new Promise<null>((done) => void (timer = setTimeout(() => done(null), WALLET_NONCE_WAIT_MS)));
+    const answer: unknown = await Promise.race([reader.request({ method: "eth_getTransactionCount", params: [account, block] }), late]);
+    return typeof answer === "string" && /^0x[0-9a-f]+$/i.test(answer) ? Number(answer) : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**

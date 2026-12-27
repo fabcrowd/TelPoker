@@ -26,6 +26,7 @@ const EVENT_SCHEMAS: Record<string, z.ZodType<Record<string, unknown>>> = {
   RakeSwept: z.object({ table: z.number(), treasury: address, amount: z.bigint() }),
   Deposited: z.object({ owner: address, amount: z.bigint() }),
   Withdrawn: z.object({ owner: address, amount: z.bigint() }),
+  SponsoredToWallet: z.object({ owner: address, amount: z.bigint() }),
   CreditedFromTable: z.object({ owner: address, amount: z.bigint() }),
   DebitedToTable: z.object({ owner: address, amount: z.bigint() }),
   HandFeeCharged: z.object({ handId, feePerSeat: z.bigint(), seats: z.number() }),
@@ -84,6 +85,7 @@ export async function txOf(client: PublicClient, hash: Hex, abi: Abi): Promise<C
   let fn = "unknown";
   let act: ChainTx["act"];
   let relayed: ChainTx["relayed"];
+  let sponsored: ChainTx["sponsored"];
   if (tx.to === null || tx.to === undefined) fn = "deploy";
   else if (tx.input === "0x") fn = "transfer";
   else {
@@ -91,6 +93,7 @@ export async function txOf(client: PublicClient, hash: Hex, abi: Abi): Promise<C
       const call = decodeFunctionData({ abi, data: tx.input });
       fn = call.functionName;
       if (fn === "act") act = { handId: (call.args as readonly unknown[])[0] as bigint, seq: Number((call.args as readonly unknown[])[1]) };
+      if (fn === "sponsorDeposit") sponsored = { owner: (call.args as readonly unknown[])[0] as Address, toWallet: (call.args as readonly unknown[])[1] as bigint };
       if (fn === "requestLeave") relayed = { player: (call.args as readonly unknown[])[0] as Address };
       if (fn === "buyIn") relayed = { player: (call.args as readonly unknown[])[0] as Address, seat: Number((call.args as readonly unknown[])[2]), amount: (call.args as readonly unknown[])[3] as bigint };
     } catch {
@@ -117,6 +120,7 @@ export async function txOf(client: PublicClient, hash: Hex, abi: Abi): Promise<C
     fn,
     ...(act !== undefined ? { act } : {}),
     ...(relayed !== undefined ? { relayed } : {}),
+    ...(sponsored !== undefined ? { sponsored } : {}),
     ...(revertReason !== undefined ? { revertReason } : {}),
   };
 }

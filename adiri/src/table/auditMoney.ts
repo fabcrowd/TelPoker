@@ -9,7 +9,7 @@ const same = (a: Address, b: Address): boolean => a.toLowerCase() === b.toLowerC
 const amountOf = (log: ChainLog): bigint => log.args.amount as bigint;
 
 /** Function names whose transactions always emit a log the audit reads; only these are counted against the runner. */
-export const COUNTED_KINDS = ["openHand", "startHand", "postBlind", "dealStreet", "act", "timeout", "settle", "buyIn", "requestLeave", "requestLeaveDirect", "sweepRake", "claimHandFees", "deposit", "depositAndAuthorize", "withdraw"] as const;
+export const COUNTED_KINDS = ["openHand", "startHand", "postBlind", "dealStreet", "act", "timeout", "settle", "buyIn", "requestLeave", "requestLeaveDirect", "sweepRake", "claimHandFees", "deposit", "depositAndAuthorize", "sponsorDeposit", "withdraw"] as const;
 
 /**
  * Relayer `act` transactions that succeeded without a log, each with the earlier Acted event that had taken its turn and who
@@ -101,6 +101,59 @@ function playerTxs(txs: readonly ChainTx[], player: Address): ChainTx[] {
   return txs.filter((t) => same(t.from, player));
 }
 
+const sponsorTxs = (txs: readonly ChainTx[]): ChainTx[] => txs.filter((t) => t.fn === "sponsorDeposit" && t.status === "success");
+
+/**
+ * A sponsored deposit is accounted for to the wei: what the call sent is what its events say arrived, all of it for the
+ * owner the call names, and the wallet part is the one the call asked for (sent to the wallet, or to the lobby balance
+ * when the wallet would not take it). The wallet checks take the amounts from these events.
+ */
+export function sponsorProblems(input: Pick<AuditInput, "txs" | "logs" | "expected">): string[] {
+  const problems: string[] = [];
+  const calls = sponsorTxs(input.txs);
+  const { claimWei } = input.expected;
+  if (claimWei !== undefined) {
+    // Everything an owner got from the faucet: its sponsored deposits and any plain claim from the same account.
+    const sponsors = new Set(calls.map((t) => t.from.toLowerCase()));
+    const owners = new Set(calls.flatMap((t) => (t.sponsored === undefined ? [] : [t.sponsored.owner.toLowerCase()])));
+    for (const owner of owners) {
+      const got = sum(
+        input.txs
+          .filter((t) => t.status === "success" && sponsors.has(t.from.toLowerCase()))
+          .filter((t) => (t.fn === "transfer" ? t.to : t.sponsored?.owner)?.toLowerCase() === owner)
+          .map((t) => t.value),
+      );
+      if (got > claimWei) problems.push(`${owner} got ${got} wei from the faucet, more than one claim of ${claimWei}`);
+    }
+  }
+  for (const tx of calls) {
+    const name = `sponsorDeposit ${tx.hash}`;
+    const paid = input.logs.filter((l) => l.txHash === tx.hash && (l.name === "Deposited" || l.name === "SponsoredToWallet"));
+    const arrived = sum(paid.map(amountOf));
+    if (arrived !== tx.value) problems.push(`${name} sent ${tx.value} wei, its events account for ${arrived}`);
+    const call = tx.sponsored;
+    if (call === undefined) {
+      problems.push(`${name}: its call could not be read`);
+      continue;
+    }
+    for (const log of paid) if (!same(log.args.owner as Address, call.owner)) problems.push(`${name} credits ${String(log.args.owner)}, but the call names ${call.owner}`);
+    const toWallet = paid.filter((l) => l.name === "SponsoredToWallet").map(amountOf);
+    const fellBack = paid.filter((l) => l.name === "Deposited").slice(1).map(amountOf);
+    const part = sum(toWallet.length > 0 ? toWallet : fellBack);
+    if (part !== call.toWallet) problems.push(`${name}: the wallet part is ${part} wei, the call asked for ${call.toWallet}`);
+  }
+  for (const log of input.logs) {
+    if (log.name === "SponsoredToWallet" && !calls.some((t) => t.hash === log.txHash)) problems.push(`SponsoredToWallet of ${amountOf(log)} wei in ${log.txHash}, which is not a successful sponsorDeposit`);
+  }
+  return problems;
+}
+
+/** What the sponsor checks could not do, to be said beside the result. */
+export function sponsorNotes(input: Pick<AuditInput, "txs" | "expected">): string[] {
+  const count = sponsorTxs(input.txs).length;
+  return count === 0 || input.expected.claimWei !== undefined ? [] : [`${count} sponsored deposit(s): the claim amount is not known, so the total each owner got was not checked`];
+}
+
 /** Each wallet change is exact, and the players together lose the rake and nothing else (fees aside). */
 export function walletProblems(input: AuditInput, totalRake: bigint): string[] {
   return walletProblemsOf(input, totalRake, true);
@@ -115,6 +168,7 @@ export function walletProblemsOf(input: AuditInput, totalRake: bigint, identity:
   let fees = 0n;
   let before = 0n;
   let held = 0n;
+  const sponsoredHashes = new Set(sponsorTxs(input.txs).map((t) => t.hash));
   players.forEach((player, i) => {
     const own = playerTxs(input.txs, player);
     const funding = sum(input.txs.filter((t) => t.fn === "transfer" && t.to !== null && same(t.to, player)).map((t) => t.value));
@@ -122,9 +176,13 @@ export function walletProblemsOf(input: AuditInput, totalRake: bigint, identity:
     const withdrawals = sum(input.logs.filter((l) => l.name === "Withdrawn" && same(l.args.owner as Address, player)).map(amountOf));
     const ownFees = sum(own.map(feePaid));
     const change = (b.walletAfter[i] as bigint) - (b.walletBefore[i] as bigint);
-    const want = funding - deposits + withdrawals - ownFees;
-    if (change !== want) problems.push(`player ${i}: wallet changed by ${change}, funding ${funding} - deposits ${deposits} + withdrawals ${withdrawals} - fees ${ownFees} = ${want}`);
-    funded += funding;
+    // What a sponsor paid for this player: into the lobby balance, and into the wallet.
+    const ofSponsor = (name: string): bigint => sum(input.logs.filter((l) => l.name === name && sponsoredHashes.has(l.txHash) && same(l.args.owner as Address, player)).map(amountOf));
+    const toWallet = ofSponsor("SponsoredToWallet");
+    const sponsored = ofSponsor("Deposited") + toWallet;
+    const want = funding + toWallet - deposits + withdrawals - ownFees;
+    if (change !== want) problems.push(`player ${i}: wallet changed by ${change}, funding ${funding} + sponsored to the wallet ${toWallet} - deposits ${deposits} + withdrawals ${withdrawals} - fees ${ownFees} = ${want}`);
+    funded += funding + sponsored;
     fees += ownFees;
     before += b.walletBefore[i] as bigint;
     held += (b.walletAfter[i] as bigint) + (b.lobbyAfter[i] as bigint) + (b.stackAfter[i] as bigint);

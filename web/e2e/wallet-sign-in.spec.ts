@@ -28,9 +28,13 @@ async function scriptTable(page: Page): Promise<void> {
 
 const PHONE_AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 
+/** MetaMask's relay, held open and never answered, so that nothing reaches it and the request stays waiting. */
+const holdRelay = (page: Page): Promise<void> => page.routeWebSocket(/mm-sdk-relay\.api\.cx\.metamask\.io/, (ws) => ws.onMessage(() => undefined));
+
 test.describe("on a phone without a wallet", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, userAgent: PHONE_AGENT });
 
+  // The harness runs no table service, so /login knows no chain and keeps the link into MetaMask's browser.
   test("the sign-in button goes to this page in MetaMask", async ({ page }) => {
     const asked: string[] = [];
     // Answered here, so nothing reaches MetaMask's host; "no content" leaves the page where it is, as a switch of apps does.
@@ -55,22 +59,18 @@ test.describe("on a phone without a wallet", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   });
 
-  test("the table's sign-in control goes to this table in MetaMask, and its links fit the action band", async ({ page }) => {
-    const asked: string[] = [];
-    await page.route("https://metamask.app.link/**", (route) => {
-      asked.push(route.request().url());
-      return route.fulfill({ status: 204 });
-    });
+  test("the table's sign-in control connects from this browser, and its links fit the action band", async ({ page }) => {
+    await holdRelay(page);
     await scriptTable(page);
     const link = `https://metamask.app.link/dapp/localhost:${WEB_PORT}/table/1?signin=metamask`;
     await page.goto("/table/1");
     const control = page.getByTestId("connect-button");
-    await expect(control).toHaveAttribute("href", link);
+    await expect(control).not.toHaveAttribute("href", /./);
     await control.tap();
 
-    await expect.poll(() => asked).toEqual([link]);
     const handoff = page.getByTestId("wallet-handoff");
-    await expect(handoff.getByRole("link", { name: "Nothing happened? Open MetaMask" })).toHaveAttribute("href", link);
+    await expect(handoff.getByRole("link", { name: "Open MetaMask to approve" })).toHaveAttribute("href", /^metamask:\/\/connect\/mwp\?/);
+    await expect(handoff.getByRole("link", { name: "Open this site in MetaMask" })).toHaveAttribute("href", link);
     for (const target of [control, ...(await handoff.getByRole("link").all())]) {
       // The tapped control shrinks for a moment as its press feedback, so its height is read until it has settled.
       await expect.poll(async () => (await target.boundingBox())?.height ?? 0, { message: await target.innerText() }).toBeGreaterThanOrEqual(44);

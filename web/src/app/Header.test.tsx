@@ -2,10 +2,12 @@ import type { MyAccount } from "@telcoinpoker/shared";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "../lib/api";
+import { disconnectRemoteWallet } from "../lib/remoteWallet";
 
 const mocks = vi.hoisted(() => ({ path: "/" as string | null, replace: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => mocks.path, useRouter: () => ({ replace: mocks.replace, refresh: mocks.refresh }) }));
 vi.mock("../lib/api", async (original) => ({ ...(await original<object>()), apiRequest: vi.fn() }));
+vi.mock("../lib/remoteWallet", () => ({ disconnectRemoteWallet: vi.fn() }));
 
 import { Header } from "./Header";
 
@@ -142,6 +144,7 @@ describe("Header", () => {
     expect(apiRequest).toHaveBeenCalledWith("/api/auth/logout", { method: "POST" });
     expect(mocks.replace).toHaveBeenCalledWith("/login");
     expect(mocks.refresh).toHaveBeenCalled();
+    expect(disconnectRemoteWallet).toHaveBeenCalledTimes(1);
   });
 
   it("says so when signing out fails", async () => {
@@ -150,5 +153,6 @@ describe("Header", () => {
     await signOut();
     expect(screen.getByRole("alert").textContent).toBe("Sign out failed.");
     expect(mocks.replace).not.toHaveBeenCalled();
+    expect(disconnectRemoteWallet).not.toHaveBeenCalled();
   });
 });
