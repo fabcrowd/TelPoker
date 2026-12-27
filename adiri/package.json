@@ -24,6 +24,7 @@
     "table:rescue-proof": "tsx scripts/table-rescue-proof.ts",
     "newcomer": "tsx scripts/newcomer.ts",
     "tournament:fork": "tsx scripts/tournament-fork.ts",
+    "opening:fork": "tsx scripts/opening-fork.ts",
     "launch:keygen": "tsx scripts/launch-keygen.ts",
     "launch:deploy": "tsx scripts/launch-deploy.ts",
     "launch:ops": "tsx scripts/launch-ops.ts",

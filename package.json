@@ -30,6 +30,7 @@
     "adiri:newcomer": "npm run newcomer -w @telcoinpoker/adiri --",
     "adiri:newcomer:fork": "npm run newcomer -w @telcoinpoker/adiri -- --fork",
     "adiri:tournament:fork": "npm run tournament:fork -w @telcoinpoker/adiri",
+    "adiri:opening:fork": "npm run opening:fork -w @telcoinpoker/adiri",
     "launch:keygen": "npm run launch:keygen -w @telcoinpoker/adiri --",
     "launch:fund-operator": "npm run launch:ops -w @telcoinpoker/adiri -- fund-operator",
     "launch:deploy": "npm run launch:deploy -w @telcoinpoker/adiri -- real",
