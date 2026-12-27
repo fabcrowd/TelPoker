@@ -3,6 +3,7 @@ import type { TableStatus } from "@telcoinpoker/shared";
 import type { ServerConfig } from "../config";
 import type { Db } from "../db/types";
 import type { TableHealth, TableHealthState } from "../http/health";
+import { eventsRepo } from "../repos/events";
 import { playersRepo, type PlayersRepo } from "../repos/players";
 import { allHouseBots, statsRepo, type StatsRepo } from "../repos/stats";
 import { watchBalance } from "./balanceWatch";
@@ -11,9 +12,11 @@ import { HandRecorder, RECORDER_FLUSH_LIMIT_MS } from "./handRecorder";
 import { connectHolders, createTableHosts } from "./host";
 import { TableHub } from "./hub";
 import { Relayer } from "./relayer";
+import { EventSchedule } from "./schedule";
 import { STOP_TABLES_LIMIT_MS } from "./shutdown";
 import { checkTableTimeouts } from "./timeGate";
 import { createHandIdGenerator, TableLoop, type LoopLogger } from "./tableLoop";
+import type { TournamentStore } from "./tournament";
 import { TxTimings } from "./txTimings";
 import { chainFor, createViemTransport } from "./viemTransport";
 import type { IdentityResolver } from "./types";
@@ -42,7 +45,8 @@ export function haltAll(loops: Iterable<Pick<TableLoop, "relayerHalted">>, reaso
 export function identityFrom(players: PlayersRepo): IdentityResolver {
   return async (owner) => {
     const row = await players.findByAddress(owner);
-    return row === null ? null : { username: row.username, country: row.country, portrait: row.portrait };
+    if (row === null) return null;
+    return { username: row.username, country: row.country, portrait: row.portrait, ...(row.excludedReason === "staff" ? { staff: true as const } : {}) };
   };
 }
 
@@ -94,8 +98,31 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
     offlineSince: (owner: Parameters<TableHub["offlineSince"]>[0]) => hubRef.hub?.offlineSince(owner) ?? null,
     keepKey: (owner: Parameters<TableHub["keepKey"]>[0], key: Parameters<TableHub["keepKey"]>[1]) => hubRef.hub?.keepKey(owner, key),
   };
+  const events = eventsRepo(db);
+  const schedule = new EventSchedule({
+    read: () => events.list(Date.now()),
+    warn: (obj, msg) => log.warn(obj, msg),
+    changed: () => {
+      for (const loop of loops.values()) loop.eventChanged();
+    },
+  });
+  // Before any request can arrive, so a restart does not let a newcomer into a closed table.
+  await schedule.refresh();
+  // What a tournament changes is read into the schedule at once, not at its next read.
+  const readAgain = async <T>(written: Promise<T>): Promise<T> => {
+    const value = await written;
+    await schedule.refresh();
+    return value;
+  };
+  const tournaments: TournamentStore = {
+    ...events,
+    startTournament: (id, entrants, atMs) => readAgain(events.startTournament(id, entrants, atMs)),
+    markFinished: (id, atMs) => readAgain(events.markFinished(id, atMs)),
+    callOff: (id, reason, nowMs) => readAgain(events.callOff(id, reason, nowMs)),
+  };
   for (const table of env.tableIds) {
-    loops.set(table, new TableLoop({ table, chain: adapter, sink, identity, handIds, options: env.loop, timings, logger: log, recorder, houseBots: env.houseBots.get(table) }));
+    const event = () => schedule.forTable(table);
+    loops.set(table, new TableLoop({ table, chain: adapter, sink, identity, handIds, options: env.loop, timings, logger: log, recorder, houseBots: env.houseBots.get(table), event, tournaments, number: env.tableNumbers.get(table) }));
   }
   // Refuse to start on a table whose contract timeouts leave no safe room, before any loop touches the chain.
   for (const table of env.tableIds) checkTableTimeouts(table, (await adapter.loadTable(table)).config, env.loop);
@@ -104,6 +131,7 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
   const hub = new TableHub({ chain: adapter, loops, identity, hosts });
   hubRef.hub = hub;
   for (const loop of loops.values()) await loop.start();
+  schedule.start();
   const balance = watchBalance({
     read: () => publicClient.getBalance({ address }),
     minWei: env.relayerMinBalanceWei,
@@ -130,6 +158,7 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
     stop: async () => {
       stopping = true;
       balance.stop();
+      schedule.stop();
       // A second short of the caller's limit, so waiting for the statistics never turns a clean stop into a failed one.
       const flushUntil = Date.now() + STOP_TABLES_LIMIT_MS - 1_000;
       await Promise.all([...loops.values()].map((loop) => loop.stop()));

@@ -13,6 +13,7 @@ import { systemClock, type Clock } from "./clock";
 import { startDailyRecap } from "./daily";
 import type { TelegramEnv } from "./env";
 import { describeError } from "./errors";
+import { createEventPosts } from "./events";
 import { registerHelp } from "./help";
 import { registerHygiene } from "./hygiene";
 import { registerJoin, type Withdraw } from "./join";
@@ -84,10 +85,12 @@ export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = sy
   const site = createSiteApi(env.apiOrigin, fetcher, clock);
   registerHelp(safe, { env, api: site, limit, notify, detach, log });
   if (signal && groupId !== null) {
+    // One record of the last post about games, so that live updates keep their distance from all of them.
     const record = createPostRecord(clock);
     const post = { api: bot.api, site, groupId, webOrigin: env.webOrigin, clock, log, record };
     const stops: (() => void)[] = [];
-    if (env.tableAlerts || env.potAlerts || env.liveUpdates) {
+    // One read of the tables serves the seat alerts, the pot alerts, the live updates and the posts of the scheduled events.
+    if (env.tableAlerts || env.potAlerts || env.events || env.liveUpdates) {
       const pots = env.potAlerts ? createPotAlerts(post) : undefined;
       const live = env.liveUpdates ? createLiveUpdates(post) : undefined;
       // The live update comes last, so that it sees what else was just posted.
@@ -95,7 +98,7 @@ export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = sy
         await pots?.(tables);
         await live?.read(tables);
       };
-      stops.push(startTableAlerts({ ...post, seats: env.tableAlerts, also, unread: live?.unread }));
+      stops.push(startTableAlerts({ ...post, seats: env.tableAlerts, also, held: env.events ? createEventPosts(post) : undefined, unread: live?.unread }));
       if (live) stops.push(() => atStop(live.stop()));
     }
     if (env.weeklyLeaderboard) stops.push(startWeeklyLeaderboard(post));

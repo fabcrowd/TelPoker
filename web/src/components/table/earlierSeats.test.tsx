@@ -9,6 +9,10 @@ import type { TxOutcome, TxRecord } from "../../lib/table/tx";
 import { useTxList } from "../../lib/table/useTxList";
 import { EarlierVaults } from "./EarlierVaults";
 
+const lobby = vi.hoisted(() => ({ tables: [] as { id: number; number?: number }[] }));
+vi.mock("../../lib/lobby/load", () => ({ loadTables: async () => lobby.tables }));
+afterEach(() => void (lobby.tables = []));
+
 const OWNER: Address = "0x00000000000000000000000000000000000000d4";
 const VAULT: Address = "0x00000000000000000000000000000000000000e5";
 // Checksummed, as a decoded address comes back.
@@ -167,6 +171,16 @@ describe("a seat at a table of an earlier deployment", () => {
     gone("earlier-vault-row-0");
     await press("earlier-seat-leave-0");
     expect(t.run).toHaveBeenCalledTimes(1);
+    expect(t.run.mock.calls[0]![1]).toEqual({ to: LEDGER, data: leaveData, gas: 150_000n });
+  });
+
+  it("names a replacement table by its number, in the row and the transaction", async () => {
+    lobby.tables = [{ id: 2, number: 7 }];
+    const t = setup();
+    await found();
+    expect(text("earlier-seat-row-0")).toContain("Seat at table 7 of an earlier deployment");
+    await press("earlier-seat-leave-0");
+    expect(t.run.mock.calls[0]![0]).toContain(": table 7, vault ");
     expect(t.run.mock.calls[0]![1]).toEqual({ to: LEDGER, data: leaveData, gas: 150_000n });
   });
 

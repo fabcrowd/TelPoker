@@ -57,7 +57,7 @@ export function toPlayerStats(s: StatSums): PlayerStats {
     hands: s.hands,
     netWei: s.netWei.toString(),
     // Sum of centi-BB over hands / hands = big blinds per 100 hands.
-    bb100: s.hands === 0 ? null : round(Number(s.netCentiBb) / s.hands, 2),
+    bb100: (s.bbHands ?? s.hands) === 0 ? null : round(Number(s.netCentiBb) / (s.bbHands ?? s.hands), 2),
     vpip: ratio(s.vpip, s.hands),
     pfr: ratio(s.pfr, s.hands),
     threeBet: ratio(s.threeBet, s.threeBetOpp),

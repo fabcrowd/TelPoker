@@ -2,13 +2,19 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import type { PublicClient } from "viem";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TableInfo } from "../../src/table/browser/newcomer/context.js";
-import { lineupProblems, lobbyRowProblems, startBotsOf } from "../../src/table/browser/newcomer/expect.js";
+import { cashTables, lineupProblems, LOBBY_ROWS, lobbyRowProblems, startBotsOf } from "../../src/table/browser/newcomer/expect.js";
 import { depositFor, pickTables } from "../../src/table/browser/newcomer/flow.js";
-import { botWei, connectedBots, perTable, rolesOf } from "../../src/table/browser/newcomer/forkStack.js";
-import { botSlots } from "../../src/launch/config.js";
+import { botWei, connectedBots, perTable, rolesOf, servedTables } from "../../src/table/browser/newcomer/forkStack.js";
+import { hostedTables } from "../../src/table/browser/newcomer/hosted.js";
+import { botSlots, loadLaunchConfig } from "../../src/launch/config.js";
+import { LAUNCH_CONFIG_FILE } from "../../src/launch/paths.js";
+import { ADIRI } from "../../src/network.js";
 import { generateRunKeys, MAX_RUN_PLAYERS } from "../../src/table/keys.js";
+
+const ADDRESS = `0x${"1".repeat(40)}`;
 
 const info = (id: number, houseBots: number, minBuyIn: bigint): TableInfo =>
   ({ id, houseBots, startBots: Math.min(2, houseBots), maxSeats: 6, minBuyIn }) as TableInfo;
@@ -29,12 +35,33 @@ describe("the tables of the new-player proof", () => {
     expect(() => pickTables([info(1, 5, 200n)])).toThrow(/without bots/);
   });
 
-  it("wants eight tables of six seats, bots on the first four only", () => {
-    expect(lineupProblems(lineup)).toEqual([]);
-    expect(lineupProblems(lineup.slice(0, 7))).not.toEqual([]);
-    expect(lineupProblems(lineup.map((t) => (t.id === 3 ? { ...t, maxSeats: 2 } : t)))).toEqual(["table 3: 2 seats, expected 6"]);
-    expect(lineupProblems(lineup.map((t) => (t.id === 5 ? { ...t, houseBots: 5 } : t)))).toEqual(["table 5: has bots, expected a table for players only"]);
-    expect(lineupProblems(lineup.map((t) => (t.id === 4 ? { ...t, houseBots: 0 } : t)))).toEqual(["table 4: has no bots, expected a table with bots"]);
+  it("wants the tables it is told to, with their seats and their bots", () => {
+    expect(lineupProblems(lineup, lineup)).toEqual([]);
+    expect(lineupProblems(lineup.slice(0, 7), lineup)).toEqual(["table 8 is missing"]);
+    expect(lineupProblems(lineup, lineup.filter((t) => t.id !== 4))).toEqual(["table 4: not a cash table in service"]);
+    expect(lineupProblems(lineup.map((t) => (t.id === 3 ? { ...t, maxSeats: 2 } : t)), lineup)).toEqual(["table 3: 2 seats, expected 6"]);
+    expect(lineupProblems(lineup.map((t) => (t.id === 5 ? { ...t, houseBots: 5 } : t)), lineup)).toEqual(["table 5: has bots, expected a table for players only"]);
+    expect(lineupProblems(lineup.map((t) => (t.id === 4 ? { ...t, houseBots: 0 } : t)), lineup)).toEqual(["table 4: has no bots, expected a table with bots"]);
+  });
+
+  it("takes from the config the cash tables in service, and serves every table that is not closed or replaced", () => {
+    const config = loadLaunchConfig(LAUNCH_CONFIG_FILE);
+    expect(cashTables(config).map((t) => t.id)).toEqual([11, 12, 13, 14, 15, 16, 17]);
+    expect(servedTables(config).map((t) => t.id)).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17]);
+    expect(botSlots(servedTables(config)).map((s) => s.tableId)).toEqual([11, 12, 13].flatMap((id) => Array<number>(5).fill(id)));
+  });
+
+  it("counts no lobby row of a tournament table", () => {
+    expect(LOBBY_ROWS).toBe('[data-testid^="lobby-row-"]:not([data-testid="lobby-row-9"]):not([data-testid="lobby-row-10"])');
+  });
+
+  it("leaves a running site's tournament tables out of what the walk knows, so it never sits at one", async () => {
+    const listed = [1, 9, 10].map((id) => ({ id, smallBlind: "1", bigBlind: "2", minBuyIn: "200", maxBuyIn: "400", maxSeats: 6, houseBots: 0 }));
+    const service = { chainId: ADIRI.chainId, contracts: { handLedger: ADDRESS, playerVault: ADDRESS, complianceRegistry: ADDRESS } };
+    vi.stubGlobal("fetch", async (url: string) => ({ ok: true, status: 200, json: async () => ({ success: true, data: url.endsWith("/api/tables") ? listed : service }) }));
+    const client = { getBlockNumber: async () => 1n, readContract: async () => ({ relayer: ADDRESS }) } as unknown as PublicClient;
+    expect((await hostedTables("https://api.example", client)).map((t) => t.id)).toEqual([1]);
+    vi.unstubAllGlobals();
   });
 
   it("starts two bots at most", () => {

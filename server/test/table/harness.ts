@@ -3,6 +3,7 @@ import {
   actionTypedData,
   pokerDomain,
   seedTypedData,
+  type EventView,
   type HandResultView,
   type LegalView,
   type PublicTableState,
@@ -11,6 +12,7 @@ import {
 import { bytesToHex, type Address, type Hex } from "viem";
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { createHandIdGenerator, TableLoop, type LoopLogger } from "../../src/table/tableLoop";
+import type { TournamentStore } from "../../src/table/tournament";
 import type { IdentityResolver, LoopOptions, OnChainTableConfig, SettledHandSink, TableSink } from "../../src/table/types";
 import { FakeLedger, LEDGER } from "./fakeLedger";
 
@@ -45,6 +47,8 @@ export interface PlayerSpec {
   silentSeed?: boolean;
   silentAction?: boolean;
   noSessionKey?: boolean;
+  /** The seed this player sends for every hand, for a test that needs known cards; random without one. */
+  playerSeed?: Hex;
 }
 
 export class TestPlayer {
@@ -92,19 +96,21 @@ export class TestPlayer {
   }
 
   async #sendSeed(handId: string, seat: number): Promise<void> {
-    const playerSeed = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
-    const typed = seedTypedData(pokerDomain(2017, LEDGER), { table: 1, handId: BigInt(handId), seat, playerSeed });
+    const table = this.table.sink.loop().table;
+    const playerSeed = this.spec.playerSeed ?? bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+    const typed = seedTypedData(pokerDomain(2017, LEDGER), { table, handId: BigInt(handId), seat, playerSeed });
     const signature = await this.session.signTypedData(typed);
-    await this.table.sink.loop().submitSeed(this.address, { type: "seed", table: 1, handId, seat, playerSeed, signature });
+    await this.table.sink.loop().submitSeed(this.address, { type: "seed", table, handId, seat, playerSeed, signature });
   }
 
   async #sendAction(handId: string, seq: number, legal: LegalView): Promise<void> {
     const move = (this.spec.strategy ?? callStation)(legal);
-    const deadline = Math.floor(Date.now() / 1000) + 3600;
-    const typed = actionTypedData(pokerDomain(2017, LEDGER), { table: 1, handId: BigInt(handId), seq, action: move.action, amount: move.amount, deadline: BigInt(deadline) });
+    const deadline = Math.floor(Date.now() / 1000) + 86_400;
+    const table = this.table.sink.loop().table;
+    const typed = actionTypedData(pokerDomain(2017, LEDGER), { table, handId: BigInt(handId), seq, action: move.action, amount: move.amount, deadline: BigInt(deadline) });
     const signature = await this.session.signTypedData(typed);
     const reply = await this.table.sink.loop().submitAction(this.address, {
-      type: "action", table: 1, handId, seq, action: move.action, amount: move.amount.toString(), deadline, signature,
+      type: "action", table, handId, seq, action: move.action, amount: move.amount.toString(), deadline, signature,
     });
     if (!reply.ok && reply.code !== "STALE") throw new Error(`action refused: ${reply.code} ${reply.message}`);
   }
@@ -186,7 +192,7 @@ export const TEST_LOOP_OPTIONS: LoopOptions = {
 };
 
 /** Loop options, plus overrides of the fake chain's table config (timeouts are seconds of chain time, the fee is wei). */
-export type SetupOptions = Partial<LoopOptions> & { config?: Partial<OnChainTableConfig>; houseBots?: ReadonlySet<string>; identity?: IdentityResolver; now?: () => number };
+export type SetupOptions = Partial<LoopOptions> & { config?: Partial<OnChainTableConfig>; houseBots?: ReadonlySet<string>; identity?: IdentityResolver; now?: () => number; event?: () => EventView | null; table?: number; tournaments?: TournamentStore; number?: number; handIdNow?: () => number };
 
 export interface Scenario {
   ledger: FakeLedger;
@@ -197,10 +203,10 @@ export interface Scenario {
 }
 
 export function setup(specs: PlayerSpec[], setupOptions: SetupOptions = {}, ledger = new FakeLedger(), logger?: LoopLogger, recorder?: SettledHandSink): Scenario {
-  const { config, houseBots, identity, now, ...options } = setupOptions;
+  const { config, houseBots, identity, now, event, table, tournaments, number, handIdNow, ...options } = setupOptions;
   if (config !== undefined) ledger.core.config = { ...ledger.core.config, ...config };
   const sink = new TestSink();
-  const players = specs.map((spec, i) => new TestPlayer(spec, ["alice", "bob", "carol", "dave", "erin"][i] as string, { sink }));
+  const players = specs.map((spec, i) => new TestPlayer(spec, ["alice", "bob", "carol", "dave", "erin", "frank"][i] as string, { sink }));
   for (const p of players) {
     sink.players.set(p.address.toLowerCase(), p);
     ledger.seatPlayer(p.spec.seat, p.address, p.spec.stack, p.spec.noSessionKey === true ? null : p.session.address);
@@ -209,7 +215,9 @@ export function setup(specs: PlayerSpec[], setupOptions: SetupOptions = {}, ledg
   const seeds: Hex[] = [];
   let counter = 0;
   const loop = new TableLoop({
-    table: 1,
+    table: table ?? 1,
+    tournaments,
+    number,
     chain: ledger,
     sink,
     identity:
@@ -218,13 +226,14 @@ export function setup(specs: PlayerSpec[], setupOptions: SetupOptions = {}, ledg
         const username = names.get(owner.toLowerCase());
         return username === undefined ? null : { username, country: "US" };
       }),
-    handIds: createHandIdGenerator(() => 1_000_000 + counter),
+    handIds: createHandIdGenerator(handIdNow ?? (() => 1_000_000 + counter)),
     options: { ...TEST_LOOP_OPTIONS, ...options },
     timings: ledger.timings ?? undefined,
     logger,
     recorder,
     houseBots,
     now,
+    event,
     random: (n) => {
       counter += 1;
       const bytes = new Uint8Array(n).fill(counter % 251);

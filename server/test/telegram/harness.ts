@@ -79,6 +79,8 @@ export function env(overrides: Partial<TelegramEnv> = {}): TelegramEnv {
     weeklyLeaderboard: true,
     // Off here: tests that move the clock over a night would get it too. daily.test.ts switches it on.
     dailyRecap: false,
+    // Off here: most tests give no list of events. events.test.ts switches it on.
+    events: false,
     // Off here: tests that keep two people at a table would get them too. live.test.ts switches it on.
     liveUpdates: false,
     casKey: null,

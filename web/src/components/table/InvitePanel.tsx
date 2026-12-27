@@ -9,7 +9,7 @@ import { useDialogFocus } from "./useDialogFocus";
 const COPIED_MS = 3_000;
 
 /** What the table page knows and an invite button needs: the seats a friend could take (null: not known), whether it is the viewer's turn and whether the table is halted. */
-export const InviteSeats = createContext<{ free: number | null; myTurn: boolean; halted?: boolean }>({ free: null, myTurn: false });
+export const InviteSeats = createContext<{ free: number | null; myTurn: boolean; halted?: boolean; number?: number }>({ free: null, myTurn: false });
 
 function seatsLine(free: number): string {
   if (free <= 0) return "The table is full; your friend can watch until a seat is free.";
@@ -24,7 +24,8 @@ function ModalFocus({ dialogRef, onClose }: { dialogRef: RefObject<HTMLElement |
 
 /** The link to this table, to copy or to share. The link carries the table's number and nothing else: no query, no name, no address. */
 export function InvitePanel({ table: tableId, testId, onClose }: { table: number; testId: string; onClose: () => void }) {
-  const { free, halted = false } = useContext(InviteSeats);
+  // `number` is what people call the table; the link keeps the id.
+  const { free, halted = false, number = tableId } = useContext(InviteSeats);
   // Counts the copies, so that a second press shows the words for the full time again; 0 shows none.
   const [copied, setCopied] = useState(0);
   const [byHand, setByHand] = useState(false);
@@ -69,7 +70,7 @@ export function InvitePanel({ table: tableId, testId, onClose }: { table: number
     [],
   );
   const url = `${window.location.origin}/table/${tableId}`;
-  const title = `Invite a friend to Table ${tableId}`;
+  const title = `Invite a friend to Table ${number}`;
 
   useEffect(() => {
     if (copied === 0) return;
@@ -93,7 +94,7 @@ export function InvitePanel({ table: tableId, testId, onClose }: { table: number
 
   async function share(): Promise<void> {
     try {
-      await navigator.share({ title: "TelcoinPoker", text: `Join me at table ${tableId} on TelcoinPoker.`, url });
+      await navigator.share({ title: "TelcoinPoker", text: `Join me at table ${number} on TelcoinPoker.`, url });
     } catch (error) {
       // The person closed the share sheet, or pressed again while it is open. Any other failure falls through to copying.
       const name = (error as { name?: unknown } | null)?.name;

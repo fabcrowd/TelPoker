@@ -10,6 +10,7 @@ import type { AdminContext } from "../src/admin/context";
 import type { ServerStatus } from "../src/admin/serverStatus";
 import { MODULES } from "../src/admin/modules";
 import { createDb, migrate } from "../src/db";
+import { eventsRepo } from "../src/repos/events";
 import { seedChainPreview } from "./lib/chainPreview";
 import { PREVIEW_PASS, previewPass } from "./lib/passPreview";
 import { runSeed } from "./lib/seedData";
@@ -61,6 +62,25 @@ await db.query(
 );
 
 const stack = (n: bigint): string => (n * CHIP).toString();
+
+// Games (PLAN §3.18): a cup that is over, one that is running, and an opening to come. Table 1 is free to plan on.
+const HOUR_MS = 60 * 60_000;
+const games = eventsRepo(db);
+const startMs = Date.now();
+const cup = async (name: string, atMs: number) => {
+  const event = await games.plan({ table: 9, kind: "tournament", name, startsAtMs: atMs, createdBy: "preview" }, atMs - HOUR_MS);
+  await games.markStarted(event.id, atMs);
+  return event.id;
+};
+const finished = await cup("Last week's cup", startMs - 7 * 24 * HOUR_MS);
+await games.writeResults(
+  finished,
+  [river, ace, muted].map((address, i) => ({ address, place: i + 1, reason: i === 0 ? ("won" as const) : ("out_of_chips" as const), chipsWei: i === 0 ? 30_000n * CHIP : 0n, atMs: startMs - 7 * 24 * HOUR_MS + HOUR_MS })),
+);
+await games.markFinished(finished, startMs - 7 * 24 * HOUR_MS + HOUR_MS);
+const running = await cup("Sunday cup", startMs - 20 * 60_000);
+await games.writeResults(running, [{ address: muted, place: 3, reason: "out_of_chips", chipsWei: 0n, atMs: startMs - 5 * 60_000 }]);
+await games.plan({ table: 2, kind: "open", name: "Friday night", startsAtMs: startMs + 26 * HOUR_MS, createdBy: "preview" }, startMs);
 const status: ServerStatus = {
   ready: {
     database: true,
@@ -82,6 +102,11 @@ const status: ServerStatus = {
       id: 2, name: "Table 2", smallBlind: stack(50_000n), bigBlind: stack(100_000n), maxSeats: 6, status: "running", handInPlay: false, pot: null,
       seats: [{ seat: 2, username: "nutflush", stack: stack(2_000_000n), bot: false }],
       stats: { handsSettled: 7, handsPerHour: null },
+    },
+    {
+      id: 9, name: "Table 9", smallBlind: stack(200n), bigBlind: stack(400n), maxSeats: 6, status: "running", handInPlay: false, pot: null,
+      seats: [{ seat: 0, username: "river_rat", stack: stack(14_000n), bot: false }, { seat: 2, username: "ace_hunter", stack: stack(16_000n), bot: false }],
+      stats: { handsSettled: 18, handsPerHour: null },
     },
   ],
 };

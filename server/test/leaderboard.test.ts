@@ -167,7 +167,7 @@ describe("GET /api/leaderboard: total and the caller's own rank", () => {
          values ('old', $1, now(), false, false, false, false, false, false, 0, 0, false, false, false, false, 5, 250)`,
         [TOP],
       );
-      expect(await migrate(old)).toEqual(["010_leaderboard_reset.sql", "011_table_chat.sql"]);
+      expect(await migrate(old)).toEqual(["010_leaderboard_reset.sql", "011_table_chat.sql", "012_table_events.sql", "013_tournament_entrants.sql"]);
       expect(await statsRepo(old, new Set()).playerSums(TOP, "all")).toMatchObject({ hands: 1, netWei: 5n });
       expect(await old.query("select people_net_wei, people_net_centi_bb, with_people from player_hand_facts")).toEqual([
         { people_net_wei: null, people_net_centi_bb: null, with_people: null },

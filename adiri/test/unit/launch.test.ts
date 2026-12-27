@@ -280,7 +280,7 @@ describe("the server's env file", () => {
     const out = join(dir, "server.env");
     const lines = writeServerEnv(target, out, config.funding.relayerLowWei, config.funding.faucetClaimWei);
     expect(parseEnvFile(readFileSync(out, "utf8"))).toEqual({
-      TELCOIN_NETWORK: "adiri", TABLE_IDS: "1", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), COMPLIANCE_REGISTRY_ADDRESS: addr(1),
+      TELCOIN_NETWORK: "adiri", TABLE_IDS: "1", TABLE_NUMBERS: "", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), COMPLIANCE_REGISTRY_ADDRESS: addr(1),
       RELAYER_PRIVATE_KEY: key, TABLE_RPC_URL: rpcUrlFor("real"), RELAYER_MIN_BALANCE_WEI: String(config.funding.relayerLowWei),
       FAUCET_PRIVATE_KEY: loadLaunchKey(target.keyDir, "faucet"), FAUCET_CLAIM_WEI: "1000000000000000000",
       HOUSE_BOTS: `1:${[1, 2, 3, 4, 5].map((n) => addressOf(loadLaunchKey(target.keyDir, `bot-${n}`))).join(",")}`,

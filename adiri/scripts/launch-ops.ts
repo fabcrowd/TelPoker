@@ -2,21 +2,22 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createReadClient } from "../src/client.js";
 import { parseFlags, TARGET_FLAGS, targetOf, telAmount } from "../src/launch/args.js";
-import { loadLaunchConfig } from "../src/launch/config.js";
+import { closedTables, loadLaunchConfig } from "../src/launch/config.js";
 import { fromCaller, LAUNCH_CONFIG_FILE } from "../src/launch/paths.js";
 import { loadRecord } from "../src/launch/record.js";
 import { forgeBuild } from "../src/table/anvil.js";
 
 // The operator commands of a deployed launch: launch-ops.ts <command> [flags]. Real chain unless --fork <folder> is given.
-const COMMANDS = ["status", "env", "add-tables", "fund-operator", "fund-relayer", "fund-faucet", "fund-gifts", "fund-bots", "sponsor", "pause", "unpause", "flag", "sweep", "drain", "clear-seats"] as const;
+const COMMANDS = ["status", "env", "add-tables", "fund-operator", "fund-relayer", "fund-faucet", "fund-gifts", "fund-bots", "sponsor", "pause", "unpause", "flag", "sweep", "recycle-rake", "drain", "clear-seats"] as const;
 type Command = (typeof COMMANDS)[number];
 const VALUE_FLAGS: Record<Command, readonly string[]> = {
   status: [], env: ["--out", "--bots-out", "--api-origin", "--web-origin", "--to-wallet"], sponsor: [],"add-tables": [], "fund-operator": ["--amount"], "fund-relayer": ["--amount"],
-  "fund-faucet": ["--amount"], "fund-gifts": ["--amount"], "fund-bots": ["--amount"], pause: [], unpause: [], flag: ["--address", "--flags"], sweep: [], drain: ["--return-to", "--keys"],
+  "fund-faucet": ["--amount"], "fund-gifts": ["--amount"], "fund-bots": ["--amount"], pause: [], unpause: [], flag: ["--address", "--flags"], sweep: [], "recycle-rake": [], drain: ["--return-to", "--keys"],
   "clear-seats": ["--record", "--max-wait-minutes"],
 };
 const BARE_FLAGS: Partial<Record<Command, readonly string[]>> = {
-  "add-tables": ["--dry-run"], sponsor: ["--dry-run"], sweep: ["--server-stopped"],
+  env: ["--replaced-checked"], "add-tables": ["--dry-run"], sponsor: ["--dry-run"], sweep: ["--server-stopped"],
+  "recycle-rake": ["--dry-run"],
   drain: ["--server-stopped", "--bots-stopped", "--admin-stopped", "--dry-run", "--help"],
   "clear-seats": ["--server-stopped", "--dry-run", "--help"],
 };
@@ -67,15 +68,18 @@ async function main(): Promise<number> {
       const { transportFor } = await import("../src/table/chain.js");
       const record = loadRecord(target);
       const status = await readStatus(createReadClient(target.mode, transportFor(target.mode)), record, undefined, helperWallets(target.keyDir, record));
-      for (const line of statusLines(record, status, config.funding.relayerLowWei)) print(line);
+      for (const line of statusLines(record, status, config.funding.relayerLowWei, closedTables(config))) print(line);
       return statusProblems(status).length === 0 ? 0 : 1;
     }
     case "env": {
-      const { writeEnvFiles } = await import("../src/launch/envFile.js");
+      const { writeEnvFilesChecked } = await import("../src/launch/envFile.js");
+      const { transportFor } = await import("../src/table/chain.js");
+      const client = createReadClient(target.mode, transportFor(target.mode));
       const file = (name: string): string | undefined => (flags.has(name) ? fromCaller(required(flags, name)) : undefined);
       const outputs = { out: file("--out"), botsOut: file("--bots-out"), apiOrigin: flags.get("--api-origin"), webOrigin: flags.get("--web-origin") };
       const toWallet = flags.has("--to-wallet") ? telAmount("--to-wallet", flags.get("--to-wallet")) : undefined;
-      for (const line of writeEnvFiles(target, outputs, config.funding.relayerLowWei, config.funding.faucetClaimWei, toWallet)) print(line);
+      const lines = await writeEnvFilesChecked(target, outputs, config.funding.relayerLowWei, config.funding.faucetClaimWei, toWallet, closedTables(config), flags.has("--replaced-checked"), client);
+      for (const line of lines) print(line);
       return 0;
     }
     case "add-tables": {
@@ -109,7 +113,10 @@ async function main(): Promise<number> {
       await ops.setFlags(target, required(flags, "--address"), ops.parseFlagNames(required(flags, "--flags")), print);
       return 0;
     case "sweep":
-      await ops.sweep(target, flags.has("--server-stopped"), print);
+      await ops.sweep(target, flags.has("--server-stopped"), print, closedTables(config));
+      return 0;
+    case "recycle-rake":
+      await ops.recycleRake(target, flags.has("--dry-run"), print);
       return 0;
   }
 }

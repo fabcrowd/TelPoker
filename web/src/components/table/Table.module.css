@@ -658,7 +658,9 @@
   .actionArea, .actionArea:not([data-seated]) { grid-column: 2; grid-row: 1 / -1; min-height: 0; overflow-y: auto; padding: 0 8px env(safe-area-inset-bottom); border-top: 0; border-left: 1px solid var(--line-strong); }
   .actionArea[data-my-turn="true"] { border-left: 2px solid var(--brass-400); }
   .actionArea:not([data-seated]) .actionMain { justify-content: center; }
-  .actionArea:not([data-seated]) .actionHint { flex: none; }
+  .actionArea:not([data-seated]) .actionHint { flex: none; max-width: 100%; }
+  /* A long line and the invite button do not both fit this column's width: the button goes under the line. */
+  .actionArea:not([data-seated]) .actionMain > div:has(> .actionHint) { flex-wrap: wrap; justify-content: center; }
   .actionMain { min-height: 0; padding: 2px 0; gap: 4px; }
   .actionHint:has(> .preRow) > .pickBar { flex-wrap: wrap; }
   /* The column is too narrow for the hand's name beside the pot odds: one line each, tight enough for a 375 px high screen. */

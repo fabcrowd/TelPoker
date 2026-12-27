@@ -65,6 +65,7 @@ services:
       TELCOIN_NETWORK: ${TELCOIN_NETWORK:?set it in infra/.env}
       # The table service is off while all five of these are empty. A partial set stops the server at start.
       TABLE_IDS: ${TABLE_IDS:-}
+      TABLE_NUMBERS: ${TABLE_NUMBERS:-}
       HAND_LEDGER_ADDRESS: ${HAND_LEDGER_ADDRESS:-}
       PLAYER_VAULT_ADDRESS: ${PLAYER_VAULT_ADDRESS:-}
       COMPLIANCE_REGISTRY_ADDRESS: ${COMPLIANCE_REGISTRY_ADDRESS:-}
@@ -208,6 +209,7 @@ services:
       TABLE_RPC_URL: ${TABLE_RPC_URL:-}
       DATABASE_URL: postgres://telcoinpoker:${POSTGRES_PASSWORD:?set it in infra/.env}@postgres:5432/telcoinpoker
       HOUSE_BOTS: ${HOUSE_BOTS:-}
+      TABLE_NUMBERS: ${TABLE_NUMBERS:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.ADMIN_PORT + '/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 30s

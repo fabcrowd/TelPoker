@@ -152,6 +152,7 @@ describe("GET /api/tables", () => {
         claims: [],
         held: [],
         pots: [],
+        event: null,
       },
     ]);
     expect(raw).not.toMatch(/0x/);

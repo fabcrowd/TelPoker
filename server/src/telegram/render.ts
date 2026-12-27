@@ -1,5 +1,5 @@
 // Turns the API's answers into message text. Every name from the API is escaped here.
-import { ADIRI_DISPLAY_UNIT, ADIRI_FAUCET_URL, formatUnitAmount, type TelcoinNetwork } from "@telcoinpoker/shared";
+import { ADIRI_DISPLAY_UNIT, ADIRI_FAUCET_URL, formatUnitAmount, START_GRACE_MS, tournamentStartStack, type EventView, type TelcoinNetwork } from "@telcoinpoker/shared";
 import type { ApiFaucet, ApiLeader, ApiPlayer, ApiReady, ApiRecap, ApiTable } from "./api";
 import { escapeHtml } from "./html";
 
@@ -81,7 +81,66 @@ export function weeklyText(leaders: ApiLeader[]): string {
   return `Top players of the last 7 days\n${lines.join("\n")}\nTest chips have no value.`;
 }
 
+// The posts of a scheduled table or tournament. All are sent as plain text, so a name needs no escaping and can carry no
+// markup. `table` is the table's name, cleaned by the caller.
+
+const EASTERN = "America/New_York";
+const clockEt = new Intl.DateTimeFormat("en-US", { timeZone: EASTERN, hour: "numeric", minute: "2-digit", hourCycle: "h12" });
+const dayEt = new Intl.DateTimeFormat("en-US", { timeZone: EASTERN, weekday: "long", month: "long", day: "numeric" });
+
+/** "8:00 PM ET (01:00 UTC)". Built from the parts: the formatter's own spaces differ between Node versions. */
+function startTime(atMs: number): string {
+  const part = Object.fromEntries(clockEt.formatToParts(atMs).map((p) => [p.type, p.value]));
+  return `${part.hour}:${part.minute} ${part.dayPeriod} ET (${new Date(atMs).toISOString().slice(11, 16)} UTC)`;
+}
+
 const post = (...lines: string[]): string => [...lines, "Test chips have no value."].join("\n");
+const sentence = (name: string): string => (/[.!?]$/.test(name) ? name : `${name}.`);
+const inTime = (minutes: number): string => (minutes === 60 ? "1 hour" : `${minutes} ${minutes === 1 ? "minute" : "minutes"}`);
+
+export function eventAheadText(table: string, event: EventView, minutes: number, listed: ApiTable | undefined): string {
+  const when = `${inTime(minutes)}, at ${startTime(event.startsAtMs)}. ${sentence(event.name)}`;
+  if (event.kind === "open") {
+    const blinds = listed ? ` Blinds ${chips(listed.smallBlind)} / ${chips(listed.bigBlind)}.` : "";
+    return post(`${table} opens in ${when}${blinds}`);
+  }
+  const stack = listed ? `everyone starts with ${chips(tournamentStartStack(listed.minBuyIn))} chips, ` : "";
+  const format = `${stack}blinds double every ${event.levelMinutes} minutes, last one standing keeps the chips on the table.`;
+  return post(`A tournament at ${table} starts in ${when} ${format.charAt(0).toUpperCase()}${format.slice(1)}`);
+}
+
+export const tableSoonText = (table: string, minutes: number): string => post(`${table} opens in ${inTime(minutes)}.`);
+
+export const tableOpenText = (table: string, event: EventView): string => post(`${table} is open. ${sentence(event.name)} Take a seat.`);
+
+export function seatsOpenText(table: string, minutes: number, listed: ApiTable | undefined): string {
+  const seats = listed ? `, ${listed.maxSeats} in all` : "";
+  return post(`${table}: the tournament starts in ${inTime(minutes)}. Seats are open now${seats}.`);
+}
+
+/** `players`: 0 when the table could not be found, and then no number is given. */
+export function tournamentStartedText(table: string, event: EventView, players: number): string {
+  const count = players > 0 ? ` with ${players} ${players === 1 ? "player" : "players"}` : "";
+  return post(`${table}: the tournament has started${count}. ${sentence(event.name)}`);
+}
+
+export function tournamentOverText(table: string, event: EventView): string {
+  const places = event.results.map((r) => `${r.place === 1 ? "Winner:" : `${r.place}.`} ${r.username || "a player without a name"}`);
+  return post(`${table}: the tournament is over. ${sentence(event.name)}`, ...places);
+}
+
+export function eventMovedText(table: string, event: EventView): string {
+  const when = `${dayEt.format(event.startsAtMs)}, at ${startTime(event.startsAtMs)}. ${sentence(event.name)}`;
+  if (event.kind === "open") return post(`${table} has a new time. It opens ${when}`);
+  return post(`The tournament at ${table} has a new time. It starts ${when}`);
+}
+
+export function eventOffText(table: string, event: EventView): string {
+  if (event.kind === "open") return post(`${table} will not open at ${startTime(event.startsAtMs)}. ${event.name} is called off.`);
+  // Called off once the grace time was over, and never started: too few players. Before that it was the operator.
+  const few = event.startedAtMs === null && (event.calledOffAtMs ?? Infinity) >= event.startsAtMs + START_GRACE_MS;
+  return post(`${table}: the tournament is called off${few ? ", because too few players came" : ""}. ${sentence(event.name)}`);
+}
 
 export interface LiveFacts {
   name: string;

@@ -1,5 +1,6 @@
 import {
   MIN_HANDS_FOR_WINRATE,
+  TOURNAMENT_TABLES,
   type CountryCode,
   type LeaderboardMetric,
   type PlayerStats,
@@ -7,7 +8,7 @@ import {
   type StatsPeriod,
 } from "@telcoinpoker/shared";
 import type { Db } from "../db/types";
-import { tableNumber } from "./hands";
+import { shownTableNumber } from "./hands";
 import { extractFacts } from "../stats/facts";
 import { peopleNets } from "../stats/people";
 import { emptySums, toPlayerStats } from "../stats/ratios";
@@ -113,6 +114,10 @@ const ORDER_SQL: Record<LeaderboardMetric, string> = {
   hands: "count(*) desc",
 };
 
+/** Matches the table id (`scope:number`) of a hand played at a tournament table (PLAN 3.18). */
+const TOURNAMENT_HAND = `:(${TOURNAMENT_TABLES.join("|")})$`;
+const isTournamentHand = (tableId: string): boolean => new RegExp(TOURNAMENT_HAND).test(tableId);
+
 /** Every table's house bots together: a profile and a leaderboard row belong to no one table. */
 export const allHouseBots = (byTable: ReadonlyMap<number, ReadonlySet<string>> | undefined): ReadonlySet<string> =>
   new Set([...(byTable?.values() ?? [])].flatMap((bots) => [...bots]));
@@ -122,14 +127,15 @@ export const allHouseBots = (byTable: ReadonlyMap<number, ReadonlySet<string>> |
  * every repo that stores hands needs them: pass an empty set only when there are none. Leaderboard addresses never leave
  * this file.
  */
-export function statsRepo(db: Db, houseBots: ReadonlySet<string>) {
+export function statsRepo(db: Db, houseBots: ReadonlySet<string>, tableNumbers: ReadonlyMap<number, number> = new Map()) {
   return {
     /** Validates, then stores the hand and its per-player facts in one transaction. Returns false when hand_id was already stored. */
     async ingestHand(hand: HandRecord & HandReveal, source: HandSource): Promise<boolean> {
       assertHandRecord(hand);
       const facts = extractFacts(hand);
       const holeCards = new Map(hand.seats.map((s) => [s.player.toLowerCase(), hand.holes?.get(s.seat)?.join(",") ?? null]));
-      const nets = peopleNets(hand, houseBots);
+      // A tournament's chips are no standing: its hands store no people figures, so no leaderboard counts them.
+      const nets = isTournamentHand(hand.tableId) ? [] : peopleNets(hand, houseBots);
       const people = new Map(hand.seats.map((s, i) => [s.player.toLowerCase(), nets[i] ?? null]));
       // The uncalled bet is not in `committedWei` (table/handRecorder.ts), so this is the settled pot.
       const potWei = hand.results.reduce((sum, r) => sum + r.committedWei, 0n);
@@ -168,11 +174,19 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string>) {
     },
 
     async playerSums(address: string, period: StatsPeriod): Promise<StatSums> {
-      const rows = await db.query<RawSums>(
-        `select ${SUMS_SQL} from player_hand_facts f where f.address = $1 ${PERIOD_SQL[period]}`,
-        [address.toLowerCase()],
+      // BB/100 is over cash hands only; everything else counts every hand.
+      const rows = await db.query<RawSums & { cash_hands: number; cash_centi_bb: string }>(
+        `select ${SUMS_SQL},
+           (count(*) filter (where h.table_id !~ $2))::int as cash_hands,
+           coalesce(sum(f.net_centi_bb) filter (where h.table_id !~ $2), 0)::text as cash_centi_bb
+         from player_hand_facts f join hands h on h.hand_id = f.hand_id
+         where f.address = $1 ${PERIOD_SQL[period]}`,
+        [address.toLowerCase(), TOURNAMENT_HAND],
       );
-      return rows[0] ? toSums(rows[0]) : emptySums();
+      const row = rows[0];
+      if (!row) return emptySums();
+      const sums = { ...toSums(row), netCentiBb: BigInt(row.cash_centi_bb) };
+      return row.cash_hands === row.hands ? sums : { ...sums, bbHands: row.cash_hands };
     },
 
     async playerStats(address: string, period: StatsPeriod): Promise<PlayerStats> {
@@ -283,7 +297,7 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string>) {
         [[...houseBots]],
       );
       const { hands, players, table_id, pot_wei, big_blind_wei } = rows[0]!;
-      const table = table_id === null ? null : tableNumber(table_id);
+      const table = table_id === null ? null : shownTableNumber(table_id, tableNumbers);
       const largestPot = table === null || pot_wei === null || big_blind_wei === null ? null : { tableNumber: table, potWei: pot_wei, bigBlindWei: big_blind_wei };
       return { hands, players, largestPot };
     },

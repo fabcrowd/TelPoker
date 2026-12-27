@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { LobbyTableView } from "@telcoinpoker/shared";
 import type { Address } from "viem";
+import { loadTables } from "../../lib/lobby/load";
+import { tableNumber } from "../../lib/tableNumbers";
 import { exactLabel, balanceText, shortAddress } from "../../lib/table/amounts";
 import { forceExitCall, requestLeaveDirectCall, turnTimeoutCall, voidHandCall, type CallData, type ChainContext } from "../../lib/table/chain";
-import { earlierSeatsAt, keepUnread, ledgerContext, type EarlierSeat } from "../../lib/table/earlierSeats";
+import { earlierSeatsAt, keepUnread, ledgerContext, replacedSeatAt, type EarlierSeat } from "../../lib/table/earlierSeats";
 import { chainNowSec, exitStatus, turnTimeoutStatus } from "../../lib/table/exits";
 import { forceExitRefusal } from "../../lib/table/forceExit";
 import { requestBusy } from "../../lib/table/renewKey";
@@ -61,7 +64,7 @@ interface RowProps {
   refresh: () => Promise<void>;
 }
 
-function SeatRow({ seat, i, owner, reader, txs, press, setPress, release, refresh }: RowProps) {
+function SeatRow({ seat, number, replaced, i, owner, reader, txs, press, setPress, release, refresh }: RowProps & { number: number; replaced: boolean }) {
   const at = useMemo(() => ledgerContext(reader, seat.ledger, owner), [reader, seat.ledger, owner]);
   const { readNow, lastHandId: _lastHandId, ...facts } = useExitFacts(at, seat.table, true);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -69,9 +72,11 @@ function SeatRow({ seat, i, owner, reader, txs, press, setPress, release, refres
   const leaving = facts.leaving ?? seat.leaving;
   // Names the seat in a transaction's label. The label is all that ties a record to its row once the row's own press is gone: after a
   // reload, or after the panel remounted for another account and back. The list is the account's own.
-  const which = `: table ${seat.table}, vault ${shortAddress(seat.vault)}`;
+  const which = `: table ${number}, vault ${shortAddress(seat.vault)}`;
+  // A record sent before the table list was read names the id.
+  const byId = `: table ${seat.table}, vault ${shortAddress(seat.vault)}`;
   // This seat's transaction waiting for a block. One canceled or replaced in the wallet (`unwatched`) gets no receipt and does not count.
-  const waiting = txs.txs.find((t) => t.status === "sent" && t.hash !== null && !t.unwatched && t.label.endsWith(which));
+  const waiting = txs.txs.find((t) => t.status === "sent" && t.hash !== null && !t.unwatched && (t.label.endsWith(which) || t.label.endsWith(byId)));
   const onChain = waiting !== undefined;
   // The withdrawal's rule: locked while it waits for a block or is being read back, and for a while on a wallet prompt that never answers.
   const isPending = (p: Press | undefined): boolean =>
@@ -127,14 +132,14 @@ function SeatRow({ seat, i, owner, reader, txs, press, setPress, release, refres
   };
   return (
     <div data-testid={`earlier-seat-row-${i}`}>
-      <dt className="t-micro">Seat at table {seat.table} of an earlier deployment</dt>
+      <dt className="t-micro">{replaced ? `Your seat at the old table ${number}` : `Seat at table ${number} of an earlier deployment`}</dt>
       <dd>
         <strong className="t-num" data-testid={`earlier-seat-stack-${i}`} title={exactLabel(seat.stack)}>
           {balanceText(seat.stack)}
         </strong>{" "}
         {unitName()}
       </dd>
-      <dd className="t-small c-3">Leaving moves this stack to your balance in that earlier vault, where Withdraw sends it to your wallet.</dd>
+      <dd className="t-small c-3">{replaced ? "Leaving moves this stack to your lobby balance; once signed in, you can withdraw it in the cashier." : "Leaving moves this stack to your balance in that earlier vault, where Withdraw sends it to your wallet."}</dd>
       {seat.stale ? (
         <dd className="t-small c-amber" data-testid={`earlier-seat-stale-${i}`}>
           Not updated: the last read failed.
@@ -174,11 +179,26 @@ export interface EarlierSeatsProps {
   refreshMs: number;
   /** Reads the vault balances again, after a transaction that may have moved a stack into one. */
   onChanged: () => Promise<void>;
+  /** Looks at this one table of a ledger still in use, in place of the vaults' tables: it has been replaced. `vaults` then names its vault. */
+  replaced?: { ledger: Address; table: number };
+}
+
+const REPLACED_REFRESH_MS = 10_000;
+
+/** On a replacement's page: the owner's seat still at the table it replaced, in the same ledger, with the same ways out. */
+export function ReplacedSeat({ vault, ledger, table, ...rest }: Pick<EarlierSeatsProps, "owner" | "reader" | "txs" | "onChanged"> & { vault: Address; ledger: Address; table: number }) {
+  const vaults = useMemo(() => [vault], [vault]);
+  const replaced = useMemo(() => ({ ledger, table }), [ledger, table]);
+  return <EarlierSeats key={`${rest.owner}:${table}`} {...rest} vaults={vaults} replaced={replaced} refreshMs={REPLACED_REFRESH_MS} />;
 }
 
 /** The owner's seats at tables of earlier deployments, each with its way out. Draws nothing while the chain shows none. */
-export function EarlierSeats({ owner, reader, vaults, txs, refreshMs, onChanged }: EarlierSeatsProps) {
+export function EarlierSeats({ owner, reader, vaults, txs, refreshMs, onChanged, replaced }: EarlierSeatsProps) {
   const [seats, setSeats] = useState<EarlierSeat[]>([]);
+  // For a replaced table: the last read failed, which says nothing about a seat.
+  const [unread, setUnread] = useState(false);
+  const oldTable = replaced?.table;
+  const oldLedger = replaced?.ledger;
   // Kept here, not in a row: a row that goes for one failed reading must not forget that its transaction is pending.
   const [presses, setPresses] = useState<Record<string, Press>>({});
   // Readings can overlap: one that started before the newest one kept is dropped, so a seat that was left never comes back.
@@ -186,12 +206,13 @@ export function EarlierSeats({ owner, reader, vaults, txs, refreshMs, onChanged 
   const settled = txs.txs.map((t) => t.status).join(",");
   const read = useCallback(async (): Promise<void> => {
     const mine = ++order.current.started;
-    const scans = await Promise.all(vaults.map((vault) => earlierSeatsAt(reader, vault, owner)));
+    const scans = await Promise.all(vaults.map((vault) => (oldTable === undefined || oldLedger === undefined ? earlierSeatsAt(reader, vault, owner) : replacedSeatAt(reader, vault, oldLedger, oldTable, owner))));
     if (mine < order.current.kept) return;
     order.current.kept = mine;
+    setUnread(oldTable !== undefined && scans.some((scan) => scan.unread === "all" || scan.unread.length > 0));
     // Only a successful read removes a row: whatever could not be read keeps what was last known.
     setSeats((known) => scans.flatMap((scan) => keepUnread(scan, known)));
-  }, [vaults, reader, owner]);
+  }, [vaults, reader, owner, oldTable, oldLedger]);
   useEffect(() => {
     void read();
     const timer = setInterval(() => void read(), refreshMs);
@@ -209,12 +230,35 @@ export function EarlierSeats({ owner, reader, vaults, txs, refreshMs, onChanged 
       return rest;
     });
 
-  if (seats.length === 0) return null;
+  // The numbers people know the tables by, asked for once there is a seat to name. Without the list a table goes by its id.
+  const [listed, setListed] = useState<readonly LobbyTableView[]>([]);
+  const found = seats.length > 0;
+  useEffect(() => {
+    if (!found) return;
+    let gone = false;
+    void loadTables().then(
+      (tables) => {
+        if (!gone) setListed(tables);
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+  }, [found]);
+
+  if (seats.length === 0) {
+    return unread ? (
+      <p className="t-small c-amber" role="status" data-testid="replaced-unread">
+        The page could not check whether you still have a seat at the old table {tableNumber(oldTable!, listed)}. It tries again by itself.
+      </p>
+    ) : null;
+  }
   return (
     <div className={styles.balances} data-testid="earlier-seats">
       {seats.map((seat, i) => {
         const key = `${seat.vault}:${seat.table}`;
-        return <SeatRow key={key} seat={seat} i={i} owner={owner} reader={reader} txs={txs} press={presses[key]} setPress={(press) => setPress(key, press)} release={(since) => release(key, since)} refresh={refresh} />;
+        return <SeatRow key={key} seat={seat} number={tableNumber(seat.table, listed)} replaced={oldTable !== undefined} i={i} owner={owner} reader={reader} txs={txs} press={presses[key]} setPress={(press) => setPress(key, press)} release={(since) => release(key, since)} refresh={refresh} />;
       })}
     </div>
   );

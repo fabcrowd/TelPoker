@@ -23,9 +23,9 @@ beforeEach(async () => {
 });
 afterEach(() => db.close());
 
-async function open(query = ""): Promise<{ status: number; body: string }> {
+async function open(query = "", tableNumbers?: ReadonlyMap<number, number>): Promise<{ status: number; body: string }> {
   const app = buildAdminApp({
-    db, password: PASSWORD, serverUrl: "http://127.0.0.1:1", houseBots: new Set(), modules: [chainPage], now: () => NOW,
+    db, tableNumbers, password: PASSWORD, serverUrl: "http://127.0.0.1:1", houseBots: new Set(), modules: [chainPage], now: () => NOW,
     serverStatus: async () => ({ ready: null, tables: null, claimWei: null }),
   });
   const res = await app.inject({ url: `/admin/chain${query}`, headers: { authorization } });
@@ -281,5 +281,8 @@ describe("the preview's made-up chain", () => {
     const page = await open();
     expect(page.status).toBe(200);
     expect(rowsAfter(page.body, "By table").map((r) => r[0])).toEqual(["1", "2"]);
+    // Table 1 replaced by table 2 (TABLE_NUMBERS 2:1).
+    const replaced = await open("", new Map([[2, 1]]));
+    expect(rowsAfter(replaced.body, "By table").map((r) => r[0])).toEqual(["Table 1 (id 1, replaced)", "Table 1 (id 2)"]);
   });
 });

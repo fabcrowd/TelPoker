@@ -35,6 +35,24 @@ const tables = (): TableRoutesDeps =>
     info: { publicWsUrl: null },
   }) as unknown as TableRoutesDeps;
 
+describe("the room of a table shown under another number", () => {
+  it("is keyed by the table's id: the number is for people only", async () => {
+    const db = await freshDb();
+    await playersRepo(db).createProfile(ALICE, "Alice", "US");
+    left = false;
+    const config = loadConfig({ DATABASE_URL: "pglite:memory", WEB_ORIGIN: TEST_ORIGIN, TELCOIN_NETWORK: "mainnet" });
+    const routes = tables();
+    (routes.loops as Map<number, unknown>).set(3,{ table: 3, state: () => ({ ...state(3), number: 19 }) } as never);
+    const app = await buildApp({ config, db, tables: routes });
+    const headers = { origin: TEST_ORIGIN, cookie: `tp_session=${await authRepo(db).createSession(ALICE)}` };
+    const post = (table: number) => app.inject({ method: "POST", url: "/api/chat", payload: { text: "hello", table }, headers });
+    expect((await post(3)).json()).toMatchObject({ data: { table: 3 } });
+    expect((await post(19)).statusCode).not.toBe(200);
+    await app.close();
+    await db.close();
+  });
+});
+
 describe("table chat", () => {
   let db: Db;
   let app: FastifyInstance;

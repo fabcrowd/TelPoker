@@ -10,7 +10,9 @@ import { GAS } from "../../config.js";
 import { waitUntil } from "../player.js";
 import { PHONE_CONTEXT } from "../phone.js";
 import { openPage, type Ctx } from "./context.js";
-import { CLAIM_BUTTON, claimOutcome, claimProblems, DIRECT_BUTTON, directClaimProblems, exactShown, lineupProblems, lobbyRowProblems, ROW_TAGS, shown, walletAddProblems } from "./expect.js";
+import { loadLaunchConfig } from "../../../launch/config.js";
+import { LAUNCH_CONFIG_FILE } from "../../../launch/paths.js";
+import { cashTables, CLAIM_BUTTON, claimOutcome, claimProblems, DIRECT_BUTTON, directClaimProblems, exactShown, lineupProblems, LOBBY_ROWS, lobbyRowProblems, ROW_TAGS, shown, walletAddProblems } from "./expect.js";
 
 const STEP_MS = 90_000;
 const METAMASK_DOWNLOAD = "https://metamask.io/download/";
@@ -341,8 +343,8 @@ export async function listTables(ctx: Ctx): Promise<void> {
   const { page } = ctx.newcomer;
   // A running site may still be on an older lineup and lobby, so the lineup and the tags are checked against our own fork only.
   const ownSite = ctx.mode === "fork";
-  if (ownSite) must(lineupProblems(ctx.tables), "the tables of the launch config");
-  const rows = page.locator('[data-testid^="lobby-row-"]');
+  if (ownSite) must(lineupProblems(ctx.tables, cashTables(loadLaunchConfig(LAUNCH_CONFIG_FILE))), "the tables of the launch config");
+  const rows = page.locator(LOBBY_ROWS);
   await waitUntil(`the lobby to list ${ctx.tables.length} tables`, STEP_MS, async () => ((await rows.count()) === ctx.tables.length ? true : undefined));
   for (const table of ctx.tables) {
     const row = page.getByTestId(`lobby-row-${table.id}`);

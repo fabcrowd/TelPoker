@@ -65,11 +65,13 @@ function heldSeats({ seats, holds = [], pending, bots }: PublicTableState): NonN
   return held;
 }
 
-function tableView(state: PublicTableState, settled: SettledHands): LobbyTableView {
+/** `staff` holds the seats of the operator's own accounts: the one thing here that no spectator's state says. */
+function tableView(state: PublicTableState, settled: SettledHands, staff: ReadonlySet<number>): LobbyTableView {
   const { rules, hand } = state;
   return {
     id: state.table,
-    name: `Table ${state.table}`,
+    ...(state.number === undefined ? {} : { number: state.number }),
+    name: `Table ${state.number ?? state.table}`,
     game: GAME,
     smallBlind: rules.smallBlind,
     bigBlind: rules.bigBlind,
@@ -79,7 +81,7 @@ function tableView(state: PublicTableState, settled: SettledHands): LobbyTableVi
     maxSeats: rules.maxSeats,
     houseBots: state.houseBots,
     botsMax: state.bots?.max,
-    seats: state.seats.map(({ seat, username, country, portrait, stack, bot }) => ({ seat, username, country, portrait, stack, bot })),
+    seats: state.seats.map(({ seat, username, country, portrait, stack, bot }) => ({ seat, username, country, portrait, stack, bot, ...(staff.has(seat) ? { staff: true as const } : {}) })),
     status: state.status,
     handInPlay: hand !== null,
     pot: hand?.pot ?? null,
@@ -87,6 +89,7 @@ function tableView(state: PublicTableState, settled: SettledHands): LobbyTableVi
     claims: (state.claims ?? []).map((c) => c.seat),
     held: heldSeats(state),
     pots: settled.pots(),
+    event: state.event ?? null,
   };
 }
 
@@ -109,6 +112,8 @@ export function registerLobbyRoute(app: FastifyInstance, { hub, loops }: { hub: 
 
   app.get("/api/tables", async (): Promise<ApiResponse<LobbyTableView[]>> => ({
     success: true,
-    data: [...loops].map(([table, loop]) => tableView(loop.state(), settled.get(table) ?? new SettledHands())),
+    data: [...loops]
+      .map(([table, loop]) => tableView(loop.state(), settled.get(table) ?? new SettledHands(), loop.staffSeats()))
+      .sort((a, b) => (a.number ?? a.id) - (b.number ?? b.id)),
   }));
 }

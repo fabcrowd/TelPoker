@@ -2,6 +2,7 @@
 // tables (alerts.ts). One update stands at a time: a new one replaces it, and it is deleted when its game ends. Only facts of
 // the public list are said, and no player is named. What was seen and sent is kept in memory, so a restart waits anew; a
 // normal stop takes the standing update with it.
+import { takesNewPlayers } from "@telcoinpoker/shared";
 import { InlineKeyboard, type Api } from "grammy";
 import type { Logger } from "../bot/log";
 import { ALERT_POLL_GAP_MS, cleanName, seating, undeletable } from "./alerts";
@@ -21,6 +22,8 @@ const GAME_OVER_MS = 2 * MINUTE_MS;
 const UPDATE_GAP_MS = 45 * MINUTE_MS;
 /** Kept away from any other post about games. */
 const AFTER_POST_MS = 15 * MINUTE_MS;
+/** No update this long before a scheduled game. */
+const BEFORE_GAME_MS = HOUR_MS;
 /** Telegram lets a bot delete its own message for this long. */
 const DELETE_LIMIT_MS = 48 * HOUR_MS;
 /** Longer than a few reads without the tables: what was watched has a hole in it. */
@@ -107,11 +110,14 @@ export function createLiveUpdates({ api, groupId, webOrigin, clock, log, record 
     return known;
   };
 
-  /** Open, and a seat that can be taken. */
-  const joinable = (table: ApiTable): boolean => {
+  /** Open, a seat that can be taken, and no event that shuts new players out. */
+  const joinable = (table: ApiTable, now: number): boolean => {
     const { open, free, botSeats } = seating(table);
-    return open && free + botSeats > 0;
+    return open && free + botSeats > 0 && (!table.event || takesNewPlayers(table.event, now));
   };
+
+  const gameAhead = (tables: ApiTable[], now: number): boolean =>
+    tables.some(({ event }) => event != null && event.calledOffAtMs === null && event.startsAtMs > now && event.startsAtMs - now <= BEFORE_GAME_MS);
 
   const update = async (tables: ApiTable[]): Promise<void> => {
     const now = clock.now();
@@ -124,14 +130,14 @@ export function createLiveUpdates({ api, groupId, webOrigin, clock, log, record 
     for (const id of seen.keys()) if (!tables.some((t) => t.id === id)) seen.delete(id);
 
     const about = tables.find((t) => t.id === shown?.table);
-    if (shown !== undefined && (about === undefined || seen.get(about.id)?.since === undefined || !joinable(about))) retire();
+    if (shown !== undefined && (about === undefined || seen.get(about.id)?.since === undefined || !joinable(about, now))) retire();
     await discard();
 
-    if (stopped || now < nextAt || !cap.allows() || record.gameWithin(AFTER_POST_MS)) return;
+    if (stopped || now < nextAt || !cap.allows() || record.gameWithin(AFTER_POST_MS) || gameAhead(tables, now)) return;
     const busy = tables
       .filter((table) => {
         const since = seen.get(table.id)?.since;
-        return since !== undefined && now - since >= SETTLED_MS && seating(table).players >= 2 && joinable(table);
+        return since !== undefined && now - since >= SETTLED_MS && seating(table).players >= 2 && joinable(table, now);
       })
       .sort((a, b) => seating(b).players - seating(a).players || a.id - b.id);
     const [table, other] = busy;

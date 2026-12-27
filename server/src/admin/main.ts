@@ -61,6 +61,7 @@ const app = buildAdminApp({
   adminPass: openPass(),
   serverUrl: env.serverUrl,
   houseBots: env.houseBots,
+  tableNumbers: env.tableNumbers,
   balances: env.chain === null || chain === null ? undefined : createBalanceReader(chain, env.chain.rpcUrl, env.chain.vault),
   gifting: openGifts(),
   actions: env.actions === null || writer === null ? undefined : { log: new AdminActions(writer), webOrigin: env.actions.webOrigin },

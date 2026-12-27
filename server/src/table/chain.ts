@@ -88,6 +88,11 @@ export function revertReason(error: unknown): string | null {
   }
 }
 
+/** The most blocks one log read spans. */
+const LOG_BLOCKS = 2_000n;
+/** How far a block's time may lag the server's clock when looking back for a hand. */
+const CLOCK_ROOM_MS = 10 * 60_000;
+
 export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
   const { publicClient, relayer, relayerAddress, handLedger, playerVault, chainId } = deps;
   const openedAt = new Map<bigint, bigint>();
@@ -329,6 +334,67 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
         .map((l) => toActed(l.args as Parameters<typeof toActed>[0]))
         .filter((e) => e.seq >= fromSeq)
         .sort((a, b) => a.seq - b.seq);
+    },
+
+    // No single read gives the stacks a hand left: the contract keeps only the seats as they are now. They are what the
+    // hand opened with, less its fee, blinds and bets, plus its payouts, each from the event that says it.
+    async settledSince(table: number, after: bigint, sinceMs: number) {
+      // Backwards in pieces, since a node caps the blocks of one log read.
+      const head = await publicClient.getBlockNumber({ cacheTime: 0 });
+      const opened = [];
+      for (let to = head; ; to -= LOG_BLOCKS) {
+        const from = to >= LOG_BLOCKS ? to - LOG_BLOCKS + 1n : 0n;
+        const logs = await publicClient.getContractEvents({ address: handLedger, abi: handLedgerAbi, eventName: "HandOpened", args: { table }, fromBlock: from, toBlock: to });
+        opened.push(...logs.filter((l) => (l.args.handId as bigint) > after));
+        if (from === 0n || logs.some((l) => (l.args.handId as bigint) <= after)) break;
+        const oldest = await publicClient.getBlock({ blockNumber: from });
+        if (Number(oldest.timestamp) * 1000 < sinceMs - CLOCK_ROOM_MS) break;
+      }
+      opened.sort((a, b) => ((a.args.handId as bigint) < (b.args.handId as bigint) ? -1 : 1));
+      const settled = [];
+      for (const log of opened) {
+        const { handId, owners, seats, stacks } = log.args as { handId: bigint; owners: readonly Address[]; seats: readonly number[]; stacks: readonly bigint[] };
+        // Forward in pieces until the hand's end: a long hand runs past one of them.
+        const done = [];
+        const voided = [];
+        const fees = [];
+        const blinds: { args: { seat?: number; amount?: bigint } }[] = [];
+        const acted: { args: { seat?: number; moved?: bigint } }[] = [];
+        for (let from = log.blockNumber; from <= head && done.length === 0 && voided.length === 0; from += LOG_BLOCKS) {
+          const last = from + LOG_BLOCKS - 1n;
+          const range = { address: handLedger, abi: handLedgerAbi, args: { handId }, fromBlock: from, toBlock: last < head ? last : head };
+          const piece = await Promise.all([
+            publicClient.getContractEvents({ ...range, eventName: "HandSettled" }),
+            publicClient.getContractEvents({ ...range, eventName: "HandVoided" }),
+            publicClient.getContractEvents({ ...range, eventName: "HandFeeCharged" }),
+            publicClient.getContractEvents({ ...range, eventName: "BlindPosted" }),
+            publicClient.getContractEvents({ ...range, eventName: "Acted" }),
+          ]);
+          done.push(...piece[0]);
+          voided.push(...piece[1]);
+          fees.push(...piece[2]);
+          blinds.push(...piece[3]);
+          acted.push(...piece[4]);
+        }
+        if (voided.length > 0) continue;
+        const payouts = done[0]?.args.payouts;
+        if (payouts === undefined) {
+          // A node that lags looks like this too, so it is never taken for a voided hand.
+          if (((await read("openHandOf", [table])) as bigint) === handId) continue;
+          throw new Error(`hand ${handId} has neither a settlement nor a void on the chain yet`);
+        }
+        const fee = fees[0]?.args.feePerSeat ?? 0n;
+        const put = (seat: number): bigint =>
+          blinds.reduce((sum, b) => (b.args.seat === seat ? sum + (b.args.amount as bigint) : sum), 0n) +
+          acted.reduce((sum, a) => (a.args.seat === seat ? sum + (a.args.moved as bigint) : sum), 0n);
+        const rows = owners.map((owner, i) => ({
+          owner,
+          stack: stacks[i] as bigint,
+          stackAfter: (stacks[i] as bigint) - fee - put(seats[i] as number) + (payouts[i] as bigint),
+        }));
+        settled.push({ handId, rows });
+      }
+      return settled;
     },
 
     // A player's request waits for this one, so it does not get the table loop's long retries.

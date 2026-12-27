@@ -61,7 +61,7 @@ describe("deployment", () => {
   it("keeps the key file out of git and names every setting in the example, without a value for a secret", () => {
     expect(read("../../../.gitignore").split("\n")).toContain(".env.*");
     const example = read("../../../infra/telegram.env.example");
-    for (const key of ["TELEGRAM_BOT_TOKEN", "TELEGRAM_API_ORIGIN", "TELEGRAM_WEB_ORIGIN", "TELEGRAM_GROUP_ID", "TELEGRAM_ADMIN_CHAT_ID", "TELEGRAM_ALLOWED_HOSTS", "TELEGRAM_LIVE_UPDATES","TELEGRAM_CAS_KEY", "TELEGRAM_CAS_ALLOWED", "TELCOIN_NETWORK"]) {
+    for (const key of ["TELEGRAM_BOT_TOKEN", "TELEGRAM_API_ORIGIN", "TELEGRAM_WEB_ORIGIN", "TELEGRAM_GROUP_ID", "TELEGRAM_ADMIN_CHAT_ID", "TELEGRAM_ALLOWED_HOSTS", "TELEGRAM_EVENTS", "TELEGRAM_LIVE_UPDATES","TELEGRAM_CAS_KEY", "TELEGRAM_CAS_ALLOWED", "TELCOIN_NETWORK"]) {
       expect(example).toMatch(new RegExp(`^${key}=`, "m"));
     }
     expect(example).toMatch(/^TELEGRAM_BOT_TOKEN=$/m);

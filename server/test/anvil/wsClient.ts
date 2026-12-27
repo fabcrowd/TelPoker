@@ -33,6 +33,10 @@ export class WsClient {
   rewriteSeedSignature: ((signature: Hex) => Hex) | null = null;
   readonly #answered = new Set<string>();
   #socket: WebSocket | null = null;
+  /** The table this player watches and plays at. */
+  table = TABLE;
+  /** How this player picks a move. */
+  move: (legal: LegalView) => { action: 0 | 1 | 2 | 3; amount: bigint } = randomMove;
 
   constructor(
     readonly name: string,
@@ -74,7 +78,7 @@ export class WsClient {
         return;
       case "authed":
         this.authed = true;
-        this.#send({ type: "watch", table: TABLE });
+        this.#send({ type: "watch", table: this.table });
         return;
       case "hole":
         this.holes += 1;
@@ -84,8 +88,8 @@ export class WsClient {
         return;
       case "seedRequest": {
         const playerSeed = bytesToHex(randomBytes(32));
-        const signature = await this.session.signTypedData(seedTypedData(domain, { table: TABLE, handId: BigInt(msg.handId), seat: msg.seat, playerSeed }));
-        const seed = { type: "seed", table: TABLE, handId: msg.handId, seat: msg.seat, playerSeed };
+        const signature = await this.session.signTypedData(seedTypedData(domain, { table: this.table, handId: BigInt(msg.handId), seat: msg.seat, playerSeed }));
+        const seed = { type: "seed", table: this.table, handId: msg.handId, seat: msg.seat, playerSeed };
         if (this.rewriteSeedSignature !== null) this.#send({ ...seed, signature: this.rewriteSeedSignature(signature) });
         this.#send({ ...seed, signature });
         return;
@@ -104,13 +108,13 @@ export class WsClient {
     const id = `${state.hand?.handId}:${turn.seq}`;
     if (this.#answered.has(id)) return;
     this.#answered.add(id);
-    const { action, amount } = randomMove(turn.legal);
+    const { action, amount } = this.move(turn.legal);
     const deadline = Math.floor(Date.now() / 1000) + DEADLINE_SECONDS;
     const handId = state.hand?.handId ?? "0";
     const signature = await this.session.signTypedData(
-      actionTypedData(pokerDomain(this.chainId, this.ledger), { table: TABLE, handId: BigInt(handId), seq: turn.seq, action, amount, deadline: BigInt(deadline) }),
+      actionTypedData(pokerDomain(this.chainId, this.ledger), { table: this.table, handId: BigInt(handId), seq: turn.seq, action, amount, deadline: BigInt(deadline) }),
     );
-    this.#send({ type: "action", table: TABLE, handId, seq: turn.seq, action, amount: amount.toString(), deadline, signature });
+    this.#send({ type: "action", table: this.table, handId, seq: turn.seq, action, amount: amount.toString(), deadline, signature });
   }
 
   async buyIn(seat: number, amount: bigint): Promise<void> {
@@ -121,12 +125,12 @@ export class WsClient {
       relayedCallTypedData(pokerDomain(this.chainId, this.ledger), {
         player: this.owner.address,
         call: buyInSelector as Hex,
-        args: encodeBuyInArgs(TABLE, seat, amount),
+        args: encodeBuyInArgs(this.table, seat, amount),
         nonce,
         deadline: BigInt(deadline),
       }),
     );
-    this.#send({ type: "buyIn", table: TABLE, seat, amount: amount.toString(), nonce: nonce.toString(), deadline, signature });
+    this.#send({ type: "buyIn", table: this.table, seat, amount: amount.toString(), nonce: nonce.toString(), deadline, signature });
   }
 
   async leave(): Promise<void> {
@@ -136,12 +140,12 @@ export class WsClient {
       relayedCallTypedData(pokerDomain(this.chainId, this.ledger), {
         player: this.owner.address,
         call: leaveSelector as Hex,
-        args: encodeLeaveArgs(TABLE),
+        args: encodeLeaveArgs(this.table),
         nonce,
         deadline: BigInt(deadline),
       }),
     );
-    this.#send({ type: "leave", table: TABLE, nonce: nonce.toString(), deadline, signature });
+    this.#send({ type: "leave", table: this.table, nonce: nonce.toString(), deadline, signature });
   }
 }
 

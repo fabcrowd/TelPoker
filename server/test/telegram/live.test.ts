@@ -8,7 +8,7 @@ const CHIP = 10n ** 11n;
 const START = Date.UTC(2027, 0, 15, 18);
 const NOTE = "\nTest chips have no value.";
 
-type Seat = { seat: number; bot: boolean; username: string };
+type Seat = { seat: number; bot: boolean; staff?: boolean; username: string };
 const people = (n: number, from = 0): Seat[] => Array.from({ length: n }, (_, i) => ({ seat: from + i, bot: false, username: `Secret_${from + i}` }));
 const bots = (n: number, from = 0): Seat[] => people(n, from).map((s) => ({ ...s, bot: true }));
 
@@ -29,7 +29,13 @@ const table = (id: number, seats: Seat[] = [], extra: Record<string, unknown> = 
   held: [],
   pots: [] as Pot[],
   stats: { handsSettled: 0, handsPerHour: null as number | null, avgPotBb: null },
+  event: null as unknown,
   ...extra,
+});
+
+const event = (startsAtMs: number, extra: Record<string, unknown> = {}) => ({
+  id: 1, table: 4, kind: "open", name: "Late game", startsAtMs, closesAtMs: startsAtMs - HOUR, createdAtMs: START - 24 * HOUR,
+  startedAtMs: null, finishedAtMs: null, calledOffAtMs: null, callOffReason: null, levelMinutes: null, minPlayers: null, winner: null, results: [], ...extra,
 });
 
 interface Message {
@@ -45,12 +51,15 @@ const isLive = (text: string): boolean => /^(Table \d+ (is still going|has been 
 async function room(tables: object[], options: Options = {}, start = START) {
   const clock = new FakeClock();
   clock.time = start;
-  const state = { tables, down: false };
+  const state = { tables, events: [] as object[], down: false };
   const stop = new AbortController();
   const messages: Message[] = [];
   const closing: Promise<void>[] = [];
   const h = harness({
-    routes: { "/api/tables": () => (state.down ? { status: 503, body: { success: false } } : { body: { success: true, data: state.tables } }) },
+    routes: {
+      "/api/tables": () => (state.down ? { status: 503, body: { success: false } } : { body: { success: true, data: state.tables } }),
+      "/api/events": () => ({ body: { success: true, data: state.events } }),
+    },
     signal: stop.signal,
     atStop: (work) => void closing.push(work),
     clock,
@@ -99,8 +108,9 @@ describe("when a live update is sent", () => {
   // What the live server sends today: no `event`, no `number`.
   it("reads the list of the live server as it is today", async () => {
     const seat = (n: number) => ({ seat: n, username: `Secret_${n}`, country: "US", portrait: null, stack: (20_000n * CHIP).toString(), bot: false });
+    const { event: _none, ...plain } = table(1, []);
     const listed = {
-      ...table(1, []),
+      ...plain,
       game: "NLHE",
       handFee: "0",
       houseBots: 0,
@@ -117,8 +127,10 @@ describe("when a live update is sent", () => {
 
   it.each([
     ["one person and bots", table(8, [...people(1), ...bots(3, 1)])],
+    ["one person and a test account of the operator", table(8, [...people(1), { seat: 1, bot: false, staff: true, username: "x" }])],
     ["a full table", table(8, people(6))],
     ["a halted table", table(8, people(3), { status: "halted" })],
+    ["a table that takes no new players", table(8, people(3), { event: event(START + 3 * HOUR, { table: 8, closesAtMs: START - MIN }) })],
   ])("is not sent for %s", async (_what, only) => {
     const r = await room([only]);
     await r.wait(2 * HOUR);
@@ -167,6 +179,12 @@ describe("when a live update is sent", () => {
     expect(r.deletes()).toHaveLength(1);
     await r.wait(2 * HOUR);
     expect(r.messages).toHaveLength(1);
+  });
+
+  it("is not sent in the hour before a scheduled game", async () => {
+    const r = await room([table(8, people(3)), table(4, [], { event: event(START + 90 * MIN) })]);
+    await r.wait(90 * MIN - 1);
+    expect(r.live().map((m) => (m.at - START) / MIN)).toEqual([15]);
   });
 
   it("stays 15 minutes away from a seat alert", async () => {
@@ -408,7 +426,7 @@ describe("what it says", () => {
 
 describe("a six-hour evening", () => {
   it("gives the group few messages, apart from each other", async () => {
-    const r = await room([table(2), table(4), table(8)], { env: { tableAlerts: true, potAlerts: true } });
+    const r = await room([table(2), table(4), table(8)], { env: { tableAlerts: true, potAlerts: true, events: true } });
     let hand = 0;
     const pots: Record<number, Pot[]> = { 2: [], 4: [], 8: [] };
     const seated: Record<number, number> = { 2: 0, 4: 0, 8: 0 };
@@ -417,6 +435,8 @@ describe("a six-hour evening", () => {
       [5, 8, 1], [8, 8, 2], [20, 8, 3], [35, 2, 1], [50, 8, 4], [65, 2, 2], [90, 8, 5], [100, 8, 4], [125, 2, 3], [150, 8, 6],
       [175, 8, 4], [200, 2, 0], [210, 8, 3], [240, 4, 2], [300, 8, 1], [320, 4, 3], [345, 4, 0], [350, 8, 0],
     ];
+    const scheduled = event(START + 270 * MIN, { createdAtMs: START - 24 * HOUR });
+    r.state.events = [scheduled];
     for (let minute = 0; minute <= 360; minute++) {
       for (const [at, id, n] of moves) if (at === minute) seated[id] = n;
       for (const id of [2, 4, 8]) if (seated[id]! >= 2 && minute % 2 === 0) pots[id] = [...pots[id]!, pot(++hand, BigInt(4_000 + ((hand * 7_000) % 36_000)))].slice(-5);
@@ -428,6 +448,7 @@ describe("a six-hour evening", () => {
           table(id, people(seated[id]!), {
             pots: pots[id]!,
             stats: { handsSettled: 0, handsPerHour: seated[id]! >= 2 ? 30 : null, avgPotBb: null },
+            event: id === 4 && minute < 270 ? scheduled : null,
           }),
         ),
       );
@@ -445,9 +466,17 @@ describe("a six-hour evening", () => {
         else if (before.live && m.text.startsWith("A player just")) expect(gap).toBeGreaterThanOrEqual(5 * MIN);
       }
     }
+    for (const m of live) expect(m.at < START + 210 * MIN || m.at >= START + 270 * MIN).toBe(true);
     // Every live update but the last one standing was deleted, and the last one too: the games are over.
     const gone = new Set(r.deletes().map((d) => d.message_id));
     const ids = r.messages.map((m, i) => (m.live ? 7001 + i : null)).filter((id) => id !== null);
     expect(ids.filter((id) => !gone.has(id))).toEqual([]);
+
+    const gaps = r.messages.slice(1).map((m, i) => Math.round((m.at - r.messages[i]!.at) / MIN));
+    console.info(
+      `evening: ${r.messages.length} messages, ${live.length} live updates, ${live.filter((m) => m.silent).length} silent\n` +
+        r.messages.map((m) => `+${Math.round((m.at - START) / MIN)} ${m.live ? "live " : ""}${m.text.split("\n")[0]}`).join("\n") +
+        `\nminutes between: ${gaps.join(", ")}`,
+    );
   });
 });

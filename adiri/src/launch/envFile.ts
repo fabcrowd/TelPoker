@@ -1,10 +1,11 @@
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import type { Address, Hex } from "viem";
+import { handLedgerAbi } from "@telcoinpoker/shared";
+import type { Address, Hex, PublicClient } from "viem";
 import { rpcUrlFor } from "../mode.js";
 import { addressOf } from "../table/keys.js";
 import { loadAdminPass } from "./adminPass.js";
-import { botSlots } from "./config.js";
+import { botSlots, replacedTables, tableNumbersText } from "./config.js";
 import { botKeyName, loadLaunchKey, loadRecordedKey, writeSecretFile } from "./keys.js";
 import { isInside, REPO_ROOT, type LaunchTarget } from "./paths.js";
 import { assertCurrentRevision, loadRecord, type LaunchRecord } from "./record.js";
@@ -18,6 +19,8 @@ export interface ServerHelpers {
   bots: readonly { tableId: number; value: string }[];
   /** The AdminPass contract, when one is recorded for this launch. */
   adminPass?: Address;
+  /** Tables out of service: left out of TABLE_IDS. Their bots are not in `bots` either. */
+  closed?: ReadonlySet<number>;
 }
 
 /** Pure: `tableId:a,b;tableId:c`, the shape of HOUSE_BOTS (addresses) and HOUSE_BOT_KEYS (keys). */
@@ -33,7 +36,9 @@ const WS_PER_ADDRESS_WITHOUT_BOTS = 20;
 export function serverSettings(record: LaunchRecord, relayerKey: Hex, relayerLowWei: bigint, helpers: ServerHelpers): Record<string, string> {
   return {
     TELCOIN_NETWORK: record.network,
-    TABLE_IDS: record.tables.map((t) => t.id).join(","),
+    // A table is out of service when the config closes it, or once the record holds its replacement.
+    TABLE_IDS: record.tables.map((t) => t.id).filter((id) => helpers.closed?.has(id) !== true && !replacedTables(record.tables).has(id)).join(","),
+    TABLE_NUMBERS: tableNumbersText(record.tables, helpers.closed),
     HAND_LEDGER_ADDRESS: record.contracts.ledger,
     PLAYER_VAULT_ADDRESS: record.contracts.vault,
     COMPLIANCE_REGISTRY_ADDRESS: record.contracts.registry,
@@ -86,8 +91,9 @@ function originOf(flag: string, text: string | undefined): string {
   return url.origin;
 }
 
-const botKeys = (target: LaunchTarget, record: LaunchRecord): { tableId: number; key: Hex }[] =>
-  botSlots(record.tables).map(({ tableId, bot }) => ({ tableId, key: loadLaunchKey(target.keyDir, botKeyName(bot)) }));
+/** The slots are numbered over every table first, so that closing one moves no other bot to another key. */
+const botKeys = (target: LaunchTarget, record: LaunchRecord, closed: ReadonlySet<number>): { tableId: number; key: Hex }[] =>
+  botSlots(record.tables).filter((slot) => !closed.has(slot.tableId)).map(({ tableId, bot }) => ({ tableId, key: loadLaunchKey(target.keyDir, botKeyName(bot)) }));
 
 const writtenLines = (out: string, what: string, settings: Readonly<Record<string, string>>, ownerOnly: boolean, last: string): string[] => [
   `${what} env file written: ${out}`,
@@ -97,7 +103,7 @@ const writtenLines = (out: string, what: string, settings: Readonly<Record<strin
 ];
 
 /** Writes the server's env file outside the repo. Never overwrites. Returns the lines to print, which never hold a key. */
-export function writeServerEnv(target: LaunchTarget, out: string, relayerLowWei: bigint, claimWei?: bigint, toWalletWei?: bigint): string[] {
+export function writeServerEnv(target: LaunchTarget, out: string, relayerLowWei: bigint, claimWei?: bigint, toWalletWei?: bigint, closed: ReadonlySet<number> = new Set()): string[] {
   // The server does not start with such a value.
   if (toWalletWei !== undefined && claimWei !== undefined && toWalletWei >= claimWei) {
     throw new Error(`the part sent to the wallet (${toWalletWei} wei) must be below the claim amount (${claimWei} wei)`);
@@ -111,7 +117,8 @@ export function writeServerEnv(target: LaunchTarget, out: string, relayerLowWei:
     faucetKey: loadLaunchKey(target.keyDir, "faucet"),
     ...(claimWei === undefined ? {} : { claimWei }),
     ...(toWalletWei === undefined ? {} : { toWalletWei }),
-    bots: botKeys(target, record).map(({ tableId, key }) => ({ tableId, value: addressOf(key) })),
+    bots: botKeys(target, record, closed).map(({ tableId, key }) => ({ tableId, value: addressOf(key) })),
+    closed,
   };
   const settings = serverSettings(record, loadRecordedKey(target.keyDir, "relayer", record.roles.relayer), relayerLowWei, helpers);
   const { ownerOnly } = writeSecretFile(out, envFileText(settings));
@@ -142,8 +149,46 @@ export interface EnvOutputs extends PublicOrigins {
   botsOut?: string;
 }
 
+/** A line for every replaced table of the record that the chain shows in use. */
+async function replacedInUse(record: LaunchRecord, client: PublicClient): Promise<string[]> {
+  const lines: string[] = [];
+  for (const { id, config } of record.tables) {
+    const replacement = record.tables.find((t) => t.config.replaces === id)?.id;
+    if (replacement === undefined) continue;
+    const read = (functionName: "openHandOf" | "seatOf", args: readonly number[]): Promise<unknown> =>
+      client.readContract({ address: record.contracts.ledger, abi: handLedgerAbi, functionName, args } as never);
+    const hand = (await read("openHandOf", [id])) as bigint;
+    const seats = (await Promise.all(Array.from({ length: config.maxSeats }, (_, seat) => read("seatOf", [id, seat])))) as (readonly [Address, bigint, boolean])[];
+    const taken = seats.filter(([owner]) => !/^0x0{40}$/i.test(owner)).length;
+    const found = [...(hand === 0n ? [] : [`hand ${hand} is open`]), ...(taken === 0 ? [] : [`${taken} seat(s) taken`])];
+    if (found.length > 0) lines.push(`table ${id} (replaced by ${replacement}): ${found.join(", ")}`);
+  }
+  return lines;
+}
+
+/**
+ * writeEnvFiles, after a look at the chain: the new settings leave a replaced table out, and the server ends no hand and
+ * removes nobody at a table it does not serve. `replacedChecked` is the operator's word that this is meant.
+ */
+export async function writeEnvFilesChecked(
+  target: LaunchTarget,
+  outputs: EnvOutputs,
+  relayerLowWei: bigint,
+  claimWei: bigint | undefined,
+  toWalletWei: bigint | undefined,
+  closed: ReadonlySet<number>,
+  replacedChecked: boolean,
+  client: PublicClient,
+): Promise<string[]> {
+  const inUse = replacedChecked ? [] : await replacedInUse(loadRecord(target), client);
+  if (inUse.length > 0) {
+    throw new Error(`the new settings leave out a table that is still in use: ${inUse.join("; ")}. Empty it while the server still serves it, or give --replaced-checked to write all the same. Nothing was written.`);
+  }
+  return writeEnvFiles(target, outputs, relayerLowWei, claimWei, toWalletWei, closed);
+}
+
 /** The server's file, the bots' file or both. Everything is checked before the first one is written. */
-export function writeEnvFiles(target: LaunchTarget, outputs: EnvOutputs, relayerLowWei: bigint, claimWei?: bigint, toWalletWei?: bigint): string[] {
+export function writeEnvFiles(target: LaunchTarget, outputs: EnvOutputs, relayerLowWei: bigint, claimWei?: bigint, toWalletWei?: bigint, closed: ReadonlySet<number> = new Set()): string[] {
   const { out, botsOut } = outputs;
   if (out === undefined && botsOut === undefined) throw new Error("--out or --bots-out is needed");
   if (out !== undefined && botsOut !== undefined && resolve(out) === resolve(botsOut)) throw new Error("--out and --bots-out must be two different files");
@@ -153,9 +198,9 @@ export function writeEnvFiles(target: LaunchTarget, outputs: EnvOutputs, relayer
     assertSecretOut(botsOut);
     const record = loadRecord(target);
     assertCurrentRevision(record);
-    bots = botsSettings(record, botKeys(target, record), outputs);
+    bots = botsSettings(record, botKeys(target, record, closed), outputs);
   }
-  const lines = out === undefined ? [] : writeServerEnv(target, out, relayerLowWei, claimWei, toWalletWei);
+  const lines = out === undefined ? [] : writeServerEnv(target, out, relayerLowWei, claimWei, toWalletWei, closed);
   if (botsOut === undefined || bots === undefined) return lines;
   const { ownerOnly } = writeSecretFile(botsOut, envFileText(bots, BOTS_HEADER));
   return [...lines, ...writtenLines(botsOut, "House-bot", bots, ownerOnly, "Keep it with the bot process only.")];

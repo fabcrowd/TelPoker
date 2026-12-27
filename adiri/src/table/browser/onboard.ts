@@ -15,8 +15,8 @@ const SEAT_MS = 75_000;
 
 const tid = (p: Player, id: string) => p.page.getByTestId(id);
 
-export async function openTable(p: Player): Promise<void> {
-  await p.page.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
+export async function openTable(p: Player, tableId: number = TABLE_ID): Promise<void> {
+  await p.page.goto(`${WEB_ORIGIN}/table/${tableId}`);
   await waitUntil(`${p.label}: the table page to load`, STEP_MS, async () => ((await snapshotOf(p.page)).state !== null ? true : undefined));
 }
 
@@ -116,8 +116,8 @@ async function pageState(p: Player): Promise<string | null> {
  * Signs in with the wallet. A wallet without a profile is sent to the profile form by the table; the form is filled
  * there and the page returns to the table. A wallet that has a profile (a resumed table) goes straight to the table.
  */
-export async function signInAndClaim(p: Player, country: string): Promise<void> {
-  await openTable(p);
+export async function signInAndClaim(p: Player, country: string, tableId: number = TABLE_ID): Promise<void> {
+  await openTable(p, tableId);
   await waitState(p, ["needs-sign-in"]);
   await press(p.page, tid(p, "connect-button"));
   let profileSince: number | null = null;
@@ -127,7 +127,7 @@ export async function signInAndClaim(p: Player, country: string): Promise<void> 
     if (decided !== undefined) return decided;
     if (state === "needs-profile") {
       profileSince ??= Date.now();
-      if (Date.now() - profileSince > REDIRECT_GRACE_MS) await p.page.goto(`${WEB_ORIGIN}/welcome?next=${encodeURIComponent(`/table/${TABLE_ID}`)}`);
+      if (Date.now() - profileSince > REDIRECT_GRACE_MS) await p.page.goto(`${WEB_ORIGIN}/welcome?next=${encodeURIComponent(`/table/${tableId}`)}`);
     }
     return undefined;
   });
@@ -140,7 +140,7 @@ export async function signInAndClaim(p: Player, country: string): Promise<void> 
     await tid(p, "country-select").selectOption(country);
     await clickWhenEnabled(p, "welcome-submit", "the profile form's submit button");
     await p.page.waitForURL((url) => onTablePage(url.toString()) || url.pathname === "/account", { timeout: STEP_MS });
-    if (!onTablePage(p.page.url())) await openTable(p);
+    if (!onTablePage(p.page.url())) await openTable(p, tableId);
   }
   await waitState(p, ["needs-session-key", "ready"]);
   await settleKeyDecision(p);
@@ -212,7 +212,7 @@ export async function syncedBalances(p: Player, r: ChainReader): Promise<void> {
 }
 
 /** Sits at the first empty seat the page offers, with the given buy-in, and waits until the seat is the player's own. */
-export async function sitDown(p: Player, wei: bigint, preferred: number, r: ChainReader): Promise<number> {
+export async function sitDown(p: Player, wei: bigint, preferred: number, r: ChainReader, fixedStack = false): Promise<number> {
   const seat = await waitUntil(`${p.label}: a seat to sit at`, chainWaitMs(p.mode, STEP_MS), async () => {
     const snap = await snapshotOf(p.page);
     const open = snap.seats.filter((s) => s.canSit);
@@ -224,7 +224,8 @@ export async function sitDown(p: Player, wei: bigint, preferred: number, r: Chai
   await dismissKeyPrompt(p);
   await dismissTopUp(p);
   await clickWhenEnabled(p, `sit-here-${seat}`, `the Sit button of seat ${seat}`);
-  await tid(p, "sit-amount").fill(typedAmount(wei));
+  // A tournament's dialog asks for no amount: everybody starts with the same stack.
+  if (!fixedStack) await tid(p, "sit-amount").fill(typedAmount(wei));
   // The fee has to be on the page before a player sits: in the buy-in dialog and in the top bar.
   const textOf = async (id: string): Promise<string | null> => (await tid(p, id).count()) > 0 ? await tid(p, id).first().textContent() : null;
   const feeProblems = feeTextProblems(p.label, handFee, await textOf("sit-hand-fee"), await textOf("hand-fee"));

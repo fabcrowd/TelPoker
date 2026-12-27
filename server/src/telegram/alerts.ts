@@ -13,11 +13,11 @@ import { tableAlertText } from "./texts";
 export const ALERT_POLL_GAP_MS = 20_000;
 /** At most one new alert per table in this time. */
 export const ALERT_TABLE_GAP_MS = 30 * 60_000;
+/** Right after a live update a seat alert only edits, which notifies nobody. */
+const AFTER_LIVE_MS = 5 * 60_000;
 const MAX_NAME_CHARS = 32;
 /** Telegram lets a bot delete its own message for this long. */
 const DELETE_LIMIT_MS = 48 * 60 * 60_000;
-/** Right after a live update a seat alert only edits, which notifies nobody. */
-const AFTER_LIVE_MS = 5 * 60_000;
 
 export interface TableAlertDeps {
   api: Api;
@@ -30,6 +30,8 @@ export interface TableAlertDeps {
   seats?: boolean;
   /** Gets every read as well, so that the tables are read once for all who ask. */
   also?: (tables: ApiTable[]) => Promise<void>;
+  /** Gets every read first, and answers which tables hold new seat alerts back (events.ts). */
+  held?: (tables: ApiTable[]) => Promise<ReadonlySet<number>>;
   /** Told of each read of the tables that failed. */
   unread?: () => Promise<void>;
   /** Told of every alert, and asked whether a live update just went out. */
@@ -53,7 +55,7 @@ interface Doomed {
 /** A name as an alert repeats it: letters, digits and spaces only, so that it can carry no link or mention. */
 export function cleanName(table: ApiTable): string {
   const words = table.name.normalize("NFKC").replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
-  return Array.from(words).slice(0, MAX_NAME_CHARS).join("").trim() || `Table ${table.id}`;
+  return Array.from(words).slice(0, MAX_NAME_CHARS).join("").trim() || `Table ${table.number ?? table.id}`;
 }
 
 /** What the lobby would say of a table: a halted or stopped one takes no buy-in, and a full one may have bot seats to take. */
@@ -63,7 +65,7 @@ export function seating(table: ApiTable): { open: boolean; players: number; free
   const free = Math.max(0, table.maxSeats - table.seats.length - held);
   const { claims } = table;
   const botSeats = free > 0 || claims === undefined ? 0 : table.seats.filter((s) => s.bot && (s.seat === undefined || !claims.includes(s.seat))).length;
-  return { open: table.status !== "halted" && table.status !== "stopped", players: table.seats.filter((s) => !s.bot).length, free, botSeats };
+  return { open: table.status !== "halted" && table.status !== "stopped", players: table.seats.filter((s) => !s.bot && !s.staff).length, free, botSeats };
 }
 
 /** The message was deleted by a person, or is too old to be changed. */
@@ -73,7 +75,8 @@ const unchanged = (error: unknown): boolean => error instanceof GrammyError && e
 export const undeletable = (error: unknown): boolean => error instanceof GrammyError && /message to delete not found|message can't be deleted|MESSAGE_ID_INVALID/.test(error.description);
 
 /** Starts reading the tables. Returns what stops it. */
-export function startTableAlerts({ api, site, groupId, webOrigin, clock, log, seats = true, also, unread, record }: TableAlertDeps): () => void {
+export function startTableAlerts({ api, site, groupId, webOrigin, clock, log, seats = true, also, held, unread, record }: TableAlertDeps): () => void {
+  let holding: ReadonlySet<number> = new Set();
   const tables = new Map<number, Kept>();
   const cap = createAlertCap(clock);
   let stopped = false;
@@ -122,7 +125,7 @@ export function startTableAlerts({ api, site, groupId, webOrigin, clock, log, se
       ...(joinable ? { reply_markup: new InlineKeyboard().url(`Join ${name}`, `${webOrigin}${SITE_PATHS.table(table.id)}`) } : {}),
     };
 
-    if (before !== undefined && players > before && joinable && mayAnnounce(kept)) {
+    if (before !== undefined && players > before && joinable && !holding.has(table.id) && mayAnnounce(kept)) {
       // A send that Telegram refused uses up neither the table's time nor the group's count. One whose outcome is unknown may
       // have arrived, so it uses up both.
       const done = await attempt(log, "a table alert could not be sent", async () => {
@@ -167,6 +170,7 @@ export function startTableAlerts({ api, site, groupId, webOrigin, clock, log, se
         throw error;
       });
       failing = false;
+      if (held !== undefined && !stopped) holding = await held(listed);
       for (const table of seats ? listed : []) {
         if (stopped) return;
         await update(table);

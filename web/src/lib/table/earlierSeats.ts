@@ -5,7 +5,7 @@ import type { Eip1193Provider } from "../wallet";
 import { ethCall, openHandOf, seatOfOwner, type ChainContext } from "./chain";
 
 /** A deployment has a handful of tables; this only bounds the reads if a vault points at something unexpected. */
-export const MAX_EARLIER_TABLES = 16;
+export const MAX_EARLIER_TABLES = 32;
 
 export interface EarlierSeat {
   vault: Address;
@@ -66,6 +66,16 @@ export async function earlierSeatsAt(reader: Eip1193Provider, vault: Address, ow
     return { vault, seats: seats.filter((s) => s !== null), unread };
   } catch {
     return { vault, seats: [], unread: "all" };
+  }
+}
+
+/** The owner's seat at one table of a ledger still in use: a table that another one has replaced. It never throws. */
+export async function replacedSeatAt(reader: Eip1193Provider, vault: Address, ledger: Address, table: number, owner: Address): Promise<SeatScan> {
+  try {
+    const seat = await seatAt(ledgerContext(reader, ledger, owner), vault, table, owner);
+    return { vault, seats: seat === null ? [] : [seat], unread: [] };
+  } catch {
+    return { vault, seats: [], unread: [table] };
   }
 }
 

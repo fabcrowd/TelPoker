@@ -101,6 +101,19 @@ async function table({ people = 2, seated = 1, live = false, ...options }: { peo
 
 const bigBlind = (s: Scenario): bigint => BigInt(s.loop.state().rules.bigBlind);
 
+describe("a host at a table with an opening planned", () => {
+  it("still sets the blinds and removes a bot, and no bot the opening keeps out joins", async () => {
+    const startsAtMs = Date.now() + 3_600_000;
+    const event = () => ({ id: 1, table: 1, kind: "open" as const, name: "Opening", closesAtMs: Date.now() - 1_000, startsAtMs, createdAtMs: 0, startedAtMs: null, finishedAtMs: null, calledOffAtMs: null, callOffReason: null, minPlayers: null, levelMinutes: null, winner: null, results: [] });
+    const s = await table({ event });
+    const start = bigBlind(s);
+    expect(s.act({ kind: "raiseBlinds" })).toEqual({ ok: true });
+    await until(() => bigBlind(s) === start * 2n, "doubled");
+    expect(s.act({ kind: "addBot" })).toMatchObject({ ok: false, message: expect.stringContaining("This table opens at") });
+    expect(s.act({ kind: "removeBot", seat: 2 })).toEqual({ ok: true });
+  });
+});
+
 describe("what a host does, seated or not", () => {
   it("doubles, halves and resets the blinds without a vote, and says so to everybody", async () => {
     const s = await table();

@@ -2,6 +2,7 @@
 // strings; there is no bigint in JSON. Every client message has a zod schema, and the server parses before it acts.
 import { isAddress, type Address, type Hex } from "viem";
 import { z } from "zod";
+import type { EventView } from "./events.js";
 
 export const TABLE_WS_PATH = "/ws";
 /** Largest client frame the server accepts, in bytes. */
@@ -412,6 +413,8 @@ export interface VotesView {
 
 export interface PublicTableState {
   table: number;
+  /** The number people know the table by, on a replacement table only; absent: `table`. */
+  number?: number;
   status: TableStatus;
   haltReason: string | null;
   rules: TableRulesView;
@@ -439,6 +442,8 @@ export interface PublicTableState {
   recovering?: { untilMs: number };
   /** The table's votes. Absent from a server that has none. */
   votes?: VotesView;
+  /** The table's scheduled event that is ahead or running (PLAN §3.18), or null. Absent from an older table service. */
+  event?: EventView | null;
 }
 
 export type TableErrorCode =

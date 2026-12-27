@@ -40,6 +40,7 @@ import {
   type OnChainTableConfig,
   type PlayerCall,
   type SettledEvent,
+  type SettledStacks,
   type StreetDeal,
   type TableChainState,
   type VoidedEvent,
@@ -323,6 +324,17 @@ export class FakeLedger implements ChainAdapter {
     if (hand.done !== null) phase = hand.done;
     const actorSeat = phase === Phase.Betting && engine.toAct !== null ? (engine.seatNumbers[engine.toAct] as number) : null;
     return Promise.resolve({ phase: phase as HandStatus["phase"], lastProgress: hand.lastProgress, actorSeat });
+  }
+
+  settledSince(_table: number, after: bigint): Promise<SettledStacks[]> {
+    const settled = [...this.core.hands]
+      .filter(([handId, hand]) => handId > after && hand.done === Phase.Settled)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([handId, { snapshot, engine }]) => ({
+        handId,
+        rows: snapshot.owners.map((owner, i) => ({ owner, stack: snapshot.stacks[i] as bigint, stackAfter: engine.stacks[i] as bigint })),
+      }));
+    return Promise.resolve(settled);
   }
 
   readActed(handId: bigint, fromSeq: number): Promise<ActedEvent[]> {

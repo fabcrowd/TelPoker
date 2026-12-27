@@ -5,6 +5,7 @@ import { bars, columns, type Bar, type Point } from "./charts";
 import type { AdminContext, PageModule } from "./context";
 import { html, type Html } from "./html";
 import { amount, chips, count, grid, NAV, shell, tile } from "./layout";
+import { tableLabel, type TableNumbers } from "./tables";
 
 const CHART_DAYS = 90;
 const TABLE_DAYS = 30;
@@ -178,11 +179,11 @@ const barChart = (caption: string, what: string, unit: string, rows: readonly Ba
   );
 
 /** A table's id is "<deployment>:<number>". The deployment is named only when two of them share a number. */
-function tableBars(tables: Data["tables"]): Bar[] {
+function tableBars(tables: Data["tables"], numbers: TableNumbers): Bar[] {
   const number = (id: string): string => id.slice(id.lastIndexOf(":") + 1);
   return tables.map(({ table_id, n }) => {
     const shared = tables.filter((t) => number(t.table_id) === number(table_id)).length > 1;
-    return { name: `Table ${number(table_id)}${shared ? ` (${table_id.slice(0, 8)})` : ""}`, value: n };
+    return { name: `${tableLabel(numbers, Number(number(table_id)))}${shared ? ` (${table_id.slice(0, 8)})` : ""}`, value: n };
   });
 }
 
@@ -226,7 +227,7 @@ const retention = (cohorts: readonly Cohort[]): Html =>
     "No data yet.",
   );
 
-function page(data: Data, held: Held): string {
+function page(data: Data, held: Held, numbers: TableNumbers): string {
   return shell({ title: "Ecosystem", active: "ecosystem", nav: NAV, body: html`
 <header><h1>Ecosystem</h1><p class="muted">All days and weeks are UTC. Reload the page for new figures.</p></header>
 <section>${tiles(data, held)}</section>
@@ -234,7 +235,7 @@ function page(data: Data, held: Held): string {
 ${dayChart(`People who played, per day, last ${CHART_DAYS} days`, "People", data.played)}
 ${dayChart(`Hands per day, last ${CHART_DAYS} days`, "Hands", data.hands)}
 ${dayChart(`New players per day, last ${CHART_DAYS} days`, "New players", data.signups)}
-${barChart(`Hands per table, last ${TABLE_DAYS} days`, "Table", "Hands", tableBars(data.tables))}
+${barChart(`Hands per table, last ${TABLE_DAYS} days`, "Table", "Hands", tableBars(data.tables, numbers))}
 ${barChart(`Players by country: the ${COUNTRIES_SHOWN} countries with the most registered people`, "Country", "People", countryBars(data.countries))}
 ${steps(data)}
 </div></section>
@@ -246,6 +247,6 @@ const systemChips = async ({ systemChips: readChips }: AdminContext): Promise<He
 export const ecosystemPage: PageModule = (app, ctx) => {
   app.get("/admin/ecosystem", async (_req, reply) => {
     const [data, held] = await Promise.all([read(ctx.db, ctx.houseBots, ctx.now()), systemChips(ctx)]);
-    return reply.type("text/html; charset=utf-8").send(page(data, held));
+    return reply.type("text/html; charset=utf-8").send(page(data, held, ctx.tableNumbers));
   });
 };

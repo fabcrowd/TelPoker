@@ -1,5 +1,6 @@
 // GET /api/tables: what the lobby shows of the server's tables. Wei travel as decimal strings. Everything here is already
 // public to every spectator of the table (PublicTableState in table.ts): no card, seed or address.
+import type { EventView } from "./events.js";
 import type { TableStatus } from "./table.js";
 
 export interface LobbySeatView {
@@ -12,6 +13,8 @@ export interface LobbySeatView {
   bot: boolean;
   /** As on `PublicSeatView`. */
   portrait?: string | null;
+  /** The operator's own account. Present only then; the Telegram bot does not announce it. */
+  staff?: true;
 }
 
 export interface LobbyTableStats {
@@ -25,6 +28,9 @@ export interface LobbyTableStats {
 
 export interface LobbyTableView {
   id: number;
+  /** The number people know the table by, on a replacement table only; absent: the id. `/table/{number}` of a table that
+   *  is not in service leads to the one listed with that number. */
+  number?: number;
   name: string;
   game: string;
   smallBlind: string;
@@ -57,4 +63,6 @@ export interface LobbyTableView {
    * settled pot in wei and `players` how many of those dealt in are not house bots. Absent from an older server.
    */
   pots?: { hand: string; pot: string; players: number }[];
+  /** The table's scheduled event that is ahead or running (PLAN §3.18), or null. Absent from an older server. */
+  event?: EventView | null;
 }

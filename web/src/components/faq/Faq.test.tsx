@@ -122,6 +122,15 @@ describe("the setup check", () => {
     expect(check().getByRole("link", { name: /at table 1$/ }).getAttribute("href")).toBe("/table/1");
   });
 
+  it("names a replacement table by its number and links to its id", async () => {
+    const table = lobbyTable(11, 2, { number: 1 });
+    vi.mocked(loadTables).mockResolvedValue([table]);
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: TEL });
+    render(<HelpView initialTables={[table]} me={{ ...ME, profile: { ...ME.profile!, username: "zed" } }} chainId={2017} />);
+    await settle();
+    expect(check().getByRole("link", { name: /at table 1$/ }).getAttribute("href")).toBe("/table/11");
+  });
+
   it("says the claim was sent while the balance is still being read", async () => {
     await show();
     let answer: (value: never) => void = () => undefined;

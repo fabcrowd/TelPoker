@@ -9,6 +9,7 @@ import type { BalanceReader } from "./balances";
 import type { PassReader } from "./pass/chain";
 import type { AdminQueries } from "./queries";
 import type { ServerStatus } from "./serverStatus";
+import type { TableNumbers } from "./tables";
 
 /** What the chain says about one player. A null field could not be read. */
 export interface PlayerChainState {
@@ -24,6 +25,8 @@ export interface AdminContext {
   db: Db;
   queries: AdminQueries;
   houseBots: ReadonlySet<string>;
+  /** Empty without TABLE_NUMBERS. */
+  tableNumbers: TableNumbers;
   /** Missing when balances are not shown. */
   balances?: BalanceReader;
   /** Missing when a player's chain state is not shown. */

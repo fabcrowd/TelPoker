@@ -3,7 +3,7 @@ import type { Hex } from "viem";
 import { createReadClient } from "../client.js";
 import { makeActor, RunLog, transportFor } from "../table/chain.js";
 import { createTable } from "../table/deploy.js";
-import { configHash, tableInput, type LaunchConfig, type LaunchTable } from "./config.js";
+import { configHash, recordedTable, tableInput, type LaunchConfig, type LaunchTable } from "./config.js";
 import type { Print } from "./deploy.js";
 import { identityProblems, readIdentity, type OnChainIdentity } from "./identity.js";
 import { loadRecordedKey } from "./keys.js";
@@ -19,7 +19,7 @@ export interface TableStep {
   table: LaunchTable;
 }
 
-const numbered = (config: LaunchConfig): LaunchRecord["tables"] => config.tables.map((table, i) => ({ id: i + 1, config: table }));
+const numbered = (config: LaunchConfig): LaunchRecord["tables"] => config.tables.map((table, i) => ({ id: i + 1, config: recordedTable(table) }));
 
 /**
  * Pure: what is left to do. `chain` is read for every table id of the config. Throws when the record, the config and the
@@ -30,7 +30,7 @@ export function planAddTables(record: LaunchRecord, config: LaunchConfig, chain:
   if (config.tables.length < known) throw new Error(`the launch config has fewer tables (${config.tables.length}) than the record (${known}); a table cannot be removed`);
   const wanted = numbered(config);
   record.tables.forEach((t, i) => {
-    if (!isDeepStrictEqual(t, wanted[i])) throw new Error(`table ${t.id} of the launch config differs from the record; add new tables after the existing ones and leave those as they are`);
+    if (!isDeepStrictEqual({ id: t.id, config: recordedTable(t.config) }, wanted[i])) throw new Error(`table ${t.id} of the launch config differs from the record; add new tables after the existing ones and leave those as they are`);
   });
   // Every table that is on the chain must be the config's table of that id.
   const onChain = wanted.slice(0, Math.max(known, chain.tableCount));
@@ -46,7 +46,7 @@ export async function applyTableSteps(
   let current = record;
   for (const step of steps) {
     const transactions = step.kind === "create" ? [...current.transactions, { kind: "createTable", hash: await create(step) }] : current.transactions;
-    const tables = [...current.tables, { id: step.id, config: step.table }];
+    const tables = [...current.tables, { id: step.id, config: recordedTable(step.table) }];
     current = { ...current, tables, transactions, configHash: tables.length === config.tables.length ? configHash(config) : current.configHash };
     save(current);
   }
@@ -54,7 +54,7 @@ export async function applyTableSteps(
 }
 
 const stepLine = (s: TableStep, relayer: string): string =>
-  `  table ${s.id}: ${s.kind === "create" ? "create" : "already on the chain, write it into the record"} (blinds ${s.table.smallBlindWei}/${s.table.bigBlindWei} wei, buy-in ${s.table.minBuyInWei} to ${s.table.maxBuyInWei} wei, ${s.table.maxSeats} seats, ${s.table.houseBots ?? 0} house bot(s), relayer ${relayer})`;
+  `  table ${s.id}: ${s.kind === "create" ? "create" : "already on the chain, write it into the record"} (${s.table.kind === "tournament" ? "tournament, " : ""}blinds ${s.table.smallBlindWei}/${s.table.bigBlindWei} wei, buy-in ${s.table.minBuyInWei} to ${s.table.maxBuyInWei} wei, ${s.table.maxSeats} seats, ${s.table.houseBots ?? 0} house bot(s), relayer ${relayer})`;
 
 /** From the operator: creates the missing tables with the record's relayer. A dry run reads public chain data only and loads no key. */
 export async function addTables(target: LaunchTarget, config: LaunchConfig, dryRun: boolean, print: Print): Promise<void> {

@@ -3,6 +3,7 @@
 // HandPlay; this class owns everything between hands.
 import {
   Phase,
+  TOURNAMENT_TABLES,
   type ClientActionMessage,
   type ClientBuyInMessage,
   type ClientCastVoteMessage,
@@ -13,6 +14,7 @@ import {
   type ClientShowCardsMessage,
   type ClientSeedMessage,
   type ClientStartVoteMessage,
+  type EventView,
   type HandResultView,
   type PendingView,
   type PublicSeatView,
@@ -27,8 +29,10 @@ import { HandPlay, OK, refuse, RESYNC_MAX_RETRIES, type HandContext, type Missin
 import type { RandomSource } from "./dealer";
 import { dueAtMs, SupersededError, sendTimeGated } from "./timeGate";
 import type { TxTimings } from "./txTimings";
+import { entryRefusal } from "./schedule";
 import { BotKeeps, CLAIM_BLOCKED, SeatClaims, type SeatClaim } from "./seatClaims";
 import { SeatHolds } from "./seatHolds";
+import { Tournament, TOURNAMENT_ONLY, type TournamentHost, type TournamentStore } from "./tournament";
 import { TableVotes, type MotionFacts, type Voter } from "./votes";
 import {
   CHOICE_GAPS,
@@ -88,6 +92,12 @@ export interface TableLoopDeps {
   recorder?: SettledHandSink;
   /** Lower-case addresses of this table's house bots. Read by the public state only. */
   houseBots?: ReadonlySet<string>;
+  /** The table's scheduled event that is ahead or running (PLAN 3.18), from the server's copy of the events. */
+  event?: () => EventView | null;
+  /** The stored tournaments. Used by a table made for them (TOURNAMENT_TABLES), which takes nobody without it. */
+  tournaments?: TournamentStore;
+  /** The number people know a replacement table by (TABLE_NUMBERS); the state carries it when it is not the id. */
+  number?: number;
 }
 
 interface PendingItem extends PendingView {
@@ -171,6 +181,10 @@ export class TableLoop {
   readonly #log: LoopLogger | undefined;
   readonly #recorder: SettledHandSink | undefined;
   readonly #houseBots: ReadonlySet<string>;
+  readonly #event: () => EventView | null;
+  readonly #tournamentTable: boolean;
+  readonly #tournament: Tournament | null;
+  readonly #number: number | undefined;
 
   #config: OnChainTableConfig | null = null;
   #seats = new Map<number, ChainSeat>();
@@ -254,6 +268,10 @@ export class TableLoop {
     this.#log = deps.logger;
     this.#recorder = deps.recorder;
     this.#houseBots = deps.houseBots ?? new Set();
+    this.#event = deps.event ?? (() => null);
+    this.#number = deps.number === deps.table ? undefined : deps.number;
+    this.#tournamentTable = TOURNAMENT_TABLES.includes(deps.table);
+    this.#tournament = this.#tournamentTable && deps.tournaments ? new Tournament(deps.table, deps.tournaments, this.#tournamentHost()) : null;
     this.#votes = new TableVotes({ now: this.#now, changed: () => this.#publish(), passed: (facts) => this.#agreed(facts) });
     this.#seatHolds = new SeatHolds({ ms: this.#options.seatHoldMs, now: this.#now, changed: () => this.#publish() });
     this.#claims = new SeatClaims({ now: this.#now });
@@ -265,6 +283,8 @@ export class TableLoop {
   /** Loads the table from the chain, then runs the loop in the background. */
   async start(): Promise<void> {
     await this.#reload();
+    // So that a restarted table knows at once whether it takes anybody.
+    await this.#tournament?.read();
     // After a restart the bots that already sit stay wanted.
     if (this.#botsHere() > BOTS_AT_START) {
       this.#botTarget = this.#botsHere();
@@ -287,6 +307,8 @@ export class TableLoop {
     const grace = setTimeout(() => this.#play?.abandon(), handGraceMs);
     await this.#run;
     clearTimeout(grace);
+    // A tournament hand's stacks that the database did not take yet.
+    await this.#tournament?.flush();
     if (!this.#halted()) {
       // The queue first: a leave still in it is relayed by its turn. Nothing new enters it once the table is stopping.
       await this.#queue;
@@ -368,6 +390,7 @@ export class TableLoop {
       });
     return {
       table: this.table,
+      ...(this.#number === undefined ? {} : { number: this.#number }),
       status: this.#status,
       haltReason: this.#haltReason,
       rules: this.rules(),
@@ -383,8 +406,34 @@ export class TableLoop {
       lastResult: this.#lastResult,
       handsPlayed: this.#handsPlayed,
       ...(this.#recoveringUntilMs !== null && this.#status === "running" ? { recovering: { untilMs: this.#recoveringUntilMs } } : {}),
-      votes: this.#votesView(),
+      // A tournament table offers no votes: its blinds go by the tournament's clock alone (PLAN §3.18).
+      ...(this.#tournamentTable ? {} : { votes: this.#votesView() }),
+      event: this.#event(),
     };
+  }
+
+  /** The events were read and differ from before: the page hears of it at once. */
+  eventChanged(): void {
+    this.#publish();
+  }
+
+  /** Why the table's event keeps newcomers out now (PLAN 3.18); null when they may come in. A tournament table has its own rule. */
+  #eventRefusal(): string | null {
+    if (!this.#tournamentTable) return entryRefusal(this.#event(), this.#now());
+    return this.#tournament === null ? TOURNAMENT_ONLY : this.#tournament.refusal();
+  }
+
+  /** As #eventRefusal for a buy-in, which may also be the top-up of a player whose seat is held after running out of chips. */
+  #buyInRefusal(owner: Address, seat: number, amount: bigint): string | null {
+    // No top-up and no bot in a tournament, and one stack for everybody.
+    if (this.#tournamentTable) {
+      if (this.isBot(owner)) return "There are no house bots in a tournament.";
+      return this.#tournament === null ? TOURNAMENT_ONLY : this.#tournament.buyInRefusal(amount);
+    }
+    const why = this.#eventRefusal();
+    if (why === null || this.#event()?.kind !== "open" || !this.#seatHolds.has(owner) || this.#seatHolds.blocks(seat, owner)) return why;
+    // A claimant's hold is a newcomer's.
+    return this.#seatHolds.view().some((h) => h.seat === seat && h.claim !== true) ? null : why;
   }
 
   /**
@@ -445,6 +494,8 @@ export class TableLoop {
     return this.#serialJoin(async () => {
       const closedInQueue = this.#closedReply();
       if (closedInQueue !== null) return closedInQueue;
+      const notOpen = this.#buyInRefusal(owner, msg.seat, BigInt(msg.amount));
+      if (notOpen !== null) return refuse("REJECTED", notOpen);
       if (this.#revertLimited(owner)) return refuse("RATE_LIMITED", REVERT_LIMITED_MESSAGE);
       const config = this.#config as OnChainTableConfig;
       const amount = BigInt(msg.amount);
@@ -476,6 +527,9 @@ export class TableLoop {
       // The stop may have begun during the simulation: no money comes in after it.
       const closedMeanwhile = this.#closedReply();
       if (closedMeanwhile !== null) return closedMeanwhile;
+      // The table may also have closed for new players meanwhile.
+      const closedForNew = this.#buyInRefusal(owner, msg.seat, amount);
+      if (closedForNew !== null) return refuse("REJECTED", closedForNew);
       const item = this.#addPending({ kind: "buyIn", owner, seat: msg.seat, amount: amount.toString(), username: identity.username });
       if (this.isBot(owner)) this.#botsComing.add(lower(owner));
       this.#relay(item, this.#chain.buyIn(call));
@@ -525,6 +579,7 @@ export class TableLoop {
     const closed = this.#closedReply();
     if (closed !== null) return closed;
     if (this.isBot(owner)) return refuse("REJECTED", "A house bot cannot take a seat from a bot.");
+    if (this.#tournamentTable) return refuse("REJECTED", "There are no house bots in a tournament.");
     return this.#oneAtATime("claim", owner, () => this.#claim(owner, msg));
   }
 
@@ -538,10 +593,12 @@ export class TableLoop {
       if (early !== null) return early;
       // Its buy-in would be refused after the bot had gone.
       if (this.#revertLimited(owner)) return refuse("RATE_LIMITED", REVERT_LIMITED_MESSAGE);
-      const why = this.#claimRefusal(owner, msg.seat) ?? (await this.#claimProblem(owner));
+      const why = this.#eventRefusal() ?? this.#claimRefusal(owner, msg.seat) ?? (await this.#claimProblem(owner));
       if (why !== null) return refuse("REJECTED", why);
       const closedMeanwhile = this.#closedReply();
       if (closedMeanwhile !== null) return closedMeanwhile;
+      const closedForNew = this.#eventRefusal();
+      if (closedForNew !== null) return refuse("REJECTED", closedForNew);
       if (this.#claims.add(msg.seat, owner, identity.username, epoch, msg.claimId) !== null) {
         this.#publish();
         this.#poke();
@@ -634,7 +691,9 @@ export class TableLoop {
   #addBotRefusal(seat: number | undefined): string | null {
     const max = this.#houseBots.size;
     const { maxSeats } = this.#config as OnChainTableConfig;
-    if (max === 0) return "This table is for players only.";
+    if (max === 0 || this.#tournamentTable) return "This table is for players only.";
+    const notOpen = this.#eventRefusal();
+    if (notOpen !== null) return notOpen;
     const wanted = this.#botsWanted();
     if (wanted >= max) return "Every bot of this table is already at the table or on its way.";
     if (seat !== undefined && seat >= maxSeats) return "No such seat.";
@@ -644,8 +703,8 @@ export class TableLoop {
 
   /** A passed vote for one more bot. False when the table has no room for it any more. */
   #addBot(seat: number | undefined): boolean {
-    // The last free seat may have gone while the vote ran: then nothing changes.
-    if (this.#freeSeat() === undefined) return false;
+    // The last free seat may have gone, or the table closed, while the vote ran: then nothing changes.
+    if (this.#freeSeat() === undefined || this.#eventRefusal() !== null) return false;
     // Somebody may have taken the named seat: then the bot takes any other.
     const keep = seat !== undefined && this.#isFree(seat);
     this.#botTarget = this.#botsWanted() + 1;
@@ -685,11 +744,14 @@ export class TableLoop {
       this.#claims.drop(claim);
       return this.#publish();
     }
-    const problem = !this.#sink.isOnline(owner)
-      ? "You were offline when your seat came free."
-      : this.#holds(owner)
-        ? "You already have a seat or a request at this table."
-        : await this.#claimProblem(owner);
+    // A claim made before the table closed for new players takes nobody's seat afterwards.
+    const problem =
+      this.#eventRefusal() ??
+      (!this.#sink.isOnline(owner)
+        ? "You were offline when your seat came free."
+        : this.#holds(owner)
+          ? "You already have a seat or a request at this table."
+          : await this.#claimProblem(owner));
     if (gone()) return;
     if (problem !== null) return this.#refuseClaim(claim, problem);
     // The claimed seat itself when a vote or an idle removal got there first, else one that came free since the claim was made.
@@ -759,6 +821,7 @@ export class TableLoop {
 
   /** The one place that says whether the host may act at this table now: a tournament or a closed table refuses here. */
   #hostClosed(): Reply | null {
+    if (this.#tournamentTable) return refuse("REJECTED", "The host does not act at a tournament table.");
     return this.#closedReply();
   }
 
@@ -839,6 +902,7 @@ export class TableLoop {
     if (closed !== null) return closed;
     const starter = this.#people().find((s) => lower(s.owner) === lower(owner));
     if (starter === undefined) return refuse("NOT_SEATED", "Only people seated at this table can vote.");
+    if (this.#tournamentTable) return refuse("REJECTED", "Votes are off at a tournament table.");
     const { motion } = msg;
     let bot: Voter | null = null;
     if (motion.kind === "removeBot") {
@@ -932,8 +996,10 @@ export class TableLoop {
   }
 
   #levelDue(): number | null {
-    if (this.#blindLevel === null || this.#agreedLevel === this.#blindLevel || this.#now() < this.#blindsRetryAt) return null;
-    return this.#agreedLevel;
+    if (this.#blindLevel === null || this.#now() < this.#blindsRetryAt) return null;
+    // A tournament table's level comes from its clock, not from a vote; after a delay it jumps to the right one.
+    const wanted = this.#tournament === null ? this.#agreedLevel : this.#tournament.level(this.#blindLevel);
+    return wanted === this.#blindLevel ? null : wanted;
   }
 
   /** Between hands only. */
@@ -955,6 +1021,34 @@ export class TableLoop {
       }
       await this.#waitUntil(this.#now() + this.#options.tooEarlyRetryMs);
     }
+  }
+
+  #tournamentHost(): TournamentHost {
+    return {
+      now: () => this.#now(),
+      seats: () => [...this.#seats.values()],
+      config: () => this.#config as OnChainTableConfig,
+      isOnline: (owner) => this.#sink.isOnline(owner),
+      offlineSince: (owner) => this.#sink.offlineSince(owner),
+      voided: async (handId) => (await this.#chain.handStatus(handId)).phase === Phase.Voided,
+      settledSince: (after, sinceMs) => this.#chain.settledSince(this.table, after, sinceMs),
+      close: async (due, reason) => {
+        await this.#removeBetweenHands(() => [...this.#seats.values()].filter(due), reason);
+      },
+      serial: (fn) =>
+        this.#serial(async () => {
+          while (this.#pending.length > 0 && !this.#stopping) await this.#sleep(PENDING_POLL_MS);
+          if (this.#stopping || this.#halted()) return;
+          await this.#reload();
+          await fn();
+        }),
+      warn: (obj, msg) => this.#log?.warn({ table: this.table, ...obj }, msg),
+    };
+  }
+
+  /** Seats of the operator's own accounts, for the public table list only. */
+  staffSeats(): Set<number> {
+    return new Set([...this.#seats.values()].filter((s) => this.#names.get(lower(s.owner))?.staff === true).map((s) => s.seat));
   }
 
   #closedReply(leaving = false): Reply | null {
@@ -1109,10 +1203,15 @@ export class TableLoop {
       while (!this.#stopping && this.#status !== "halted") {
         const requests = this.#nextPendingId;
         await this.#reload();
+        await this.#tournament?.step();
         await this.#applyVotes();
         await this.#applyClaims();
         await this.#removeDust();
-        const ready = await this.#readyToOpen();
+        let ready = await this.#readyToOpen();
+        if (this.#tournamentTable) {
+          if (ready) await this.#tournament?.start();
+          ready &&= this.#tournament?.mayDeal() === true;
+        }
         // The work above runs inside the gap after a settled hand; only what is left of the gap is waited for.
         const waited = await this.#waitForGap();
         // Halted is terminal: a halt during the reads above must not be overwritten by idle or running.
@@ -1197,6 +1296,8 @@ export class TableLoop {
 
   /** `reason` is told to the owner; null removes silently. False when the seat had already been given up. */
   async #removeSeat(seat: ChainSeat, reason: string | null): Promise<boolean> {
+    // Noted before it is sent: a restart right after must still know that the server removed this player.
+    await this.#tournament?.removing(seat.owner);
     for (let tries = 1; ; tries++) {
       try {
         await this.#chain.removeSeat(this.table, seat.seat);
@@ -1205,6 +1306,7 @@ export class TableLoop {
         if (!(error instanceof CallRevertedError)) throw error;
         if (!(await this.#stillHolds(seat))) {
           this.#log?.warn({ table: this.table, seat: seat.seat }, "removeSeat was refused: the seat was already given up");
+          await this.#tournament?.removing(seat.owner, false);
           return false;
         }
         if (tries === REMOVE_TRIES) throw new Error(`removeSeat of seat ${seat.seat} reverted although its owner still holds it`);
@@ -1288,8 +1390,12 @@ export class TableLoop {
           // A leave or buy-in relayed after the seats were read sits ahead of openHand in the relayer's queue, and the
           // simulation runs before it is included: an openHand that then finds too few seats reverts and halts the relayer.
           while (this.#pending.length > 0 && !this.#stopping) await this.#sleep(PENDING_POLL_MS);
-          return this.#stopping ? null : open();
+          if (this.#stopping) return null;
+          // A tournament deals nobody in who bought a seat after its start: the next look between hands removes them.
+          if (this.#tournament !== null && !this.#tournament.entrantsOnly((await this.#chain.loadTable(this.table)).seats)) return null;
+          return open();
         }),
+      ...(this.#tournament === null ? {} : { beforeSettle: this.#tournament.noteHand.bind(this.#tournament) }),
     };
     const play = new HandPlay(context, this.#handIds.next());
     this.#play = play;
@@ -1311,7 +1417,8 @@ export class TableLoop {
       if (outcome.kind === "settled") {
         this.#choiceUntilMs = outcome.settledAtMs + CHOICE_GAPS * this.#options.handGapMs;
         // Before the reload, so the first state that shows the seat free also shows it held.
-        for (const { seat, owner } of outcome.busted) this.#holdSeat(seat, owner);
+        // In a tournament a player without chips is out: no seat is held for them.
+        if (!this.#tournamentTable) for (const { seat, owner } of outcome.busted) this.#holdSeat(seat, owner);
         // Counted from the settle, so the reload (which shows paid-out leavers), the sweep and the checks for the next hand
         // run inside the gap. Buy-ins and leaves relayed during it run on their own; the main loop waits for them before openHand.
         this.#openNotBeforeMs = outcome.settledAtMs + this.#options.handGapMs + outcome.runoutStreets * this.#options.runoutStreetMs;
@@ -1337,6 +1444,8 @@ export class TableLoop {
       // The hand is settled on the chain whether or not that read worked.
       if (outcome.kind === "settled") this.#recorder?.record(outcome.hand);
     }
+    // Before any removal, so that who went out in this hand is placed on their own.
+    await this.#tournament?.step();
     await this.#removeTimedOut();
     if (this.#rakedSinceSweep >= this.#options.sweepEveryRakedHands) await this.#sweep();
   }

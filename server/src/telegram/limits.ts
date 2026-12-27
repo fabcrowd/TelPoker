@@ -45,7 +45,7 @@ export const LIVE_UPDATES_PER_DAY = 8;
 
 /** When the bot last posted about games, shared by all that post, so that live updates keep their distance. */
 export interface PostRecord {
-  /** A seat alert, a big pot, the day's numbers or the week's leaderboard went out, or may have. */
+  /** A seat alert, a big pot, an event, the day's numbers or the week's leaderboard went out, or may have. */
   game(): void;
   /** A live update went out, or may have. */
   live(): void;

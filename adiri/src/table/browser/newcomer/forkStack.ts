@@ -1,8 +1,8 @@
 // The fork run's own site: the launch tables deployed on a fork, a server with the faucet and the house bots, the web
 // build and the bot process. Every process started here is recorded in `stack` at once, so a failure still stops it.
 import type { ChildProcess } from "node:child_process";
-import type { Abi, Address } from "viem";
-import { loadLaunchConfig, botSlots, tableInput, type LaunchConfig } from "../../../launch/config.js";
+import type { Abi, Address, Hex } from "viem";
+import { loadLaunchConfig, botSlots, replacedTables, tableInput, tableNumbersText, type LaunchConfig } from "../../../launch/config.js";
 import { LAUNCH_CONFIG_FILE } from "../../../launch/paths.js";
 import { loadTestKey } from "../../../key.js";
 import { rpcUrlFor } from "../../../mode.js";
@@ -20,7 +20,7 @@ import { API_ORIGIN, HAND_GAP_SECONDS, WEB_ORIGIN } from "../env.js";
 import { sleep, waitUntil } from "../player.js";
 import { lineSplitter } from "../speed.js";
 import type { TableInfo } from "./context.js";
-import { startBotsOf } from "./expect.js";
+import { cashTables, startBotsOf } from "./expect.js";
 
 /** A bot's gas, with room, on top of its buy-ins. */
 const BOT_GAS_WEI = 20_000_000_000_000_000n;
@@ -84,6 +84,13 @@ export function perTable(slots: readonly { tableId: number; bot: number }[], val
   return ids.map((id) => `${id}:${slots.filter((s) => s.tableId === id).map((s) => values[s.bot - 1]).join(",")}`).join(";");
 }
 
+/** The tables the server and the bots are given, as `launch:env` gives them: every table that is not closed or replaced, under its own id. */
+export const servedTables = (config: Pick<LaunchConfig, "tables">): { id: number; config: LaunchConfig["tables"][number] }[] => {
+  const all = config.tables.map((t, i) => ({ id: i + 1, config: t }));
+  const replaced = replacedTables(all);
+  return all.filter((t) => t.config.closed !== true && !replaced.has(t.id));
+};
+
 export interface ForkChain {
   config: LaunchConfig;
   keys: RunKeys;
@@ -98,7 +105,7 @@ export interface ForkChain {
   claimWei: bigint;
 }
 
-async function fund(operator: Actor, log: RunLog, transfers: readonly (readonly [Address, bigint])[]): Promise<void> {
+export async function fund(operator: Actor, log: RunLog, transfers: readonly (readonly [Address, bigint])[]): Promise<void> {
   const calls: Call[] = transfers.map(([to, value]) => ({ kind: "fund", to, abi: [], functionName: "", args: [], gas: GAS.transfer, value }));
   await sendBatch(operator, log, calls);
 }
@@ -113,16 +120,37 @@ async function deployTables(operator: Actor, log: RunLog, config: LaunchConfig, 
   return all;
 }
 
+/** What a run other than the newcomer's changes. Empty: the newcomer's stack. */
+export interface StackOptions {
+  /** No house bots, on any table. */
+  noBots?: boolean;
+  /** Further player wallets, at `keys.players[n]` after the roles. */
+  extraPlayers?: number;
+  /** The fork's operator, in place of the test key. */
+  operatorKey?: Hex;
+  /** Sent by the operator before the run's first block: what the audit does not count. */
+  beforeTables?: (operatorKey: Hex) => Promise<void>;
+  /** The server's database, by the run's id. Default in memory. */
+  databaseUrl?: (runId: string) => string;
+  /** More server settings. */
+  serverExtra?: () => Record<string, string>;
+}
+
 /** Keys, funding and the tables of the launch config on the running fork. */
-async function prepare(print: (line: string) => void): Promise<ForkChain> {
-  const config = loadLaunchConfig(LAUNCH_CONFIG_FILE);
+async function prepare(print: (line: string) => void, options: StackOptions): Promise<ForkChain> {
+  const loaded = loadLaunchConfig(LAUNCH_CONFIG_FILE);
+  const config = options.noBots === true ? { ...loaded, tables: loaded.tables.map((t) => ({ ...t, houseBots: undefined })) } : loaded;
   const claimWei = config.funding.faucetClaimWei;
   if (claimWei === undefined) throw new Error("the launch config has no faucetClaimWei");
-  const botCount = config.tables.reduce((n, t) => n + (t.houseBots ?? 0), 0);
+  const slots = botSlots(servedTables(config));
+  const botCount = slots.length;
   const log = new RunLog();
-  const operator = await makeActor("operator", loadTestKey(), "fork");
+  const operatorKey = options.operatorKey ?? loadTestKey();
+  const operator = await makeActor("operator", operatorKey, "fork");
   await forkTestClient().setBalance({ address: operator.signer.address, value: FORK_TEST_BALANCE_WEI });
-  const keys = generateRunKeys(botCount + 3);
+  await options.beforeTables?.(operatorKey);
+  await operator.rig.resync();
+  const keys = generateRunKeys(botCount + 3 + (options.extraPlayers ?? 0));
   print(`Run ${keys.runId}: keys stored outside the repo, never printed.`);
   const roles = rolesOf(keys, botCount);
   const relayer = await makeActor("relayer", keys.relayer, "fork");
@@ -132,7 +160,7 @@ async function prepare(print: (line: string) => void): Promise<ForkChain> {
     [relayer.signer.address, config.funding.relayerStartWei],
     [addressOf(roles.faucet), claimWei * FAUCET_CLAIMS],
     // Bot n's table is the n-th slot, in table order.
-    ...botSlots(config.tables.map((t, i) => ({ id: i, config: t }))).map((slot) => [addressOf(roles.bots[slot.bot - 1]!), botWei(config.tables[slot.tableId]!)] as const),
+    ...slots.map((slot) => [addressOf(roles.bots[slot.bot - 1]!), botWei(config.tables[slot.tableId - 1]!)] as const),
   ]);
   const deployments = await deployTables(operator, log, config, relayer.signer.address, treasury);
   writeDeploymentFile(keys.runId, deployments[0] as Deployment);
@@ -142,31 +170,38 @@ async function prepare(print: (line: string) => void): Promise<ForkChain> {
   return { config, keys, roles, log, operator, relayer, treasury, deployments, startBlock, claimWei };
 }
 
-function startProcesses(chain: ForkChain, stack: Stack): void {
+/** Starts the run's server; also how a run restarts it. */
+export function startForkServer(chain: ForkChain, options: StackOptions = {}): Child {
   const { config, roles, deployments, keys } = chain;
   const first = deployments[0] as Deployment;
-  const tables = deployments.map((d, i) => ({ id: d.table, config: config.tables[i] as LaunchConfig["tables"][number] }));
-  const slots = botSlots(tables);
+  const served = servedTables(config);
+  const slots = botSlots(served);
   const rpcUrl = rpcUrlFor("fork");
-  stack.server = startServer({
+  return startServer({
     mode: "fork", rpcUrl, ledger: first.ledger, vault: first.vault, registry: first.registry, relayerKey: keys.relayer, tableId: first.table,
-    handGapSeconds: HAND_GAP_SECONDS.play, databaseUrl: "pglite:memory",
+    handGapSeconds: HAND_GAP_SECONDS.play, databaseUrl: options.databaseUrl?.(keys.runId) ?? "pglite:memory",
     extra: {
-      TABLE_IDS: deployments.map((d) => d.table).join(","),
-      HOUSE_BOTS: perTable(slots, roles.bots.map(addressOf)),
+      TABLE_IDS: served.map((t) => t.id).join(","),
+      TABLE_NUMBERS: tableNumbersText(config.tables.map((t, i) => ({ id: i + 1, config: t })), new Set(config.tables.flatMap((t, i) => (t.closed === true ? [i + 1] : [])))),
+      ...(slots.length > 0 ? { HOUSE_BOTS: perTable(slots, roles.bots.map(addressOf)) } : {}),
       FAUCET_PRIVATE_KEY: roles.faucet,
       FAUCET_CLAIM_WEI: String(chain.claimWei),
       WS_MAX_CONNECTIONS_PER_IP: String(WS_PER_ADDRESS),
+      ...options.serverExtra?.(),
     },
     secrets: [roles.faucet],
   });
+}
+
+function startProcesses(chain: ForkChain, stack: Stack, options: StackOptions): void {
+  stack.server = startForkServer(chain, options);
   stack.web = startWeb();
 }
 
 function startBots(chain: ForkChain, stack: Stack): void {
   const { config, roles, deployments } = chain;
   const first = deployments[0] as Deployment;
-  const slots = botSlots(deployments.map((d, i) => ({ id: d.table, config: config.tables[i] as LaunchConfig["tables"][number] })));
+  const slots = botSlots(servedTables(config));
   stack.bots = startHouseBots(
     {
       HOUSE_BOT_KEYS: perTable(slots, roles.bots),
@@ -197,31 +232,34 @@ async function botsReady(bots: Child, count: number): Promise<void> {
   if (count >= AUTH_LIMIT) await sleep(AUTH_WINDOW_MS);
 }
 
-export async function startForkStack(stack: Stack, print: (line: string) => void): Promise<ForkChain> {
+export async function startForkStack(stack: Stack, print: (line: string) => void, options: StackOptions = {}): Promise<ForkChain> {
   print("building");
   const readyChain = async (): Promise<ForkChain> => {
     await forgeBuild();
     stack.anvil = await startFork();
     childWatch.add({ name: "anvil fork", proc: stack.anvil, tail: [] });
-    return prepare(print);
+    return prepare(print, options);
   };
   const [chain] = await together([readyChain(), buildShared().then(() => buildWeb())]);
   // A failed run abandons these steps without stopping them: nothing more is started for it.
   childWatch.check();
-  startProcesses(chain, stack);
+  startProcesses(chain, stack, options);
   await waitForHttp(`${API_ORIGIN}/api/tables`, stack.server as Child);
   await waitForHttp(`${WEB_ORIGIN}/leaderboard`, stack.web as Child);
   childWatch.check();
-  startBots(chain, stack);
-  await botsReady(stack.bots as Child, chain.roles.bots.length);
+  if (chain.roles.bots.length > 0) {
+    startBots(chain, stack);
+    await botsReady(stack.bots as Child, chain.roles.bots.length);
+  }
   print(`Server on ${API_ORIGIN}, web on ${WEB_ORIGIN}, ${chain.roles.bots.length} house bots connected.`);
   return chain;
 }
 
 export function tableInfos(chain: ForkChain): TableInfo[] {
   const client = chain.operator.signer.publicClient;
-  return chain.deployments.map((deployment, i) => {
-    const t = chain.config.tables[i] as LaunchConfig["tables"][number];
+  const cash = new Set(cashTables(chain.config).map((t) => t.id));
+  return chain.deployments.filter((d) => cash.has(d.table)).map((deployment) => {
+    const t = chain.config.tables[deployment.table - 1] as LaunchConfig["tables"][number];
     return {
       id: deployment.table, smallBlind: t.smallBlindWei, bigBlind: t.bigBlindWei, minBuyIn: t.minBuyInWei, maxBuyIn: t.maxBuyInWei,
       houseBots: t.houseBots ?? 0, startBots: startBotsOf(t.houseBots ?? 0), maxSeats: t.maxSeats, reader: { client, deployment },

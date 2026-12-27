@@ -5,6 +5,8 @@ import { EMPTY_VALUE, formatCount } from "../../lib/format";
 import { avgPotText, botSeatsText, botSeatsToTake, botsJoinText, hasBots, hasSeatFor, isFull, isOpen, seatsTaken, shortAmount, stakeTier, type StakeTier } from "../../lib/lobby/tables";
 import { stepsShown } from "../../lib/onboarding/steps";
 import { unitName } from "../../lib/unit";
+import { closedToNew } from "../../lib/events/model";
+import { TileEvent } from "../events/LobbyEvents";
 import { useSharedOnboarding } from "../onboarding/OnboardingScope";
 import { ChipsIcon } from "./icons";
 import styles from "./Lobby.module.css";
@@ -21,6 +23,8 @@ export interface TableListProps {
   username: string | null;
   /** The table Quick seat leads to, or null when there is none. */
   quickId: number | null;
+  /** The server's time, for scheduled games; null until it ticks. */
+  nowMs?: number | null;
 }
 
 const columns = (): string[] => ["Table", `Blinds (${unitName()})`, `Buy-in (${unitName()})`, "Seats", "Avg pot", "Hands, last hour"];
@@ -31,7 +35,7 @@ const DASH_REASON = "A dash means fewer than ten settled hands in the last hour.
 const STAKES: Record<StakeTier, string> = { 1: "Low stakes", 2: "Middle stakes", 3: "High stakes" };
 
 /** The tables: a row each on a wide screen, tiles in two columns on a phone with the picked table's preview under its pair of tiles. */
-export function TableList({ tables, listed, selected, picked, onSelect, username, quickId }: TableListProps) {
+export function TableList({ tables, listed, selected, picked, onSelect, username, quickId, nowMs = null }: TableListProps) {
   const reasonId = useId();
   const dashed = tables.some(({ stats }) => stats.avgPotBb === null || stats.handsPerHour === null);
   const shared = useSharedOnboarding();
@@ -69,6 +73,7 @@ export function TableList({ tables, listed, selected, picked, onSelect, username
                   {table.id === startId ? <span className={`${styles.kind} ${styles.start}`}>Start here</span> : null}
                 </span>
                 {table.houseBots > 0 ? <span className={styles.bots}>{botsJoinText(table.houseBots)}</span> : null}
+                <TileEvent event={table.event} nowMs={nowMs} />
               </span>
               <Cell area="blinds" label="Blinds" unit={unitName()} testId="lobby-blinds">
                 {tier === null ? null : (
@@ -79,7 +84,8 @@ export function TableList({ tables, listed, selected, picked, onSelect, username
                 {shortAmount(table.smallBlind)} / {shortAmount(table.bigBlind)}
               </Cell>
               <Cell area="buyin" label="Buy-in" unit={unitName()} testId="lobby-buyin">
-                {shortAmount(table.minBuyIn)} – {shortAmount(table.maxBuyIn)}
+                {/* A tournament has one buy-in, the starting stack (tournamentStartStack: the table's smallest). */}
+                {table.event?.kind === "tournament" ? shortAmount(table.minBuyIn) : `${shortAmount(table.minBuyIn)} – ${shortAmount(table.maxBuyIn)}`}
               </Cell>
               <Cell area="seats" label="Seats" testId="lobby-seats">
                 <span className={styles.marks} aria-hidden="true">
@@ -96,7 +102,7 @@ export function TableList({ tables, listed, selected, picked, onSelect, username
                 {handsPerHour === null ? dash : formatCount(handsPerHour)}
               </Cell>
               <span className={styles.action}>
-                <RowAction table={table} seated={hasSeatFor(table, username)} />
+                <RowAction table={table} seated={hasSeatFor(table, username)} closed={closedToNew(table.event, nowMs)} />
                 {/* Nothing to watch at a table that is not up; a seated player's Return leads to the same page. */}
                 {isOpen(table) && table.status !== "starting" && !hasSeatFor(table, username) ? (
                   <Link href={`/table/${table.id}`} className={`${styles.btn} ${styles.watch}`} aria-label={`Watch ${table.name}`}>
@@ -139,7 +145,7 @@ function Cell({ area, label, unit, testId, children }: { area: string; label: st
   );
 }
 
-function RowAction({ table, seated }: { table: LobbyTableView; seated: boolean }) {
+function RowAction({ table, seated, closed }: { table: LobbyTableView; seated: boolean; closed: boolean }) {
   if (seated) {
     return (
       <Link href={`/table/${table.id}`} className={styles.btn} aria-label={`Return to your seat at ${table.name}`}>
@@ -148,6 +154,8 @@ function RowAction({ table, seated }: { table: LobbyTableView; seated: boolean }
     );
   }
   if (!isOpen(table)) return <span className={styles.off}>{table.status === "halted" ? "Halted" : "Stopped"}</span>;
+  // The tile's own line says why and until when.
+  if (closed) return <span className={styles.off}>No new players</span>;
   const botSeats = botSeatsToTake(table);
   if (isFull(table) && botSeats === 0) return <span className={styles.off}>Table full</span>;
   const sit = (
