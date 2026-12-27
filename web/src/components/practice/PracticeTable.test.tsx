@@ -266,7 +266,7 @@ describe("the practice table", () => {
     render(<PracticeTable />);
     const rules = screen.getByRole("link", { name: "How to play (opens in a new tab)" });
     expect([rules.getAttribute("href"), rules.getAttribute("target"), rules.getAttribute("rel")]).toEqual(["/learn", "_blank", "noopener"]);
-    expect(screen.getByRole("link", { name: "Take a seat" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("link", { name: "Take a seat" }).getAttribute("href")).toBe("/#tables");
     for (const home of screen.getAllByRole("link", { name: "TelcoinPoker home" })) expect(home.getAttribute("href")).toBe("/");
   });
 

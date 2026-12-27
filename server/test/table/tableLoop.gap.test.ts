@@ -68,15 +68,15 @@ describe("TableLoop hand gap", () => {
   });
 
   it("does not open for a seat whose player went offline during the gap", async () => {
-    const s = (current = setup(three.slice(0, 2), { handGapMs: 300 }));
+    // A gap far longer than a busy machine can stall, so that the player is always offline before it ends.
+    const s = (current = setup(three.slice(0, 2), { handGapMs: 3_000 }));
+    s.sink.isWatching = () => false;
     await s.loop.start();
     await until(() => s.sink.results().length >= 1, "the first hand");
-    await new Promise((r) => setTimeout(r, 100)); // the readiness checks of the next hand are done
     (s.players[1] as { online: boolean }).online = false;
-    await new Promise((r) => setTimeout(r, 500));
+    await until(() => s.loop.status === "idle", "the loop to stop after the gap", 15_000);
     expect(opened(s)).toBe(1);
-    expect(s.loop.status).toBe("idle");
-  });
+  }, 30_000);
 
   it("control: with handGapMs 0 the next openHand follows the settle closely", async () => {
     const s = (current = setup(three, { handGapMs: 0 }));

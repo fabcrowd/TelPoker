@@ -224,6 +224,29 @@ describe("contrast on the dark site", () => {
     for (const surface of [...PAGE_SURFACES, "var(--ink-750)", "var(--ink-700)", "var(--ink-600)"]) expect(contrast(ring, surface), surface).toBeGreaterThanOrEqual(RING_MIN);
   });
 
+  // No blue in controls: a design decision of 2026-12-26 that the owner has not ruled on (the owner asked it of links). What is left in TEL blue is no control: a text color, a tag, a seat's "Call" mark, a meter and a flying card.
+  it("uses TEL blue in no control of these sheets", () => {
+    const blue = (["globals", "lobby", "lamplight"] as const).flatMap((name) =>
+      [...sheets[name].replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*var\(--tel-[^{}]*)\}/g)].map((rule) => `${name} ${rule[1]!.trim()}`),
+    );
+    expect(blue.filter((rule) => !rule.endsWith(":root"))).toEqual(["lamplight .c-tel", "lamplight .tp-tag.tel", "lamplight .tp-act.call", "lamplight .tp-meter.tel > i", "lamplight .tp-flight-card"]);
+  });
+
+  it.each([".choice input:checked + span", ".switch input:checked + .track"])("marks the lobby's chosen %s in gold, as the current tab", (selector) => {
+    const rule = sheets.lobby.slice(sheets.lobby.indexOf(`\n${selector} {`));
+    expect(rule.slice(0, rule.indexOf("}"))).toContain("var(--brass-500)");
+  });
+
+  // The three action buttons must differ at a glance: felt for Fold, wood for Call, brass for Raise.
+  it("draws Fold, Call and Raise on three different fills with readable words", () => {
+    const fills = ["fold", "call", "raise"].map((action) => declared(sheets.lamplight, `.tp-action.${action}`, "background"));
+    expect(new Set(fills).size).toBe(3);
+    ["fold", "call", "raise"].forEach((action, i) => {
+      const color = declared(sheets.lamplight, `.tp-action.${action}`, "color");
+      expect(contrast(color, fills[i]!), action).toBeGreaterThanOrEqual(TEXT_MIN);
+    });
+  });
+
   it("leaves no light surface in the site's own rules", () => {
     const rules = globals.slice(0, globals.indexOf("/* Lamplight tokens"));
     for (const [, color = ""] of rules.matchAll(/background: ([^;]+);/g)) {

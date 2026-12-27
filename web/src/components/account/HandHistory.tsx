@@ -61,8 +61,8 @@ function HandRow({ hand, explorerUrl }: { hand: MyHandView; explorerUrl: string 
       </div>
       <div className={styles.chain}>
         {link ? (
-          <a className={styles.link} href={link} target="_blank" rel="noreferrer">
-            View on chain
+          <a className={styles.link} href={link} target="_blank" rel="noopener noreferrer" aria-label={`View on explorer, hand ${hand.handNumber}`}>
+            View on explorer
           </a>
         ) : null}
       </div>
@@ -76,7 +76,7 @@ export function HandHistory({ hands, nextBefore, explorerUrl }: { hands: readonl
     return (
       <div className="card">
         <p>No hands yet.</p>
-        <Link href="/" className={styles.link}>
+        <Link href="/#tables" className={styles.link}>
           Go to the lobby
         </Link>
       </div>

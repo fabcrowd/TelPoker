@@ -2,6 +2,7 @@ import cookie from "@fastify/cookie";
 import rateLimit from "@fastify/rate-limit";
 import websocket from "@fastify/websocket";
 import {
+  holdsSeat,
   isPortraitCode,
   LEADERBOARD_METRICS,
   MAX_CLIENT_FRAME_BYTES,
@@ -417,7 +418,21 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   registerHealthRoutes(app, db, deps.health, faucet);
   const limits = { ...config.ws, clientKey };
+  const loops = deps.tables?.loops;
   const chat = new ChatService({
+    // The chat learns of a table only who has a seat, from the state every spectator gets.
+    ...(loops
+      ? {
+          tables: {
+            has: (table: number) => loops.has(table),
+            mayWriteAt: async (address: string, table: number) => {
+              const loop = loops.get(table);
+              const player = loop === undefined ? null : await players.findByAddress(address);
+              return loop !== undefined && player !== null && holdsSeat(loop.state(), player.username);
+            },
+          },
+        }
+      : {}),
     repo: chatRepo(db),
     players,
     moderators: config.chatModerators,

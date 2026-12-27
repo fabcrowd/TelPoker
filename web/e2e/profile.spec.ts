@@ -29,7 +29,9 @@ test("new player signs in, picks a username and country, and lands in the lobby"
 
   const name = freshName();
   await createProfile(page, name, "NL");
-  await expect(page.getByTestId("get-started")).toBeVisible();
+  // Signed in, the landing stays and the steps do not come back.
+  await expect(page.getByTestId("landing")).toBeVisible();
+  await expect(page.getByTestId("get-started")).toHaveCount(0);
   await page.goto("/account");
 
   await expect(page.getByTestId("account-heading")).toContainText(name);

@@ -226,7 +226,7 @@ describe("the free claim at a table", () => {
     expect(claimIn("cashier-claim")).toBeNull();
     const line = screen.getByTestId("cashier-missing");
     expect(line.textContent).toContain("You need 30.00 TEL more for this table.");
-    expect(within(line).getByRole("link", { name: "See the other tables" }).getAttribute("href")).toBe("/");
+    expect(within(line).getByRole("link", { name: "See the other tables" }).getAttribute("href")).toBe("/#tables");
   });
 
   it("a player with enough who has nothing to claim sees none of it", async () => {

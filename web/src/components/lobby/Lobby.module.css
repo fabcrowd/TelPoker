@@ -1,5 +1,9 @@
 /* The lobby (docs/UI-DESIGN.md section 8, artboards Lobby and PhoneLobby). Colours, radii and type are the tokens of globals.css. */
 .lobby { display: flex; flex-direction: column; gap: 18px; color: var(--text); font-family: var(--font); }
+/* /#tables: the title stands clear of what is above it. */
+.lobby { scroll-margin-top: 16px; }
+/* It takes the focus so that reading goes on from the title; it is no control, so it gets no ring. */
+.lobby:focus, .lobby:focus-visible { outline-style: none; }
 .lobby p { margin: 0; }
 .lobby :focus-visible { outline: 2px solid var(--brass-300); outline-offset: 2px; }
 
@@ -49,7 +53,8 @@
 .switch input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .track { flex: none; position: relative; width: 44px; height: 26px; border-radius: 13px; border: 1px solid var(--felt-line); background: var(--ink-600); }
 .track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-2); }
-.switch input:checked + .track { background: var(--tel-600); border-color: var(--tel-400); }
+/* No blue in controls: what is switched on or chosen is felt with a gold edge or underline, as the current tab. */
+.switch input:checked + .track { background: var(--ink-600); border-color: var(--brass-500); }
 .switch input:checked + .track::after { left: 20px; background: var(--text); }
 .switch input:focus-visible + .track { outline: 2px solid var(--brass-300); outline-offset: 2px; }
 /* Three choices in one row: each radio covers its own words, so the whole segment takes the tap. */
@@ -57,7 +62,7 @@
 .choice { position: relative; display: inline-flex; min-width: 44px; min-height: 44px; }
 .choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .choice span { display: inline-flex; align-items: center; padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--felt-line); font-size: 14px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
-.choice input:checked + span { background: var(--tel-700); border-color: var(--tel-400); color: var(--text); }
+.choice input:checked + span { background: var(--ink-600); box-shadow: inset 0 calc(-1 * var(--inlay)) 0 var(--brass-500); color: var(--text); }
 .choice input:focus-visible + span { outline: 2px solid var(--brass-300); outline-offset: 2px; }
 .search { display: flex; flex-direction: column; gap: 4px; flex: 0 1 320px; }
 .search input { width: 100%; min-height: 44px; padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--felt-line); background: var(--ink-850); color: var(--text); font: inherit; font-size: 16px; }

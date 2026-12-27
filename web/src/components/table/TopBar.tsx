@@ -38,7 +38,7 @@ export interface TopBarProps extends BarStatusProps {
   chat?: { open: boolean; unread: number; onToggle: () => void } | null;
   muted?: boolean;
   onToggleMuted?: () => void;
-  /** Beside the table name: the testnet tag, the help link and the connection. */
+  /** Beside the table name: the help link and the connection. */
   notes?: ReactNode;
   /** The shown hand is over and its result is on the table: the status reads "Between hands", not "Hand in play". */
   resultShowing?: boolean;
@@ -49,7 +49,7 @@ export interface TopBarProps extends BarStatusProps {
   invite?: boolean;
 }
 
-const chatLabel = (unread: number): string => `Chat${unread === 0 ? "" : `, ${unread} unread`}`;
+export const chatLabel =(unread: number): string => `Chat${unread === 0 ? "" : `, ${unread} unread`}`;
 
 /** The button that opens and closes the drawer. */
 function DrawerToggle({ open, onToggle, className, label, children }: { open: boolean; onToggle: (open: boolean) => void; className: string; label?: string; children: ReactNode }) {
@@ -62,7 +62,7 @@ function DrawerToggle({ open, onToggle, className, label, children }: { open: bo
   );
 }
 
-const MenuIcon = () => (
+export const MenuIcon = () => (
   <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
     <path d="M4 7h16M4 12h16M4 17h16" />
   </svg>
@@ -101,7 +101,7 @@ export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onL
   const said = phone && state !== null && !inPlay;
   return (
     <header className={styles.topBar} data-testid="top-bar">
-      <Link href="/" className={`tp-iconbtn ${styles.backLink}`} aria-label="Back to the home page" data-testid="back-link">
+      <Link href="/#tables" className={`tp-iconbtn ${styles.backLink}`} aria-label="Back to the tables" data-testid="back-link">
         <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
           <path d="M15 5l-7 7 7 7" />
         </svg>

@@ -1,15 +1,17 @@
 "use client";
 
-import type { HandResultView, Motion, MyAccount } from "@telcoinpoker/shared";
-import { ADIRI_PRESET_ENV, parseWeiString } from "@telcoinpoker/shared";
+import type { HandResultView, HostAction, Motion, MyAccount } from "@telcoinpoker/shared";
+import { ADIRI_PRESET_ENV, holdsSeat, parseWeiString } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { eventAnnouncements, announcement } from "../../lib/table/announce";
 import { networkForChain, publicChain } from "../../lib/table/readClient";
 import { missingFor } from "../../lib/table/funds";
 import { claimOnItsWay, claimOpen, useFaucet } from "../../lib/onboarding/useFaucet";
-import { emptyTracker, trackState, withoutFreshStreets, type ActionTag } from "../../lib/table/actionLog";
+import { emptyTracker, tagLabel, trackState, withoutFreshStreets, type ActionTag } from "../../lib/table/actionLog";
+import { turnDeadlineMs } from "../../lib/table/fee";
+import { keyChip } from "../../lib/table/topBarInfo";
 import { ownPending } from "../../lib/table/ownPending";
 import { resultLines, resultSeatOf } from "../../lib/table/resultLines";
 import { handName, handTitle } from "../../lib/table/handName";
@@ -19,7 +21,7 @@ import { useHeldTable } from "../../lib/table/useHeldTable";
 import { useTurnTitle } from "../../lib/table/useTurnTitle";
 import { useWakeLock } from "../../lib/table/useWakeLock";
 import { renewSessionKey } from "../../lib/table/renewKey";
-import { exactLabel } from "../../lib/table/amounts";
+import { amountText, exactLabel } from "../../lib/table/amounts";
 import { needsRenewal } from "../../lib/table/sessionKey";
 import { displayChainKnown, setDisplayChain, unitName } from "../../lib/unit";
 import { useTableSettings } from "../../lib/table/settings";
@@ -42,6 +44,7 @@ import { anyOpenSend, useSilentWallet, WAITING_LABEL, WALLET_SILENT_TEXT, watchO
 import { verifyDeckOnChain } from "../../lib/table/verifyDeck";
 import chatStyles from "../chat/Chat.module.css";
 import { ChatPanel } from "../chat/ChatPanel";
+import { ChatBadge, ChatIcon } from "../chat/ChatGlance";
 import { connectedText } from "../chat/connectedText";
 import { useChatRoom } from "../chat/useChatRoom";
 import { useSpeech } from "../../lib/chat/useSpeech";
@@ -69,18 +72,46 @@ import { Stage } from "./Stage";
 import styles from "./Table.module.css";
 import { TableLoading } from "./TableLoading";
 import { Ticker } from "./Ticker";
-import { PhoneCorners, TopBar } from "./TopBar";
+import { chatLabel, MenuIcon, PhoneCorners, TopBar } from "./TopBar";
 import { TopUpBar, TopUpPanel } from "./TopUp";
-import { TxList } from "./TxList";
+import { HandLinks, TxList } from "./TxList";
 import { useSeatClaim } from "./useSeatClaim";
-import { tableActions } from "./useTableActions";
+import { useLocalNow } from "../../lib/table/useLocalNow";
+import { NOT_CONNECTED, tableActions } from "./useTableActions";
 import { useTopUp } from "./useTopUp";
-import { allVotes, BotMenu, SeatMenu, VoteBar, VotesPanel, type BotMenuAt, type SeatMenuAt } from "./Votes";
+import { allVotes, BotMenu, mineOf, SeatMenu, useVoteNote, VotesPanel, type BotMenuAt, type SeatMenuAt } from "./Votes";
+import { VoteNotice } from "./VoteNotice";
+
+/** A hand the server was restarted in the middle of: it says why nothing moves and about how long that lasts. */
+function RecoveringLine({ untilMs }: { untilMs: number }) {
+  const left = Math.ceil((untilMs - useLocalNow(0, true)) / 1000);
+  const when = left >= 90 ? `in about ${Math.round(left / 60)} minutes` : left >= 45 ? "in about 1 minute" : left >= 10 ? `in about ${left} seconds` : "in a moment";
+  return (
+    <span className={styles.pickBar} data-testid="recovering-line">
+      The last hand was interrupted. Bets are being returned, and play goes on {when}.
+    </span>
+  );
+}
+
+/** The line stands above whatever the player is asked to do, never instead of it. */
+function withRecovery(recovering: { untilMs: number } | undefined, step: ReactNode): ReactNode {
+  if (recovering === undefined) return step;
+  return (
+    <>
+      <RecoveringLine untilMs={recovering.untilMs} />
+      {step}
+    </>
+  );
+}
 
 const CLOCK_TICK_MS = 200;
 /** The session key chip counts days, hours and minutes, so it needs no faster clock. */
 const KEY_CLOCK_TICK_MS = 10_000;
+/** What on the table takes a tap of its own, so that it does not also close an upright phone's drawer. */
+const FELT_CONTROLS = 'button, a, input, select, textarea, label, summary, [role="button"], [role="dialog"], [role="menu"], [data-term], .tp-panel-raised';
 const DRAWER_WIDE = 1700;
+/** The narrowest screen on which the sheet's strip says the last action before whose turn it is. */
+const STRIP_BOTH_PX = 393;
 /** The free claim sends test TEL, so no other chain has it. */
 const ADIRI_CHAIN_ID = Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID);
 const REMEMBERED_CONFIG_TEXT = "The table service is not answering. Your wallet exits and withdrawals still work.";
@@ -161,6 +192,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("cashier");
   const fullBar = useWindowAtLeast(FULL_BAR_PX);
+  const stripRoom = useWindowAtLeast(STRIP_BOTH_PX);
   const [portrait, setPortrait] = useState(false);
   // A phone on its side.
   const [flat, setFlat] = useState(false);
@@ -250,7 +282,8 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const commitment = useCommitmentCheck(tableReads, hole);
 
   const username = session.me?.profile?.username ?? null;
-  const { chat, shown: chatShown, unread, markRead, hidden, hide, showAll } = useChatRoom(username, drawerOpen && drawerTab === "chat");
+  const chatSeated = rawState !== null && username !== null && holdsSeat(rawState, username);
+  const { chat, shown: chatShown, unread, markRead, hidden, hide, showAll, tabs: chatRooms } = useChatRoom(username, drawerOpen && drawerTab === "chat", { table: tableId, seated: chatSeated });
   const speech = useSpeech(chatShown, chat.phase === "on", chat.historyTop);
   const mySeatView = state && username ? state.seats.find((s) => s.username === username) : undefined;
   const mySeat = mySeatView?.seat ?? null;
@@ -350,6 +383,13 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const onVoid = useCallback((openHand: bigint | null) => void actRef.current.voidStalled(openHand), []);
   const onStartVote = useCallback((motion: Motion): void => actRef.current.startVote(motion), []);
   const onCastVote = useCallback((voteId: string, yes: boolean): void => actRef.current.castVote(voteId, yes), []);
+  // The server checks the admin pass itself: this only chooses which buttons are shown.
+  const isHost = socket.host === true;
+  const onHostAct = useCallback((action: HostAction): void => {
+    if (send({ type: "hostAct", table: tableId, act: action }) === false) notify(NOT_CONNECTED);
+  }, [send, tableId, notify]);
+  // A right-click menu offers only the two bot actions, which a vote and the host share.
+  const onMenuPick = useCallback((motion: Motion): void => (isHost && motion.kind !== "raiseBlinds" ? onHostAct(motion) : onStartVote(motion)), [isHost, onHostAct, onStartVote]);
   // The menu of a right-click: on a bot (it has its name) or on an empty seat.
   const [botMenu, setBotMenu] = useState<BotMenuAt | SeatMenuAt | null>(null);
   const closeBotMenu = useCallback(() => setBotMenu(null), []);
@@ -364,6 +404,8 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const menuFor = botMenu !== null && "username" in botMenu && rawState?.seats.some((s) => s.seat === botMenu.seat && s.bot && s.username === botMenu.username) ? botMenu : null;
   // Votes are never held back with the finished hand: they run on the newest state.
   const votes = rawState?.votes ? allVotes(rawState.votes) : null;
+  const voteNote = useVoteNote(votes);
+  const voteWaits = votes !== null && votes.open !== null && mineOf(votes.open, session.me?.profile?.username ?? null) === "open";
   // The house bots of the table; absent from an older table service. The menu of an empty seat goes when the seat is no longer free.
   const bots = rawState?.bots;
   const seatMenuFor =
@@ -463,6 +505,13 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const cashierOpen = drawerOpen && hasCashier;
   // The control that had the focus when the drawer opened gets it back when the player closes the drawer.
   const opener = useRef<HTMLElement | null>(null);
+  // The menu comes back on the tab the player left, and a closed drawer hands the focus to the button of what it showed.
+  const menuTab = useRef<DrawerTab>("cashier");
+  const shownTab = useRef<DrawerTab>("cashier");
+  useEffect(() => {
+    shownTab.current = drawerTab;
+    if (drawerTab !== "chat") menuTab.current = drawerTab;
+  }, [drawerTab]);
   const openDrawerAt = useCallback((tab: DrawerTab, focusOn: string = `drawer-tab-${tab}`, scrollTo: string | null = null): void => {
     const active = document.activeElement;
     if (active instanceof HTMLElement && active.closest("#table-drawer") === null) opener.current = active === document.body ? null : active;
@@ -485,7 +534,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
       opener.current = null;
       back?.focus();
       // The opener may be gone (the Receipt chip, a dismissed prompt) or never have had the focus: then the bar's own button takes it.
-      if (back === null || document.activeElement !== back) drawerPart("toggle-drawer")?.focus();
+      if (back === null || document.activeElement !== back) drawerPart(shownTab.current === "chat" ? "open-chat" : "toggle-drawer")?.focus();
     }, 0);
   }, []);
   // The free chips are offered where a new player finds out that they need them.
@@ -531,15 +580,16 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const openSettings = useCallback(() => openDrawerAt("settings"), [openDrawerAt]);
   const chatOpen = drawerOpen && drawerTab === "chat";
   // On a narrow screen the field does not take the focus: the phone's keyboard would cover the messages.
-  const chatFocus = chat.you === "ok" && fullBar ? "chat-input" : undefined;
-  const openChat = useCallback((): void => openDrawerAt("chat", chatFocus), [openDrawerAt, chatFocus]);
+  // The table's room has no field for somebody without a seat.
+  const chatFocus = chat.you === "ok" && fullBar && !(chatRooms?.tab === "table" && !chatRooms.seated) ? "chat-input" : undefined;
+  const openChat = useCallback((): void => openDrawerAt("chat", chatFocus ?? "drawer-close"), [openDrawerAt, chatFocus]);
   const onToggleChat = useCallback((): void => (chatOpen ? closeDrawer() : openChat()), [chatOpen, closeDrawer, openChat]);
-  const chatGlance = chat.phase === "on" ? { messages: chatShown, unread, onOpen: openChat } : null;
+  const chatGlance = chat.phase === "on" ? { messages: chatShown, unread, onOpen: openChat, labelGlobal: chatRooms !== null } : null;
   const openReceipt = useCallback(() => openDrawerAt("receipt"), [openDrawerAt]);
   const openTrustFacts = useCallback(() => openDrawerAt("help", undefined, "trust-note"), [openDrawerAt]);
   const openHandRanks = useCallback(() => openDrawerAt("help", undefined, "hand-ranks"), [openDrawerAt]);
   // The bar's button is the cashier's; on a narrow screen it is the menu, which comes back on the tab the player left.
-  const onToggleDrawer = useCallback((open: boolean): void => (open ? openDrawerAt(fullBar ? "cashier" : drawerTab) : closeDrawer()), [openDrawerAt, closeDrawer, fullBar, drawerTab]);
+  const onToggleDrawer = useCallback((open: boolean): void => (open ? openDrawerAt(fullBar ? "cashier" : menuTab.current) : closeDrawer()), [openDrawerAt, closeDrawer, fullBar]);
   const profilePrompt = useMemo(
     () =>
       needsProfile ? (
@@ -763,7 +813,77 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
       How this table works
     </button>
   );
-  const drawerShown = drawerOpen && (!fullBar || drawerTab === "cashier");
+  // An upright phone's drawer leaves the table in view: a tap on bare felt closes it, one on a control of the table works at once.
+  const onFeltTap = (event: { target: EventTarget }): void => {
+    if (!upright || !drawerOpen || (event.target as Element).closest(FELT_CONTROLS)) return;
+    closeDrawer();
+  };
+  const newest = upright && state?.hand ? spoken.entries.findLast((e) => e.type === "action") : undefined;
+  const newestLine = newest?.type === "action" ? `${newest.username} ${logAmounts?.units === "bb" ? tagLabel(newest.tag, (wei) => amountText(wei, logAmounts).text) : newest.tag.text}` : "";
+  const turn = state?.hand?.turn;
+  // The strip under an upright phone's sheet: there while a hand is on, gone once its result shows.
+  const stripHand = state?.hand && !(result !== null && state.hand.handId === result.handId) ? state.hand : null;
+  const turnName = turn ? state?.seats.find((s) => s.seat === turn.seat)?.username : undefined;
+  // Who is to act is always there; the last action goes before it where the strip has the room beside five board cards.
+  const lastFirst = stripRoom && newestLine !== "";
+  const toAct =
+    myTurn && turn ? (
+      <span className={styles.stripTurn}>Your turn</span>
+    ) : turnName ? (
+      <span className={styles.stripTurn}>
+        <span className={styles.stripName}>{turnName}</span>
+        {"'s turn"}
+      </span>
+    ) : null;
+  const stripLine =
+    toAct === null ? (
+      newestLine
+    ) : (
+      <>
+        {lastFirst ? <span className={styles.stripLast}>{`${newestLine} · `}</span> : null}
+        {toAct}
+      </>
+    );
+  const sheet = upright
+    ? {
+        turnDeadlineMs: myTurn && turn ? turnDeadlineMs(turn) : null,
+        line: stripLine,
+        hand: stripHand ? { pot: logAmounts ? amountText(stripHand.pot, logAmounts).text : "", board: stripHand.board, twoColor: settings.deck === "2c" } : null,
+      }
+    : null;
+  // On an upright phone the account row is in Settings, unless the session key is about to end: then it stays at the drawer's top.
+  const phoneStatus = (place: "top" | "settings") => (
+    <Ticker everyMs={KEY_CLOCK_TICK_MS}>
+      {(nowMs) => {
+        const nowSeconds = Math.floor(nowMs / 1000);
+        const tone = keyChip(barStatus.decision, barStatus.keyExpiry, nowSeconds)?.tone;
+        const here = (tone === "amber" || tone === "renew") === (place === "top");
+        const row = here ? <BarStatus {...barStatus} nowSeconds={nowSeconds} /> : null;
+        if (place === "top") return row;
+        return (
+          <div className={styles.drawerStatus}>
+            {row}
+            <MuteButton muted={muted} onToggle={toggleMuted} />
+          </div>
+        );
+      }}
+    </Ticker>
+  );
+  const drawerShown = drawerOpen && (fullBar ? drawerTab === "cashier" : drawerTab !== "chat");
+  // An upright phone's sheet lies over the felt's Chat and Menu buttons, so its head holds the one that leads to the other.
+  const swap =
+    !upright || chat.phase !== "on" ? null : chatOpen ? (
+      <button type="button" className={styles.drawerSwap} onClick={() => { opener.current = drawerPart("toggle-drawer"); openDrawerAt(menuTab.current); }} aria-label="Table menu" data-testid="drawer-menu">
+        <MenuIcon />
+      </button>
+    ) : (
+      <button type="button" className={styles.drawerSwap} onClick={() => { opener.current = drawerPart("open-chat"); openChat(); }} aria-label={chatLabel(unread)} data-hotkeys="off" data-testid="drawer-chat">
+        <span className={styles.chatIcon}>
+          <ChatIcon size={18} />
+          <ChatBadge count={unread} />
+        </span>
+      </button>
+    );
   const barChat = chat.phase === "on" ? { open: chatOpen, unread, onToggle: onToggleChat } : null;
   const roomNotice = halted ? (
     <p className={`${styles.notice} ${styles.noticeWarn}`} role="alert" data-testid="table-halted">
@@ -797,6 +917,11 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   ) : null;
   // On a narrow window the open drawer covers the room, so the room's notice goes into the drawer.
   const noticeInSheet = drawerOpen && !fullBar;
+  // One place for the vote's notice: above the table, or in the open drawer where that covers the table. An upright phone's sheet leaves
+  // the table in view and starts under the notice, which would otherwise take a low sheet's room and rescale the table as it moved.
+  const voteInSheet = noticeInSheet && !upright;
+  const voteNotice = <VoteNotice open={noTable ? null : (votes?.open ?? null)} note={noTable ? null : voteNote} me={username} onCast={onCastVote} />;
+  const voteSaid = !noTable && (votes?.open != null || voteNote !== null);
 
   return (
     <InviteSeats.Provider value={{ free: freeSeats, myTurn, halted }}>
@@ -821,7 +946,6 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
             onLeave={onLeave}
             notes={
               <>
-                <TestnetBanner />
                 {upright ? null : howButton(styles.howLink!)}
                 <span className={styles.connection} title={connectionText} data-testid="connection-state" data-state={connectState}>
                   {socket.connected ? "Connected" : "Connecting..."}
@@ -831,9 +955,9 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
           />
         )}
       </Ticker>
-      <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`} data-testid="table-main" tabIndex={-1}>
+      <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion} ${voteWaits ? styles.voteWaiting : ""}`} data-testid="table-main" tabIndex={-1}>
         <div className={styles.mainHead}>
-          {votes !== null && !noTable ? <VoteBar votes={votes} me={username} onCast={onCastVote} /> : null}
+          {voteInSheet ? null : voteNotice}
           {stalled && session.provider !== null && isRemoteProvider(session.provider) ? (
             // In the flow of the page, so that it covers no way out of the table. Only the player's press ends the old connection.
             <div className={styles.netStrip} data-testid="reconnect-strip">
@@ -857,7 +981,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
             </div>
           ) : null}
         </div>
-        <div className={styles.roomWrap} data-testid={state ? "table-view" : undefined} data-status={state?.status}>
+        <div className={styles.roomWrap} data-testid={state ? "table-view" : undefined} data-status={state?.status} onClick={onFeltTap}>
           {noTable ? (
             <NoSuchTable tableId={tableId} />
           ) : state ? (
@@ -949,7 +1073,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt ?? noWalletStep} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} watchLog={watchLog} invite={bandInvite} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={withRecovery(state.recovering, claimBar ?? (promptInBand ? stepPrompt : null) ?? profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt ?? noWalletStep)} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} watchLog={watchLog} invite={bandInvite} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} data-testid={accountStep === null ? undefined : "action-band"}>
@@ -968,13 +1092,17 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         tab={drawerTab}
         onTab={setDrawerTab}
         onClose={closeDrawer}
-        notice={noticeInSheet ? roomNotice : null}
+        notice={noticeInSheet && (roomNotice !== null || (voteInSheet && voteSaid)) ? <>{roomNotice}{voteInSheet ? voteNotice : null}</> : null}
+        waiting={voteWaits ? "votes" : undefined}
+        sheet={sheet}
+        swap={swap}
         status={
-          fullBar ? null : (
+          fullBar || (chatOpen && !upright) ? null : upright ? (
+            phoneStatus("top")
+          ) : (
             <>
               <Ticker everyMs={KEY_CLOCK_TICK_MS}>{(nowMs) => <BarStatus {...barStatus} nowSeconds={Math.floor(nowMs / 1000)} />}</Ticker>
               <MuteButton muted={muted} onToggle={toggleMuted} />
-              {upright ? howButton(`${styles.howLink} ${styles.drawerHow}`) : null}
             </>
           )
         }
@@ -993,8 +1121,8 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
             ? {
                 chat: (
                   <div className={chatStyles.drawer}>
-                    <p className="t-small c-3" data-testid="chat-connected">{["Every table and the lobby share this chat.", connectedText(chat)].filter(Boolean).join(" ")}</p>
-                    <ChatPanel chat={chat} me={username} hidden={hidden} onHide={hide} onShowAll={showAll} returnTo={`/table/${tableId}`} />
+                    <p className="t-small c-3" data-testid="chat-connected">{[chatRooms === null ? "Every table and the lobby share this chat." : chatRooms.tab === "global" ? "Every table and the lobby share Global." : "Only this table's players write here.", connectedText(chat)].filter(Boolean).join(" ")}</p>
+                    <ChatPanel chat={chat} me={username} hidden={hidden} onHide={hide} onShowAll={showAll} returnTo={`/table/${tableId}`} rooms={chatRooms} />
                   </div>
                 ),
               }
@@ -1006,13 +1134,20 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
               ) : (
                 <p className="t-small c-2">No receipt yet. It shows here when a hand ends.</p>
               )}
+              <HandLinks chain={readChain} table={tableId} explorerUrl={config?.explorerUrl ?? null} liveHandId={state?.hand?.handId ?? null} liveKey={`${state?.hand?.stage}:${state?.hand?.actions?.length}:${state?.hand?.board.length}`} resultHandId={result?.handId ?? null} active={drawerOpen && drawerTab === "receipt"} />
               <TxList txs={txs.txs} explorerUrl={config?.explorerUrl ?? null} />
             </>
           ),
-          votes: rawState !== null && votes !== null ? <VotesPanel state={rawState} votes={votes} seated={mySeat !== null} onStart={onStartVote} /> : undefined,
-          settings: <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} autoTopUpOffered={rawState?.holds !== undefined} />,
+          votes: rawState !== null && votes !== null ? <VotesPanel state={rawState} votes={votes} seated={mySeat !== null} me={username} host={isHost} connected={socket.connected} notice={socket.notice} noticeSeq={socket.noticeSeq} note={voteNote} onStart={onStartVote} onHost={onHostAct} onCast={onCastVote} onTakeSeat={closeDrawer} /> : undefined,
+          settings: (
+            <>
+              {upright ? phoneStatus("settings") : null}
+              <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} autoTopUpOffered={rawState?.holds !== undefined} />
+            </>
+          ),
           help: (
             <>
+              {upright ? howButton(`${styles.howLink} ${styles.drawerHow}`) : null}
               {walletMissing && (mySeat !== null || state === null) ? (
                 // These exits are wallet transactions.
                 <NoWalletStep className={styles.pickBar}>Force exit and voiding a stalled hand need your wallet, and there is none in this browser.</NoWalletStep>
@@ -1022,12 +1157,13 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
               <InviteFriend table={tableId} />
               <HandRanks current={state?.seats.some((s) => s.seat === mySeat && s.inHand) ? ownHandName : null} />
               <TrustFacts />
+              <TestnetBanner />
             </>
           ),
         }}
       />
-      {menuFor !== null && votes !== null ? <BotMenu key={`${menuFor.seat}:${menuFor.x}:${menuFor.y}`} at={menuFor} votes={votes} seated={mySeat !== null} leaving={rawState?.seats.some((s) => s.seat === menuFor.seat && (s.leaving || s.votedOut === true)) === true} onStart={onStartVote} onClose={closeBotMenu} /> : null}
-      {seatMenuFor !== null && votes !== null && bots !== undefined ? <SeatMenu key={`${seatMenuFor.seat}:${seatMenuFor.x}:${seatMenuFor.y}`} at={seatMenuFor} votes={votes} seated={mySeat !== null} full={bots.wanted >= bots.max} onStart={onStartVote} onClose={closeBotMenu} /> : null}
+      {menuFor !== null && votes !== null ? <BotMenu key={`${menuFor.seat}:${menuFor.x}:${menuFor.y}`} at={menuFor} votes={votes} seated={mySeat !== null} host={isHost} leaving={rawState?.seats.some((s) => s.seat === menuFor.seat && (s.leaving || s.votedOut === true)) === true} onStart={onMenuPick} onClose={closeBotMenu} /> : null}
+      {seatMenuFor !== null && votes !== null && bots !== undefined ? <SeatMenu key={`${seatMenuFor.seat}:${seatMenuFor.x}:${seatMenuFor.y}`} at={seatMenuFor} votes={votes} seated={mySeat !== null} host={isHost} full={bots.wanted >= bots.max} onStart={onMenuPick} onClose={closeBotMenu} /> : null}
       {state && sitSeat !== null && mySeat === null && !topUp.busy && !topUp.popup ? (
         <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} keyPending={keyPending} onConfirm={onConfirmPanel} onCancel={closeSit} onOpenCashier={sitToCashier} {...(claimingSeat ? { title: `Take seat ${sitSeat + 1}`, confirmLabel: "Take this seat" } : {})}>
           {claimingSeat ? <p className="t-small c-2">The bot leaves when this hand ends, and you join the next one.</p> : null}

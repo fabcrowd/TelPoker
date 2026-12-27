@@ -35,11 +35,12 @@ export function Header({ me }: { me: MyAccount | null }) {
   return (
     <header className={styles.header}>
       <div className={styles.inner}>
-        <Link href="/" className={styles.brand}>
+        {/* The logo leads to the top of the landing; on / already, or on /#tables, the link alone would leave the page where it is. */}
+        <Link href="/" className={styles.brand} onClick={() => (path === "/" ? window.scrollTo(0, 0) : undefined)}>
           <BrandLockup />
         </Link>
         <nav className={styles.nav} aria-label="Main">
-          <Link href="/" className={styles.link} aria-current={current("/")}>
+          <Link href="/#tables" className={styles.link} aria-current={current("/")}>
             Cash games
           </Link>
           <Link href="/leaderboard" className={styles.link} aria-current={current("/leaderboard")}>

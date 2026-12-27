@@ -25,7 +25,8 @@ afterEach(() => {
 describe("the one bar", () => {
   it("has the way back, the account, the key, the balance, one Cashier button, settings and Leave table", () => {
     render(bar());
-    expect(screen.getByTestId("back-link").getAttribute("href")).toBe("/");
+    expect(screen.getByTestId("back-link").getAttribute("href")).toBe("/#tables");
+    expect(screen.getByTestId("back-link").getAttribute("aria-label")).toBe("Back to the tables");
     expect(screen.getByTestId("header-account").getAttribute("href")).toBe("/account");
     expect(screen.getByTestId("header-account").textContent).toContain("alice");
     expect(screen.getByTestId("header-account").querySelector("[data-country=NL]")).not.toBeNull();

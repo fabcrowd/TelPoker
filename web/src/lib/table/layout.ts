@@ -37,9 +37,11 @@ export const LAYOUTS: Record<LayoutName, Layout> = {
     w: 390, h: 580, table: { l: 4, t: 14, w: 382, h: 552 },
     seats: [[195, 533], [42, 390], [42, 145], [195, 46], [348, 145], [348, 390]],
     side: ["c", "l", "l", "t", "r", "r"],
-    bets: [[195, 312], [100, 312], [118, 162], [252.6, 128], [272, 162], [290, 312]],
+    // Each bet stands by its own plate: over the lower side seats, just inside the upper ones, under the top one and over the viewer's
+    // cards. These are for a seated viewer at the medium card size; standing() moves the two that depend on the viewer.
+    bets: [[195, 374], [46, 326], [124, 214], [195, 128], [266, 214], [344, 326]],
     dealer: [[60, 533], [96, 415], [100, 78], [252, 20], [294, 76], [294, 415]],
-    deck: [132, 60], pot: [195, 166], board: [195, 246], hero: [195, 402], name: [195, 90], lamp: [195, 400],
+    deck: [132, 60], pot: [195, 163], board: [195, 269], hero: [195, 442], name: [195, 90], lamp: [195, 400],
   },
   // Drawn close to 1:1 beside the action column (FLAT_QUERY). The viewer's cards stand right of their plate: there is no height above it.
   short: {
@@ -53,18 +55,20 @@ export const LAYOUTS: Record<LayoutName, Layout> = {
 };
 
 /**
- * The upright phone's oval for a room too short for the tall one: the same width and the same pieces, set closer. Its cards are
+ * The upright phone's oval for a room too short for the tall one: the same stage width and the same pieces, set closer. Its cards are
  * drawn at the small size whatever the card setting says.
  */
 export const LOW_PORT: Layout = {
   ...LAYOUTS.port,
   // 530: a 390 x 664 screen under the top bar and over the controls draws the plates' text at 11px. A 360 x 640 one draws it at
   // about 10.6px: no shorter oval holds every tag, bet and bubble apart (seatLayout.test.ts).
-  h: 530, table: { l: 4, t: 14, w: 382, h: 502 },
+  // Its oval is as much narrower as it is shorter (the tall one's shape), however wide the stage is drawn: the side seats sit on and over
+  // the rail. A change of the room's height, as when a browser's bars come back, then only changes the table's size.
+  h: 530, table: { l: 21.5, t: 14, w: 347, h: 502 },
   seats: [[195, 486], [42, 345], [42, 132], [195, 44], [348, 132], [348, 345]],
-  bets: [[195, 278], [100, 278], [118, 150], [256.5, 121], [272, 150], [290, 278]],
+  bets: [[195, 332], [47, 270], [77, 196], [195, 140], [313, 196], [343, 270]],
   dealer: [[60, 486], [96, 372], [100, 80], [252, 20], [294, 76], [294, 372]],
-  pot: [195, 157], board: [195, 229], hero: [195, 362], lamp: [195, 360],
+  pot: [195, 182], board: [195, 250], hero: [195, 396], lamp: [195, 360],
 };
 
 /**
@@ -72,8 +76,10 @@ export const LOW_PORT: Layout = {
  * size. A low room has width to spare at both sides, which the low oval takes: its text is then large against the stage.
  */
 export const portraitStage = (width: number, height: number): Layout =>
-  height / LAYOUTS.port.h < Math.min(width / LAYOUTS.port.w, PORT_LOW_UNDER) ? widePort(Math.round((width / height) * LOW_PORT.h)) : LAYOUTS.port;
+  height / LAYOUTS.port.h < Math.min(width / LAYOUTS.port.w, PORT_LOW_UNDER) ? widePort(Math.max(PORT_LOW_MIN_W, Math.round((width / height) * LOW_PORT.h))) : LAYOUTS.port;
 const PORT_LOW_UNDER = 0.75;
+/** The low oval as the upright phone draws it is at least this wide: at 390, on a 320 x 568 screen, a watcher's side bets met the board. */
+const PORT_LOW_MIN_W = 410;
 /** The widest the low oval is drawn, in stage px. */
 export const LOW_PORT_MAX_W = 560;
 
@@ -88,24 +94,20 @@ export function widePort(width: number): Layout {
   return {
     ...LOW_PORT,
     w,
-    table: { ...LOW_PORT.table, w: LOW_PORT.table.w + extra },
+    table: { ...LOW_PORT.table, l: LOW_PORT.table.l + extra / 2 },
     seats: LOW_PORT.seats.map(spread(SIDE_SEAT_INWARD)),
-    // Wider, the low oval is also drawn smaller, so its bets are taller against it: they stand a little further apart.
-    bets: LOW_PORT.bets.map((p, seat) => {
-      const [x, y] = seat === 3 ? middle(p) : spread(SIDE_BET_INWARD)(p);
-      return [x, y + (WIDE_BET_DROP[seat] ?? 0)] as Point;
-    }),
+    // The bets over the lower side seats move with their plates. Those just inside the upper seats move in a little more: wider, the low
+    // oval is also drawn smaller, so a bet is wider against it and needs more room beside its plate.
+    bets: LOW_PORT.bets.map((p, seat) => (seat === 2 || seat === 4 ? spread(UPPER_BET_INWARD) : spread(SIDE_SEAT_INWARD))(p)),
     // The plates grow wider than their seats move in, so the dealer button moves in further to stay clear of them.
     dealer: LOW_PORT.dealer.map((p, seat) => (seat === 3 ? middle(p) : spread(SIDE_DEALER_INWARD)(p))),
     deck: middle(LOW_PORT.deck), pot: middle(LOW_PORT.pot), board: middle(LOW_PORT.board), hero: middle(LOW_PORT.hero), name: middle(LOW_PORT.name), lamp: middle(LOW_PORT.lamp),
   };
 }
-/** How much of the widened oval's extra width a side seat, and a side bet, moves towards the middle. */
+/** How much of the widened oval's extra width a side seat, and an upper side bet, moves towards the middle. */
 const SIDE_SEAT_INWARD = 0.13;
-const SIDE_BET_INWARD = 0.31;
+const UPPER_BET_INWARD = 0.3;
 const SIDE_DEALER_INWARD = 0.26;
-/** By seat, how much lower a bet stands on the widened low oval. */
-const WIDE_BET_DROP = [2, 2, 6, 0, 6, 2] as const;
 /** The low oval at any width. */
 export const isLowPort = (layout: Pick<Layout, "h">): boolean => layout.h === LOW_PORT.h;
 
@@ -242,7 +244,7 @@ export const UPRIGHT_QUERY = `(max-width: ${PORTRAIT_MAX_PX}px) and (orientation
  * (two rows) stand at the bottom of the same height.
  * These are the sizes of the "phone's action area" rules in Table.module.css and lamplight.css.
  */
-export const PORTRAIT_BAND = { minH: 188, border: 2, padTop: 8, padBottom: 6, gap: 4, line: 20, slider: 44, presets: 44, buttons: 52, queueButton: 44 } as const;
+export const PORTRAIT_BAND = { minH: 166, border: 2, padTop: 6, padBottom: 2, gap: 2, line: 18, slider: 44, presets: 44, buttons: 44, queueButton: 44 } as const;
 
 export interface PortraitBand {
   /** What the player's own turn needs, and what the waiting player's queue needs. The band is `minH` tall in both, so nothing jumps. */
@@ -297,7 +299,8 @@ const BOARD_GAP = { land: 10, port: 6, short: 10 } as const;
 export type CardSize = "s" | "m" | "l";
 const CARD_W = {
   land: { s: { board: 56, hero: 86, deck: 34 }, m: { board: 68, hero: 104, deck: 40 }, l: { board: 86, hero: 120, deck: 48 } },
-  port: { s: { board: 48, hero: 74, deck: 24 }, m: { board: 56, hero: 84, deck: 28 }, l: { board: 58, hero: 90, deck: 32 } },
+  // The upright phone starts small (medium is the default): the room between the board and the cards is the bets'.
+  port: { s: { board: 40, hero: 54, deck: 24 }, m: { board: 45, hero: 59, deck: 28 }, l: { board: 58, hero: 90, deck: 32 } },
   short: { s: { board: 32, hero: 40, deck: 22 }, m: { board: 36, hero: 46, deck: 24 }, l: { board: 40, hero: 52, deck: 26 } },
 } as const;
 /** The hero's two cards are fanned (-6deg and 5deg in Stage.tsx FAN), overlap by a quarter card, and lift 8px on hover (Table.module.css). */
@@ -310,6 +313,37 @@ const POT_BOX = { land: { w: 122, h: 60 }, port: { w: 82, h: 42 }, short: { w: 8
 /** The stage sizes tell the three designs apart: every box below takes only the layout. The widened low oval is told by its height. */
 const stageName = (layout: Pick<Layout, "w"> & { h?: number }): LayoutName => (layout.w > 600 ? "land" : layout.w > 400 && layout.h !== LOW_PORT.h ? "short" : "port");
 const sizes = (layout: Pick<Layout, "w">, cs: CardSize = "l") => CARD_W[stageName(layout)][cs];
+
+/** A turned pair's height, as a card `c` wide is drawn in the viewer's hand. */
+const heroTall = (c: number): number => Math.max(...HERO_FAN_DEG.map((d) => c * CARD_RATIO * Math.cos((d * Math.PI) / 180) + c * Math.sin((d * Math.PI) / 180)));
+
+/** From the viewer's seat point up to the lower edge of their cards, on the tall and the low upright oval. */
+const HERO_ABOVE_SEAT = { tall: 47, low: 50 } as const;
+/** From the viewer's seat point up to a watcher's bet, over their plate. */
+const WATCH_BET_ABOVE = { tall: 58, low: 68 } as const;
+const WATCH_NOTE_ABOVE = 31;
+const HELD_BET_ASIDE = 136;
+/** From the top of the viewer's lifted cards up to the middle of their bet. */
+const BET_ABOVE_CARDS = 16;
+
+/**
+ * The upright phone's stage as this viewer has it: the viewer's cards stand on their plate at whatever size they are, their bet directly
+ * over the cards, and a watcher's bet over the plate at the bottom. The other stages do not change.
+ */
+export function standing(layout: Layout, cs: CardSize, seated: boolean, held = false): Layout {
+  if (stageName(layout) !== "port") return layout;
+  const oval = layout.h === LOW_PORT.h ? "low" : "tall";
+  const [x, y] = layout.seats[0] as Point;
+  const tall = heroTall(CARD_W.port[cs].hero);
+  const cards = Math.round(y - HERO_ABOVE_SEAT[oval] - tall / 2);
+  // A player who left mid-hand still has cards there, over what is now an ordinary seat: its bet stands beside that seat's own cards,
+  // so that it is neither over the departed player's nor read as theirs.
+  if (held && !seated) return { ...layout, hero: [layout.hero[0], cards], bets: [[x + HELD_BET_ASIDE, y], ...layout.bets.slice(1)] };
+  const bet: Point = [x, seated ? Math.round(cards - tall / 2 - HERO_LIFT - BET_ABOVE_CARDS) : y - WATCH_BET_ABOVE[oval]];
+  // A watcher has no cards there: that place holds the felt's hand number, which stands over their bet.
+  const hero: Point = [layout.hero[0], seated ? cards : bet[1] - WATCH_NOTE_ABOVE];
+  return { ...layout, hero, bets: [bet, ...layout.bets.slice(1)] };
+}
 
 export function boardBox(layout: Pick<Layout, "board" | "w">, cs: CardSize = "l"): Box {
   const c = sizes(layout, cs).board;
@@ -385,10 +419,8 @@ export function heroNoteBox(layout: Pick<Layout, "hero" | "w">, cs: CardSize, fi
     const w = 12.1 * Math.max(11, 11 / fit) + 16;
     return { x: layout.hero[0] - 213 - w / 2, y: layout.hero[1] - 53, w, h: 18 };
   }
-  if (stageName(layout) === "port") {
-    const w = 12.1 * Math.max(11, 11 / fit) + 16;
-    return { x: layout.hero[0] - w / 2, y: layout.hero[1] + half.h + 6, w, h: 18 };
-  }
+  // On the upright phone it is a 20 px sign beside the cards, where the check mark stands (.chainMark).
+  if (stageName(layout) === "port") return { x: layout.hero[0] + half.w + 7, y: layout.hero[1] + half.h - 20 / fit, w: 20 / fit, h: 20 / fit };
   return { x: layout.hero[0] + half.w + 14, y: layout.hero[1] - half.h, w: 12.1 * NOTE_FONT(fit) + 16, h: Math.max(22, 1.3 * NOTE_FONT(fit) + 4) };
 }
 
@@ -486,7 +518,13 @@ export function opponentCards(layout: Pick<Layout, "w">, at: Point, side: Side, 
 }
 
 /** A revealed card's width as a share of the hero's (.cardsRowRevealed). */
-const REVEAL_SCALE = { land: 0.8, port: 0.5, short: 0.7 } as const;
+const REVEAL_SCALE = { land: 0.8, short: 0.7 } as const;
+/** The upright phone's revealed cards keep their own widths (--c-shown): another player's shown cards did not get smaller. */
+const PORT_SHOWN_W = { s: 37, m: 42, l: 45 } as const;
+const revealW = (layout: Pick<Layout, "w">, cs: CardSize): number => {
+  const name = stageName(layout);
+  return name === "port" ? PORT_SHOWN_W[cs] : sizes(layout, cs).hero * REVEAL_SCALE[name];
+};
 /** On the narrow stage a side seat's revealed cards stand on its avatar and end just above its name. */
 const PORT_NAME_TOP = 41;
 
@@ -496,7 +534,7 @@ const PORT_NAME_TOP = 41;
  */
 export function revealShift(layout: Pick<Layout, "w" | "h">, at: Point, side: Side, cs: CardSize = "l", fit = 1): Point {
   const name = stageName(layout);
-  const c = sizes(layout, cs).hero * REVEAL_SCALE[name];
+  const c = revealW(layout, cs);
   const from = cardsOrigin(layout, at, side, c, fit);
   const overAvatar = name !== "land" && (side === "l" || side === "r");
   const top = at[1] - seatHeight(layout, fit) / 2;
@@ -511,14 +549,14 @@ export function revealShift(layout: Pick<Layout, "w" | "h">, at: Point, side: Si
 /** The two revealed cards of a seat, where they are drawn, with room for the winning lift. */
 export function revealedCards(layout: Pick<Layout, "w" | "h">, at: Point, side: Side, cs: CardSize = "l", fit = 1): readonly [Box, Box] {
   const name = stageName(layout);
-  const c = sizes(layout, cs).hero * REVEAL_SCALE[name];
+  const c = revealW(layout, cs);
   const [x, y] = cardsOrigin(layout, at, side, c, fit);
   const [dx, dy] = revealShift(layout, at, side, cs, fit);
   return pairBoxes(x + dx, y + dy, c, name === "land" ? WIN_LIFT : 0);
 }
 
 /** Where a seat's action tag hangs: under the seat, over it, or right of the plate (.tagSlot[data-place] in Table.module.css). */
-export type TagPlace = "below" | "above" | "beside";
+export type TagPlace = "below" | "above" | "beside" | "left";
 const TAG_GAP_BELOW = 4;
 export const TAG_GAP = 8;
 const TAG_STACK_GAP = 4;
@@ -532,7 +570,8 @@ const TAG_CARD_GAP = 8;
 export function tagPlace(layout: Pick<Layout, "board" | "w">, at: Point, side: Side, isHero: boolean): TagPlace {
   if (isHero) return "beside";
   // The short stage has the board and the result right over its bottom seat.
-  if (side === "c") return stageName(layout) === "short" ? "beside" : "above";
+  // On the upright phone it stands left of the watcher's plate: their bet is right over it, and their cards are on its right.
+  if (side === "c") return stageName(layout) === "short" ? "beside" : stageName(layout) === "port" ? "left" : "above";
   return stageName(layout) !== "land" && side !== "t" && at[1] < layout.board[1] ? "above" : "below";
 }
 
@@ -544,14 +583,25 @@ export interface TagAnchor {
 }
 
 /**
+ * A low oval's stage widened past WIDE_STAGE_W is drawn small for a short screen: the Chat and Menu buttons, which keep their size, then
+ * reach CORNER_BUTTON_CLEAR stage px into it from each side.
+ */
+const CORNER_BUTTON_CLEAR = 104;
+const WIDE_STAGE_W = 450;
+/**
  * Tags and the cards beside the plate share one plan: with cards on show the tag ends TAG_CARD_GAP screen px before them, however wide
  * its text is. The top seat of the narrow stage has cards that near while they are face down too.
  */
 export function tagAnchor(layout: Pick<Layout, "board" | "w" | "h">, at: Point, side: Side, cs: CardSize, fit: number, revealed: boolean): TagAnchor {
   const port = stageName(layout) !== "land";
   const none: TagAnchor = { edge: null, inset: 0, lift: 0 };
-  if (!revealed && !(port && side === "t")) return none;
   const plate = seatPlateBox(layout, at, false, fit);
+  // On the low oval the Chat and Menu buttons lie over the felt's upper corners, so the upper side seats' tags start further in.
+  if (!revealed && isLowPort(layout) && layout.w > WIDE_STAGE_W && (side === "l" || side === "r") && at[1] < layout.board[1]) {
+    const inset = CORNER_BUTTON_CLEAR - (side === "l" ? plate.x : layout.w - plate.x - plate.w);
+    if (inset > 0) return { edge: side === "l" ? "left" : "right", inset, lift: 0 };
+  }
+  if (!revealed && !(port && side === "t")) return none;
   const [first, second] = revealed ? revealedCards(layout, at, side, cs, fit) : opponentCards(layout, at, side, cs, fit);
   const gap = TAG_CARD_GAP / fit;
   if (port && (side === "l" || side === "r")) return tagPlace(layout, at, side, false) === "above" ? { ...none, lift: plate.y - second.y } : none;
@@ -573,6 +623,7 @@ export function tagBox(layout: Pick<Layout, "board" | "w" | "h">, at: Point, sid
   const seat = seatPlateBox(layout, at, isHero, fit);
   const place = tagPlace(layout, at, side, isHero);
   if (place === "beside") return { x: seat.x + seat.w + TAG_GAP, y: at[1] - h / 2, w, h };
+  if (place === "left") return { x: seat.x - TAG_GAP - w, y: at[1] - h / 2, w, h };
   const anchor = tagAnchor(layout, at, side, cs, fit, revealed);
   const x = anchor.edge === "right" ? seat.x + seat.w - anchor.inset - w : anchor.edge === "left" ? seat.x + anchor.inset : at[0] - w / 2;
   return { x, y: place === "above" ? seat.y - anchor.lift - TAG_GAP - h : seat.y + seat.h + TAG_GAP_BELOW, w, h };
@@ -586,35 +637,176 @@ export interface BubblePlace {
   bottom?: number;
   /** `left` is the middle of the bubble. */
   centered?: boolean;
-  tail: "bl" | "br";
+  /** The edge of the bubble its tail stands on: the one that faces the speaker's plate. */
+  tail: "top" | "bottom" | "left" | "right";
+  /** The point the tail aims at: the middle of the speaker's plate. */
+  aim: { x: number; y: number };
   maxWidth: number;
+  /** How many lines of text its place holds. */
+  lines: number;
 }
 
-const BUBBLE_MAX_W = { land: 200, port: 94, short: 94 } as const;
+/** The older bubbles that a newer one would lie on: their line is in the chat. `items`: every bubble, with its message's id. */
+export function bubblesUnder(items: readonly { id: number; box: Box }[]): Set<number> {
+  const kept: Box[] = [];
+  const under = new Set<number>();
+  for (const { id, box } of [...items].sort((a, b) => b.id - a.id)) {
+    if (kept.some((other) => boxesIntersect(box, other))) under.add(id);
+    else kept.push(box);
+  }
+  return under;
+}
 
-/** At the portrait, on the side where the seat has neither cards nor tags. A phone's side seats have no such side, so there it covers the top of the portrait. */
-export function bubblePlace(layout: Pick<Layout, "w">, at: Point, side: Side, isHero: boolean, fit: number): BubblePlace {
+/** The card size a stage draws until the player changes it. */
+const defaultCards = (layout: Pick<Layout, "w" | "h">): CardSize => (isLowPort(layout) ? "s" : stageName(layout) === "port" ? "m" : "l");
+
+/** A bubble's width on the wide stage. */
+const BUBBLE_LAND_W = 240;
+/**
+ * The shapes a phone's bubble may take, width by lines, the best first. A lower seat beside the viewer's cards has no room for three
+ * wide lines, so two wide ones come before three narrow ones. A later group is taken only where none of an earlier one has a place; the
+ * last is for a small stage, where the text keeps its size on the screen and less of it shows.
+ */
+const BUBBLE_SHAPES = [[[200, 3], [170, 3], [200, 2], [140, 3]], [[120, 3], [100, 3]], [[200, 1], [170, 2], [140, 1], [120, 1], [100, 1], [80, 1]]] as const;
+export const BUBBLE_LINES = 3;
+/** The most a phone's bubble stands off its speaker's plate, and the room a felt corner's button takes, in stage px. */
+const BUBBLE_FAR = 30;
+const CORNER = { w: 52, h: 46 } as const;
+/** How finely a free place is looked for where none of the usual ones is free. */
+const BUBBLE_STEP = 4;
+/** The width on the screen of an eight-figure stack at the least size a phone's plate draws it. */
+const PLATE_TEXT_PX = 61;
+const PLATE_SLACK = 6;
+/** How far down a phone's seat box the middle of its name and stack is drawn. */
+const PLATE_MIDDLE = 0.6;
+/** The font, line height and padding of .bubble in Chat.module.css, in stage px; the width of an average character in ems. */
+const BUBBLE_TEXT = { land: { min: 14, floor: 13, line: 1.35, padX: 20, padY: 8 }, narrow: { min: 11, floor: 11.1, line: 1.3, padX: 14, padY: 6 } } as const;
+const BUBBLE_CHAR_EM = 0.52;
+const BUBBLE_WIDE_EM = 0.62;
+const bubbleText = (layout: Pick<Layout, "w">, fit: number) => {
+  const t = stageName(layout) === "land" ? BUBBLE_TEXT.land : BUBBLE_TEXT.narrow;
+  return { ...t, font: Math.max(t.min, t.floor / fit) };
+};
+export const bubbleHeight = (layout: Pick<Layout, "w">, fit: number, lines: number = BUBBLE_LINES): number => {
+  const t = bubbleText(layout, fit);
+  return Math.ceil(lines * t.font * t.line + t.padY);
+};
+/** About how many characters a bubble of this width shows in its lines. */
+export const bubbleChars = (layout: Pick<Layout, "w">, maxWidth: number, fit: number, lines: number = BUBBLE_LINES): number => {
+  const t = bubbleText(layout, fit);
+  return Math.floor((lines * (maxWidth - t.padX)) / (t.font * BUBBLE_CHAR_EM));
+};
+
+/**
+ * At the speaker's portrait. It may cover a neighbor's tags for the seconds it is up (on the wide stage their bet too), and never
+ * another seat's name and stack, a phone's bets, the viewer's cards, the pot or the board. The first free place near the plate is taken,
+ * the widest first.
+ * `seats`: the portraits of the table's seats, the viewer's first. `read`: the stage's own scale, with no floor. `cs`: the size the
+ * cards are drawn at (the upright phone starts at medium; its low oval has the small one only).
+ */
+export function bubblePlace(layout: Layout, at: Point, side: Side, isHero: boolean, fit: number, seats: readonly Point[] = layout.seats, read: number = fit, cs: CardSize = defaultCards(layout)): BubblePlace {
   const name = stageName(layout);
-  const port = name !== "land";
-  const maxWidth = BUBBLE_MAX_W[name];
   const seat = seatPlateBox(layout, at, isHero, fit);
-  // Left of the viewer's plate on the short stage: the note lies over it and the board right over that.
-  if (isHero && name === "short") return { right: seat.x - 4, bottom: seat.y + 40, tail: "br", maxWidth };
-  if (isHero) return port ? { right: seat.x + 28, bottom: seat.y + 14, tail: "br", maxWidth } : { right: seat.x + 10, bottom: at[1] - 30, tail: "br", maxWidth };
-  if (side === "c") return { right: at[0] - (port ? 16 : 26), top: seat.y, tail: "br", maxWidth };
-  if (side === "t") return port ? { right: at[0] - 16, top: Math.max(2, seat.y), tail: "br", maxWidth } : { left: at[0] + 26, top: Math.max(2, seat.y - 4), tail: "bl", maxWidth };
-  if (!port) return { left: at[0], centered: true, bottom: seat.y - 2, tail: side === "l" ? "bl" : "br", maxWidth };
-  return side === "l" ? { left: Math.max(STAGE_MARGIN, seat.x), top: seat.y - 7, tail: "bl", maxWidth } : { right: Math.min(layout.w - STAGE_MARGIN, seat.x + seat.w), top: seat.y - 7, tail: "br", maxWidth };
+  // On a phone the name and stack are the lower part of the seat's box, under the portrait: the tail aims at them.
+  const aim = { x: seat.x + seat.w / 2, y: seat.y + seat.h * (name === "land" ? 0.5 : PLATE_MIDDLE) };
+  // On a small stage a plate's text is kept readable, and an eight-figure stack then makes the plate wider than its usual width.
+  const widened = (box: Box): Box => {
+    if (name === "land") return box;
+    // Its drawn height does not sit exactly on the box either: a few px of slack above and below.
+    const w = Math.max(box.w, Math.ceil(PLATE_TEXT_PX / read));
+    return { x: box.x - (w - box.w) / 2, w, y: box.y - PLATE_SLACK, h: box.h + 2 * PLATE_SLACK };
+  };
+  const plates = seats.flatMap((p, i) => (p[0] === at[0] && p[1] === at[1] ? [] : [widened(seatPlateBox(layout, p, i === 0, fit))]));
+  const own = heroCardsBox(layout, cs);
+  const board = boardBox(layout, cs);
+  // The felt's top corners hold the upright phone's Chat and Menu buttons.
+  const corners = name === "port" ? [0, layout.w - CORNER.w].map((x) => ({ x, y: 0, ...CORNER })) : [];
+  // A phone's bets stand by their plates, and tell whose they are only while they are seen.
+  const bets = name === "land" ? [] : seatSlots(layout, seats.length).bets.map((p) => betBox(layout, p, fit));
+  const taken = [potBox(layout), potSplitBox(layout), board, own, ...corners, ...plates, ...bets];
+  const free = (box: Box): boolean => insideStage(box, layout) && !taken.some((other) => boxesIntersect(box, other));
+  /** The tail stands on the edge that faces the plate. */
+  const tailOf = (box: Box): BubblePlace["tail"] => {
+    if (box.y + box.h <= seat.y + 4) return "bottom";
+    if (box.y >= seat.y + seat.h - 4) return "top";
+    if (box.x >= seat.x + seat.w - 4) return "left";
+    if (box.x + box.w <= seat.x + 4) return "right";
+    return box.y + box.h / 2 < aim.y ? "bottom" : "top";
+  };
+  if (name === "land") {
+    // The wide stage has a place of its own at every seat.
+    const maxWidth = BUBBLE_LAND_W;
+    const h = bubbleHeight(layout, read);
+    const centre = Math.max(maxWidth / 2 + 2, Math.min(layout.w - maxWidth / 2 - 2, at[0]));
+    const usual: Omit<BubblePlace, "tail" | "aim" | "maxWidth" | "lines"> = isHero
+      ? { right: seat.x + 10, bottom: at[1] - 30 }
+      : side === "c"
+        ? { right: at[0] - 26, top: seat.y }
+        : side === "t"
+          ? { left: at[0] + 26, top: Math.max(2, seat.y - 4) }
+          : // Over a high seat there is not the height for three lines: it then hangs under the plate's top, toward the felt's edge.
+            seat.y - 2 < h
+            ? side === "l"
+              ? { right: Math.max(maxWidth + 2, seat.x + 10), top: 2 }
+              : { left: Math.min(layout.w - maxWidth - 2, seat.x + seat.w - 10), top: 2 }
+            : // Centered over the portrait, and pulled in from the stage's edge at a seat near it.
+              { left: centre, centered: true, bottom: seat.y - 2 };
+    const box = boxOfPlace(usual, maxWidth, h);
+    if (!plates.some((other) => boxesIntersect(box, other))) return { ...usual, tail: tailOf(box), aim, maxWidth, lines: BUBBLE_LINES };
+  }
+  // Where it may stand for a height, nearest the speaker first: each with the edge that stays at the seat when the text is short.
+  const heights = (h: number): { y: number; edge: "top" | "bottom" }[] =>
+    isHero
+      ? [{ y: own.y + own.h + 2, edge: "top" }, { y: seat.y + seat.h - h, edge: "bottom" }, { y: seat.y - h - 2, edge: "bottom" }, { y: layout.h - h - 2, edge: "bottom" }]
+      : [{ y: seat.y - h - 2, edge: "bottom" }, { y: seat.y + seat.h + 2, edge: "top" }, { y: board.y + board.h + 1, edge: "top" }, { y: seat.y, edge: "top" }, { y: seat.y + seat.h - h, edge: "bottom" }, { y: 2, edge: "top" }];
+  const within = (x: number, w: number): number => Math.max(2, Math.min(layout.w - 2 - w, x));
+  const placed = (box: Box, edge: "top" | "bottom", lines: number): BubblePlace => {
+    const tail = tailOf(box);
+    const across = tail === "left" ? { left: box.x } : tail === "right" ? { right: box.x + box.w } : side === "r" ? { right: box.x + box.w } : side === "l" ? { left: box.x } : { left: box.x + box.w / 2, centered: true };
+    return { ...across, ...(edge === "top" ? { top: box.y } : { bottom: box.y + box.h }), tail, aim, maxWidth: box.w, lines };
+  };
+  const apartOf = (box: Box): number => Math.max(seat.y - (box.y + box.h), box.y - (seat.y + seat.h), seat.x - (box.x + box.w), box.x - (seat.x + seat.w));
+  const shapeGroups = name === "land" ? [[[BUBBLE_LAND_W, BUBBLE_LINES], [200, BUBBLE_LINES]] as const] : BUBBLE_SHAPES;
+  for (const shapes of shapeGroups) {
+    for (const [maxWidth, lines] of shapes) {
+      const h = bubbleHeight(layout, read, lines);
+      const beside = [seat.x - maxWidth - 2, seat.x + seat.w + 2];
+      const xs = side === "l" ? [within(seat.x, maxWidth), 2] : side === "r" ? [within(seat.x + seat.w - maxWidth, maxWidth), layout.w - 2 - maxWidth] : [within(at[0] - maxWidth / 2, maxWidth), ...beside];
+      for (const { y, edge } of heights(h)) {
+        for (const x of xs) {
+          const box = { x, y, w: maxWidth, h };
+          if (apartOf(box) <= BUBBLE_FAR && free(box)) return placed(box, edge, lines);
+        }
+      }
+      // None of the usual places: the free one nearest the plate, looked for step by step.
+      let best: Box | null = null;
+      for (let y = Math.max(0, seat.y - h - BUBBLE_FAR); y <= seat.y + seat.h + BUBBLE_FAR; y += BUBBLE_STEP) {
+        for (let x = Math.max(2, seat.x - maxWidth - BUBBLE_FAR); x <= seat.x + seat.w + BUBBLE_FAR; x += BUBBLE_STEP) {
+          const box = { x, y, w: maxWidth, h };
+          if (apartOf(box) <= BUBBLE_FAR && free(box) && (best === null || apartOf(box) < apartOf(best))) best = box;
+        }
+      }
+      if (best !== null) return placed(best, best.y + h / 2 < aim.y ? "bottom" : "top", lines);
+    }
+  }
+  return { left: CORNER.w, top: 2, tail: "bottom", aim, maxWidth: 100, lines: BUBBLE_LINES };
 }
 
-/** A bubble at its widest: one line of text and its padding, as .bubble in Chat.module.css draws it. */
-export function bubbleBox(layout: Pick<Layout, "w">, at: Point, side: Side, isHero: boolean, fit: number): Box {
-  const p = bubblePlace(layout, at, side, isHero, fit);
-  const w = p.maxWidth;
-  const h = stageName(layout) === "land" ? Math.max(14, 13 / fit) * 1.4 + 8 : 22;
+/** The box of a place, at a width and a height. */
+function boxOfPlace(p: Pick<BubblePlace, "left" | "right" | "top" | "bottom" | "centered">, w: number, h: number): Box {
   return { x: p.right !== undefined ? p.right - w : (p.left ?? 0) - (p.centered ? w / 2 : 0), y: p.bottom !== undefined ? p.bottom - h : (p.top ?? 0), w, h };
 }
 
+/** A bubble at its widest and highest, as .bubble in Chat.module.css draws it. */
+export function bubbleBox(layout: Layout, at: Point, side: Side, isHero: boolean, fit: number, seats?: readonly Point[], chars?: number, read?: number, cs?: CardSize): Box {
+  const p = bubblePlace(layout, at, side, isHero, fit, seats, read, cs);
+  // A short text makes a narrow bubble of one line. The width of a character is taken on the wide side here.
+  const size = read ?? fit;
+  const t = bubbleText(layout, size);
+  const one = chars === undefined ? Infinity : Math.ceil(chars * t.font * BUBBLE_WIDE_EM + t.padX);
+  return one < p.maxWidth ? boxOfPlace(p, one, bubbleHeight(layout, size, 1)) : boxOfPlace(p, p.maxWidth, bubbleHeight(layout, size, p.lines));
+}
+
 /** Whether a bubble would cover the cards the seat has just shown. It then stays away: the cards matter more, and the message is in the chat beside the felt. */
-export const bubbleOverRevealed = (layout: Pick<Layout, "w" | "h">, at: Point, side: Side, cs: CardSize, fit: number): boolean =>
-  revealedCards(layout, at, side, cs, fit).some((card) => boxesIntersect(card, bubbleBox(layout, at, side, false, fit)));
+export const bubbleOverRevealed = (layout: Layout, at: Point, side: Side, cs: CardSize, fit: number, seats?: readonly Point[], read?: number): boolean =>
+  revealedCards(layout, at, side, cs, fit).some((card) => boxesIntersect(card, bubbleBox(layout, at, side, false, fit, seats, undefined, read, cs)));

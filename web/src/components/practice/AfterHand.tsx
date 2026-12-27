@@ -56,7 +56,7 @@ export function AfterHand({ handNo, why, onNext, dismissed, onDismiss }: AfterHa
       </button>
       {handNo >= INVITE_FROM_HAND && !dismissed ? (
         <p className={styles.invite} data-testid="invite">
-          <span>Ready for a table with other players?</span> <a href="/">Take a seat</a>
+          <span>Ready for a table with other players?</span> <a href="/#tables">Take a seat</a>
           <button type="button" className="tp-btn quiet small" onClick={onDismiss}>
             Dismiss
           </button>

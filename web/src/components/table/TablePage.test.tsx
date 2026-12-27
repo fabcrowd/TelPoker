@@ -379,7 +379,7 @@ describe("house bots and unknown tables", () => {
     // The bar's table name is the page's one heading of level 1.
     expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual(["Table 7"]);
     expect(screen.getByRole("heading", { level: 2, name: "There is no table 7" })).toBeTruthy();
-    expect(missing.querySelector("a")?.getAttribute("href")).toBe("/");
+    expect(missing.querySelector("a")?.getAttribute("href")).toBe("/#tables");
     expect(screen.queryByTestId("table-notice")).toBeNull();
     expect(screen.queryByTestId("table-loading")).toBeNull();
     expect(screen.queryByTestId("connect-button")).toBeNull();

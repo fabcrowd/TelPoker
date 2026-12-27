@@ -58,7 +58,8 @@ async function expectActionButtonsInReach(page: Page, viewport: { width: number;
   for (const button of await buttons.all()) {
     await expect(button).toBeInViewport({ ratio: 1 });
     const box = await button.boundingBox();
-    expect(box?.height ?? 0).toBeGreaterThanOrEqual(MIN_TAP_PX);
+    // A 44 px button at a fraction of a pixel is measured as 43.9999 px.
+    expect(box?.height ?? 0).toBeGreaterThanOrEqual(MIN_TAP_PX - 0.01);
     expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(viewport.width);
   }
 }

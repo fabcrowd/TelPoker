@@ -197,8 +197,10 @@ describe("the action area on a phone", () => {
     expect(module).toContain(":global(.tp-stage.portrait:not(.short)) .heroTurn time { display: none; }");
     expect(lamplight).toContain('.tp-stage.portrait[data-low="true"] .tp-seat.is-hero.is-acting .tp-plate .name { flex-basis: 100%; }');
   });
-  it("draws the testnet words as one small line without a box", () => {
-    expect(css("src/components/table/Table.module.css")).toContain(".topBar .notes :global(.tp-testnet) { padding: 0; border: 0; background: none; color: var(--text-2); font-size: 11px; line-height: 14px; font-weight: 600; }");
+  it("gives the upright bar no notes row for a testnet notice", () => {
+    const module = css("src/components/table/Table.module.css");
+    expect(module).not.toContain("tp-testnet");
+    expect(module).toContain(".topBar .notes { grid-area: notes; flex-wrap: nowrap; }");
   });
   it("has no This hand panel on the narrow stage", () => {
     render(<Stage {...stageProps} layoutName="port" state={live()} result={null} />);
@@ -254,7 +256,7 @@ describe("the upright phone's controls", () => {
     expect(phone).toContain(".tp-presets { order: 0; flex: 1 1 100%;");
     expect(phone).toContain(".tp-preset { flex: 1 1 0; min-width: 0;");
     expect(phone).toContain(".tp-slider { order: 2;");
-    expect(lamplight).toContain(".tp-stage.portrait { --c-board: 56px; --c-hero: 84px; --c-opp: 28px; }");
+    expect(lamplight).toContain(".tp-stage.portrait { --c-board: 45px; --c-hero: 59px; --c-opp: 28px; --c-shown: 42px; }");
   });
 });
 

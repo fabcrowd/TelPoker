@@ -97,6 +97,21 @@ describe("chat service", () => {
     expect(events[0]).toEqual({ type: "message", message: posted });
   });
 
+  it("never lets a house bot write to a table's room, seated or not", async () => {
+    const rooms = new ChatService({
+      repo: chatRepo(db),
+      players: playersRepo(db),
+      moderators: new Set(),
+      houseBots: new Set([BOT]),
+      warn: () => undefined,
+      tables: { has: () => true, mayWriteAt: async () => true },
+    });
+    await expect(rooms.post(BOT, "beep", 1)).rejects.toMatchObject({ status: 403, message: "Take a seat to write to the table." });
+    await expect(rooms.post(ALICE, "hi", 1)).resolves.toMatchObject({ table: 1 });
+    expect(await count()).toBe(1);
+    rooms.close();
+  });
+
   it("purges messages older than the retention time and keeps newer ones", async () => {
     expect(CHAT_RETENTION_DAYS).toBe(30);
     await insertAged("old", 31);

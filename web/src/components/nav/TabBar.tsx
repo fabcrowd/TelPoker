@@ -6,7 +6,7 @@ import styles from "./TabBar.module.css";
 
 const TABS = [
   {
-    href: "/",
+    href: "/#tables",
     label: "Tables",
     icon: (
       <>
@@ -42,7 +42,7 @@ const TABS = [
 export function TabBar() {
   const path = usePathname();
   // The account's sub-pages belong to its tab; every other tab is current on its own page only.
-  const isCurrent = (href: string): boolean => path === href || (href === "/account" && !!path?.startsWith("/account/"));
+  const isCurrent = (href: string): boolean => path === (href.split("#")[0] || "/") || (href === "/account" && !!path?.startsWith("/account/"));
   return (
     <nav className={styles.bar} aria-label="Tabs" data-tab-bar>
       {TABS.map(({ href, label, icon }) => (

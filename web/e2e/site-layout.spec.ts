@@ -200,7 +200,7 @@ for (const { name, viewport, hasTouch, minHit } of SCREENS) {
       // Two hole cards and five on the board.
       await expect(withCards.locator("[data-card]")).toHaveCount(7);
       await expect(withCards.locator("[data-card]").first()).toBeVisible();
-      await expect(withCards.getByRole("link", { name: "View on chain" })).toHaveAttribute("href", new RegExp(`/tx/${e2eSettleHash(24)}$`));
+      await expect(withCards.getByRole("link", { name: /^View on explorer, hand \d+$/ })).toHaveAttribute("href", new RegExp(`/tx/${e2eSettleHash(24)}$`));
       const without = rows.filter({ hasText: /Hand 25(?!\d)/ });
       await expect(without).toContainText("Cards not recorded");
       await expect(without.locator("[data-card]")).toHaveCount(0);

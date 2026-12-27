@@ -1,4 +1,15 @@
-.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; min-height: 52px; padding: 7px 16px; background: var(--ink-750); border-bottom: 1px solid var(--line-strong); font-size: 14px; }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; min-height: 52px; padding: 7px 16px; background: var(--ink-750); border-bottom: 2px solid var(--brass-400); font-size: 14px; }
+.barButtons > button { min-width: 56px; min-height: 44px; }
+.card { border-color: var(--brass-400); }
+.cardText { margin: 0; overflow-wrap: anywhere; }
+.timeRow { display: flex; align-items: center; gap: 10px; }
+.progress { flex: 1; min-width: 0; height: 8px; accent-color: var(--brass-400); }
+.reason { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 10px 14px; border: 1px solid var(--brass-500); border-radius: var(--r-m); font-size: 14px; font-weight: 650; }
+.reason > p { margin: 0; }
+.failed { margin: 0; color: var(--brass-300); font-size: 14px; font-weight: 650; }
+@media (hover: none) {
+  .rightClick { display: none; }
+}
 .barText { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .clock { min-width: 32px; color: var(--text-3); font-variant-numeric: tabular-nums; }
 .barButtons { display: flex; gap: 8px; }
@@ -20,4 +31,4 @@
   .clock { min-width: 28px; font-size: 12px; }
 }
 /* On the narrow stage the chat line shares this row; both would take too much from the table. */
-.bar ~ * { display: none; }
+.live:not(:empty) ~ * { display: none; }

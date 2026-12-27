@@ -32,10 +32,9 @@ async function expectRepairedSignIn(page: Page): Promise<void> {
   expect(calls.filter((c) => c === "wallet_revokePermissions")).toHaveLength(1);
   expect(calls.indexOf("personal_sign")).toBeLessThan(calls.indexOf("wallet_revokePermissions"));
   await page.goto("/");
-  await expect(step(page, "signIn")).toHaveAttribute("data-state", "done");
-  // Once the wallet has answered, a signed-in player sees the network step only if it needs something.
-  await expect(step(page, "tel")).not.toContainText("Checking your balance");
-  await expect(step(page, "network")).toHaveCount(0);
+  // Signed in: no sign-in button is left, and the steps do not come back.
+  await expect(page.getByTestId("header-sign-in")).toHaveCount(0);
+  await expect(page.getByTestId("get-started")).toHaveCount(0);
 }
 
 test("the lobby's steps sign in a wallet that has no account permitted on the added network", async ({ page }) => {

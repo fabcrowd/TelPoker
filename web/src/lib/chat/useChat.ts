@@ -7,6 +7,7 @@ import { reconnectDelayMs } from "../backoff";
 import { addMessages } from "./room";
 
 const NOT_FOUND = 404;
+const BAD_REQUEST = 400;
 /** A page hidden this long may have slept or changed network, so its socket is not trusted when it comes back. */
 export const HIDDEN_RELOAD_MS = 30_000;
 /** A request on a dead connection can hang for minutes, so a history load gives up and counts as a loss. */
@@ -23,8 +24,10 @@ export interface Chat {
   connected: number;
   you: ChatStanding;
   moderator: boolean;
-  /** Null when it was sent, or the reason it was not. */
-  send: (text: string) => Promise<string | null>;
+  /** The table whose room came with the Global one. Null or absent: there is only Global. */
+  table?: number | null;
+  /** Null when it was sent, or the reason it was not. Without a table the message goes to Global. */
+  send: (text: string, table?: number) => Promise<string | null>;
   moderate: (id: number, action: ChatModeration) => Promise<string | null>;
 }
 
@@ -36,9 +39,10 @@ interface Room {
   connected: number;
   you: ChatStanding;
   moderator: boolean;
+  table: number | null;
 }
 
-const EMPTY: Room = { phase: "loading", live: false, messages: [], historyTop: 0, connected: 0, you: "signed-out", moderator: false };
+const EMPTY: Room = { phase: "loading", live: false, messages: [], historyTop: 0, connected: 0, you: "signed-out", moderator: false, table: null };
 
 const reasonOf = (error: unknown): string => (error instanceof ApiError ? error.message : "That did not work. Try again.");
 
@@ -53,8 +57,27 @@ async function loadChat(): Promise<ChatView | null> {
   }
 }
 
-/** The chat room: its last messages, then every new one as it comes. `identity` is the signed-in player; a change asks the server again who may write. */
-export function useChat(identity: string | null): Chat {
+/** The history of one table's room. Null where the server has none for it: the service is off, or too old to know of table rooms. */
+async function loadTableRoom(table: number): Promise<ChatView | null> {
+  try {
+    const { data } = await apiRequest<ChatView>(`/api/chat?table=${table}`, { timeoutMs: HISTORY_TIMEOUT_MS });
+    return data.table === table && Array.isArray(data.messages) ? data : null;
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === BAD_REQUEST || error.status === NOT_FOUND)) return null;
+    throw error;
+  }
+}
+
+/** The channel that also carries the table's room. */
+function channelOf(wsUrl: string, table: number): string {
+  const url = new URL(wsUrl);
+  url.searchParams.set("table", String(table));
+  return url.toString();
+}
+
+/** The chat room: its last messages, then every new one as it comes. `identity` is the signed-in player; a change asks the server again who may write.
+ * With `tableId` the table's room comes too, in the same list: each of its messages carries `table`. */
+export function useChat(identity: string | null, tableId?: number): Chat {
   const [room, setRoom] = useState<Room>(EMPTY);
   /** Messages that arrived while the history was on its way. Null when none is being loaded. */
   const arrived = useRef<ChatMessageView[] | null>(null);
@@ -85,8 +108,9 @@ export function useChat(identity: string | null): Chat {
       const turn = ++latest;
       arrived.current = [];
       let view: ChatView | null;
+      let room: ChatView | null;
       try {
-        view = await loadChat();
+        [view, room] = await Promise.all([loadChat(), tableId === undefined ? null : loadTableRoom(tableId)]);
       } catch (error) {
         if (turn !== latest) return null;
         throw error;
@@ -99,10 +123,12 @@ export function useChat(identity: string | null): Chat {
         setRoom({ ...EMPTY, phase: "off" });
         return null;
       }
-      const messages = addMessages(view.messages, late).filter((m) => !removed.current.has(m.id));
-      const top = Math.max(0, ...view.messages.map((m) => m.id));
-      setRoom((r) => ({ ...r, phase: "on", messages, historyTop: Math.max(r.historyTop, top), connected: view.connected, you: view.you, moderator: view.moderator }));
-      return view;
+      const history = room === null ? view.messages : [...view.messages, ...room.messages];
+      const messages = addMessages(history, late).filter((m) => !removed.current.has(m.id));
+      const top = Math.max(0, ...history.map((m) => m.id));
+      const table = room === null ? null : (tableId ?? null);
+      setRoom((r) => ({ ...r, phase: "on", messages, historyTop: Math.max(r.historyTop, top), connected: view.connected, you: view.you, moderator: view.moderator, table }));
+      return table === null ? view : { ...view, wsUrl: channelOf(view.wsUrl, table) };
     };
     /** Closes the socket on purpose: it stops being the current one first, so its close is not taken for a loss. */
     const discard = (): void => {
@@ -180,13 +206,13 @@ export function useChat(identity: string | null): Chat {
       window.removeEventListener("online", reload);
       socket?.close();
     };
-  }, [identity, add, drop]);
+  }, [identity, tableId, add, drop]);
 
   const send = useCallback(
-    async (text: string): Promise<string | null> => {
+    async (text: string, table?: number): Promise<string | null> => {
       try {
         // The answer shows the message at once, also while the channel is down.
-        add((await apiRequest<ChatMessageView>("/api/chat", { method: "POST", body: { text } })).data);
+        add((await apiRequest<ChatMessageView>("/api/chat", { method: "POST", body: table === undefined ? { text } : { text, table } })).data);
         return null;
       } catch (error) {
         return reasonOf(error);

@@ -8,9 +8,12 @@ export interface ChatRow {
   country: CountryCode;
   body: string;
   createdAt: Date;
+  /** Null: the Global room. */
+  table: number | null;
 }
 
 interface RawChat {
+  table_id: number | null;
   id: number;
   address: string;
   username: string;
@@ -19,26 +22,28 @@ interface RawChat {
   created_at: Date;
 }
 
-const toRow = (r: RawChat): ChatRow => ({ id: r.id, address: r.address, username: r.username, country: r.country, body: r.body, createdAt: r.created_at });
+const toRow = (r: RawChat): ChatRow => ({ id: r.id, address: r.address, username: r.username, country: r.country, body: r.body, createdAt: r.created_at, table: r.table_id });
 
 export function chatRepo(db: Db) {
   return {
-    /** The newest messages, oldest first. Removed messages and those of excluded players (PLAN 3.11) are left out. */
-    async recent(limit: number): Promise<ChatRow[]> {
+    /** The newest messages of one room (null: Global), oldest first. Removed messages and those of excluded players (PLAN 3.11) are left out. */
+    async recent(limit: number, table: number | null = null): Promise<ChatRow[]> {
+      // Two conditions and not "is not distinct from", which no index serves.
+      const room = table === null ? "m.table_id is null" : "m.table_id = $2";
       const rows = await db.query<RawChat>(
-        `select m.id, m.address, p.username, p.country, m.body, m.created_at
+        `select m.id, m.address, p.username, p.country, m.body, m.created_at, m.table_id
            from chat_messages m join players p on p.address = m.address
-          where m.removed_at is null and p.excluded_reason is null
+          where ${room} and m.removed_at is null and p.excluded_reason is null
           order by m.id desc limit $1`,
-        [limit],
+        table === null ? [limit] : [limit, table],
       );
       return rows.map(toRow).reverse();
     },
 
-    async add(address: string, body: string): Promise<{ id: number; createdAt: Date }> {
+    async add(address: string, body: string, table: number | null = null): Promise<{ id: number; createdAt: Date }> {
       const rows = await db.query<{ id: number; created_at: Date }>(
-        "insert into chat_messages (address, body) values ($1, $2) returning id, created_at",
-        [address.toLowerCase(), body],
+        "insert into chat_messages (address, body, table_id) values ($1, $2, $3) returning id, created_at",
+        [address.toLowerCase(), body, table],
       );
       const row = rows[0] as { id: number; created_at: Date };
       return { id: row.id, createdAt: row.created_at };

@@ -9,6 +9,7 @@ import { allHouseBots, statsRepo, type StatsRepo } from "../repos/stats";
 import { watchBalance } from "./balanceWatch";
 import { createChainAdapter } from "./chain";
 import { HandRecorder, RECORDER_FLUSH_LIMIT_MS } from "./handRecorder";
+import { connectHolders, createTableHosts } from "./host";
 import { TableHub } from "./hub";
 import { Relayer } from "./relayer";
 import { EventSchedule } from "./schedule";
@@ -125,7 +126,9 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
   }
   // Refuse to start on a table whose contract timeouts leave no safe room, before any loop touches the chain.
   for (const table of env.tableIds) checkTableTimeouts(table, (await adapter.loadTable(table)).config, env.loop);
-  const hub = new TableHub({ chain: adapter, loops, identity });
+  const reader = env.adminPass === undefined ? null : connectHolders(chain, env.rpcUrl, env.adminPass);
+  const hosts = createTableHosts(reader, Date.now, (reason) => log.warn({ reason }, "the admin pass holders could not be read; hosts are refused after a minute"));
+  const hub = new TableHub({ chain: adapter, loops, identity, hosts });
   hubRef.hub = hub;
   for (const loop of loops.values()) await loop.start();
   schedule.start();

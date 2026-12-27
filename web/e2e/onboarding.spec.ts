@@ -1,4 +1,3 @@
-import { ADIRI_FAUCET_URL } from "@telcoinpoker/shared";
 import { expect, test, type Page } from "@playwright/test";
 import { WEB_PORT } from "./ports";
 import { installWallet } from "./wallet";
@@ -29,7 +28,7 @@ test.describe("on a phone without a wallet", () => {
   });
 });
 
-test("with a wallet, the lobby names it, signs the visitor in and keeps the unfinished steps", async ({ page }) => {
+test("with a wallet, the lobby names it, signs the visitor in, and the steps do not come back", async ({ page }) => {
   await installWallet(page);
   await page.goto("/");
   await expect(step(page, "wallet")).toHaveAttribute("data-state", "done");
@@ -40,11 +39,8 @@ test("with a wallet, the lobby names it, signs the visitor in and keeps the unfi
   await page.getByTestId("get-started").getByTestId("login-button").click();
   await page.waitForURL("**/welcome");
   await page.goto("/");
-  await expect(step(page, "signIn")).toHaveAttribute("data-state", "done");
-  // Signed in without TEL: getting it is the open step, and playing waits as one line.
-  await expect(faucetLink(page)).toHaveAttribute("href", ADIRI_FAUCET_URL);
-  await expect(step(page, "play")).toHaveAttribute("data-state", "todo");
-  await expect(step(page, "play").getByRole("link", { name: "Pick a table" })).toBeHidden();
+  await expect(page.getByTestId("landing")).toBeVisible();
+  await expect(page.getByTestId("get-started")).toHaveCount(0);
 });
 
 test("the setup check on the help page finds what is missing", async ({ page }) => {

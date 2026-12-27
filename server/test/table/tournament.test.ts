@@ -446,7 +446,13 @@ describe("a tournament", () => {
     await until(() => s.ledger.core.config.bigBlind === 800n, "level 3", 20_000);
     offset = 500 * MIN;
     await until(() => s.ledger.core.config.bigBlind === 6_400n, "the top level", 20_000);
-    expect(s.loop.state().votes?.blinds).toBe("fixed");
+    // No votes in the state, so the page offers none; a host is refused too: the blinds go by the clock alone.
+    expect(s.loop.state().votes).toBeUndefined();
+    const host = address(s.players[0] as TestPlayer) as Address;
+    for (const act of [{ kind: "raiseBlinds", level: 7 }, { kind: "resetBlinds", level: 7 }, { kind: "addBot" }] as const) {
+      expect(s.loop.hostAct(host, { type: "hostAct", table: TABLE, act })).toMatchObject({ ok: false, message: "The host does not act at a tournament table." });
+    }
+    expect(s.ledger.core.config.bigBlind).toBe(6_400n);
   }, 60_000);
 
   it("is finished by a restart after the last hand, with the bust told from the leaver", async () => {

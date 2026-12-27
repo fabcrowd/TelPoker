@@ -98,6 +98,18 @@ export const releaseSeatMessageSchema = z.object({ type: z.literal("releaseSeat"
  */
 export const claimSeatMessageSchema = z.object({ type: z.literal("claimSeat"), table: tableId, seat: seatNumber, claimId: claimIdString.optional() });
 export const pingMessageSchema = z.object({ type: z.literal("ping") });
+const blindLevelSeen = z.number().int().min(0).max(255);
+/** What a host does at once, without a vote: the bots and the blinds, and nothing about a person's seat, chips, cards or hand. */
+export const hostActionSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("removeBot"), seat: seatNumber }),
+  z.object({ kind: z.literal("addBot"), seat: seatNumber.optional() }),
+  // `level`: the blind level the host saw. A press against another level is refused, so two presses never make two changes.
+  z.object({ kind: z.literal("raiseBlinds"), level: blindLevelSeen }),
+  z.object({ kind: z.literal("lowerBlinds"), level: blindLevelSeen }),
+  z.object({ kind: z.literal("resetBlinds"), level: blindLevelSeen }),
+]);
+/** From a host only: an account that holds an admin pass. The server checks the pass itself; the connection has proved the session key. */
+export const hostActMessageSchema = z.object({ type: z.literal("hostAct"), table: tableId, act: hostActionSchema });
 
 export const clientMessageSchema = z.discriminatedUnion("type", [
   authMessageSchema,
@@ -112,6 +124,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   releaseSeatMessageSchema,
   claimSeatMessageSchema,
   pingMessageSchema,
+  hostActMessageSchema,
 ]);
 
 export type ClientAuthMessage = z.output<typeof authMessageSchema>;
@@ -125,6 +138,8 @@ export type ClientStartVoteMessage = z.output<typeof startVoteMessageSchema>;
 export type ClientCastVoteMessage = z.output<typeof castVoteMessageSchema>;
 export type ClientReleaseSeatMessage = z.output<typeof releaseSeatMessageSchema>;
 export type ClientClaimSeatMessage = z.output<typeof claimSeatMessageSchema>;
+export type ClientHostActMessage = z.output<typeof hostActMessageSchema>;
+export type HostAction = z.output<typeof hostActionSchema>;
 export type Motion = z.output<typeof motionSchema>;
 export type ClientMessage = z.output<typeof clientMessageSchema>;
 
@@ -340,6 +355,10 @@ export interface VoteView {
   needed: number;
   /** Wall-clock milliseconds, server clock. */
   endsAtMs: number;
+  /** Usernames of the people seated now who are not among the voters. Absent when there is nobody. */
+  late?: string[];
+  /** The blinds a vote to raise them would bring. Absent for every other motion. */
+  blinds?: { smallBlind: string; bigBlind: string };
 }
 
 export interface LastVoteView {
@@ -348,6 +367,19 @@ export interface LastVoteView {
   bot: string | null;
   passed: boolean;
   endedAtMs: number;
+  /** The yes votes and how many were needed. Absent from an older table service. */
+  yes?: number;
+  needed?: number;
+}
+
+/** What the host did last, for the one line everybody at the table sees. */
+export interface HostActView {
+  id: string;
+  act: HostAction["kind"];
+  /** The username of the bot that was removed; null otherwise. */
+  bot: string | null;
+  /** The action ended a vote that was running. */
+  endedVote?: true;
 }
 
 /**
@@ -370,6 +402,13 @@ export interface VotesView {
    */
   addOpen?: VoteView;
   addLast?: LastVoteView;
+  /** Players who may not start a vote yet, after one of theirs did not pass. Absent when there is nobody. */
+  waits?: { username: string; untilMs: number }[];
+  /** The blind level in force with the next hand (0 is the start level) and whether it can be doubled. Absent when the blinds are fixed. */
+  level?: number;
+  canDouble?: boolean;
+  /** What the host did last. Absent when the host has done nothing at this table. */
+  hostAct?: HostActView;
 }
 
 export interface PublicTableState {
@@ -396,6 +435,11 @@ export interface PublicTableState {
   hand: PublicHandView | null;
   lastResult: HandResultView | null;
   handsPlayed: number;
+  /**
+   * A hand the server could not finish (it restarted in the middle of it) is being timed out and voided. `untilMs`: the best
+   * estimate of when that is over, server clock. Absent otherwise.
+   */
+  recovering?: { untilMs: number };
   /** The table's votes. Absent from a server that has none. */
   votes?: VotesView;
   /** The table's scheduled event that is ahead or running (PLAN §3.18), or null. Absent from an older table service. */
@@ -428,7 +472,9 @@ export type ServerMessage =
   | { type: "result"; table: number; result: HandResultView }
   /** `table`: the table the error is about, when it is about one. */
   | { type: "error"; code: TableErrorCode; message: string; table?: number }
-  | { type: "pong" };
+  | { type: "pong" }
+  /** Sent to a proven connection whose account is a host, and again with false when the server finds that it is not one any more. */
+  | { type: "host"; host: boolean };
 
 // ---------------------------------------------------------------- HTTP
 
