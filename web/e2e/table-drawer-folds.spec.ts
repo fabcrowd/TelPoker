@@ -89,11 +89,6 @@ test.describe("the folds of the table drawer on a phone", () => {
       await page.getByTestId("toggle-drawer").tap();
 
       await page.getByTestId("drawer-tab-help").tap();
-      // The sheet hangs from the top edge and leaves the action controls uncovered. Polled: it slides down as it opens.
-      const sheet = page.getByTestId("table-drawer");
-      await expect.poll(async () => (await sheet.boundingBox())!.y).toBe(0);
-      const opened = (await sheet.boundingBox())!;
-      expect(opened.y + opened.height).toBeLessThanOrEqual((await page.getByTestId("action-band").boundingBox())!.y + TOLERANCE_PX);
       for (const id of ["leave-direct", "time-out-turn", "void-hand", "force-exit", "invite-friend", "trust-note"]) await expect(page.getByTestId(id)).toBeVisible();
       await openEveryFold(page, "drawer-panel-help", 2);
       await expectNoSidewaysScroll(page, "Help with every fold open");
@@ -107,6 +102,76 @@ test.describe("the folds of the table drawer on a phone", () => {
       expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(MIN_HIT_PX - TOLERANCE_PX);
       await expectNoSidewaysScroll(page, "Cashier with its fold open");
       await expect(page.getByTestId("leave-table")).toBeVisible();
+    });
+  }
+
+  const voting: PublicTableState["votes"] = {
+    open: { id: "v1", motion: { kind: "raiseBlinds" }, bot: null, startedBy: "bob", voters: [me, "bob"], yes: ["bob"], no: [], needed: 2, endsAtMs: Date.now() + 600_000 },
+    last: null,
+    blinds: "open",
+    nextBlinds: { smallBlind: wei(2), bigBlind: wei(4) },
+    botsOut: [],
+  };
+  const PLACEMENTS: readonly { name: string; width: number; height: number; state: Partial<PublicTableState>; shows: string | null }[] = [
+    { name: "a small phone", width: 320, height: 568, state: {}, shows: null },
+    { name: "an upright phone", width: 390, height: 844, state: {}, shows: null },
+    { name: "a phone on its side", width: 844, height: 390, state: {}, shows: null },
+    { name: "a vote open", width: 320, height: 568, state: { votes: voting }, shows: "vote-bar" },
+    { name: "a halted table", width: 360, height: 800, state: { status: "halted", haltReason: "a test" }, shows: "table-halted" },
+  ];
+
+  for (const at of PLACEMENTS) {
+    test(`the drawer takes the room's place only: ${at.name}, ${at.width}x${at.height}`, async () => {
+      await page.setViewportSize(at);
+      await scriptTable(page, { ...stateFor(me), ...at.state });
+      await page.goto("/table/1");
+      await expect(page.getByTestId("seat-1-plate")).toBeVisible();
+      if (at.shows !== null) await expect(page.getByTestId(at.shows)).toBeVisible();
+      const room = page.getByTestId("table-view");
+      const before = (await room.boundingBox())!;
+      await page.getByTestId("toggle-drawer").tap();
+
+      const sheet = page.getByTestId("table-drawer");
+      const open = (await sheet.boundingBox())!;
+      const band = (await page.getByTestId("action-band").boundingBox())!;
+      expect(open.y).toBeGreaterThanOrEqual(before.y - TOLERANCE_PX);
+      if (at.width > at.height) expect(open.x + open.width).toBeLessThanOrEqual(band.x + TOLERANCE_PX);
+      else expect(open.y + open.height).toBeLessThanOrEqual(band.y + TOLERANCE_PX);
+      expect(await room.boundingBox()).toEqual(before);
+      expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBeLessThanOrEqual(0);
+
+      await page.getByTestId("leave-table").click({ trial: true });
+      await page.getByTestId("drawer-close").click({ trial: true });
+      for (const tab of await sheet.getByRole("tab").all()) await tab.click({ trial: true });
+      if (at.shows === "table-halted") await expect(sheet.getByTestId("table-halted")).toBeInViewport({ ratio: 1 });
+
+      await page.getByTestId("drawer-tab-chat").tap();
+      const field = page.getByTestId("chat-input");
+      if (at.height >= 800) await expect(field).toBeInViewport({ ratio: 1 });
+      await field.click({ trial: true });
+
+      await expect(page.getByTestId("drawer-close")).toBeInViewport({ ratio: 1 });
+      if (at.shows === "vote-bar" || at.height === 568) {
+        // With everything scrolled to its end, what stays put (the tabs' row, and a notice) leaves the panel this much.
+        const left = await sheet.evaluate((drawer) => {
+          for (const box of [drawer, drawer.querySelector('[role="tabpanel"]')!.parentElement!]) box.scrollTop = box.scrollHeight;
+          return drawer.getBoundingClientRect().bottom - drawer.querySelector('[role="tablist"]')!.getBoundingClientRect().bottom;
+        });
+        expect(left).toBeGreaterThanOrEqual(150);
+      }
+      await page.getByTestId("drawer-close").tap();
+
+      if (at.shows === "table-halted") {
+        // The notice moves between the room and the drawer, and is never doubled or lost.
+        const notice = page.getByTestId("table-halted");
+        await expect(notice).toHaveCount(1);
+        await page.getByTestId("toggle-drawer").tap();
+        await expect(notice).toHaveCount(1);
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await expect(notice).toHaveCount(1);
+        await page.setViewportSize(at);
+        await expect(notice).toHaveCount(1);
+      }
     });
   }
 });
