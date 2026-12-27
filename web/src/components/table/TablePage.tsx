@@ -1013,7 +1013,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
           settings: <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} autoTopUpOffered={rawState?.holds !== undefined} />,
           help: (
             <>
-              {walletMissing && mySeat !== null ? (
+              {walletMissing && (mySeat !== null || state === null) ? (
                 // These exits are wallet transactions.
                 <NoWalletStep className={styles.pickBar}>Force exit and voiding a stalled hand need your wallet, and there is none in this browser.</NoWalletStep>
               ) : mySeat !== null || (chain !== null && account !== null) ? (

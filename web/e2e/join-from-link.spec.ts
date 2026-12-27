@@ -204,6 +204,29 @@ test("a height that is too large at first and then right, with no event, is take
   await context.close();
 });
 
+test("signed out: the tap area of an empty seat overflows no seat's box", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: SIZES[0]!, hasTouch: true });
+  const page = await context.newPage();
+  await scriptTable(page);
+  await page.goto("/table/1");
+  for (const size of [SIZES[0]!, { width: 844, height: 390 }, { width: 1440, height: 900 }]) {
+    await page.setViewportSize(size);
+    await expect(page.getByTestId("empty-seat-3")).toBeVisible();
+    // The stage rescales a moment after the window changed.
+    await page.waitForTimeout(500);
+    const plates = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('[data-testid^="seat-"][data-testid$="-plate"]')].map((e) => {
+        const box = e.getBoundingClientRect();
+        return { id: e.dataset.testid, over: e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight, box: [box.x, box.y, box.width, box.height].map((n) => Math.round(n * 10) / 10) };
+      }),
+    );
+    console.log(`seats at ${size.width}x${size.height} ${JSON.stringify(plates.map((p) => p.box))}`);
+    expect(plates).toHaveLength(6);
+    expect.soft(plates.filter((p) => p.over).map((p) => p.id), `at ${size.width}x${size.height}`).toEqual([]);
+  }
+  await context.close();
+});
+
 test("the practice table takes the visible height too", async ({ browser }) => {
   const size = SIZES[0]!;
   const context = await browser.newContext({ viewport: size, hasTouch: true });

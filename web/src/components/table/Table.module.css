@@ -124,6 +124,9 @@
 /* The bot's cards are at z-index 1 and reach over the plate: the button is drawn above them, so every part of it takes a tap. */
 .takeSeat { z-index: 2; }
 /* The faint ring of an empty seat, where a tap leads to the step that comes before sitting. It draws nothing of its own. */
+/* The wrapper stands where the ring stood: the margins are those of .tp-seat > .tp-avatar in lamplight.css. */
+.emptyRing { position: relative; z-index: 1; margin-bottom: -14px; }
+:global(.tp-stage.portrait) .emptyRing { margin-bottom: -12px; }
 .emptyTap { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: max(100%, calc(44px / var(--fit, 1))); aspect-ratio: 1; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 /* "Take this seat" is longer than a phone's 80 px plate is wide, so there it takes two lines. */
 :global(.tp-stage.portrait) .takeSeat { white-space: normal; line-height: 1.15; }

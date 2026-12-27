@@ -85,6 +85,13 @@ describe("the ways out without a wallet", () => {
     expect([...help.querySelectorAll("button")].filter((b) => /force exit|void|from my wallet/i.test(b.textContent ?? ""))).toEqual([]);
   });
 
+  it("say it too while the table's state is not available, so whether I am seated is not known", async () => {
+    mocks.socket = { ...socketOf(tableState()), state: null };
+    await show();
+    fireEvent.click(screen.getByTestId("drawer-tab-help"));
+    expect(screen.getByTestId("drawer-panel-help").textContent).toContain("Force exit and voiding a stalled hand need your wallet");
+  });
+
   it("leave the table with the session key", async () => {
     const send = vi.fn(() => true);
     mocks.socket = socketOf(tableState(), { send });

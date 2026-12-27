@@ -260,7 +260,9 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
       ) : !p.sitting && !p.pendingBuyIn && !p.kept && !p.canSit ? (
         // Nothing to sit in here yet, so the seat is only a faint ring; it stands in for the plate in the layout check.
         p.onEmpty && !p.held ? (
-          <div className="tp-avatar is-ring" data-testid={`seat-${p.seatNo}-plate`}>
+          // The tap area is larger than a small ring, so it lies over it and not inside it.
+          <div className={styles.emptyRing}>
+            <div className="tp-avatar is-ring" data-testid={`seat-${p.seatNo}-plate`} />
             <button type="button" className={styles.emptyTap} aria-label={`Seat ${p.seatNo + 1}, empty`} onClick={() => p.onEmpty?.(p.seatNo)} data-testid={`empty-seat-${p.seatNo}`} />
           </div>
         ) : (
