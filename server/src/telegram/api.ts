@@ -1,5 +1,5 @@
 // The site's public API, read without signing in. Each answer is kept for 15 s: the server limits requests per address.
-import { eventViewSchema } from "@telcoinpoker/shared";
+import { eventViewSchema, type EventView } from "@telcoinpoker/shared";
 import { z } from "zod";
 import type { Clock } from "./clock";
 
@@ -19,7 +19,8 @@ const tableSchema = z.object({
   minBuyIn: wei,
   maxBuyIn: wei,
   maxSeats: z.number().int(),
-  seats: z.array(z.object({ bot: z.boolean(), seat: z.number().int().optional() })),
+  // `staff`: a seat of the operator's own test accounts, which is announced no more than a bot's.
+  seats: z.array(z.object({ bot: z.boolean(), seat: z.number().int().optional(), staff: z.boolean().optional() })),
   status: z.string(),
   // Absent from an older server.
   held: z.array(z.object({ seat: z.number().int() })).optional(),
@@ -59,6 +60,8 @@ export interface SiteApi {
   /** Null when there is no public player of that name. */
   player(username: string): Promise<ApiPlayer | null>;
   ready(): Promise<ApiReady>;
+  /** The scheduled tables and tournaments. */
+  events(): Promise<EventView[]>;
 }
 
 export function createSiteApi(origin: string, fetcher: typeof fetch, clock: Clock): SiteApi {
@@ -90,6 +93,7 @@ export function createSiteApi(origin: string, fetcher: typeof fetch, clock: Cloc
     leaderboard: () => data("/api/leaderboard?metric=net&period=7d&limit=5", z.array(leaderSchema)),
     weekLeaders: () => data("/api/leaderboard?metric=net&period=7d&limit=100", z.array(leaderSchema)),
     recap: () => data("/api/recap", recapSchema),
+    events: () => data("/api/events", z.array(eventViewSchema)),
     player: async (username) => {
       const path = `/api/players/${encodeURIComponent(username)}?period=all`;
       return (await read(path)).status === 404 ? null : data(path, playerSchema);

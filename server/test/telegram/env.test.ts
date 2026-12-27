@@ -18,6 +18,7 @@ describe("settings", () => {
     ["TELEGRAM_POT_ALERTS", "potAlerts"],
     ["TELEGRAM_WEEKLY_LEADERBOARD", "weeklyLeaderboard"],
     ["TELEGRAM_DAILY_RECAP", "dailyRecap"],
+    ["TELEGRAM_EVENTS", "events"],
   ] as const)("switches %s on unless it is set to off", (key, field) => {
     expect(parseTelegramEnv(GOOD)[field]).toBe(true);
     expect(parseTelegramEnv({ ...GOOD, [key]: "on" })[field]).toBe(true);
@@ -43,6 +44,7 @@ describe("settings", () => {
     ["TELEGRAM_POT_ALERTS", "secret-value"],
     ["TELEGRAM_WEEKLY_LEADERBOARD", "secret-value"],
     ["TELEGRAM_DAILY_RECAP", "secret-value"],
+    ["TELEGRAM_EVENTS", "secret-value"],
   ])("names %s and never its value: %j", (key, value) => {
     let message = "";
     try {
