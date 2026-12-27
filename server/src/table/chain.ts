@@ -354,16 +354,35 @@ export function createChainAdapter(deps: ChainAdapterDeps): ChainAdapter {
       const settled = [];
       for (const log of opened) {
         const { handId, owners, seats, stacks } = log.args as { handId: bigint; owners: readonly Address[]; seats: readonly number[]; stacks: readonly bigint[] };
-        const last = log.blockNumber + LOG_BLOCKS - 1n;
-        const range = { address: handLedger, abi: handLedgerAbi, args: { handId }, fromBlock: log.blockNumber, toBlock: last < head ? last : head };
-        const [done, fees, blinds, acted] = await Promise.all([
-          publicClient.getContractEvents({ ...range, eventName: "HandSettled" }),
-          publicClient.getContractEvents({ ...range, eventName: "HandFeeCharged" }),
-          publicClient.getContractEvents({ ...range, eventName: "BlindPosted" }),
-          publicClient.getContractEvents({ ...range, eventName: "Acted" }),
-        ]);
+        // Forward in pieces until the hand's end: a long hand runs past one of them.
+        const done = [];
+        const voided = [];
+        const fees = [];
+        const blinds: { args: { seat?: number; amount?: bigint } }[] = [];
+        const acted: { args: { seat?: number; moved?: bigint } }[] = [];
+        for (let from = log.blockNumber; from <= head && done.length === 0 && voided.length === 0; from += LOG_BLOCKS) {
+          const last = from + LOG_BLOCKS - 1n;
+          const range = { address: handLedger, abi: handLedgerAbi, args: { handId }, fromBlock: from, toBlock: last < head ? last : head };
+          const piece = await Promise.all([
+            publicClient.getContractEvents({ ...range, eventName: "HandSettled" }),
+            publicClient.getContractEvents({ ...range, eventName: "HandVoided" }),
+            publicClient.getContractEvents({ ...range, eventName: "HandFeeCharged" }),
+            publicClient.getContractEvents({ ...range, eventName: "BlindPosted" }),
+            publicClient.getContractEvents({ ...range, eventName: "Acted" }),
+          ]);
+          done.push(...piece[0]);
+          voided.push(...piece[1]);
+          fees.push(...piece[2]);
+          blinds.push(...piece[3]);
+          acted.push(...piece[4]);
+        }
+        if (voided.length > 0) continue;
         const payouts = done[0]?.args.payouts;
-        if (payouts === undefined) continue;
+        if (payouts === undefined) {
+          // A node that lags looks like this too, so it is never taken for a voided hand.
+          if (((await read("openHandOf", [table])) as bigint) === handId) continue;
+          throw new Error(`hand ${handId} has neither a settlement nor a void on the chain yet`);
+        }
         const fee = fees[0]?.args.feePerSeat ?? 0n;
         const put = (seat: number): bigint =>
           blinds.reduce((sum, b) => (b.args.seat === seat ? sum + (b.args.amount as bigint) : sum), 0n) +
