@@ -6,6 +6,7 @@ import { html, type Html } from "./html";
 import { amount, chips, count, grid, NAV, shell, tel, tile, when } from "./layout";
 import { CLAIM_LIMIT, DAYS_SHOWN, PLAYERS_PER_PAGE, type ClaimRow, type ClaimState, type DayRow, type PlayerRow, type Totals } from "./queries";
 import type { LiveTable, ServerStatus } from "./serverStatus";
+import { liveName, tableLabel, type TableNumbers } from "./tables";
 
 export interface Snapshot {
   at: Date;
@@ -22,7 +23,11 @@ export interface Snapshot {
   gifts: GiftSummary | null;
   /** The line with the next game (events/page.ts). */
   nextGame: Html;
+  /** TABLE_NUMBERS. */
+  tableNumbers?: TableNumbers;
 }
+
+const NO_NUMBERS: TableNumbers = new Map();
 
 export interface GiftSummary {
   address: string;
@@ -43,7 +48,7 @@ function claimsLeft({ ready, claimWei }: Snapshot["server"]): number | null {
 }
 
 /** What needs the operator's attention, worst first. */
-export function alertsOf({ at, server, data, gifts }: Pick<Snapshot, "at" | "server" | "data" | "gifts">): { level: Level; text: string }[] {
+export function alertsOf({ at, server, data, gifts, tableNumbers = NO_NUMBERS }: Pick<Snapshot, "at" | "server" | "data" | "gifts" | "tableNumbers">): { level: Level; text: string }[] {
   const bad: string[] = [];
   const warn: string[] = [];
   const { ready, tables } = server;
@@ -51,8 +56,8 @@ export function alertsOf({ at, server, data, gifts }: Pick<Snapshot, "at" | "ser
   else {
     if (!ready.database) bad.push("The game server cannot reach the database.");
     for (const t of ready.tables) {
-      if (t.state === "halted") bad.push(`Table ${t.table} is halted. LAUNCH.md section 9 says what to do.`);
-      else if (t.state !== "running") warn.push(`Table ${t.table} is ${t.state}.`);
+      if (t.state === "halted") bad.push(`${tableLabel(tableNumbers, t.table)} is halted. LAUNCH.md section 9 says what to do.`);
+      else if (t.state !== "running") warn.push(`${tableLabel(tableNumbers, t.table)} is ${t.state}.`);
     }
     if (ready.relayerLow) bad.push("The relayer is low on gas: npm run launch:fund-relayer -- --amount <TEL>.");
     if (ready.relayerAddress !== null && ready.relayerBalanceWei === null) warn.push("The relayer's balance has not been read yet.");
@@ -100,11 +105,11 @@ function tiles({ server, data, gifts }: Snapshot): Html {
 const seatText = (t: LiveTable): string =>
   t.seats.length === 0 ? "empty" : t.seats.map((s) => `${s.username}${s.bot ? " (bot)" : ""} ${chips(s.stack)}`).join(" · ");
 
-const tablesView = (tables: LiveTable[] | null): Html =>
+const tablesView = (tables: LiveTable[] | null, numbers: TableNumbers = NO_NUMBERS): Html =>
   grid(
     html`<th>Table</th><th>Status</th><th class="num">Blinds</th><th class="num">Seated</th><th>Players and stacks</th><th class="num">Pot</th><th class="num">Hands since start</th><th class="num">Hands per hour</th>`,
     (tables ?? []).map(
-      (t) => html`<tr><th>${t.name}</th><td class="${t.status === "halted" ? "bad" : ""}">${t.status}</td><td class="num">${chips(t.smallBlind)} / ${chips(t.bigBlind)}</td>
+      (t) => html`<tr><th>${liveName(numbers, t)}</th><td class="${t.status === "halted" ? "bad" : ""}">${t.status}</td><td class="num">${chips(t.smallBlind)} / ${chips(t.bigBlind)}</td>
         <td class="num">${t.seats.length} of ${t.maxSeats}</td><td class="wrap">${seatText(t)}</td><td class="num">${t.pot === null ? "–" : chips(t.pot)}</td>
         <td class="num">${count(t.stats.handsSettled)}</td><td class="num">${t.stats.handsPerHour ?? "–"}</td></tr>`,
     ),
@@ -191,7 +196,7 @@ export function dashboard(s: Snapshot): string {
 <section id="alerts" data-live>${alertList(s)}</section>
 <section id="next" data-live>${s.nextGame}</section>
 <section id="tiles" data-live>${tiles(s)}</section>
-<section><h2>Tables now</h2><div id="tables" data-live>${tablesView(s.server.tables)}</div><p class="muted">Amounts in chips, as players see them.</p></section>
+<section><h2>Tables now</h2><div id="tables" data-live>${tablesView(s.server.tables, s.tableNumbers)}</div><p class="muted">Amounts in chips, as players see them.</p></section>
 <section><h2>Registered players</h2>
 <form method="get" action="/admin"><input type="search" name="q" value="${s.search}" maxlength="64" placeholder="Username or wallet address" aria-label="Search players"><button>Search</button></form>
 <div id="players" data-live>${playersView(s)}${pager(s)}</div></section>

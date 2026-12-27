@@ -207,6 +207,7 @@ services:
       TABLE_RPC_URL: ${TABLE_RPC_URL:-}
       DATABASE_URL: postgres://telcoinpoker:${POSTGRES_PASSWORD:?set it in infra/.env}@postgres:5432/telcoinpoker
       HOUSE_BOTS: ${HOUSE_BOTS:-}
+      TABLE_NUMBERS: ${TABLE_NUMBERS:-}
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:' + process.env.ADMIN_PORT + '/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
       interval: 30s

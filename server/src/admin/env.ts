@@ -4,6 +4,7 @@ import { ADIRI_PRESET_ENV, loadTelcoinNetwork, type TelcoinNetwork } from "@telc
 import { isAddress, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { z } from "zod";
+import { parseTableNumbers, type TableNumbers } from "./tables";
 
 export interface AdminEnv {
   /** Already set to read-only transactions. */
@@ -20,6 +21,8 @@ export interface AdminEnv {
   pass: { address: Address; network: TelcoinNetwork; rpcUrl: string; webOrigin: string } | null;
   /** Lower-case addresses of the house bots. A label only. */
   houseBots: ReadonlySet<string>;
+  /** TABLE_NUMBERS: the number each replacement table is shown under. Empty without it. */
+  tableNumbers: TableNumbers;
   /** Null without PLAYER_VAULT_ADDRESS: balances are then not shown. */
   chain: { network: TelcoinNetwork; rpcUrl: string; vault: Address } | null;
   /** Null without ADMIN_GIFT_KEY: chips can then not be given. */
@@ -111,6 +114,7 @@ export function loadAdminEnv(env: Record<string, string | undefined>): AdminEnv 
     gifts: v.ADMIN_GIFT_KEY === "" ? null : loadGifts(env, v.ADMIN_GIFT_KEY as Hex, v.DATABASE_URL, chain?.network),
     actions: webOrigin === null ? null : { databaseUrl: v.DATABASE_URL, webOrigin },
     houseBots: new Set((v.HOUSE_BOTS.match(/0x[0-9a-fA-F]{40}/g) ?? []).map((a) => a.toLowerCase())),
+    tableNumbers: parseTableNumbers(env.TABLE_NUMBERS ?? ""),
   };
 }
 

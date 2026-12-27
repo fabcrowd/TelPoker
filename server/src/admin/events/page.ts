@@ -26,6 +26,7 @@ import type { AdminContext, PageModule } from "../context";
 import { html, type Html } from "../html";
 import { chips, NAV, shell, when } from "../layout";
 import type { LiveTable } from "../serverStatus";
+import { tableInText, tableLabel, type TableNumbers } from "../tables";
 import { readGames, type Games } from "./read";
 
 const BASE = "/admin/events";
@@ -99,7 +100,7 @@ const callOffForm = z.object({ id: z.uuid(), event: eventField, reason: text });
 
 const stamp = (ms: number): string => `${when(new Date(ms))} UTC`;
 const KIND_NAME: Record<EventKind, string> = { open: "opening", tournament: "tournament" };
-const named = (e: EventView): string => `table ${e.table}, ${KIND_NAME[e.kind]} "${e.name}"`;
+const named = (e: EventView, numbers: TableNumbers): string => `${tableInText(numbers, e.table)}, ${KIND_NAME[e.kind]} "${e.name}"`;
 
 /** Does the work once and writes what it did into the log. Gives the refusal's code, or null. */
 async function perform(ctx: AdminContext, req: FastifyRequest, id: string, kind: string, work: (tx: Db) => Promise<string>): Promise<string | null> {
@@ -169,10 +170,11 @@ function planSection(ctx: AdminContext, kind: EventKind, games: Games, tables: r
   const ids = kind === "tournament" ? TOURNAMENT_TABLES : tables?.map((t) => t.id).filter((id) => !TOURNAMENT_TABLES.includes(id));
   const table =
     ids === undefined
-      ? html`<label>Table number (the game server gave no list)<input type="number" name="table" min="1" value="${typed("table")}" required${mark("table")}></label>`
+      ? html`<label>Table ${ctx.tableNumbers.size === 0 ? "number" : "id"} (the game server gave no list)<input type="number" name="table" min="1" value="${typed("table")}" required${mark("table")}></label>`
       : html`<label>Table<select name="table" required${mark("table")}>${ids.map((id) => {
           const taken = takenBy(id);
-          return taken === undefined ? option(id, `Table ${id}`, typed("table")) : html`<option value="${id}" disabled>Table ${id}, taken: ${taken.name}</option>`;
+          const label = tableLabel(ctx.tableNumbers, id);
+          return taken === undefined ? option(id, label, typed("table")) : html`<option value="${id}" disabled>${label}, taken: ${taken.name}</option>`;
         })}</select></label>`;
   const settings =
     kind === "open"
@@ -256,7 +258,7 @@ function comingCard(ctx: AdminContext, e: EventView, table: LiveTable | undefine
   const change = running
     ? html`<p class="muted">It has started, so it cannot be moved or called off.</p>`
     : ctx.actions !== null && changeForms(e, nowMs, query);
-  return html`<article class="game"><h3>${e.name}</h3><p>Table ${e.table}, ${KIND_NAME[e.kind]}. <strong>${stateWords(e, nowMs)}</strong>.</p>${facts}${change}</article>`;
+  return html`<article class="game"><h3>${e.name}</h3><p>${tableLabel(ctx.tableNumbers, e.table)}, ${KIND_NAME[e.kind]}. <strong>${stateWords(e, nowMs)}</strong>.</p>${facts}${change}</article>`;
 }
 
 /** As the script counts it, to the minute: what a browser without it shows. */
@@ -267,19 +269,19 @@ function until(ms: number): string {
   return `in ${days > 0 ? `${days} d ` : ""}${Math.floor(minutes / 60) % 24} h ${minutes % 60} min`;
 }
 
-const pastCard = (e: EventView, nowMs: number): Html =>
-  html`<article class="game"><h3>${e.name}</h3><p>Table ${e.table}, ${KIND_NAME[e.kind]}, ${atTime(e.startsAtMs)}. <strong>${stateWords(e, nowMs)}</strong>${e.callOffReason !== null && `: ${e.callOffReason}`}</p>
+const pastCard = (e: EventView, nowMs: number, numbers: TableNumbers): Html =>
+  html`<article class="game"><h3>${e.name}</h3><p>${tableLabel(numbers, e.table)}, ${KIND_NAME[e.kind]}, ${atTime(e.startsAtMs)}. <strong>${stateWords(e, nowMs)}</strong>${e.callOffReason !== null && `: ${e.callOffReason}`}</p>
 ${e.winner !== null && html`<p>Winner: ${e.winner}</p>`}${places(e)}</article>`;
 
 /** The overview's line. */
-export function nextGameLine(games: Games | null, nowMs: number): Html {
+export function nextGameLine(games: Games | null, nowMs: number, numbers: TableNumbers): Html {
   const link = html`<a href="${BASE}">Games</a>`;
   if (games === null) return html`<p class="warn">The games could not be read. ${link}</p>`;
   const [next] = games.ahead.filter((e) => !isEventOver(eventMoment(e, nowMs).state));
   if (next === undefined) return html`<p data-now="${nowMs}">No game is planned. ${link}</p>`;
   const time =
     next.startedAtMs !== null ? "running now" : html`${atTime(next.startsAtMs)} (<span data-until="${next.startsAtMs}">${until(next.startsAtMs - nowMs)}</span>)`;
-  return html`<p data-now="${nowMs}">Next game: <strong>${next.name}</strong>, table ${next.table}, ${time}. ${link}</p>`;
+  return html`<p data-now="${nowMs}">Next game: <strong>${next.name}</strong>, ${tableInText(numbers, next.table)}, ${time}. ${link}</p>`;
 }
 
 export const eventsPage: PageModule = (app, ctx) => {
@@ -299,7 +301,7 @@ export const eventsPage: PageModule = (app, ctx) => {
         ? html`<p class="warn">The games could not be read.</p>`
         : html`${planSection(ctx, kind, games, status.tables, query)}
 <section><h2>Coming up</h2><div class="games">${games.ahead.length > 0 ? games.ahead.map((e) => comingCard(ctx, e, table(e.table), nowMs, query)) : html`<p class="muted">No game is planned.</p>`}</div></section>
-<section><h2>Past</h2><div class="games">${games.past.length > 0 ? games.past.map((e) => pastCard(e, nowMs)) : html`<p class="muted">None yet.</p>`}</div></section>`;
+<section><h2>Past</h2><div class="games">${games.past.length > 0 ? games.past.map((e) => pastCard(e, nowMs, ctx.tableNumbers)) : html`<p class="muted">None yet.</p>`}</div></section>`;
 
     return reply.type("text/html; charset=utf-8").send(
       shell({ title: "Games", active: "events", nav: NAV, body: html`
@@ -329,7 +331,7 @@ ${body}` }),
           },
           ctx.now(),
         );
-        return `${named(event)}, ${stamp(event.startsAtMs)}`;
+        return `${named(event, ctx.tableNumbers)}, ${stamp(event.startsAtMs)}`;
       });
       const { utc: _utc, ...kept } = typed;
       return back("game-plan", code, kept, "plan");
@@ -342,7 +344,7 @@ ${body}` }),
     handle: async (req, { id, ...typed }) => {
       const code = await perform(ctx, req, id, "game-move", async (tx) => {
         const event = await eventsRepo(tx).move(typed.event, { startsAtMs: timeOf(typed), closes: typed.closes }, ctx.now());
-        return `${named(event)}, moved to ${stamp(event.startsAtMs)}`;
+        return `${named(event, ctx.tableNumbers)}, moved to ${stamp(event.startsAtMs)}`;
       });
       return back("game-move", code, { event: typed.event, date: typed.date, time: typed.time }, "refresh");
     },
@@ -356,7 +358,7 @@ ${body}` }),
       const code = await perform(ctx, req, id, "game-call-off", async (tx) => {
         if (why === "" || why.length > MAX_REASON) throw new Refused("reason");
         const off = await eventsRepo(tx).callOff(event, why, ctx.now());
-        return `${named(off)}, called off: ${why}`;
+        return `${named(off, ctx.tableNumbers)}, called off: ${why}`;
       });
       // A space keeps the form open when the reason was empty.
       return back("game-call-off", code, { event, reason: why || " " }, "refresh");

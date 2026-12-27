@@ -6,6 +6,7 @@ import type { PageModule } from "../context";
 import { html, type Html } from "../html";
 import { chips, count, grid, NAV, shell, tile, when } from "../layout";
 import { CHART_DAYS, deployments, figures, TABLE_DAYS, type Deployment, type Figures } from "./reads";
+import { tableCell, type TableNumbers } from "../tables";
 
 const STALE_MS = 10 * 60_000;
 
@@ -114,8 +115,8 @@ function kindTable(f: Figures): Html {
 
 const TABLE_COLUMNS = ["Hands opened", "Hands settled", "Hands voided", "Rake taken (chips)", "Hand fees charged (chips)", "Players dealt in"];
 
-function tableTable(f: Figures): Html {
-  const rows = f.tables.map((t) => row(t.table, [count(t.opened), count(t.settled), count(t.voided), chips(t.rake), chips(t.fees), count(t.players)]));
+function tableTable(f: Figures, numbers: TableNumbers): Html {
+  const rows = f.tables.map((t) => row(tableCell(numbers, t.table), [count(t.opened), count(t.settled), count(t.voided), chips(t.rake), chips(t.fees), count(t.players)]));
   return html`<h2>By table</h2>
     ${grid(headings("Table", TABLE_COLUMNS), rows, TABLE_COLUMNS.length + 1, "No hands.")}`;
 }
@@ -149,7 +150,7 @@ export const chainPage: PageModule = (app, ctx) => {
         <section>${tiles(f)}</section>
         <section>${charts(f)}</section>
         <section>${kindTable(f)}</section>
-        <section>${tableTable(f)}</section>
+        <section>${tableTable(f, ctx.tableNumbers)}</section>
         <section>${dayTable(f)}</section>`),
     );
   });

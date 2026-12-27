@@ -9,6 +9,7 @@ import { GIFTS_SHOWN, type GiftState } from "../gifts";
 import { html, type Html } from "../html";
 import { amount, chips, count, grid, link, NAV, shell, when } from "../layout";
 import type { ServerStatus } from "../serverStatus";
+import { liveName, tableCell, type TableNumbers } from "../tables";
 
 const HANDS_SHOWN = 25;
 const MESSAGES_SHOWN = 25;
@@ -195,7 +196,7 @@ async function chipsView(ctx: AdminContext, address: string, username: string): 
   ]);
   const own = held?.get(address);
   // The server's public state names a seat by username only.
-  const seats = server.tables?.flatMap((t) => t.seats.filter((s) => s.username === username).map((s) => `${t.name}, seat ${s.seat}, stack ${chips(s.stack)}`));
+  const seats = server.tables?.flatMap((t) => t.seats.filter((s) => s.username === username).map((s) => `${liveName(ctx.tableNumbers, t)}, seat ${s.seat}, stack ${chips(s.stack)}`));
   const seat = seats === undefined ? `${UNREAD}: the game server gave no answer` : seats.join("; ") || "not seated";
   return section("Chips", facts([["In wallet", amount(own?.wallet)], ["In lobby", amount(own?.lobby)], ["Seat now", seat]]));
 }
@@ -249,10 +250,10 @@ function statsView(address: string, period: StatsPeriod, sums: Sums): Html {
 
 const yesNo = (v: boolean): string => (v ? "yes" : "no");
 
-const handsView = (rows: readonly HandRow[]): Html =>
+const handsView = (rows: readonly HandRow[], numbers: TableNumbers): Html =>
   section("Last hands", grid(
     html`<th>Time (UTC)</th><th>Table</th><th class="num">Big blind</th><th class="num">Net</th><th>Saw the flop</th><th>Showdown</th>`,
-    rows.map((h) => html`<tr><td>${when(h.ended_at)}</td><td>${h.table_id}</td><td class="num">${chips(h.big_blind_wei)}</td><td class="num">${chips(h.net_wei)}</td><td>${yesNo(h.saw_flop)}</td><td>${yesNo(h.went_to_showdown)}</td></tr>`),
+    rows.map((h) => html`<tr><td>${when(h.ended_at)}</td><td>${tableCell(numbers, h.table_id)}</td><td class="num">${chips(h.big_blind_wei)}</td><td class="num">${chips(h.net_wei)}</td><td>${yesNo(h.saw_flop)}</td><td>${yesNo(h.went_to_showdown)}</td></tr>`),
     6,
     "No hands yet.",
   ));
@@ -354,7 +355,7 @@ export function profilePage(sections: readonly ProfileSection[] = []): PageModul
       ]);
 
       return reply.send(page(`${player.username}, player`, html`<header><h1>${player.username}</h1><p>${link("/admin/players", "All players")}</p></header>
-        ${identity(ctx, address, player)}${held}${chain}${others}${statsView(address, period, sums)}${handsView(hands)}${claimsView(claims)}${giftsView(gifts)}${chatView(chat)}
+        ${identity(ctx, address, player)}${held}${chain}${others}${statsView(address, period, sums)}${handsView(hands, ctx.tableNumbers)}${claimsView(claims)}${giftsView(gifts)}${chatView(chat)}
         ${section("Sign-ins", facts([["Sessions not expired", count(sessions)]]))}${actions}${keySteps(address)}`));
     });
   };

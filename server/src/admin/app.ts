@@ -23,6 +23,7 @@ import { unreadablePage } from "./pass/pages";
 import { OPEN_ROUTES, registerPassRoutes } from "./pass/routes";
 import { AdminSessions } from "./pass/sessions";
 import { adminQueries } from "./queries";
+import type { TableNumbers } from "./tables";
 import { readServerStatus, type ServerStatus } from "./serverStatus";
 
 export interface AdminAppDeps {
@@ -35,6 +36,8 @@ export interface AdminAppDeps {
   adminPass?: { reader: PassReader; address: string; network: TelcoinNetwork; webOrigin: string; db: Db };
   serverUrl: string;
   houseBots: ReadonlySet<string>;
+  /** TABLE_NUMBERS; omitted when no table is replaced. */
+  tableNumbers?: TableNumbers;
   /** Omitted when balances are not shown. */
   balances?: BalanceReader;
   /** Omitted when giving chips is off. `webOrigin` is the only page that may send the form. */
@@ -110,7 +113,7 @@ export function postAction<S extends z.ZodType>(app: FastifyInstance, ctx: Admin
   });
 }
 
-export function buildAdminApp({ db, username = "", password, adminPass, serverUrl,houseBots, balances, gifting, actions, playerChain, systemChips, modules = [], logger, now = Date.now, serverStatus }: AdminAppDeps): FastifyInstance {
+export function buildAdminApp({ db, username = "", password, adminPass, serverUrl,houseBots, tableNumbers = new Map(), balances, gifting, actions, playerChain, systemChips, modules = [], logger, now = Date.now, serverStatus }: AdminAppDeps): FastifyInstance {
   const app = Fastify({
     logger: logger ?? false,
     bodyLimit: BODY_LIMIT_BYTES,
@@ -218,8 +221,8 @@ export function buildAdminApp({ db, username = "", password, adminPass, serverUr
     const games = readGames(db, now(), (error) => app.log.error({ reason: error instanceof Error ? error.message : "unknown" }, "the dashboard could not read the games"));
     const [server, data, gifts] = await Promise.all([status(), readData(search, page), giftSummary(null)]);
     const held = (await balances?.((data?.players ?? []).map((p) => p.address))) ?? new Map();
-    const nextGame = nextGameLine(await games, now());
-    return reply.type("text/html; charset=utf-8").send(dashboard({ at: new Date(), search, page, server, data, houseBots, held, gifts, nextGame }));
+    const nextGame = nextGameLine(await games, now(), tableNumbers);
+    return reply.type("text/html; charset=utf-8").send(dashboard({ at: new Date(), search, page, server, data, houseBots, held, gifts, nextGame, tableNumbers }));
   });
 
   if (gifting !== undefined) {
@@ -271,6 +274,7 @@ export function buildAdminApp({ db, username = "", password, adminPass, serverUr
     db,
     queries,
     houseBots,
+    tableNumbers,
     balances,
     playerChain,
     systemChips,

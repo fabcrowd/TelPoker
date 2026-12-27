@@ -6,6 +6,7 @@ import type { AdminContext, PageModule } from "../context";
 import { html, type Html } from "../html";
 import { amount, chips, count, grid, link, NAV, shell, when } from "../layout";
 import type { LiveTable } from "../serverStatus";
+import { tableInText } from "../tables";
 
 const PER_PAGE = 50;
 const CSV_LIMIT = 10_000;
@@ -153,7 +154,7 @@ function table(ctx: AdminContext, found: readonly Row[], tables: LiveTable[] | n
         ctx.houseBots.has(p.address) && "house bot",
         p.excluded_reason !== null && `excluded: ${p.excluded_reason}`,
         p.muted && "muted",
-        seatedAt !== undefined && `seated at table ${seatedAt}`,
+        seatedAt !== undefined && `seated at ${tableInText(ctx.tableNumbers, seatedAt)}`,
       ].filter(Boolean).join(", ");
       const own = held.get(p.address);
       return html`<tr><th>${link(`${PATH}/${p.address}`, p.username)}</th><td>${marks}</td><td>${p.country}</td><td>${when(p.created_at)}</td>
