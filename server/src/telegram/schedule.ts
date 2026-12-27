@@ -4,6 +4,7 @@ import { InlineKeyboard, type Api } from "grammy";
 import type { Logger } from "../bot/log";
 import type { Clock } from "./clock";
 import { describeError, refused } from "./errors";
+import type { PostRecord } from "./limits";
 
 export const RETRY_GAP_MS = 10 * 60_000;
 export const MAX_RETRIES = 6;
@@ -13,6 +14,7 @@ export interface ScheduledPost {
   groupId: number;
   clock: Clock;
   log: Logger;
+  record?: PostRecord;
   /** The post's name in the log. */
   what: string;
   /** The first time later than `now`. */
@@ -22,7 +24,7 @@ export interface ScheduledPost {
 }
 
 /** Starts waiting for the next time. Returns what stops it. */
-export function startScheduledPost({ api, groupId, clock, log, what, nextAt, compose }: ScheduledPost): () => void {
+export function startScheduledPost({ api, groupId, clock, log, record, what, nextAt, compose }: ScheduledPost): () => void {
   let stopped = false;
   let cancel = (): void => undefined;
 
@@ -43,8 +45,10 @@ export function startScheduledPost({ api, groupId, clock, log, what, nextAt, com
       });
     } catch (error) {
       log.warn(describeError(error), `${what} could not be sent`);
+      if (!refused(error)) record?.game();
       return refused(error);
     }
+    record?.game();
     return false;
   };
 
