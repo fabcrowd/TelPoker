@@ -539,6 +539,7 @@ Notes on the list. Third-party trackers cannot be barred, because every hand is 
 - The phone action area keeps Fold, Call and Raise as three full-width-thirds buttons, 56 px tall, with the presets in one scrolling row above and the slider above that.
 - An upright phone is kept uncrowded. It has four quick raises in one row (before the flop 2.5×, 3×, Pot, All-in; after it 25%, 50%, Pot, All-in). The pot odds are in what the "?" opens (with tips switched off there is no "?", and they stand beside the hand's name). The felt names the hand number only while the viewer holds no cards. The viewer's plate says "YOUR TURN" without the clock, and on the low oval the name then takes a row of its own. "Adiri testnet. Test TEL has no value." is one line of small text without a box.
 - When the viewer's cards match the chain, a check mark beside them says so on hover, focus or tap, on every screen size. While the check runs, or when it cannot start, nothing is drawn (screen readers hear "Checking chain..."). A mismatch or a check that could not be made keeps its words on the felt.
+- The table's height is the height that can be seen, measured by the page again after load and when the browser app comes back, because a phone browser can lay out `100dvh` higher than that.
 
 ## Page structure and copy budgets
 

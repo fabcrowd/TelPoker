@@ -32,6 +32,8 @@ export interface TableAlertDeps {
   also?: (tables: ApiTable[]) => Promise<void>;
   /** Gets every read first, and answers which tables hold new seat alerts back (events.ts). */
   held?: (tables: ApiTable[]) => Promise<ReadonlySet<number>>;
+  /** Told of each read of the tables that failed. */
+  unread?: () => Promise<void>;
   /** Told of every alert, and asked whether a live update just went out. */
   record?: PostRecord;
 }
@@ -70,10 +72,10 @@ export function seating(table: ApiTable): { open: boolean; players: number; free
 const gone = (error: unknown): boolean => error instanceof GrammyError && /message to edit not found|message can't be edited|MESSAGE_ID_INVALID/.test(error.description);
 const unchanged = (error: unknown): boolean => error instanceof GrammyError && error.description.includes("message is not modified");
 /** A delete that no later try can do. */
-const undeletable = (error: unknown): boolean => error instanceof GrammyError && /message to delete not found|message can't be deleted|MESSAGE_ID_INVALID/.test(error.description);
+export const undeletable = (error: unknown): boolean => error instanceof GrammyError && /message to delete not found|message can't be deleted|MESSAGE_ID_INVALID/.test(error.description);
 
 /** Starts reading the tables. Returns what stops it. */
-export function startTableAlerts({ api, site, groupId, webOrigin, clock, log, seats = true, also, held, record }: TableAlertDeps): () => void {
+export function startTableAlerts({ api, site, groupId, webOrigin, clock, log, seats = true, also, held, unread, record }: TableAlertDeps): () => void {
   let holding: ReadonlySet<number> = new Set();
   const tables = new Map<number, Kept>();
   const cap = createAlertCap(clock);
@@ -103,7 +105,8 @@ export function startTableAlerts({ api, site, groupId, webOrigin, clock, log, se
     await discard(alert.messageId, message);
   };
 
-  const mayAnnounce = (kept: Kept): boolean => cap.allows() && !record?.liveWithin(AFTER_LIVE_MS) && (kept.sentAt === undefined || clock.now() - kept.sentAt >= ALERT_TABLE_GAP_MS);
+  const mayAnnounce = (kept: Kept): boolean =>
+    cap.allows() && !record?.liveWithin(AFTER_LIVE_MS) && (kept.sentAt === undefined || clock.now() - kept.sentAt >= ALERT_TABLE_GAP_MS);
 
   const update = async (table: ApiTable): Promise<void> => {
     const kept: Kept = tables.get(table.id) ?? {};
@@ -162,7 +165,10 @@ export function startTableAlerts({ api, site, groupId, webOrigin, clock, log, se
         if (stopped) return;
         await discard(messageId, message);
       }
-      const listed = await site.tables();
+      const listed = await site.tables().catch(async (error: unknown) => {
+        if (!stopped) await unread?.();
+        throw error;
+      });
       failing = false;
       if (held !== undefined && !stopped) holding = await held(listed);
       for (const table of seats ? listed : []) {

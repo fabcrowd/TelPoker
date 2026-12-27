@@ -37,11 +37,11 @@ export function nextPostAt(now: number): number {
 /** Starts waiting for the next Monday. Returns what stops it. */
 export function startWeeklyLeaderboard({ api, site, groupId, webOrigin, clock, log, record }: WeeklyDeps): () => void {
   return startScheduledPost({
-    record,
     api,
     groupId,
     clock,
     log,
+    record,
     what: "the weekly leaderboard",
     nextAt: nextPostAt,
     compose: async () => {

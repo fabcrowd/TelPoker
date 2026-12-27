@@ -7,6 +7,7 @@ import { loadBalances, type Balances } from "../lobby/load";
 import { hasSeatFor, mySeat } from "../lobby/tables";
 import { walletChainId } from "../table/chain";
 import { watchWalletEvents } from "../table/pickProvider";
+import { canReachWalletApp, isRemoteProvider } from "../remoteWallet";
 import { isUserRejection, resolveWallet, type Eip1193Provider } from "../wallet";
 import { neededWei, stepStates, type NetworkFact, type StepId, type StepState, type WalletFact } from "./steps";
 import { useFaucet, type Faucet } from "./useFaucet";
@@ -58,7 +59,8 @@ function useWalletChain(network: TelcoinNetwork) {
       if (!live) return;
       setProvider(() => found.provider);
       const name = found.wallets.find((w) => w.provider === found.provider)?.info.name ?? null;
-      setWallet(found.provider ? { kind: "found", name } : { kind: "none" });
+      const app = found.provider ? isRemoteProvider(found.provider) : canReachWalletApp();
+      setWallet(found.provider ? { kind: "found", name, app } : { kind: "none", app });
     });
     return () => {
       live = false;

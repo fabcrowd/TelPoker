@@ -316,5 +316,48 @@ describe("useWalletSession for a signed-in player on a phone whose connection to
     await act(async () => void (await new Promise((done) => setTimeout(done, 0))));
     await act(() => result.current.switchChain());
     expect(result.current.provider).toBe(wallet);
+    // The connection is made on the table's chain: once read, no network is left to ask for.
+    await act(async () => void (await new Promise((done) => setTimeout(done, 0))));
+    expect(result.current.chainOk).toBe(true);
+  });
+
+  it("moves a connected wallet that is on another network to the table's chain", async () => {
+    let chain = "0x1";
+    const methods: string[] = [];
+    const wallet: Eip1193Provider = {
+      request: async ({ method }) => {
+        methods.push(method);
+        if (method === "eth_accounts") return [ME.address];
+        if (method === "wallet_switchEthereumChain") chain = `0x${CONFIG.chainId.toString(16)}`;
+        return method === "eth_chainId" ? chain : null;
+      },
+    };
+    vi.mocked(remoteWalletUsable).mockReturnValue(true);
+    vi.mocked(walletBalance).mockResolvedValue(7n);
+    vi.mocked(lobbyBalance).mockResolvedValue(42n);
+    vi.mocked(sessionKeyOf).mockResolvedValue({ key: "0x3333333333333333333333333333333333333333", expiry: 99n });
+    vi.mocked(resolveWallet).mockResolvedValue({ provider: wallet, wallets: [] });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ success: true, data: {} }))));
+    const { result } = renderHook(() => useWalletSession(CONFIG, ME));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 0))));
+    expect(result.current.chainOk).toBe(false);
+    await act(() => result.current.switchChain());
+    expect(methods).toContain("wallet_switchEthereumChain");
+    expect(result.current.chainOk).toBe(true);
+  });
+});
+
+describe("useWalletSession for a signed-in player in a browser with no wallet and no way to one", () => {
+  it("reads the lobby balance and the session key from the public node, and can send nothing", async () => {
+    vi.mocked(remoteWalletUsable).mockReturnValue(false);
+    vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] });
+    vi.mocked(lobbyBalance).mockResolvedValue(42n);
+    vi.mocked(sessionKeyOf).mockResolvedValue({ key: "0x3333333333333333333333333333333333333333", expiry: 99n });
+    vi.mocked(refreshStoredKey).mockReturnValue(`0x${"ab".repeat(32)}` as unknown as ReturnType<typeof refreshStoredKey>);
+    vi.mocked(decideSessionKey).mockReturnValue("ready");
+    const { result } = renderHook(() => useWalletSession(CONFIG, ME));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 0))));
+    expect(result.current).toMatchObject({ walletMissing: true, account: ME.address, lobby: 42n, decision: "ready", provider: null, chain: null });
+    expect(result.current.playChain?.owner).toBe(ME.address);
   });
 });

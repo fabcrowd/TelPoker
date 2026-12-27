@@ -24,11 +24,12 @@ export function cheapestTable(tables: readonly LobbyTableView[]): LobbyTableView
 
 type Facts = Pick<Onboarding, "states" | "wallet" | "network" | "balances" | "seatedAt" | "seatHeld" | "settled" | "walletAccount">;
 
-export function diagnose({ states, wallet, network, balances, seatedAt, seatHeld, settled, walletAccount }: Facts, me: MyAccount | null, tables: readonly LobbyTableView[]): Diagnosis {
-  if (wallet.kind === "none") return { kind: "wallet" };
+export function diagnose({ states, wallet, balances, seatedAt, seatHeld, settled, walletAccount }: Facts, me: MyAccount | null, tables: readonly LobbyTableView[]): Diagnosis {
+  // A signed-in player is not asked for a wallet: signing in took one.
+  if (wallet.kind === "none" && me === null) return { kind: "wallet" };
   if (!settled) return { kind: "checking" };
   if (seatedAt !== null) return { kind: "seated", tableId: seatedAt, held: seatHeld };
-  if (network !== "on") return { kind: "network" };
+  if (states.network !== "done") return { kind: "network" };
   if (states.signIn !== "done" || me === null) return { kind: "signIn" };
   // Its balances are not the ones shown here, and a deposit has to come from the signed-in account.
   if (walletAccount !== null && walletAccount.toLowerCase() !== me.address.toLowerCase()) return { kind: "otherAccount" };

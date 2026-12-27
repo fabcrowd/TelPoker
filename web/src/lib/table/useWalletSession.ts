@@ -8,11 +8,12 @@ import { ApiError, apiRequest } from "../api";
 import { isUserRejection, isWalletReconnecting, REJECTED_MESSAGE, rememberWalletChoice, resolveWallet, signInWithWallet, walletErrorText, type Eip1193Provider } from "../wallet";
 import { lobbyBalance, sessionKeyOf, walletBalance, walletChainId, type ChainContext } from "./chain";
 import { watchWalletEvents } from "./pickProvider";
-import { chooseReader, networkForChain, watchPublicContracts } from "./readClient";
+import { chooseReader, networkForChain, publicChain, watchPublicContracts } from "./readClient";
+import { watchForWallet } from "../watchForWallet";
 import { decideSessionKey, refreshStoredKey, hasFreshPendingKey, KEY_PENDING_NOTICE, type SessionKeyDecision } from "./sessionKey";
 import { isRequestPending, WALLET_PENDING_TEXT } from "../walletWait";
 import { accountLeft, endSession } from "../walletAccount";
-import { connectRemoteWallet, remoteWalletUsable } from "../remoteWallet";
+import { canReachWalletApp, connectRemoteWallet, remoteWalletUsable } from "../remoteWallet";
 
 export interface WalletSession {
   provider: Eip1193Provider | null;
@@ -29,6 +30,12 @@ export interface WalletSession {
   /** The browser-held key, only while it is the chain's current key and not expired. */
   sessionKey: Hex | null;
   chain: ChainContext | null;
+  /** True while the browser still has to ask who is signed in, so a null `me` says nothing yet. */
+  meUnknown?: () => boolean;
+  /** True once this browser is known to have no wallet and no way to one: none in the page, and no wallet app it can connect to. */
+  walletMissing?: boolean;
+  /** Reads for such a browser, from the public node: enough to play with the lobby balance. Nothing can be sent through it. */
+  playChain?: ChainContext | null;
   error: string | null;
   /** The name of the table's chain from the shared preset, for messages. */
   networkName: string;
@@ -74,15 +81,21 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
   const network = useMemo(() => (config ? networkForChain(config.chainId) : null), [config]);
   const networkName = network?.chainName ?? "the table network";
 
+  const [searched, setSearched] = useState(false);
   const pickWallet = useCallback((): void => {
     void resolveWallet().then((found) => {
       setWallets(found.wallets);
       setProvider(found.provider);
+      setSearched(true);
     });
   }, []);
 
   useEffect(() => pickWallet(), [pickWallet]);
+  const walletMissing = searched && provider === null && !canReachWalletApp();
+  // A wallet may still come into the page late.
+  useEffect(() => (walletMissing ? watchForWallet(pickWallet) : undefined), [walletMissing, pickWallet]);
 
+  const meUnknown = useCallback((): boolean => meWanted.current, []);
   const canAskMe = config !== null && !serviceDown;
   const askMe = useCallback(async (): Promise<void> => {
     if (!canAskMe || !meWanted.current || askingMe.current) return;
@@ -132,6 +145,11 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
     return { provider, reader, config, owner };
   }, [provider, config, chainOk, onPublicChain, owner]);
 
+  const playChain = useMemo<ChainContext | null>(() => {
+    const reads = walletMissing && config && owner ? publicChain(config) : null;
+    return reads && { ...reads, owner };
+  }, [walletMissing, config, owner]);
+
   // A new config (the server behind this URL was replaced) means another vault: forget what was read for the old one.
   const vaultKey = config ? `${config.chainId}:${config.contracts.playerVault}` : null;
   useEffect(() => {
@@ -165,8 +183,37 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
   }, []);
 
   const readFailures = useRef(0);
+  const readFailed = useCallback((): void => {
+    // One failed read is noise (the first load, a slow node): say so only after three in a row.
+    readFailures.current += 1;
+    if (readFailures.current >= READ_FAILURES_BEFORE_NOTICE) setError("Could not read the chain. Check your connection and try again.");
+  }, []);
+  const takeKey = useCallback((address: Address, on: TableServiceConfig, key: Awaited<ReturnType<typeof sessionKeyOf>>): void => {
+    const stored = refreshStoredKey(localStorage, address, on.chainId, on.contracts.playerVault, key.key);
+    const d = decideSessionKey({ stored, onChainKey: key.key, onChainExpiry: key.expiry, nowSeconds: Math.floor(Date.now() / 1000) });
+    setDecision(d);
+    setKeyExpiry(key.expiry);
+    setSessionKey(d === "ready" ? stored : null);
+  }, []);
   const refresh = useCallback(async (): Promise<void> => {
-    if (!provider || !config || (!me && !walletOnly)) return;
+    if (!config || (!me && !walletOnly)) return;
+    if (!provider) {
+      // No wallet to ask: the signed-in address is the account, and its lobby balance and session key are public reads.
+      if (!playChain || !me) return;
+      const generation = accountGeneration.current;
+      try {
+        const [l, key] = await Promise.all([lobbyBalance(playChain, me.address), sessionKeyOf(playChain, me.address)]);
+        if (generation !== accountGeneration.current) return;
+        setAccount(me.address);
+        setLobby(l);
+        takeKey(me.address, config, key);
+        readFailures.current = 0;
+        setError(null);
+      } catch {
+        readFailed();
+      }
+      return;
+    }
     // A reconnection empties the account list for a moment; signing the player out for it would undo what the reconnection is for.
     if (isWalletReconnecting(provider)) return;
     const generation = accountGeneration.current;
@@ -205,23 +252,17 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
       // Read together: the public reader sends the three as one request.
       const [w, l, key] = await Promise.all([walletBalance(chain.reader, me.address), lobbyBalance(chain, me.address), sessionKeyOf(chain, me.address)]);
       if (generation !== accountGeneration.current) return;
-      const stored = refreshStoredKey(localStorage, me.address, config.chainId, config.contracts.playerVault, key.key);
-      const d = decideSessionKey({ stored, onChainKey: key.key, onChainExpiry: key.expiry, nowSeconds: Math.floor(Date.now() / 1000) });
       setWallet(w);
       setLobby(l);
-      setDecision(d);
-      setKeyExpiry(key.expiry);
-      setSessionKey(d === "ready" ? stored : null);
+      takeKey(me.address, config, key);
       readFailures.current = 0;
       if (onChain) setError(null);
       // A request the chain has not shown yet: say so for the first few minutes (the notice itself expires after a few seconds).
       if (hasFreshPendingKey(localStorage, me.address, config.chainId, config.contracts.playerVault)) setError(KEY_PENDING_NOTICE);
     } catch {
-      // One failed read is noise (the first load, a slow node): say so only after three in a row.
-      readFailures.current += 1;
-      if (readFailures.current >= READ_FAILURES_BEFORE_NOTICE) setError("Could not read the chain. Check your connection and try again.");
+      readFailed();
     }
-  }, [provider, config, me, walletOnly, chain, networkName, dropSession]);
+  }, [provider, config, me, walletOnly, chain, playChain, networkName, dropSession, takeKey, readFailed]);
 
   useEffect(() => {
     void refresh();
@@ -307,5 +348,5 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
     }
   }, [provider, config, moveToTableChain, walletOnly, refresh]);
 
-  return { provider, me, meLoaded: true, account, chainOk, wallet, lobby, decision, keyExpiry, sessionKey, chain, error, networkName, wallets, chooseWallet, signIn, ensureChain, switchChain, refresh };
+  return { provider, me, meLoaded: true, meUnknown, account, chainOk, wallet, lobby, decision, keyExpiry, sessionKey, chain, walletMissing, playChain, error, networkName, wallets, chooseWallet, signIn, ensureChain, switchChain, refresh };
 }

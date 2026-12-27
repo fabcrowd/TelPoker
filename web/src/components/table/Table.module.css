@@ -5,7 +5,8 @@
   /* The bar runs over the room and the drawer, so an open drawer never squeezes it. */
   grid-template-columns: minmax(0, 1fr) auto;
   grid-template-rows: auto minmax(0, 1fr);
-  height: 100dvh;
+  /* The height that can be seen (lib/visibleHeight.ts): some phone browsers lay out 100dvh higher than that. */
+  height: var(--visible-h, 100dvh);
   /* The root layout pads the page; the table runs edge to edge and carries its own bar in place of the site header. */
   margin: -28px calc(50% - 50vw);
   width: 100vw;
@@ -129,6 +130,11 @@
 :global(.tp-stage.portrait) .botRowTag { display: none; }
 /* The bot's cards are at z-index 1 and reach over the plate: the button is drawn above them, so every part of it takes a tap. */
 .takeSeat { z-index: 2; }
+/* The faint ring of an empty seat, where a tap leads to the step that comes before sitting. It draws nothing of its own. */
+/* The wrapper stands where the ring stood: the margins are those of .tp-seat > .tp-avatar in lamplight.css. */
+.emptyRing { position: relative; z-index: 1; margin-bottom: -14px; }
+:global(.tp-stage.portrait) .emptyRing { margin-bottom: -12px; }
+.emptyTap { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: max(100%, calc(44px / var(--fit, 1))); aspect-ratio: 1; margin: 0; padding: 0; border: 0; border-radius: 50%; background: none; cursor: pointer; }
 /* "Take this seat" is longer than a phone's 80 px plate is wide, so there it takes two lines. */
 :global(.tp-stage.portrait) .takeSeat { white-space: normal; line-height: 1.15; }
 /* Every seat, tag, bet and dealer position is tuned to the plate as it is without the button, so the button takes the stack line's
@@ -275,7 +281,7 @@
 .receiptTable { width: 100%; font-size: 13px; border-collapse: collapse; }
 .receiptTable th { text-align: left; font-size: 12px; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; padding: 4px 6px; }
 .receiptTable td { padding: 6px; border-top: 1px solid var(--line); vertical-align: middle; }
-.backdrop { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; justify-content: center; background: rgba(16, 11, 9, 0.7); }
+.backdrop { position: fixed; inset: 0; height: var(--visible-h, auto); z-index: 60; display: flex; align-items: flex-end; justify-content: center; background: rgba(16, 11, 9, 0.7); }
 .sheet { width: min(100%, 460px); padding: 16px 18px calc(16px + env(safe-area-inset-bottom)); border-radius: var(--r-xl) var(--r-xl) 0 0; display: flex; flex-direction: column; gap: 10px; }
 .quick { display: flex; gap: 8px; }
 
@@ -520,6 +526,9 @@
 /* ---------- The upright phone (UPRIGHT_QUERY in lib/table/layout.ts): one row of the bar, the menu and the chat on the felt's corners,
    the clock as a line over the hand's name ---------- */
 @media (max-width: 899px) and (orientation: portrait), (max-width: 899px) and (min-height: 501px) {
+  /* Without a seat the band is as high as what it holds. Said out loud: WebKit (every iPhone browser) gives the subgrid's row no
+     height from the band's content, so the band was a 1 px line and its sign-in step lay below the screen. */
+  .actionArea:not([data-seated]) { height: max-content; }
   .topBar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "back name actions" "back meta actions" "notes notes notes"; grid-template-rows: auto auto auto; align-content: start; gap: 0 8px; min-height: 0; padding: 1px 8px; }
   .topTitle, .titleLine { display: contents; }
   .topBar .backLink { grid-area: back; align-self: center; width: 44px; height: 44px; }

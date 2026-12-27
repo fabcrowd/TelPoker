@@ -14,17 +14,17 @@ export interface ScheduledPost {
   groupId: number;
   clock: Clock;
   log: Logger;
+  record?: PostRecord;
   /** The post's name in the log. */
   what: string;
   /** The first time later than `now`. */
   nextAt: (now: number) => number;
   /** The message as plain text with its one button, or null for no post this time. It throws when the site cannot be read. */
   compose: () => Promise<{ text: string; button: string; url: string } | null>;
-  record?: PostRecord;
 }
 
 /** Starts waiting for the next time. Returns what stops it. */
-export function startScheduledPost({ api, groupId, clock, log, what, nextAt, compose, record }: ScheduledPost): () => void {
+export function startScheduledPost({ api, groupId, clock, log, record, what, nextAt, compose }: ScheduledPost): () => void {
   let stopped = false;
   let cancel = (): void => undefined;
 

@@ -33,11 +33,11 @@ export function nextRecapAt(now: number): number {
 /** Starts waiting for the next 01:00. Returns what stops it. */
 export function startDailyRecap({ api, site, groupId, webOrigin, clock, log, record }: DailyDeps): () => void {
   return startScheduledPost({
-    record,
     api,
     groupId,
     clock,
     log,
+    record,
     what: "the daily recap",
     nextAt: nextRecapAt,
     compose: async () => {

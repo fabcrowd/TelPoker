@@ -42,6 +42,8 @@ export interface BotDeps {
   detach?: (work: Promise<void>) => void;
   /** Given: the table alerts run until it aborts. */
   signal?: AbortSignal;
+  /** Gets, when `signal` aborts, the work to be waited for before the process ends. */
+  atStop?: (work: Promise<void>) => void;
 }
 
 /** The hosts whose links may stay: the site, the explorer, the faucet and the listed extras. */
@@ -50,7 +52,7 @@ function linkHosts(env: TelegramEnv): Set<string> {
   return new Set([...urls.map((url) => new URL(url).hostname), ...env.allowedHosts]);
 }
 
-export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = systemClock, botInfo, detach = (work) => void work, signal }: BotDeps): Bot {
+export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = systemClock, botInfo, detach = (work) => void work, signal, atStop = (work) => void work }: BotDeps): Bot {
   const bot = new Bot(env.token, botInfo ? { botInfo } : {});
   const onError = (error: BotError): void => log.error({ ...describeError(error.error), updateId: error.ctx.update.update_id }, "an update could not be handled");
   bot.catch(onError);
@@ -94,9 +96,10 @@ export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = sy
       // The live update comes last, so that it sees what else was just posted.
       const also = async (tables: ApiTable[]): Promise<void> => {
         await pots?.(tables);
-        await live?.(tables);
+        await live?.read(tables);
       };
-      stops.push(startTableAlerts({ ...post, seats: env.tableAlerts, also, held: env.events ? createEventPosts(post) : undefined }));
+      stops.push(startTableAlerts({ ...post, seats: env.tableAlerts, also, held: env.events ? createEventPosts(post) : undefined, unread: live?.unread }));
+      if (live) stops.push(() => atStop(live.stop()));
     }
     if (env.weeklyLeaderboard) stops.push(startWeeklyLeaderboard(post));
     if (env.dailyRecap) stops.push(startDailyRecap(post));
