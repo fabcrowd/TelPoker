@@ -276,3 +276,21 @@ describe("a bot the players voted out", () => {
     expect(shouldSit(view({ ...visitor, votes: votes([ME]) }))).toBe(false);
   });
 });
+
+describe("a table with a scheduled event", () => {
+  const event = {
+    id: 1, table: 1, kind: "open" as const, name: "Friday", startsAtMs: 10_000, closesAtMs: 5_000, createdAtMs: 0, startedAtMs: null,
+    finishedAtMs: null, calledOffAtMs: null, callOffReason: null, levelMinutes: null, minPlayers: null, winner: null, results: [],
+  };
+  const sits = (now: number, over = {}): boolean => shouldSit(viewTable(state({ seats: [seat(0, "alice")], event: { ...event, ...over } }), ME, BOTS, now));
+
+  it("gets no bot while it takes no new players", () => {
+    expect([sits(4_999), sits(5_000), sits(9_999), sits(10_000)]).toEqual([true, false, false, true]);
+  });
+
+  it("gets no bot at any time of a tournament", () => {
+    const tournament = { kind: "tournament" as const, startsAtMs: 2_000_000, closesAtMs: 0 };
+    expect([sits(0, tournament), sits(1_999_000, tournament), sits(2_000_000, { ...tournament, startedAtMs: 2_000_000 })]).toEqual([false, false, false]);
+    expect(sits(0, { ...tournament, finishedAtMs: 1 })).toBe(true);
+  });
+});

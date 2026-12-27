@@ -11,6 +11,7 @@ import {
   type ApiErrorCode,
   type ApiMeta,
   type ApiResponse,
+  type EventView,
   type FaucetDirectView,
   type LeaderboardEntry,
   type MyAccount,
@@ -33,6 +34,7 @@ import { FaucetError, FaucetService, type FaucetLogger } from "../faucet/service
 import { createFaucetWallet, type FaucetWallet } from "../faucet/wallet";
 import { authRepo, SESSION_TTL_SECONDS } from "../repos/auth";
 import { chatRepo } from "../repos/chat";
+import { eventsRepo } from "../repos/events";
 import { faucetRepo } from "../repos/faucet";
 import { decodeHandCursor, handsRepo } from "../repos/hands";
 import { CountryInvalidError, ProfileExistsError, UsernameInvalidError, UsernameTakenError } from "../repos/errors";
@@ -74,6 +76,8 @@ const DEFAULT_LEADERBOARD_LIMIT = 50;
 const MAX_LEADERBOARD_LIMIT = 100;
 /** The recap reads a day of hands, so one answer serves every caller for this long. */
 const RECAP_KEPT_MS = 30_000;
+/** The page, the bot and the lobby ask often; the events change seldom. */
+const EVENTS_KEPT_MS = 5_000;
 const MAX_MESSAGE_LENGTH = 2000;
 const MAX_FIELD_LENGTH = 64;
 /** The largest real body is the sign-in: a message of up to MAX_MESSAGE_LENGTH and its signature. */
@@ -380,6 +384,21 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       });
     }
     return ok(await recap.view);
+  });
+
+  const events = eventsRepo(db);
+  let eventList: { at: number; view: Promise<EventView[]> } | null = null;
+  app.get("/api/events", async () => {
+    const at = (deps.now?.() ?? new Date()).getTime();
+    if (eventList === null || at - eventList.at >= EVENTS_KEPT_MS) {
+      const read = { at, view: events.list(at) };
+      eventList = read;
+      // A failed read is not kept.
+      read.view.catch(() => {
+        if (eventList === read) eventList = null;
+      });
+    }
+    return ok(await eventList.view);
   });
 
   app.get("/api/faucet", async (req) => {

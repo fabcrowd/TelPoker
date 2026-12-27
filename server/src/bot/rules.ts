@@ -1,5 +1,5 @@
 // The pure decisions of a house bot around the hands, made from the public table state alone. Its play is in strategy.ts.
-import { type PublicSeatView, type PublicTableState } from "@telcoinpoker/shared";
+import { eventMoment, isEventOver, takesNewPlayers, type PublicSeatView, type PublicTableState } from "@telcoinpoker/shared";
 
 /** How long a bot stays at a table without a visitor. */
 export const IDLE_LEAVE_MS = 30_000;
@@ -28,9 +28,12 @@ export interface TableView {
   votedOut: boolean;
   /** My stack is above zero and cannot pay the hand fee: the table deals me no more hands. */
   shortStack: boolean;
+  /** The table's scheduled event keeps bots out (PLAN 3.18): it takes no new players, or it is a tournament's. */
+  closed: boolean;
 }
 
-export function viewTable(state: PublicTableState, me: string, botNames: ReadonlySet<string>): TableView {
+export function viewTable(state: PublicTableState, me: string, botNames: ReadonlySet<string>, nowMs: number = Date.now()): TableView {
+  const event = state.event ?? null;
   const isBot = (username: string): boolean => username === me || botNames.has(username);
   const taken = new Set(state.seats.map((s) => s.seat));
   for (const p of state.pending) if (p.kind === "buyIn" && p.seat !== null) taken.add(p.seat);
@@ -59,12 +62,13 @@ export function viewTable(state: PublicTableState, me: string, botNames: Readonl
     keptSeats: state.bots?.seats ?? [],
     votedOut: state.votes?.botsOut.includes(me) ?? false,
     shortStack: stack > 0n && stack <= BigInt(state.rules.handFee ?? "0"),
+    closed: event !== null && (!takesNewPlayers(event, nowMs) || (event.kind === "tournament" && !isEventOver(eventMoment(event, nowMs).state))),
   };
 }
 
 /** A bot never sits where it would not be labeled as one, or where the players voted it out. */
 export function shouldSit(v: TableView): boolean {
-  return v.open && v.labels && !v.votedOut && !v.enoughBots && v.visitorPresent && v.mySeat === null && !v.myPending && v.freeSeats.length > 0;
+  return v.open && !v.closed && v.labels && !v.votedOut && !v.enoughBots && v.visitorPresent && v.mySeat === null && !v.myPending && v.freeSeats.length > 0;
 }
 
 /** The seat bot number `index` asks for: a free seat kept for a bot first. Only for a view with a free seat. */

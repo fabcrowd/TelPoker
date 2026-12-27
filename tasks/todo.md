@@ -2,6 +2,19 @@
 
 Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 
+## Scheduled tables and tournaments (owner, 2026-12-26, branch `events`)
+
+Design: `docs/PLAN.md` §3.18. Every step is a sonnet builder's in the working copy of the branch; steps with the same letter run at the same time and share no file.
+
+- [x] A. Contract types, migration 012, the events repo, `GET /api/events`, the event on the lobby's table list, and the server's refusal of new players while a table is closed. Gate result (2026-12-26): shared 274 passed; server 2,023 passed, one shutdown test timed out under load and passed alone; the event tests rerun by the main session, 27 passed.
+- [ ] B1. Dashboard page `/admin/events`: plan, move, call off. Gate: admin suite passes; `admin:check` pictures looked at.
+- [ ] B2. Telegram posts, and staff accounts left out of the seat alert. Gate: telegram suite passes.
+- [ ] B3. Web: countdown in the lobby and on the table page. Gate: web suite and the browser layout tests pass; pictures looked at.
+- [ ] B4. Tournament in the table loop: seating, start, blinds by the clock, places, end. Gate: table suite passes, with a whole tournament played against the test chain.
+- [ ] B5. Launch tools: tables 9 and 10. Gate: `launch.test` files pass and `launch:add-tables -- --dry-run` lists two tables.
+- [ ] C. Two cold reviews (money and the live table loop), then a tournament on the fork. Gate: `PASS`, and the chain audit clean.
+- [ ] D. Merge, add tables 9 and 10 on Adiri, deploy, one scheduled opening tried on the live site.
+
 ## Buttons, and the Telegram bot (owner, 2026-12-26)
 
 - [x] Buttons wood with a gold edge, links gold (pull request 107). Browser layout and brand suites: 124 passed, 6 skipped; web unit tests 2,213 passed.

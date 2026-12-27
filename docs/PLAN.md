@@ -610,6 +610,39 @@ The owner asked for a review of the live site as a person sees it who has never 
 
 **What it leaves out.** No lessons, quizzes, hints about what to play, or saved progress. No tournament or other game. No sound of its own. The practice table is not counted in any statistic and gives nothing that has a value.
 
+### 3.18 Scheduled tables and tournaments (designed 2026-12-26)
+
+The owner, on 2026-12-26: "design a tournament mode that the admin can activate. also design a 'table open' countdown where the admin panel can select a table and set it to open at a set time for a game. when a table opens, announce it to the telegram channel. give 1 hour countdowns to when it opens, and a 10 minute warning before it opens. the concept is to set times for players to join and play together."
+
+**One thing, an event.** An event belongs to one table, has a name, a time and a kind: `open` (a cash table opens at a set time) or `tournament`. Both use the same countdown and the same posts. The dashboard writes events into the table `table_events`; the game server reads them from the shared database every five seconds. The dashboard still gives the game server no command (§3.14), and no event changes a contract.
+
+**Kind `open`.**
+
+- The operator picks a table, a name, a time, and from when the table takes no new players: at once, one hour before (the default) or ten minutes before. The last choice exists so that a game planned for next week does not close a table for a week.
+- While the table is closed the server refuses every way in: a buy-in, a seat claim, a bot. People who are already seated play on, may top up, and may stay for the event. A top-up is a buy-in into the seat the server holds for a player who ran out of chips (§3.12), so it works while that hold lasts; the contract adds nothing to a stack that is still seated. Nobody is removed. Leaving is never blocked (§3.6).
+- At the time the table opens by itself. An event can be moved or called off until then.
+
+**Kind `tournament`: a freezeout that the chips decide.**
+
+- It is played on tables made for it, 9 and 10, which the lobby shows only while an event is planned or running there. On the contract such a table has six seats, no rake, no hand fee, blinds of 50/100 chips, and a buy-in from 10,000 to 200,000 chips. The upper bound is there only because `setBlindLevel` allows a big blind up to a twentieth of it: it makes room for six doublings, to 3,200/6,400. The server accepts exactly 10,000.
+- Seats open ten minutes before the start, with the ten-minute post. Everybody buys in with 10,000 chips from the lobby balance. At the start time the first hand is dealt if the least number of players is seated (the operator's choice, 2 to 6, default 3). If not, the server waits up to ten minutes and then calls it off; every stack goes back to its owner's lobby balance.
+- After the first hand nobody can enter or top up. Votes are off, and there are no bots.
+- The blinds double every 5, 8 or 10 minutes (the operator's choice, default 8), between hands, by the contract's own `setBlindLevel`. There are no antes; the contract has none.
+- A player without chips is out. Two players out in the same hand are placed by the stacks they started it with. The last player holds all the chips that stayed in the game, and the server closes that seat to their lobby balance.
+- **There is no payout list.** The prize is the chips on the table, which `HandLedger` moved hand by hand, so §3's rule that the operator never supplies a payout holds without a new contract. This is winner takes the table; prizes for second and third place need the `TournamentVault` of §3.8.
+- A player can always leave, and then takes the chips they still have and is placed where they left. The contract guarantees that exit and this mode does not touch it. The page says so before the buy-in. The same holds for a player who is offline for 60 seconds or times out twice in a row (§3.12).
+- Tournament hands do not count for the leaderboard, whose standing is in big blinds of cash games. The winner and the places are kept in `tournament_results` and shown in the lobby and to the operator.
+
+**What each side enforces.** The contract: every chip, every hand, who won it, the exit, the range of the buy-in, the blinds' cap. The server only: the opening time, the equal start stack, no late entry, the clock of the blinds, the places. The page never says that the contract runs the tournament.
+
+**The state** follows from the clock and the record, so a restart loses nothing: `planned`, `closed` (no new players), `seating` (tournament, the last ten minutes), `open` or `running`, `finished`, `called off`. The level of the blinds is counted from the recorded start of the first hand.
+
+**Telegram.** The bot reads `GET /api/events` and posts at one hour before, at ten minutes before, and at the opening, each with the button to the table. An event made less than an hour ahead gets one post at once with the true number of minutes. A tournament gets one more post with the winner. An event that is called off after its first post gets a post that says so. Times stand in Eastern time and UTC. The posts do not count against the limits on seat and pot alerts, and seat alerts for that table are held back in the last hour, so that one game does not fill the group. After a restart the bot sends a post that is up to three minutes late and skips an older one.
+
+**Real people only.** An account whose `excluded_reason` is `staff` is not a player in the seat alert, so that the operator's own test accounts are not announced.
+
+**Not in this version:** more than six players or several tables (moving a player needs a new signature today), registration in advance, prizes for several places, an entry fee, antes, repeating events. For real money a tournament needs the licence of §3.7 like every game.
+
 ## 4. User flows (wireframes: canvas https://claude.ai/artifact/V8cM9ampBHdiKpc4NrA13Q, source copy in `docs/wireframes/`)
 
 1. **Onboard:** connect wallet (Telcoin wallet, MetaMask, WalletConnect) → add or switch to the Telcoin Network chain → SIWE sign-in → geo check → age gate and terms → lobby. With no native TEL, the player goes to Get TEL.

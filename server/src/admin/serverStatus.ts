@@ -1,4 +1,5 @@
 // What the game server says about itself, from the same public routes that every visitor can call.
+import { eventViewSchema } from "@telcoinpoker/shared";
 import { z } from "zod";
 
 const LIMIT_MS = 3_000;
@@ -27,6 +28,8 @@ const tablesSchema = z.object({
       pot: wei.nullable(),
       seats: z.array(z.object({ seat: z.number(), username: z.string(), stack: wei, bot: z.boolean() })),
       stats: z.object({ handsSettled: z.number(), handsPerHour: z.number().nullable() }),
+      // Absent from an older server.
+      event: eventViewSchema.nullable().optional(),
     }),
   ),
 });

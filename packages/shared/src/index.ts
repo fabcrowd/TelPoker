@@ -18,6 +18,7 @@ export * from "./engine/view/showdown.js";
 export * from "./bot/index.js";
 export * from "./api/table.js";
 export * from "./api/lobby.js";
+export * from "./api/events.js";
 export * from "./api/faucet.js";
 export * from "./api/chat.js";
 export * from "./play/policy.js";
