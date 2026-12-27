@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { CHAT_MAX_LENGTH, checkChatText } from "../src/api/chat";
+import { CHAT_MAX_LENGTH, checkChatText, holdsSeat } from "../src/api/chat";
+
+describe("holdsSeat", () => {
+  const state = { seats: [{ username: "seated" }], holds: [{ username: "held" }], pending: [{ kind: "buyIn", username: "buying" }, { kind: "leave", username: "gone" }] } as unknown as Parameters<typeof holdsSeat>[0];
+  it.each([["seated", true], ["held", true], ["buying", true], ["gone", false], ["watcher", false]])("%s: %s", (name, holds) => {
+    expect(holdsSeat(state, name)).toBe(holds);
+  });
+});
 
 const EMPTY = { ok: false, reason: "empty", message: "Write something first." };
 const TOO_LONG = { ok: false, reason: "too-long", message: "Keep it to 200 characters." };

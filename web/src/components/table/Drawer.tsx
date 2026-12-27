@@ -36,12 +36,14 @@ export interface DrawerProps {
   notice?: ReactNode;
   /** The drawer's accessible name, where it holds other tabs. */
   label?: string;
+  /** A tab where something waits for the player: it carries a mark. */
+  waiting?: DrawerTab;
   /** A tab without a panel is not offered: a server without a chat or without votes gives none. */
   panels: Record<Exclude<DrawerTab, "chat" | "votes">, ReactNode> & { chat?: ReactNode; votes?: ReactNode };
 }
 
 /** The side drawer: docked beside the room on a wide window, on a narrow one a sheet that unfolds over the room, under the page head and above the action area. Every panel stays mounted, so a typed amount or a deck verdict survives a tab change. */
-export function Drawer({ open, tab, onTab, onClose, status = null, notice = null, label = "Cashier, chat, receipt, votes, settings and help", panels }: DrawerProps) {
+export function Drawer({ open, tab, onTab, onClose, status = null, notice = null, label = "Cashier, chat, receipt, votes, settings and help", panels, waiting }: DrawerProps) {
   const tabs = TABS.filter((t) => panels[t.id] !== undefined);
   function onTabKey(event: KeyboardEvent<HTMLDivElement>): void {
     const next = tabs[nextIndex(event.key, tabs.findIndex((t) => t.id === tab), tabs.length) ?? -1];
@@ -69,6 +71,11 @@ export function Drawer({ open, tab, onTab, onClose, status = null, notice = null
             {tabs.map((t) => (
               <button key={t.id} id={tabId(t.id)} type="button" role="tab" className={t.id === tab ? "on" : ""} aria-selected={t.id === tab} aria-controls={panelId(t.id)} tabIndex={t.id === tab ? 0 : -1} data-hotkeys={t.id === "chat" ? "off" : undefined} onClick={() => onTab(t.id)} data-testid={tabId(t.id)}>
                 {t.label}
+                {t.id === waiting ? (
+                  <span className={styles.tabDot} data-testid={`${t.id}-badge`}>
+                    <span className="sr-only">, your vote is wanted</span>
+                  </span>
+                ) : null}
               </button>
             ))}
           </div>

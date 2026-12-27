@@ -657,6 +657,10 @@
   }
 }
 
+/* A vote waits for this player: a dot on the Votes tab, and one in the corner of the Menu button, which lies outside .main. */
+.tabDot { display: inline-block; width: 9px; height: 9px; margin-left: 5px; border-radius: 50%; background: var(--brass-300); vertical-align: middle; }
+:global(body):has(.voteWaiting) [data-testid="toggle-drawer"] { background-image: radial-gradient(circle at calc(100% - 7px) 7px, var(--brass-300) 0 4px, transparent 5px); }
+
 .keyChip { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: var(--r-s); border: 1px solid var(--tel-400); background: rgba(31, 111, 92, 0.25); color: var(--text); font-size: 12px; font-weight: 700; white-space: nowrap; flex: none; }
 .keyChipAmber { border-color: var(--brass-400); background: rgba(233, 180, 76, 0.18); color: var(--brass-300); cursor: pointer; }
 .lobbyBalance { white-space: nowrap; flex: none; }

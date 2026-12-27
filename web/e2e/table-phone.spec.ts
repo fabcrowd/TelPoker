@@ -538,6 +538,35 @@ test.describe("signed in", () => {
     await unscript();
   });
 
+  test("upright, a running vote takes a row of its own: the stage still fits its room and no seat is covered", async () => {
+    const open = { id: "v1", motion: { kind: "raiseBlinds" as const }, bot: null, startedBy: "bob", voters: [me, "bob"], yes: ["bob"], no: [], needed: 2, endsAtMs: Date.now() + 600_000 };
+    await page.goto("/table/1");
+    await expect(page.getByTestId("seat-1-plate")).toBeVisible();
+    // Watching first: the page keeps the cards it was dealt.
+    for (const seated of [false, true]) {
+      for (const size of [{ width: 320, height: 568 }, { width: 393, height: 675 }]) {
+        push({ ...stateFor(seated ? me : null, seated ? 0 : 1), votes: { open, last: null, blinds: "open", nextBlinds: null, botsOut: [] } });
+        await resize(page, size);
+        await expect(page.getByTestId("vote-bar")).toBeVisible();
+        await page.waitForTimeout(600);
+        await shot(page, `vote-${seated ? "seated" : "watching"}`, size);
+        const where = `${seated ? "seated" : "watching"} at ${size.width}x${size.height}`;
+        const bar = await boxOf(page, '[data-testid="vote-bar"]');
+        const view = await boxOf(page, '[data-testid="table-view"]');
+        const stage = await boxOf(page, '[data-testid="stage"]');
+        expect.soft(bar.y + bar.height, `the vote's row above the felt's room, ${where}`).toBeLessThanOrEqual(view.y + TOLERANCE_PX);
+        expect.soft(stage.y, `the stage under the row, ${where}`).toBeGreaterThanOrEqual(view.y - TOLERANCE_PX);
+        expect.soft(stage.y + stage.height, `the stage within its room, ${where}`).toBeLessThanOrEqual(view.y + view.height + TOLERANCE_PX);
+        for (const seat of [0, 1, 2, 3, 4, 5]) {
+          const plate = await boxOf(page, `[data-testid="seat-${seat}-plate"]`);
+          expect.soft(overlap(bar, plate), `the vote's row over seat ${seat}, ${where}`).toBeLessThanOrEqual(TOLERANCE_PX);
+          expect.soft(inside(plate, size), `seat ${seat} on the screen, ${where}`).toBe(true);
+        }
+      }
+    }
+    push(stateFor(me, 0));
+  });
+
   test("upright, no clock lies on a name, no button on another, and no flying chip on an amount", async () => {
     const size = { width: 393, height: 675 };
     await page.goto("/table/1");

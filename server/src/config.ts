@@ -73,6 +73,8 @@ export interface TableEnvConfig {
   publicWsUrl: string | null;
   /** Per table id, the lower-case addresses of its house bots. A label for the views and nothing else. */
   houseBots: ReadonlyMap<number, ReadonlySet<string>>;
+  /** The AdminPass contract whose holders are hosts at the tables (table/host.ts). Absent: there is no host. */
+  adminPass?: Address;
 }
 
 const DEFAULT_PORT = 4000;
@@ -246,6 +248,7 @@ function loadTableEnv(env: Record<string, string | undefined>, network: TelcoinC
     },
     publicWsUrl: wsUrl || null,
     houseBots: houseBots(env, ids),
+    ...(env.ADMIN_PASS_ADDRESS?.trim() ? { adminPass: address(env, "ADMIN_PASS_ADDRESS") } : {}),
   };
 }
 

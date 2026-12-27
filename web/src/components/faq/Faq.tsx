@@ -189,7 +189,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
                 <strong>Cashier:</strong> add and withdraw chips.
               </li>
               <li>
-                <strong>Chat:</strong> one room for all.
+                <strong>Chat:</strong> Table, written by this table&apos;s players, and Global, for all.
               </li>
               <li>
                 <strong>Receipt:</strong> last hand and your transactions.

@@ -2,11 +2,13 @@
 
 import { CHAT_MAX_LENGTH, checkChatText, type ChatMessageView, type ChatStanding } from "@telcoinpoker/shared";
 import Link from "next/link";
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { dayKey, dayLabel, fullTime } from "../../lib/chat/days";
 import type { Chat } from "../../lib/chat/useChat";
 import { PlayerName } from "../PlayerName";
 import styles from "./Chat.module.css";
+import { ChatBadge } from "./ChatGlance";
+import type { RoomTab, RoomTabs } from "./useChatRoom";
 
 /** The room is left this many characters before the count shows. */
 const COUNT_FROM = CHAT_MAX_LENGTH - 40;
@@ -28,21 +30,36 @@ export interface ChatPanelProps {
   onShowAll: () => void;
   /** Where signing in or picking a name leads back to. */
   returnTo: string;
+  /** The Table and Global tabs of a table page. */
+  rooms?: RoomTabs | null;
 }
 
+const ROOMS: readonly { id: RoomTab; label: string }[] = [
+  { id: "table", label: "Table" },
+  { id: "global", label: "Global" },
+];
+
 /** The messages and the line to write one. The heading is the caller's. */
-export function ChatPanel({ chat, me, hidden, onHide, onShowAll, returnTo }: ChatPanelProps) {
+export function ChatPanel({ chat, me, hidden, onHide, onShowAll, returnTo, rooms = null }: ChatPanelProps) {
   const [openId, setOpenId] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const shown = useMemo(() => chat.messages.filter((m) => !hidden.has(m.username)), [chat.messages, hidden]);
+  const tab = rooms?.tab ?? "global";
+  /** The table whose room is shown; undefined: Global. */
+  const room = rooms !== null && tab === "table" ? rooms.table : undefined;
+  const shown = useMemo(() => chat.messages.filter((m) => m.table === room && !hidden.has(m.username)), [chat.messages, room, hidden]);
   const list = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const newest = shown.at(-1)?.id ?? 0;
+  const spectating = room !== undefined && rooms?.seated === false;
 
+  // The other room is read from its end.
+  useLayoutEffect(() => {
+    following.current = true;
+  }, [room]);
   useLayoutEffect(() => {
     const el = list.current;
     if (el && following.current) el.scrollTop = el.scrollHeight;
-  }, [newest]);
+  }, [newest, room]);
   // A list that was hidden has no height to scroll to: it goes to the end when it first gets one.
   useEffect(() => {
     const el = list.current;
@@ -61,6 +78,7 @@ export function ChatPanel({ chat, me, hidden, onHide, onShowAll, returnTo }: Cha
 
   return (
     <div className={styles.chat} data-hotkeys="off" data-testid="chat-panel" data-live={chat.live}>
+      {rooms === null ? null : <Tabs rooms={rooms} />}
       <div
         ref={list}
         className={styles.list}
@@ -114,11 +132,14 @@ export function ChatPanel({ chat, me, hidden, onHide, onShowAll, returnTo }: Cha
         </p>
       ) : null}
       {chat.phase === "on" && !chat.live ? <p className={styles.note}>Connecting to the chat. New messages may be missing.</p> : null}
-      {chat.phase !== "on" ? null : chat.you === "ok" ? (
-        <Composer send={chat.send} />
+      {chat.phase !== "on" ? null : chat.you === "ok" && !spectating ? (
+        // Keyed by room, so that words typed for one room are never sent to the other.
+        <Composer key={tab} send={room === undefined ? chat.send : (text) => chat.send(text, room)} label={rooms !== null && tab === "table" ? "Message the table" : rooms !== null ? "Message everyone" : "Message to everyone"} />
       ) : (
         <p className={styles.note} data-testid="chat-closed">
-          {chat.you === "signed-out" ? (
+          {spectating && chat.you !== "muted" && chat.you !== "blocked" ? (
+            "Take a seat to write to the table."
+          ) : chat.you === "signed-out" ? (
             <Link href={`/login?next=${encodeURIComponent(returnTo)}`} className={styles.join}>
               Sign in to write
             </Link>
@@ -126,7 +147,7 @@ export function ChatPanel({ chat, me, hidden, onHide, onShowAll, returnTo }: Cha
             <Link href={`/welcome?next=${encodeURIComponent(returnTo)}`} className={styles.join}>
               Pick a username to write
             </Link>
-          ) : (
+          ) : chat.you === "ok" ? null : (
             CLOSED[chat.you]
           )}
         </p>
@@ -135,6 +156,44 @@ export function ChatPanel({ chat, me, hidden, onHide, onShowAll, returnTo }: Cha
         {problem}
       </p>
       <p className={styles.rule}>Everyone can read this. Do not talk about a hand that is still being played, and never share a key or recovery phrase.</p>
+    </div>
+  );
+}
+
+/** A segmented control with the keys of the drawer's tabs. */
+function Tabs({ rooms }: { rooms: RoomTabs }) {
+  const buttons = useRef<Partial<Record<RoomTab, HTMLButtonElement | null>>>({});
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>): void {
+    const other: RoomTab = rooms.tab === "table" ? "global" : "table";
+    const next: RoomTab | null = event.key === "ArrowLeft" || event.key === "ArrowRight" ? other : event.key === "Home" ? "table" : event.key === "End" ? "global" : null;
+    if (next === null) return;
+    event.preventDefault();
+    rooms.pick(next);
+    buttons.current[next]?.focus();
+  }
+  return (
+    <div className={`tp-seg ${styles.rooms}`} role="tablist" aria-label="Chat room" onKeyDown={onKeyDown}>
+      {ROOMS.map((t) => (
+        <button
+          key={t.id}
+          ref={(el) => {
+            buttons.current[t.id] = el;
+          }}
+          type="button"
+          role="tab"
+          className={t.id === rooms.tab ? "on" : ""}
+          aria-selected={t.id === rooms.tab}
+          aria-label={rooms.unread[t.id] > 0 ? `${t.label}, ${rooms.unread[t.id]} unread` : undefined}
+          tabIndex={t.id === rooms.tab ? 0 : -1}
+          onClick={() => rooms.pick(t.id)}
+          data-testid={`chat-room-${t.id}`}
+        >
+          <span className={styles.roomName}>
+            {t.label}
+            <ChatBadge count={rooms.unread[t.id]} testId="chat-room-unread" />
+          </span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -164,7 +223,7 @@ function Message({ message, mine, open, onToggle, children }: { message: ChatMes
   );
 }
 
-function Composer({ send }: { send: Chat["send"] }) {
+function Composer({ send, label }: { send: (text: string) => Promise<string | null>; label: string }) {
   const id = useId();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
@@ -190,7 +249,7 @@ function Composer({ send }: { send: Chat["send"] }) {
   return (
     <form className={styles.composer} onSubmit={(e) => void onSubmit(e)}>
       <label htmlFor={id} className="sr-only">
-        Message to everyone
+        {label}
       </label>
       <div className={styles.line}>
         <input
@@ -203,7 +262,7 @@ function Composer({ send }: { send: Chat["send"] }) {
             setText(e.target.value);
             setProblem(null);
           }}
-          placeholder="Message to everyone"
+          placeholder={label}
           autoComplete="off"
           enterKeyHint="send"
           data-testid="chat-input"

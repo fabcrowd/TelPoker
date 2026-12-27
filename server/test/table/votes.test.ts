@@ -193,6 +193,16 @@ describe("votes at the table", () => {
     await s.loop.stop();
   });
 
+  it("names the seated people a running vote began without", async () => {
+    const s = table([{ seat: 0, stack: 500n, silentAction: true }, { seat: 1, stack: 500n, silentAction: true }, { seat: 2, stack: 500n, silentAction: true }], [], { config: RICH });
+    if (s.players[2]) s.players[2].online = false; // not on the roll, and no hand opens
+    if (s.players[1]) s.players[1].online = true;
+    await s.loop.start();
+    s.loop.startVote(s.at(0), raise);
+    expect(s.loop.state().votes?.open).toMatchObject({ voters: ["alice", "bob"], late: ["carol"] });
+    await s.loop.stop(0);
+  });
+
   it("offers no blinds vote on a contract without it, and still removes bots", async () => {
     const s = table([{ seat: 0, stack: 5_000n }, { seat: 1, stack: 5_000n }], [1], { config: RICH });
     s.ledger.core.blindLevel = null;
