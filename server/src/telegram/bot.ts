@@ -5,7 +5,7 @@ import type { Logger } from "../bot/log";
 import { createAdminLog } from "./adminlog";
 import { createDirectory } from "./admins";
 import { startTableAlerts } from "./alerts";
-import { createSiteApi } from "./api";
+import { createSiteApi, type ApiTable } from "./api";
 import { createCas } from "./cas";
 import { createCasGuard, registerFirstMessageCheck } from "./casguard";
 import { createChallenge } from "./challenge";
@@ -16,7 +16,8 @@ import { describeError } from "./errors";
 import { registerHelp } from "./help";
 import { registerHygiene } from "./hygiene";
 import { registerJoin, type Withdraw } from "./join";
-import { createAnswerLimit } from "./limits";
+import { createAnswerLimit, createPostRecord } from "./limits";
+import { createLiveUpdates } from "./live";
 import { createLookalikes } from "./lookalike";
 import { registerModeration } from "./moderation";
 import { createNotify } from "./notices";
@@ -40,6 +41,8 @@ export interface BotDeps {
   detach?: (work: Promise<void>) => void;
   /** Given: the table alerts run until it aborts. */
   signal?: AbortSignal;
+  /** Gets, when `signal` aborts, the work to be waited for before the process ends. */
+  atStop?: (work: Promise<void>) => void;
 }
 
 /** The hosts whose links may stay: the site, the explorer, the faucet and the listed extras. */
@@ -48,7 +51,7 @@ function linkHosts(env: TelegramEnv): Set<string> {
   return new Set([...urls.map((url) => new URL(url).hostname), ...env.allowedHosts]);
 }
 
-export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = systemClock, botInfo, detach = (work) => void work, signal }: BotDeps): Bot {
+export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = systemClock, botInfo, detach = (work) => void work, signal, atStop = (work) => void work }: BotDeps): Bot {
   const bot = new Bot(env.token, botInfo ? { botInfo } : {});
   const onError = (error: BotError): void => log.error({ ...describeError(error.error), updateId: error.ctx.update.update_id }, "an update could not be handled");
   bot.catch(onError);
@@ -81,9 +84,20 @@ export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = sy
   const site = createSiteApi(env.apiOrigin, fetcher, clock);
   registerHelp(safe, { env, api: site, limit, notify, detach, log });
   if (signal && groupId !== null) {
-    const post = { api: bot.api, site, groupId, webOrigin: env.webOrigin, clock, log };
+    const record = createPostRecord(clock);
+    const post = { api: bot.api, site, groupId, webOrigin: env.webOrigin, clock, log, record };
     const stops: (() => void)[] = [];
-    if (env.tableAlerts || env.potAlerts) stops.push(startTableAlerts({ ...post, seats: env.tableAlerts, also: env.potAlerts ? createPotAlerts(post) : undefined }));
+    if (env.tableAlerts || env.potAlerts || env.liveUpdates) {
+      const pots = env.potAlerts ? createPotAlerts(post) : undefined;
+      const live = env.liveUpdates ? createLiveUpdates(post) : undefined;
+      // The live update comes last, so that it sees what else was just posted.
+      const also = async (tables: ApiTable[]): Promise<void> => {
+        await pots?.(tables);
+        await live?.read(tables);
+      };
+      stops.push(startTableAlerts({ ...post, seats: env.tableAlerts, also, unread: live?.unread }));
+      if (live) stops.push(() => atStop(live.stop()));
+    }
     if (env.weeklyLeaderboard) stops.push(startWeeklyLeaderboard(post));
     if (env.dailyRecap) stops.push(startDailyRecap(post));
     for (const stop of stops) signal.addEventListener("abort", stop, { once: true });
