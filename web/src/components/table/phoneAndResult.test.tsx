@@ -177,7 +177,28 @@ describe("the action area on a phone", () => {
   it("shows the three buttons in place of the queue on the player's turn", () => {
     render(area(live({ hand: handOf({ turn: turnOf(0) }) })));
     expect(screen.queryByTestId("pre-actions")).toBeNull();
-    for (const id of ["act-fold", "act-call", "act-raise", "act-raise-amount", "act-preset-5", "to-call", "pot-odds"]) expect(screen.getByTestId(id)).toBeTruthy();
+    for (const id of ["act-fold", "act-call", "act-raise", "act-raise-amount", "act-preset-3", "to-call", "pot-odds"]) expect(screen.getByTestId(id)).toBeTruthy();
+  });
+  it("has four quick raises upright, and all six on a wide screen", () => {
+    const names = (): (string | null)[] => [...document.querySelectorAll('[data-testid^="act-preset-"]')].map((e) => e.textContent);
+    const { unmount } = render(area(live({ hand: handOf({ turn: turnOf(0) }) })));
+    expect(names()).toEqual(["2.5x", "3x", "Pot", "All-in"]);
+    unmount();
+    const flop = render(area(live({ hand: handOf({ street: 1, turn: turnOf(0) }) })));
+    expect(names()).toEqual(["25%", "50%", "Pot", "All-in"]);
+    flop.unmount();
+    vi.stubGlobal("innerWidth", 1440);
+    render(area(live({ hand: handOf({ turn: turnOf(0) }) })));
+    expect(names()).toEqual(["2.2x", "2.5x", "3x", "4x", "Pot", "All-in"]);
+  });
+  it("drops the clock from the own plate and gives the name a row of its own on the low oval", () => {
+    const module = css("src/components/table/Table.module.css");
+    const lamplight = css("src/app/table/lamplight.css");
+    expect(module).toContain(":global(.tp-stage.portrait:not(.short)) .heroTurn time { display: none; }");
+    expect(lamplight).toContain('.tp-stage.portrait[data-low="true"] .tp-seat.is-hero.is-acting .tp-plate .name { flex-basis: 100%; }');
+  });
+  it("draws the testnet words as one small line without a box", () => {
+    expect(css("src/components/table/Table.module.css")).toContain(".topBar .notes :global(.tp-testnet) { padding: 0; border: 0; background: none; color: var(--text-2); font-size: 11px; line-height: 14px; font-weight: 600; }");
   });
   it("has no This hand panel on the narrow stage", () => {
     render(<Stage {...stageProps} layoutName="port" state={live()} result={null} />);
@@ -240,12 +261,20 @@ describe("the upright phone's controls", () => {
 describe("the upright phone's hand number while the result shows", () => {
   const hole = { handId: "4", seat: 0, cards: [12, 25], salt: "0x11" } as unknown as NonNullable<StageProps["hole"]>;
   it.each([
-    ["watching, the hand still in the state", live(), null],
-    ["watching, the state has dropped the hand", live({ hand: null }), null],
-    ["seated, with cards", live(), hole],
-  ] as const)("is drawn once when %s", (_what, state, mine) => {
-    render(<Stage {...stageProps} layoutName="port" mySeat={mine ? 0 : null} hole={mine} state={state} result={resultOf()} />);
+    ["watching, the hand still in the state", live()],
+    ["watching, the state has dropped the hand", live({ hand: null })],
+  ] as const)("is drawn once when %s", (_what, state) => {
+    render(<Stage {...stageProps} layoutName="port" mySeat={null} state={state} result={resultOf()} />);
     expect(screen.getAllByTestId("felt-hand").map((e) => e.textContent?.trim().startsWith("Hand 4"))).toEqual([true]);
+  });
+  it("is left to the Receipt while the viewer holds cards, which keeps the chain note", () => {
+    render(<Stage {...stageProps} layoutName="port" hole={hole} commitment="match" state={live()} result={resultOf()} />);
+    expect(screen.queryByTestId("felt-hand")).toBeNull();
+    expect(screen.getByTestId("commitment-ok").textContent).toBe("Cards match chain");
+  });
+  it("writes a 13-digit number in full for a watcher", () => {
+    render(<Stage {...stageProps} layoutName="port" mySeat={null} state={live({ hand: handOf({ handId: "1798334590143" }) })} result={null} />);
+    expect(screen.getByTestId("felt-hand").textContent).toContain("Hand 1,798,334,590,143");
   });
   it("gives way to the next hand's number", () => {
     render(<Stage {...stageProps} layoutName="port" mySeat={null} state={live({ hand: handOf({ handId: "5" }) })} result={resultOf()} />);

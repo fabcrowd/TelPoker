@@ -400,7 +400,7 @@ export function Stage(props: StageProps) {
           if (!(settled && takenSince(settled, state.seats, s.seat)) && revealOf(state, settled, s.seat, mySeat, null) !== null && bubbleOverRevealed(L, at, side, cardSize, textScale)) return null;
           return <SpeechBubble key={`speech${said.id}`} message={said} layout={L} at={at} side={side} isHero={mySeat === s.seat} seatNo={s.seat} fit={textScale} onOpen={props.onOpenChat} />;
         })}
-        {/* An upright phone's felt names the live hand. A practice hand is on no chain, so it has no such line. */}
+        {/* An upright phone's felt names the live hand while the viewer holds no cards (the Receipt tab has the number). A practice hand is on no chain, so it has no such line. */}
         {handLine !== null && !ownHole ? (
           <p className={`${styles.pos} ${styles.feltHand}`} style={place(L.hero)} data-testid="felt-hand">
             {handLine}{" "}
@@ -415,11 +415,6 @@ export function Stage(props: StageProps) {
                 <CardFace key={c} card={c} win={winning?.has(c)} dim={heroFolded || (winning !== null && !winning.has(c))} style={HERO_CARD_STYLES[i]} />
               ))}
             </div>
-            {handLine !== null ? (
-              <p className={`tp-tag ${styles.ownHandNo}`} data-testid="felt-hand">
-                {handLine}
-              </p>
-            ) : null}
             {props.practice ? null : commitment === "mismatch" ? (
               <p className={styles.commitBad} role="alert" data-testid="commitment-warning">
                 Warning: these cards do not match the commitment posted on chain for this hand. Do not trust this hand; leave or void it.

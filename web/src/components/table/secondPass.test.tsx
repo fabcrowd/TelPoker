@@ -67,8 +67,11 @@ describe("the hint on a phone", () => {
     expect(screen.queryByRole("button", { name: HELP })).toBeNull();
   });
 
-  it("lets the pot odds' words shorten before the hand's name", () => {
-    expect(moduleCss()).toContain(".handLine:has([data-term=\"help\"]) .oddsList { flex: 0 1000 auto; min-width: 0; }");
+  it("moves the pot odds from the hand's line into the popover", () => {
+    render(area(true));
+    fireEvent.click(screen.getByRole("button", { name: HELP }));
+    expect(screen.getByTestId("turn-hint-odds").textContent).toBe(`Pot odds ${screen.getByTestId("pot-odds").textContent}. Your call as a share of the final pot. A lower number is a better price.`);
+    expect(moduleCss()).toContain(".handLine:has([data-term=\"help\"]) .oddsList { display: none; }");
   });
 });
 

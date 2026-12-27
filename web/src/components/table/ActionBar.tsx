@@ -33,6 +33,8 @@ export interface ActionBarProps {
   tip?: ReactNode;
   /** The practice table: a press applies at once, so the status line never speaks of a wait. It changes no press. */
   practice?: boolean;
+  /** An upright phone: fewer quick raises. */
+  upright?: boolean;
 }
 
 export const PENDING_TIMEOUT_MS = 20000;
@@ -43,7 +45,7 @@ const RAISE_FIELD_ID = "raise-amount";
 const SENT = " sent, waiting for the chain";
 
 /** Rendered only on the player's own turn. Fold, Check or Call and Raise keep fixed places (UI-DESIGN 5.4). */
-export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet = 0n, street = 0, smallBlind = 1n, bigBlind = 1n, refusal = null, refusalSeq = 0, lockedText = null, blocked = null, tip = null, practice = false }: ActionBarProps) {
+export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet = 0n, street = 0, smallBlind = 1n, bigBlind = 1n, refusal = null, refusalSeq = 0, lockedText = null, blocked = null, tip = null, practice = false, upright = false }: ActionBarProps) {
   const shown = visibleActions(legal);
   const min = legal.raiseMin === null ? 0n : BigInt(legal.raiseMin);
   const max = legal.raiseMax === null ? 0n : BigInt(legal.raiseMax);
@@ -105,7 +107,7 @@ export function ActionBar({ legal, onAct, pot = 0n, betToMatch = 0n, myStreetBet
   const ctx = { myStreetBet, betToMatch, pot, min, max };
   const share = amount === null ? null : raisePotPercent(amount, ctx);
   const raiseWord = isOpenBet(betToMatch) ? "Raise to" : "Bet";
-  const presets = presetsFor(street);
+  const presets = presetsFor(street, upright);
 
   function fold(): void {
     if (busy) return;
