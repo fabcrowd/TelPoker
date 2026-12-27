@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { isWalletReconnecting, RECONNECT_GRACE_MS, reconnectWallet, REJECTED_MESSAGE, rememberWalletChoice, resolveWallet, walletErrorText, type Eip1193Provider } from "./wallet";
+import { disconnectWallet, isWalletReconnecting, RECONNECT_GRACE_MS, reconnectWallet, REJECTED_MESSAGE, rememberWalletChoice, resolveWallet, walletErrorText, type Eip1193Provider } from "./wallet";
 import { WALLET_CHOICE_KEY } from "./table/pickProvider";
 
 const provider = (name: string): Eip1193Provider => ({ request: async () => name });
@@ -42,6 +42,40 @@ describe("reconnectWallet", () => {
       },
     };
     await expect(reconnectWallet(wallet)).rejects.toMatchObject({ code: 4001 });
+    expect(isWalletReconnecting(wallet)).toBe(false);
+  });
+});
+
+describe("disconnectWallet", () => {
+  it("revokes the site's account permission and does not ask for an account again", async () => {
+    const calls: string[] = [];
+    const wallet: Eip1193Provider = {
+      request: async ({ method }) => {
+        calls.push(method);
+        return null;
+      },
+    };
+    expect(await disconnectWallet(wallet)).toBe("revoked");
+    expect(calls).toEqual(["wallet_revokePermissions"]);
+    expect(isWalletReconnecting(wallet)).toBe(false);
+  });
+
+  it("says the wallet cannot revoke when that call is missing", async () => {
+    const wallet: Eip1193Provider = {
+      request: async () => {
+        throw { code: -32601, message: "no such method" };
+      },
+    };
+    expect(await disconnectWallet(wallet)).toBe("unsupported");
+  });
+
+  it("passes on the player's refusal to disconnect", async () => {
+    const wallet: Eip1193Provider = {
+      request: async () => {
+        throw { code: 4001, message: "User rejected the request." };
+      },
+    };
+    await expect(disconnectWallet(wallet)).rejects.toMatchObject({ code: 4001 });
     expect(isWalletReconnecting(wallet)).toBe(false);
   });
 });

@@ -129,10 +129,11 @@ describe("WalletAccountGuard", () => {
     expect(notice()).toBe("");
   });
 
-  it("leaves the session for an empty account list", async () => {
+  it("signs out when the wallet shares no account", async () => {
     await mounted([]);
-    expect(paths()).toEqual([]);
-    expect(mocks.refresh).not.toHaveBeenCalled();
+    expect(paths()).toContain("/api/auth/logout");
+    expect(mocks.refresh).toHaveBeenCalled();
+    expect(notice()).toContain("no longer shares an account");
   });
 
   it("does not render the page again for a visitor who is not signed in", async () => {

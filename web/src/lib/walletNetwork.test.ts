@@ -61,8 +61,8 @@ describe("signInWithWallet and the table's network", () => {
     const REFUSAL = { code: -32602, message: "Invalid parameters: must provide an Ethereum address." };
 
     /** Refuses to sign until the site reconnects (`repair` names the call that must come before `eth_requestAccounts`); `fail` makes one method throw. */
-    function unpermitted(options: { repair?: string; healed?: boolean; fail?: { method: string; error: unknown }; next?: string } = {}) {
-      const { repair = "wallet_revokePermissions", healed = true, fail, next = ADDRESS } = options;
+    function unpermitted(options: { repair?: string; healed?: boolean; fail?: { method: string; error: unknown }; next?: string; refusal?: { code: number; message: string } } = {}) {
+      const { repair = "wallet_revokePermissions", healed = true, fail, next = ADDRESS, refusal = REFUSAL } = options;
       const calls: string[] = [];
       let chain = ADIRI_HEX;
       let state: "broken" | "revoked" | "ok" = "broken";
@@ -88,7 +88,7 @@ describe("signInWithWallet and the table's network", () => {
           return null;
         }
         if (method === "personal_sign") {
-          if (state !== "ok") throw REFUSAL;
+          if (state !== "ok") throw refusal;
           expect(params?.[1]).toBe(account);
           return "0xsigned";
         }
@@ -99,6 +99,14 @@ describe("signInWithWallet and the table's network", () => {
 
     const challengedAddresses = () =>
       vi.mocked(fetch).mock.calls.filter(([url]) => String(url).includes("/api/auth/challenge")).map(([, init]) => JSON.parse(String((init as RequestInit).body)).address);
+
+    it("reconnects once when the wallet has not authorized this site for the account (code 4100), then signs", async () => {
+      const w = unpermitted({ refusal: { code: 4100, message: "The requested account and/or method has not been authorized by the user." } });
+      await signInWithWallet(w, null);
+      expect(w.calls.filter((method) => method === "personal_sign")).toHaveLength(2);
+      expect(w.calls.filter((method) => method === "wallet_revokePermissions")).toHaveLength(1);
+      expect(String(vi.mocked(fetch).mock.calls.at(-1)![0])).toContain("/api/auth/verify");
+    });
 
     it("reconnects the site once, signs on the network the new connection starts on, then puts the wallet back on the one it was on", async () => {
       const w = unpermitted();

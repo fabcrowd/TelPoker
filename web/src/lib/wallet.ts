@@ -72,6 +72,8 @@ export function walletErrorText(cause: unknown, fallback: string): string {
 }
 
 const INVALID_PARAMS = -32602;
+/** EIP-1193: this site is not allowed to use the account or the method. Nothing was signed or sent. */
+const UNAUTHORIZED = 4100;
 const UNPERMITTED_TEXT = /must provide an Ethereum address/i;
 /** EIP-1193: the wallet is not connected to the requested chain. Nothing was sent. */
 const CHAIN_DISCONNECTED = 4901;
@@ -81,6 +83,9 @@ export const APP_ACCOUNT_MESSAGE =
   "MetaMask did not allow this account for this site, so nothing was sent. In MetaMask, pick the account you signed in with for this site, then try again.";
 export const UNPERMITTED_MESSAGE =
   "Your wallet has not allowed your account on this network for this site. In your wallet, open this site's connection settings, disconnect the site, then come back and try again.";
+/** Shown when the wallet cannot revoke the site's permission, so the player has to disconnect it in the wallet. */
+export const DISCONNECT_MANUAL_MESSAGE =
+  "This wallet cannot disconnect the site by itself. In your wallet, open this site's connection settings and disconnect the site, then sign in with the account you want.";
 
 /**
  * MetaMask mobile, 8.18 and later: a network the site added is permitted for the site with no account on it, and every signature and
@@ -91,6 +96,19 @@ export function isUnpermittedAccount(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
   const { code, message } = error as { code?: unknown; message?: unknown };
   return code === INVALID_PARAMS && typeof message === "string" && UNPERMITTED_TEXT.test(message);
+}
+
+/**
+ * The wallet's own "not authorized" answer (EIP-1193 code 4100). Pressing the button again gets the same answer until the site is connected
+ * afresh, so it is repaired the same way as `isUnpermittedAccount`.
+ */
+function isUnauthorized(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === UNAUTHORIZED;
+}
+
+/** True when one reconnection can make the same call succeed. */
+function needsFreshPermission(error: unknown): boolean {
+  return isUnpermittedAccount(error) || isUnauthorized(error);
 }
 
 /** Carries the wallet's own code, which says that nothing was signed or sent. */
@@ -154,8 +172,27 @@ export async function reconnectWallet(provider: Eip1193Provider): Promise<{ acco
 }
 
 /**
+ * Drops this site's permission to see the wallet's accounts, so the next sign-in can ask for a different account.
+ * "unsupported" means the wallet has no revoke call: the site can still sign out, and the player disconnects in the wallet.
+ * A refusal by the player is thrown as it is.
+ */
+export async function disconnectWallet(provider: Eip1193Provider): Promise<"revoked" | "unsupported"> {
+  reconnecting.set(provider, Date.now());
+  try {
+    await provider.request({ method: "wallet_revokePermissions", params: [{ eth_accounts: {} }] });
+    return "revoked";
+  } catch (cause) {
+    if (isUserRejection(cause)) throw cause;
+    return "unsupported";
+  } finally {
+    reconnecting.delete(provider);
+  }
+}
+
+/**
  * Runs one wallet call that names the player's account. When the wallet refuses it because the account is not permitted on this network,
- * the site is reconnected once and the call is made again with the account shared after it. Any other error is thrown as it is.
+ * or because this site is not authorized for the account or the method (code 4100), the site is reconnected once and the call is made again
+ * with the account shared after it. Any other error is thrown as it is.
  * `anyNetwork` is for a call that works on every network (a signature): it is retried on the network the new connection starts on, where
  * the account is certainly permitted, and the wallet is put back afterwards. Every other call is retried on the network it was made on.
  */
@@ -168,7 +205,7 @@ export async function withPermittedAccount<T>(
   try {
     return await call(account);
   } catch (cause) {
-    if (!isUnpermittedAccount(cause)) throw cause;
+    if (!needsFreshPermission(cause)) throw cause;
   }
   // Over the app connection a revocation ends the connection, a request still open in MetaMask included, so nothing is revoked there.
   if (isRemoteProvider(provider)) throw Object.assign(new Error(APP_ACCOUNT_MESSAGE), { code: INVALID_PARAMS });
@@ -176,14 +213,14 @@ export async function withPermittedAccount<T>(
     // Nothing was signed or sent, and the error has to say so: a failure without a code reads as "may have been sent".
     throw isUserRejection(cause) ? cause : unpermittedError();
   });
-  const again = accounts[0];
+  const again = Array.isArray(accounts) ? accounts[0] : undefined;
   if (!again) throw unpermittedError();
   // A transaction retried on another network would go to an address that means something else there, so it is not sent at all.
   if (!anyNetwork && !(await restoreNetwork())) throw Object.assign(new Error(WRONG_NETWORK_MESSAGE), { code: CHAIN_DISCONNECTED });
   try {
     return await call(again);
   } catch (cause) {
-    throw isUnpermittedAccount(cause) ? unpermittedError() : cause;
+    throw needsFreshPermission(cause) ? unpermittedError() : cause;
   } finally {
     if (anyNetwork) await restoreNetwork();
   }
