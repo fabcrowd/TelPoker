@@ -48,10 +48,28 @@ describe("the landing on /", () => {
     expect(screen.getByTestId("get-started")).toBeTruthy();
   });
 
-  it.each([PLAYER, { ...PLAYER, profile: null }])("is not there for a signed-in player", async (me) => {
+  it.each([PLAYER, { ...PLAYER, profile: null }])("stands above the lobby for a signed-in player too, and asks for no sign-in", async (me) => {
     await showHome(me, ADIRI_CHAIN_ID);
-    expect(screen.queryByTestId("landing")).toBeNull();
-    expect(screen.getByTestId("lobby-content")).toBeTruthy();
+    const landing = screen.getByTestId("landing");
+    expect(within(landing).getByRole("link", { name: "Take a seat" }).getAttribute("href")).toBe("#tables");
+    expect(landing.textContent).not.toMatch(/sign in/i);
+    expect(screen.queryByTestId("get-started")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Cash games" }).tagName).toBe("H2");
+  });
+
+  it("scrolls to the table list once a visitor on / has signed in", async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this);
+    };
+    mocks.serverApi.mockImplementation(async (path: string) => (path === "/tables" ? { data: [] } : { data: { chainId: ADIRI_CHAIN_ID } }));
+    mocks.getMe.mockResolvedValue(null);
+    const view = render(await HomePage());
+    expect(scrolled).toEqual([]);
+    mocks.getMe.mockResolvedValue(PLAYER);
+    view.rerender(await HomePage());
+    expect(scrolled.map((e) => e.id)).toEqual(["tables"]);
+    expect(document.activeElement?.id).toBe("tables");
   });
 
   it("is not there when the tables play on another chain, where its testnet words would be wrong", async () => {
@@ -66,11 +84,8 @@ describe("the landing on /", () => {
     expect(screen.getByRole("heading", { name: "Cash games" }).tagName).toBe("H2");
   });
 
-  it.each([
-    ["a signed-in player", PLAYER, ADIRI_CHAIN_ID],
-    ["another chain", null, OTHER_CHAIN_ID],
-  ])("leaves the lobby's title as the only h1 for %s", async (_who, me, chainId) => {
-    await showHome(me, chainId);
+  it("leaves the lobby's title as the only h1 for another chain", async () => {
+    await showHome(null, OTHER_CHAIN_ID);
     expect(h1s()).toEqual(["Cash games"]);
   });
 

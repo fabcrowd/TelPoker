@@ -74,7 +74,7 @@ import { TableLoading } from "./TableLoading";
 import { Ticker } from "./Ticker";
 import { chatLabel, MenuIcon, PhoneCorners, TopBar } from "./TopBar";
 import { TopUpBar, TopUpPanel } from "./TopUp";
-import { TxList } from "./TxList";
+import { HandLinks, TxList } from "./TxList";
 import { useSeatClaim } from "./useSeatClaim";
 import { useLocalNow } from "../../lib/table/useLocalNow";
 import { NOT_CONNECTED, tableActions } from "./useTableActions";
@@ -946,7 +946,6 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
             onLeave={onLeave}
             notes={
               <>
-                <TestnetBanner />
                 {upright ? null : howButton(styles.howLink!)}
                 <span className={styles.connection} title={connectionText} data-testid="connection-state" data-state={connectState}>
                   {socket.connected ? "Connected" : "Connecting..."}
@@ -1135,6 +1134,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
               ) : (
                 <p className="t-small c-2">No receipt yet. It shows here when a hand ends.</p>
               )}
+              <HandLinks chain={readChain} table={tableId} explorerUrl={config?.explorerUrl ?? null} liveHandId={state?.hand?.handId ?? null} liveKey={`${state?.hand?.stage}:${state?.hand?.actions?.length}:${state?.hand?.board.length}`} resultHandId={result?.handId ?? null} active={drawerOpen && drawerTab === "receipt"} />
               <TxList txs={txs.txs} explorerUrl={config?.explorerUrl ?? null} />
             </>
           ),
@@ -1157,6 +1157,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
               <InviteFriend table={tableId} />
               <HandRanks current={state?.seats.some((s) => s.seat === mySeat && s.inHand) ? ownHandName : null} />
               <TrustFacts />
+              <TestnetBanner />
             </>
           ),
         }}

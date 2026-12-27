@@ -433,5 +433,6 @@ describe("the cashier's fold", () => {
   it("leaves what is missing for this table outside it", () => {
     render(<Cashier session={{ ...sessionWith(0n), wallet: 0n }} txs={{ txs: [], run: vi.fn(), runOutcome: vi.fn() } as unknown as TxList} config={CONFIG} atTable={null} rules={tableState().rules} />);
     expect(folded("cashier-missing")).toBe(false);
+    expect(screen.getByRole("link", { name: "See the other tables" }).getAttribute("href")).toBe("/#tables");
   });
 });

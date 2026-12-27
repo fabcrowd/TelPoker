@@ -15,12 +15,11 @@ test("a signed-in player on a phone without a wallet is asked for none", async (
   // A second page of the same browser: the session is there, the injected wallet is not.
   const phone = await context.newPage();
   await phone.goto("/");
-  const card = phone.getByTestId("get-started");
-  await expect(card.getByTestId("step-signIn")).toHaveAttribute("data-state", "done");
-  await expect(card.getByText(/of 4 done/)).toBeVisible();
-  await expect(card.getByTestId("step-wallet")).toHaveCount(0);
-  await expect(card.getByTestId("step-network")).toHaveCount(0);
-  await expect(card.getByRole("link", { name: /MetaMask/ })).toHaveCount(0);
-  await expect(card).not.toContainText("Needs attention: You need a wallet");
+  // The page knows of the session: the header offers to finish the profile, and the lobby shows a signed-in player no steps.
+  await expect(phone.getByRole("banner").getByRole("link", { name: "Finish setup" })).toBeVisible();
+  await expect(phone.getByTestId("get-started")).toHaveCount(0);
+  const main = phone.getByRole("main");
+  await expect(main.getByRole("link", { name: /MetaMask/ })).toHaveCount(0);
+  await expect(main).not.toContainText("You need a wallet");
   expect(await phone.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });

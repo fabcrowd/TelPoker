@@ -76,8 +76,10 @@ export const LOW_PORT: Layout = {
  * size. A low room has width to spare at both sides, which the low oval takes: its text is then large against the stage.
  */
 export const portraitStage = (width: number, height: number): Layout =>
-  height / LAYOUTS.port.h < Math.min(width / LAYOUTS.port.w, PORT_LOW_UNDER) ? widePort(Math.round((width / height) * LOW_PORT.h)) : LAYOUTS.port;
+  height / LAYOUTS.port.h < Math.min(width / LAYOUTS.port.w, PORT_LOW_UNDER) ? widePort(Math.max(PORT_LOW_MIN_W, Math.round((width / height) * LOW_PORT.h))) : LAYOUTS.port;
 const PORT_LOW_UNDER = 0.75;
+/** The low oval as the upright phone draws it is at least this wide: at 390, on a 320 x 568 screen, a watcher's side bets met the board. */
+const PORT_LOW_MIN_W = 410;
 /** The widest the low oval is drawn, in stage px. */
 export const LOW_PORT_MAX_W = 560;
 
@@ -584,7 +586,7 @@ export interface TagAnchor {
  * A low oval's stage widened past WIDE_STAGE_W is drawn small for a short screen: the Chat and Menu buttons, which keep their size, then
  * reach CORNER_BUTTON_CLEAR stage px into it from each side.
  */
-const CORNER_BUTTON_CLEAR = 100;
+const CORNER_BUTTON_CLEAR = 104;
 const WIDE_STAGE_W = 450;
 /**
  * Tags and the cards beside the plate share one plan: with cards on show the tag ends TAG_CARD_GAP screen px before them, however wide

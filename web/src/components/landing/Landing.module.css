@@ -1,4 +1,4 @@
-/* The landing above the lobby, for a visitor with no session. Colours, radii and type are the tokens of globals.css. */
+/* The landing above the lobby, for everybody. Colours, radii and type are the tokens of globals.css. */
 .landing {
   --page-top: 28px; /* .page's own padding, which the hero cancels to meet the header */
   /* The tallest picture whose whole table still fits between the words and the window's right edge: the table ends at 96.9% of

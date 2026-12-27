@@ -27,6 +27,8 @@ const ALLOWED_RULES: Readonly<Record<string, readonly { selector: string; role: 
     { selector: ".skip-link:focus, .skip-link:focus-visible", role: "primary" },
     { selector: ".btn-secondary", role: "edge" },
     { selector: "a", role: "link" },
+    // A ticked box is a chosen item: gold, as the current one (no blue in controls).
+    { selector: ".checkbox input", role: "current" },
   ],
   "app/Header.module.css": [
     { selector: ".link[aria-current]::after, .link[data-current]::after", role: "current" },
@@ -59,6 +61,8 @@ const ALLOWED_RULES: Readonly<Record<string, readonly { selector: string; role: 
     { selector: ".btn", role: "edge" },
     { selector: ".link", role: "link" },
     { selector: '.row[data-selected="true"]', role: "current" },
+    { selector: ".switch input:checked + .track", role: "current" },
+    { selector: ".choice input:checked + span", role: "current" },
     // The small table of the preview panel.
     { selector: ".potValue", role: "drawing" },
     { selector: '.seat[data-mine="true"] .face', role: "drawing" },

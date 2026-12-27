@@ -104,7 +104,7 @@ const SECTIONS: readonly InfoSection[] = [
           <li>
             Find the hand in <Link href="/account/hands">My hands</Link>.
           </li>
-          <li>Open its settle transaction with View on chain. It is where the server reveals its seed to the contract.</li>
+          <li>Open its settle transaction with View on explorer. It is where the server reveals its seed to the contract.</li>
           <li>
             While it is the last hand, open Receipt at the table and press Verify deck. Your browser rebuilds the deck from the revealed seeds and
             compares it with the cards shown.

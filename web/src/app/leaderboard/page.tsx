@@ -60,7 +60,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
                   ? "No player to rank since the reset yet."
                   : `No player has a settled hand to rank in this period (${PERIOD_LABELS[period].toLowerCase()}).`}
             </p>
-            <Link href="/" className="btn btn-secondary">
+            <Link href="/#tables" className="btn btn-secondary">
               Back to the lobby
             </Link>
           </section>

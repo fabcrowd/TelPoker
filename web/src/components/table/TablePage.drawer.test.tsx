@@ -575,11 +575,13 @@ describe("an upright phone's menu", () => {
 });
 
 describe("the notes in the bar", () => {
-  it("keeps the testnet words, the link and the connection in the bar", async () => {
+  it("keeps the link and the connection in the bar, and says the testnet words in the drawer only", async () => {
     await show();
     const bar = byId("top-bar");
-    for (const id of ["testnet-banner", "how-it-works", "connection-state"]) expect(bar.contains(byId(id))).toBe(true);
-    expect(byId("testnet-banner").textContent).toContain("Test TEL has no value");
+    for (const id of ["how-it-works", "connection-state"]) expect(bar.contains(byId(id))).toBe(true);
+    expect(bar.textContent).not.toContain("no value");
+    expect(byId("table-drawer").contains(byId("testnet-banner"))).toBe(true);
+    expect(byId("testnet-banner").textContent).toBe("Adiri testnet. Test TEL has no value.");
     expect(byId("connection-state").dataset.state).toBe("ready");
     expect(byId("connection-state").title).toBe("Connected to the table. Wallet connected and session key proven.");
     expect(byId("connection-state").textContent).toBe("Connected");

@@ -153,7 +153,18 @@ describe("Lobby for a player's balance", () => {
     expect(screen.getByTestId("lobby-quick-seat").getAttribute("href")).toBe("/table/2");
   });
 
+  /** A server that offers this account a claim, so the row with it stands on the page. */
+  const offerClaim = (): void => void vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true, data: { enabled: true, amountWei: TEL.toString(), available: true, claim: null } })));
+
+  it("sends a player who has claimed and cannot pay for a seat to a table's cashier, where no row stands", async () => {
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: 1n, wallet: 0n });
+    await show([dear, lobbyTable(2, 0, { minBuyIn: (100n * TEL).toString() })], ME);
+    expect(screen.getByTestId("lobby-get-chips").getAttribute("href")).toBe("/table/1");
+    expect(document.getElementById("get-started")).toBeNull();
+  });
+
   it("leads to the free chips when no seat is within reach", async () => {
+    offerClaim();
     vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: 0n });
     await show([dear, lobbyTable(2, 0)], ME);
     expect(screen.queryByTestId("lobby-quick-seat")).toBeNull();
@@ -162,6 +173,7 @@ describe("Lobby for a player's balance", () => {
   });
 
   it("offers chips to the player whose held seat costs more than they have", async () => {
+    offerClaim();
     vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: 0n });
     await show([{ ...dear, held: [{ seat: 0, username: ME.profile!.username }] }], ME);
     expect(screen.getByTestId("lobby-get-chips").getAttribute("href")).toBe("#get-started");
