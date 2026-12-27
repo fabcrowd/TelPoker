@@ -43,7 +43,11 @@
 
 /* In the drawer the list takes the height the window leaves, between a few messages and a long column. */
 .drawer .list { height: clamp(170px, calc(100dvh - 330px), 620px); }
-@media (max-width: 1100px) { .drawer .list { height: clamp(150px, calc(85dvh - 380px), 420px); } }
+/* There the drawer is a sheet in the room's place, and the list takes what is left of it, 100 px at least (then the sheet scrolls). */
+@media (max-width: 1100px) {
+  .drawer, .drawer .chat { flex: 1 0 auto; display: flex; flex-direction: column; }
+  .drawer .list { flex: 1 0 auto; height: 100px; }
+}
 
 @media (max-width: 900px), (pointer: coarse) {
   .head { min-height: 44px; }
