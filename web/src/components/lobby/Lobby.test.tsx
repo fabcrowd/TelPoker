@@ -201,6 +201,30 @@ describe("Lobby with several tables", () => {
   });
 });
 
+// On a phone the list is tiles in two columns, so the preview is an item of the list, under the row of tiles that holds the picked table.
+describe("The preview inside the list", () => {
+  const list = () => screen.getByRole("region", { name: "Cash game tables" });
+  const items = () => [...list().querySelectorAll(":scope > ul > li")].map((li) => li.getAttribute("data-testid") ?? li.querySelector("[aria-label^='Preview of']")?.getAttribute("aria-label"));
+
+  it("is absent until a table is picked, then spans under that table's pair of tiles", async () => {
+    await show([lobbyTable(1, 2), lobbyTable(2, 3), lobbyTable(3, 0)]);
+    expect(items()).toEqual(["lobby-row-1", "lobby-row-2", "lobby-row-3"]);
+    fireEvent.click(row(1).getByRole("button", { name: "Table 1" }));
+    expect(items()).toEqual(["lobby-row-1", "lobby-row-2", "Preview of Table 1", "lobby-row-3"]);
+    expect(row(1).queryByRole("link", { name: "Open table" })).toBeNull();
+    fireEvent.click(row(3).getByRole("button", { name: "Table 3" }));
+    expect(items()).toEqual(["lobby-row-1", "lobby-row-2", "lobby-row-3", "Preview of Table 3"]);
+  });
+
+  it("keeps the unit of the blinds and the buy-in apart from the short label", async () => {
+    await show([lobbyTable(1, 2)]);
+    for (const [cell, name] of [["lobby-blinds", "Blinds"], ["lobby-buyin", "Buy-in"]] as const) {
+      const unit = within(row(1).getByTestId(cell)).getByText("(TEL)", { exact: false });
+      expect(unit.parentElement?.firstChild?.textContent).toBe(name);
+    }
+  });
+});
+
 describe("Lobby without tables or without a connection", () => {
   it("says that no tables are open and links to the leaderboard", async () => {
     await show([], ME);

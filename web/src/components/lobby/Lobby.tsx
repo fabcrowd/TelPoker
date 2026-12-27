@@ -135,7 +135,7 @@ export function Lobby({ initialTables, me, chainId, titleLevel = 1 }: LobbyProps
               </section>
             ) : (
               <div id="table-list">
-                <TableList tables={visible} listed={all} selected={selected} onSelect={setSelectedId} username={username} quickId={quick?.id ?? null} />
+                <TableList tables={visible} listed={all} selected={selected} picked={selected !== null && selected.id === selectedId} onSelect={setSelectedId} username={username} quickId={quick?.id ?? null} />
               </div>
             )}
           </div>

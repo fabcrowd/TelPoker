@@ -71,7 +71,8 @@
 .rows { margin: 0; padding: 0; list-style: none; }
 .dashReason { grid-column: 1 / -1; padding: 10px 16px; border-top: 1px solid var(--line); font-size: 12px; line-height: 17px; color: var(--text-3); }
 .row { min-height: 62px; padding: 0 16px; }
-.row + .row { border-top: 1px solid var(--line); }
+/* Not "+": the phone's preview item can stand between two rows. */
+.row ~ .row { border-top: 1px solid var(--line); }
 /* The row whose table the preview shows: the current item, so it carries the inlay as well as the tint. */
 .row[data-selected="true"] { background: var(--ink-750); box-shadow: inset var(--inlay) 0 0 var(--brass-500); }
 /* A long name takes a second line; it never pushes the amounts or the action out of the list. */
@@ -146,7 +147,7 @@
   .aside > .asidePreview:only-child { max-width: calc(50% - 8px); }
 }
 
-/* ---------- Phones and small tablets: a card per table, the preview inside the selected card ---------- */
+/* ---------- Phones and small tablets: a tile per table in two columns, the picked table's preview under its pair ---------- */
 @media (max-width: 900px) {
   .topSide { width: 100%; }
   .topSide .btn { width: 100%; min-height: 52px; }
@@ -154,28 +155,34 @@
   .asidePreview { display: none; }
   .list { display: block; border: 0; border-radius: 0; background: none; overflow: visible; }
   .head { display: none; }
-  .dashReason { padding: 10px 2px 0; border-top: 0; }
-  .rows { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
-  .row, .row + .row {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; padding: 14px; border: 1px solid var(--line-strong); border-radius: var(--r-l); background: var(--ink-800);
-    grid-template-areas: "name action" "seats action" "blinds buyin" "pot hands" "preview preview";
+  /* The tiles show neither statistic, so there is no dash to explain. */
+  .dashReason { display: none; }
+  /* The two tiles of a row are as high as the higher one, with their buttons on one line at the bottom. */
+  .rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; gap: 8px; }
+  .row, .row ~ .row {
+    position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; padding: 8px;
+    border: 1px solid var(--line-strong); border-radius: var(--r-l); background: var(--ink-800);
   }
   .row[data-selected="true"] { border-color: var(--line-strong); background: var(--ink-800); }
-  .name { grid-area: name; font-size: 16px; }
+  .name { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; font-size: 15px; line-height: 20px; }
+  /* The button keeps its 44 px to tap and takes 28 of the tile's height. It is positioned, so what follows does not cover it. */
+  .pick { position: relative; max-width: 100%; margin: -8px 0; }
+  .kind { font-size: 11px; line-height: 16px; padding: 0 4px; }
+  /* The tag says bots; how many join stays for screen readers. */
+  .bots { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .cell { display: flex; flex-direction: column; text-align: left; }
-  .cell[data-area="blinds"] { grid-area: blinds; }
-  .cell[data-area="buyin"] { grid-area: buyin; }
-  .cell[data-area="seats"] { grid-area: seats; }
-  .cell[data-area="pot"] { grid-area: pot; }
-  .cell[data-area="hands"] { grid-area: hands; }
-  .cellLabel { position: static; width: auto; height: auto; clip-path: none; }
-  .cell[data-area="seats"] .cellLabel { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
-  .action { grid-area: action; padding: 0; }
-  .action .btn { min-width: 88px; }
-  .rowPreview { display: block; grid-area: preview; }
-  .rowPreview .preview { padding: 0; border: 0; background: none; }
-  /* The card already says the name, seats and blinds. The section keeps its aria-label. */
-  .rowPreview .previewHead { display: none; }
+  .cell[data-area="pot"], .cell[data-area="hands"] { display: none; }
+  .cellLabel { position: static; width: auto; height: auto; clip-path: none; font-size: 11px; line-height: 13px; }
+  .cell[data-area="seats"] .cellLabel, .unit { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .value { font-size: 13px; line-height: 16px; white-space: normal; }
+  .cell[data-area="blinds"] .value { font-size: 17px; line-height: 20px; font-weight: 750; color: var(--text); }
+  .action { flex-direction: row; flex-wrap: wrap; align-items: stretch; align-self: stretch; justify-self: stretch; gap: 4px 6px; margin-top: auto; padding: 0; }
+  .action .btn, .action .off { flex: 1 1 0; min-width: 0; min-height: 44px; padding: 0 4px; }
+  .action .off { display: flex; align-items: center; justify-content: center; text-align: center; white-space: normal; }
+  /* The words about a bot seat take a line of their own; Sit stays beside Watch. */
+  .takeable { display: contents; }
+  .takeable > span { flex: 0 0 100%; font-size: 12px; line-height: 15px; color: var(--text-3); }
+  .rowPreview { display: block; grid-column: 1 / -1; min-width: 0; }
   /* With only the hidden preview, the column would still take the grid's gap. */
   .layout > .aside:has(> .asidePreview:only-child) { display: none; }
 }

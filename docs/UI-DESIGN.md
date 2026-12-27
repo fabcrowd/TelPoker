@@ -356,6 +356,7 @@ Settings: master volume, a switch per group (cards and chips, alerts, chain), an
 - Filters are a single row of segmented controls: game, table size, stakes band, "Hide full". The filter state is remembered.
 - Columns: table name, stakes in TEL, buy-in range in big blinds, seats (drawn as small filled and empty dots as well as a count), average pot in big blinds, hands per hour, players waiting. Average pot and hands per hour come from settled hands and show a dash until a table has enough hands.
 - Selecting a row shows a live preview of the table on the right with its seats and names. A "Quick seat" button takes the first open seat at the chosen stakes.
+- At 900 px wide and under, the list is tiles in two columns (2026-12-26, at the owner's request). A tile shows the name with its tag, the blinds as the largest number, the buy-in range, the seats, and Sit beside Watch. It leaves out the average pot, the hands per hour and the sentence about joining bots, which screen readers still hear. The preview appears only after a tap on a tile, across both columns under that tile's row.
 - The right column holds the lobby balance with Add TEL, Buy TEL and Withdraw, and the rakeback meter for the week.
 - A live line of recent transactions links to Telscan. It shows real transactions only. If there are none it reads "No hands yet today".
 - Stakes are whole TEL amounts and always show the token: "50 / 100 TEL".

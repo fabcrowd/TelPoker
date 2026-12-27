@@ -15,6 +15,8 @@ export interface TableListProps {
   /** Every listed table, filtered out or not: stakes are ranked among them. */
   listed: readonly LobbyTableView[];
   selected: LobbyTableView | null;
+  /** The visitor chose the selected table. A phone shows the preview only then: its tiles stay short. */
+  picked: boolean;
   onSelect: (id: number) => void;
   username: string | null;
   /** The table Quick seat leads to, or null when there is none. */
@@ -28,8 +30,8 @@ const DASH_REASON = "A dash means fewer than ten settled hands in the last hour.
 
 const STAKES: Record<StakeTier, string> = { 1: "Low stakes", 2: "Middle stakes", 3: "High stakes" };
 
-/** The tables: a row each on a wide screen, a card each on a phone with the selected table's preview inside its card. */
-export function TableList({ tables, listed, selected, onSelect, username, quickId }: TableListProps) {
+/** The tables: a row each on a wide screen, tiles in two columns on a phone with the picked table's preview under its pair of tiles. */
+export function TableList({ tables, listed, selected, picked, onSelect, username, quickId }: TableListProps) {
   const reasonId = useId();
   const dashed = tables.some(({ stats }) => stats.avgPotBb === null || stats.handsPerHour === null);
   const shared = useSharedOnboarding();
@@ -49,11 +51,11 @@ export function TableList({ tables, listed, selected, onSelect, username, quickI
         ))}
       </div>
       <ul className={styles.rows}>
-        {tables.map((table) => {
+        {tables.flatMap((table, at) => {
           const on = table.id === selected?.id;
           const { handsPerHour, avgPotBb } = table.stats;
           const tier = stakeTier(listed, table);
-          return (
+          const row = (
             <li key={table.id} className={styles.row} data-selected={on} data-testid={`lobby-row-${table.id}`} onClick={() => onSelect(table.id)}>
               <span className={styles.name}>
                 {tables.length > 1 ? (
@@ -71,7 +73,7 @@ export function TableList({ tables, listed, selected, onSelect, username, quickI
                 </span>
                 {table.houseBots > 0 ? <span className={styles.bots}>{botsJoinText(table.houseBots)}</span> : null}
               </span>
-              <Cell area="blinds" label={`Blinds (${unitName()})`} testId="lobby-blinds">
+              <Cell area="blinds" label="Blinds" unit={unitName()} testId="lobby-blinds">
                 {tier === null ? null : (
                   <span className={styles.stakes} role="img" aria-label={STAKES[tier]} title={STAKES[tier]}>
                     <ChipsIcon count={tier} />
@@ -79,7 +81,7 @@ export function TableList({ tables, listed, selected, onSelect, username, quickI
                 )}
                 {shortAmount(table.smallBlind)} / {shortAmount(table.bigBlind)}
               </Cell>
-              <Cell area="buyin" label={`Buy-in (${unitName()})`} testId="lobby-buyin">
+              <Cell area="buyin" label="Buy-in" unit={unitName()} testId="lobby-buyin">
                 {shortAmount(table.minBuyIn)} – {shortAmount(table.maxBuyIn)}
               </Cell>
               <Cell area="seats" label="Seats" testId="lobby-seats">
@@ -105,13 +107,17 @@ export function TableList({ tables, listed, selected, onSelect, username, quickI
                   </Link>
                 ) : null}
               </span>
-              {on ? (
-                <div className={styles.rowPreview}>
-                  <TablePreview table={table} username={username} />
-                </div>
-              ) : null}
             </li>
           );
+          // The preview follows the second tile of the pair, or the last tile when it stands alone.
+          const shownAt = tables.findIndex(({ id }) => id === selected?.id);
+          if (!picked || shownAt < 0 || at !== Math.min(shownAt | 1, tables.length - 1) || selected === null) return [row];
+          return [
+            row,
+            <li key="preview" className={styles.rowPreview}>
+              <TablePreview table={selected} username={username} />
+            </li>,
+          ];
         })}
       </ul>
       {dashed ? (
@@ -123,10 +129,14 @@ export function TableList({ tables, listed, selected, onSelect, username, quickI
   );
 }
 
-function Cell({ area, label, testId, children }: { area: string; label: string; testId: string; children: ReactNode }) {
+function Cell({ area, label, unit, testId, children }: { area: string; label: string; unit?: string; testId: string; children: ReactNode }) {
   return (
     <span className={styles.cell} data-area={area} data-testid={testId}>
-      <span className={`${styles.label} ${styles.cellLabel}`}>{label} </span>
+      <span className={`${styles.label} ${styles.cellLabel}`}>
+        {label}
+        {/* A phone tile is too narrow to show the unit; a screen reader still hears it. */}
+        {unit === undefined ? null : <span className={styles.unit}> ({unit})</span>}{" "}
+      </span>
       <span className={styles.value}>{children}</span>
     </span>
   );
