@@ -13,6 +13,7 @@ vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: str
 vi.mock("../../lib/api", () => ({
   apiRequest: async (path: string) => (mocks.asked.push(path), { data: path === "/api/events" ? mocks.events : CONFIG, meta: undefined }),
   ApiError: class extends Error {},
+  pageHead: async () => ({ headers: new Headers({ date: new Date(Date.now()).toUTCString() }) }),
 }));
 vi.mock("../../lib/table/useWalletSession", () => ({ useWalletSession: () => mocks.session }));
 vi.mock("../../lib/table/useTableSocket", () => ({ useTableSocket: () => mocks.socket }));
@@ -49,7 +50,6 @@ beforeEach(() => {
   localStorage.clear();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
   vi.stubGlobal("ResizeObserver", class { observe(): void {} disconnect(): void {} });
-  vi.stubGlobal("fetch", async () => ({ headers: new Headers({ date: new Date(Date.now()).toUTCString() }) }));
 });
 afterEach(() => {
   cleanup();
