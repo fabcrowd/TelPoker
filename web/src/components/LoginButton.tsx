@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, type MouseEvent } from "react";
 import { ApiError } from "../lib/api";
+import { safeNextPath } from "../lib/safeNext";
 import { isConnectionError, isRequestPending, useSilentWallet,WALLET_PENDING_TEXT, WALLET_SILENT_TEXT } from "../lib/walletWait";
 import { dropRemoteWallet } from "../lib/remoteWallet";
 import { signInWithWallet, walletErrorText } from "../lib/wallet";
@@ -48,7 +49,9 @@ export function LoginButton({ chainId, signedIn = false }: { chainId: number | n
         return;
       }
       const account = await signInWithWallet(provider, chainId, (waiting) => setRequest(waiting ? ++requests.current : 0));
-      router.replace(account.profile ? "/" : "/welcome");
+      // Back to the page named by ?next= (a path on this site only), through /welcome when there is no username yet.
+      const next = new URLSearchParams(window.location.search).get("next");
+      router.replace(account.profile ? safeNextPath(next, "/") : next ? `/welcome?next=${encodeURIComponent(next)}` : "/welcome");
       router.refresh();
     } catch (cause) {
       // A connection MetaMask no longer answers on would fail every press: the next one makes a new one.

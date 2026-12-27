@@ -49,10 +49,13 @@ export interface BarStatusProps {
   keyExpiry?: bigint | null;
   nowSeconds?: number;
   onRenewKey?: () => void;
+  /** The page to come back to after signing in or picking a username (a path on this site). */
+  returnTo?: string;
 }
 
 /** The account (same links as the site header), the session key and the lobby balance: in the top bar, or in the drawer's head on a narrow screen. */
-export function BarStatus({ me, lobby, decision = null, keyExpiry = null, nowSeconds = 0, onRenewKey }: BarStatusProps) {
+export function BarStatus({ me, lobby, decision = null, keyExpiry = null, nowSeconds = 0, onRenewKey, returnTo }: BarStatusProps) {
+  const next = returnTo === undefined ? "" : `?next=${encodeURIComponent(returnTo)}`;
   const chip = keyChip(decision, keyExpiry, nowSeconds);
   const wide = useWindowAtLeast(KEY_CHIP_WIDE_PX);
   return (
@@ -64,11 +67,11 @@ export function BarStatus({ me, lobby, decision = null, keyExpiry = null, nowSec
           {me.profile.bot ? <BotTag /> : null}
         </Link>
       ) : me ? (
-        <Link href="/welcome" className={styles.barAccount}>
+        <Link href={`/welcome${next}`} className={styles.barAccount}>
           Finish setup
         </Link>
       ) : (
-        <Link href="/login" className={styles.barAccount} data-testid="header-sign-in">
+        <Link href={`/login${next}`} className={styles.barAccount} data-testid="header-sign-in">
           Sign in
         </Link>
       )}

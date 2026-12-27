@@ -8,8 +8,10 @@ import { forgetPending, loadPending, rememberNonce, rememberPending } from "./pe
 import { countOf, gasLimitFor, isMoneyIn, isWatchedExit, MAYBE_OPEN_TEXT, OPEN_SENT_TEXT, sendAndTrack, STILL_OPEN_TEXT, TRACK_MS, watchReceipt, type TxOutcome, type TxRecord } from "./tx";
 import { isRemoteProvider } from "../remoteWallet";
 import { isOpenSendLive, OPEN_SEND_MS, readOpenSend, releaseOpenSend, takeOpenSend, updateOpenSend, watchOpenSends, type OpenSend } from "../walletWait";
-import { offerNetworkUpdate } from "./readClient";
-import { targetProblem, type ViewProbes } from "./txGuard";
+import { networkForChain, offerNetworkUpdate } from "./readClient";
+import { balancesSeen, targetProblem, type BalancesSeen, type ViewProbes } from "./txGuard";
+import { walletRefusedMessage } from "./funds";
+import { GAS_MARGIN_WEI } from "../onboarding/steps";
 
 export interface TxList {
   txs: TxRecord[];
@@ -128,7 +130,18 @@ export function useTxList(
       }
       const id = nextId.current++;
       const from = account.toLowerCase();
-      const problem = await targetProblem(provider, expectedChainId, call.to, probes, readerRef.current, expectedChainId === null ? null : () => offerNetworkUpdate(provider, expectedChainId));
+      // Money in only: a wallet app can read another balance than the chain holds, and refuse the send for lack of a fee.
+      const balances: { asked: Promise<BalancesSeen> | null } = { asked: null };
+      const { value } = call;
+      const balanceReader = readerRef.current !== provider ? readerRef.current : null;
+      const walletShort =
+        value !== undefined && value > 0n && balanceReader !== null
+          ? () => {
+              balances.asked = balancesSeen(provider, balanceReader, account, value + GAS_MARGIN_WEI);
+              return balances.asked.then((seen) => seen.shown !== null && seen.wallet !== "enough");
+            }
+          : null;
+      const problem = await targetProblem(provider, expectedChainId, call.to, probes, readerRef.current, expectedChainId === null ? null : () => offerNetworkUpdate(provider, expectedChainId), walletShort);
       if (problem !== null) {
         release();
         setTxs((list) => [{ id, label, hash: null, status: "failed", message: problem, account: from }, ...list]);
@@ -144,6 +157,8 @@ export function useTxList(
         const nonce = await countOf({ request: (read) => (readerRef.current ?? provider).request(read) }, account, "pending");
         updateOpenSend(expectedChainId!, account, held.id, { nonce });
       }
+      const seen = await balances.asked;
+      const networkName = (expectedChainId === null ? null : networkForChain(expectedChainId)?.chainName) ?? "the table network";
       const outcome = await sendAndTrack(
         provider,
         account,
@@ -170,6 +185,7 @@ export function useTxList(
             }
           : undefined,
         !isMoneyIn(label),
+        seen !== null && seen.shown !== null ? walletRefusedMessage(seen.shown, seen.wallet, networkName) : undefined,
       );
       // Settled, or given up on after the full tracking time: either way there is nothing left to restore.
       if (keptOn !== null && sent !== null) forgetPending(keptOn, account, sent);

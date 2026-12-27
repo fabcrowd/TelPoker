@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { REJECTED_MESSAGE, walletErrorText, type Eip1193Provider } from "../wallet";
 import { anyOpenSend, APP_TIMEOUT_TEXT, isAppTimeout, isConnectionError, readOpenSend } from "../walletWait";
 import { MAYBE_OPEN_TEXT, OPEN_SENT_TEXT, STILL_OPEN_TEXT } from "./tx";
+import { WRONG_TARGET_MESSAGE } from "./txGuard";
 import { useTxList } from "./useTxList";
 
 vi.mock("../remoteWallet", async (original) => ({ ...(await original<object>()), isRemoteProvider: () => true }));
@@ -87,6 +88,16 @@ describe("the lock on money in over the app connection", () => {
     await press(b, "Add TEL and authorize session key");
     await press(a);
     expect(wallet.sends).toHaveLength(1);
+  });
+
+  it("is let go when a check stops the deposit before it is sent", async () => {
+    const wallet = app();
+    const noContract: Eip1193Provider = { request: async (args) => (args.method === "eth_getCode" ? "0x" : wallet.provider.request(args)) };
+    const page = list(noContract);
+    await press(page);
+    expect(wallet.sends).toHaveLength(0);
+    expect(row(page).message).toBe(WRONG_TARGET_MESSAGE);
+    expect(readOpenSend(CHAIN_ID, FROM)).toBeNull();
   });
 
   it("stays when the nonce rises, as a withdrawal would make it, and only says so", async () => {
