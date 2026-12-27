@@ -147,6 +147,8 @@ describe("useTxList with a wallet whose saved connection to the chain does not a
       async request({ method, params }) {
         if (method === "eth_chainId") return "0x7e1";
         if (method === "eth_getCode") return "0x";
+        // The deposit's balance question (walletFunds.test.ts) is not what this test is about.
+        if (method === "eth_getBalance") return "0x0";
         asked.push({ method, params: params as unknown[] | undefined });
         if (method === "wallet_addEthereumChain") return null;
         if (method === "eth_sendTransaction") return "0x" + "ab".repeat(32);

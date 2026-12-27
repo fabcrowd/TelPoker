@@ -38,6 +38,33 @@ async function chainIdOf(provider: Eip1193Provider): Promise<number | null> {
   }
 }
 
+/** How the wallet's own balance answer compares with a call that the public endpoint shows the account can pay for. */
+export type WalletBalanceRead = "enough" | "lower" | "none";
+
+export interface BalancesSeen {
+  /** The public endpoint's balance when it covers the call and its fee; null when it does not, or cannot be read. */
+  shown: bigint | null;
+  wallet: WalletBalanceRead;
+}
+
+async function balanceOf(node: Eip1193Provider, account: string): Promise<bigint | null> {
+  try {
+    const answer: unknown = await ask(node, "eth_getBalance", [account, "latest"]);
+    return typeof answer === "string" && /^0x[0-9a-f]+$/i.test(answer) ? BigInt(answer) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Asks the wallet and the public endpoint for the account's balance at the same time. Never throws. */
+export async function balancesSeen(wallet: Eip1193Provider, reader: Eip1193Provider, account: string, need: bigint): Promise<BalancesSeen> {
+  const own = balanceOf(wallet, account);
+  const shown = await balanceOf(reader, account);
+  if (shown === null || shown < need) return { shown: null, wallet: "none" };
+  const answer = await own;
+  return { shown, wallet: answer === null ? "none" : answer < need ? "lower" : "enough" };
+}
+
 /**
  * The last check before a wallet transaction. The wallet itself must say it is on the table's chain: a signature for that chain id is
  * worth nothing on another one. The contract it is about to call must have code there. A wallet's own node may not serve that question
@@ -46,6 +73,7 @@ async function chainIdOf(provider: Eip1193Provider): Promise<number | null> {
  *
  * A wallet on the right chain that cannot show a contract the public endpoint shows has a connection that does not answer, and would
  * fail to price the transaction too. `repair` runs then, before the wallet is asked for its chain id the last time.
+ * It also runs, still once, when `walletShort` says the wallet's balance answer does not cover a call the public endpoint shows it can.
  */
 export async function targetProblem(
   provider: Eip1193Provider,
@@ -54,12 +82,16 @@ export async function targetProblem(
   probes: ViewProbes = {},
   reader: Eip1193Provider | null = null,
   repair: (() => Promise<void>) | null = null,
+  walletShort: (() => Promise<boolean>) | null = null,
 ): Promise<string | null> {
   if (expectedChainId === null) return WRONG_TARGET_MESSAGE;
   const wrongChain = await chainProblem(provider, expectedChainId);
   if (wrongChain !== null) return wrongChain;
-  if (await hasCode(provider, target, probes)) return null;
-  if (reader === null || reader === provider || !(await hasCode(reader, target, probes))) return WRONG_TARGET_MESSAGE;
+  // Asked only now: a wallet still settling a switch could answer with another chain's balance.
+  const short = walletShort?.();
+  if (await hasCode(provider, target, probes)) {
+    if (!(await short)) return null;
+  } else if (reader === null || reader === provider || !(await hasCode(reader, target, probes))) return WRONG_TARGET_MESSAGE;
   if (repair !== null) await repair().catch(() => undefined);
   // The public endpoint says nothing about the wallet, which may have changed network during these reads: ask it once more.
   return chainProblem(provider, expectedChainId);

@@ -127,6 +127,8 @@ export async function sendAndTrack(
   /** Given, the transaction is also watched for being replaced; called with its nonce once that is known. */
   onNonce?: (nonce: number) => void,
   keepWatching = false,
+  /** What the record says when the wallet reports a refusal. */
+  rejectedMessage: string = REJECTED_MESSAGE,
 ): Promise<TxOutcome> {
   let hash: Hex;
   try {
@@ -141,7 +143,7 @@ export async function sendAndTrack(
   } catch (cause) {
     const outcome = sendFailureOutcome(cause);
     if (outcome === "unknown") report({ hash: null, status: "sent", message: UNCONFIRMED_MESSAGE });
-    else report({ hash: null, status: "failed", message: outcome === "rejected" ? REJECTED_MESSAGE : isOpenInWallet(cause) ? WALLET_PENDING_TEXT : isTooEarlyRevert(cause) ? TOO_EARLY_MESSAGE : isBadPhaseRevert(cause) ? TURN_OVER_MESSAGE : describeFailure(cause) });
+    else report({ hash: null, status: "failed", message: outcome === "rejected" ? rejectedMessage : isOpenInWallet(cause) ? WALLET_PENDING_TEXT : isTooEarlyRevert(cause) ? TOO_EARLY_MESSAGE : isBadPhaseRevert(cause) ? TURN_OVER_MESSAGE : describeFailure(cause) });
     return outcome;
   }
   report({ hash, status: "sent", message: null });
