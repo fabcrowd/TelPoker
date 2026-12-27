@@ -1,7 +1,8 @@
 // The table page on a phone, upright and on its side: the sign-in step stays off the felt, the action band is only as tall as
 // what it holds, and in landscape the felt takes most of the screen. Boxes are measured; the shell clips, so nothing ever scrolls.
-import type { PublicSeatView, PublicTableState, TableServiceConfig } from "@telcoinpoker/shared";
+import { ADIRI_PRESET_ENV, handLedgerAbi, loadTelcoinNetwork, type PublicSeatView, type PublicTableState, type TableServiceConfig } from "@telcoinpoker/shared";
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { encodeAbiParameters, encodeEventTopics, encodeFunctionResult, encodePacked, keccak256, toFunctionSelector, type Hex } from "viem";
 import { installWallet } from "./wallet";
 
 interface Size {
@@ -34,6 +35,8 @@ const MIN_TEXT_PX = 11;
 const WAIT_GAP_MAX_PX = 12;
 /** The table's name (16 px) over one line of stakes (13 px). */
 const TITLE_BLOCK_MAX_PX = 32;
+/** The check mark stands this close to the viewer's cards at most. */
+const MARK_GAP_MAX_PX = 16;
 /** The felt's least share of the screen's height, per orientation. */
 const PORTRAIT_FELT_MIN = 0.55;
 const LANDSCAPE_FELT_MIN = 0.55;
@@ -87,6 +90,31 @@ async function scriptTable(page: Page, first: PublicTableState | null): Promise<
     latest = state;
     send(state);
   };
+}
+
+/** Scripts the chain's public endpoint so that the viewer's two aces match the commitment posted for seat 0. */
+async function scriptCommitment(page: Page): Promise<() => Promise<void>> {
+  const zero: Hex = `0x${"0".repeat(64)}`;
+  const posted = keccak256(encodePacked(["uint64", "uint8", "uint8", "uint8", "bytes32"], [BigInt(HAND), 0, 12, 25, `0x${"11".repeat(32)}`]));
+  const meta = encodeFunctionResult({ abi: handLedgerAbi, functionName: "handMeta", result: [zero, 0n, 1, 1, 0, 0n, 0, [0, 1, 2, 3, 4, 5], [], []] });
+  const log = {
+    topics: encodeEventTopics({ abi: handLedgerAbi, eventName: "StreetDealt", args: { handId: BigInt(HAND) } }),
+    data: encodeAbiParameters([{ type: "uint8" }, { type: "bytes" }], [0, encodeAbiParameters([{ type: "bytes32[]" }], [[posted]])]),
+  };
+  type Call = { id: number; method: string; params?: { data?: string }[] };
+  const answer = ({ id, method, params }: Call) => {
+    const result = method === "eth_getLogs" ? [log]
+      : method === "eth_getCode" ? "0x01"
+      : method === "eth_blockNumber" || method === "eth_getBalance" ? "0x1"
+      : params?.[0]?.data?.startsWith(toFunctionSelector("handMeta(uint64)")) ? meta : `0x${"0".repeat(128)}`;
+    return { jsonrpc: "2.0", id, result };
+  };
+  const url = `${loadTelcoinNetwork(ADIRI_PRESET_ENV).rpcUrls[0]}/**`;
+  await page.route(url, (route) => {
+    const body = route.request().postDataJSON() as Call | Call[];
+    return route.fulfill({ json: Array.isArray(body) ? body.map(answer) : answer(body) });
+  });
+  return () => page.unroute(url);
 }
 
 async function boxOf(page: Page, selector: string): Promise<Box> {
@@ -369,6 +397,7 @@ test.describe("signed in", () => {
   });
 
   test("upright, on their turn a player reads their whole name, four quick raises and no clock on their plate", async () => {
+    const unscript = await scriptCommitment(page);
     await page.goto("/table/1");
     await expect(page.getByTestId("seat-1-plate")).toBeVisible();
     for (const size of PORTRAIT) {
@@ -383,10 +412,18 @@ test.describe("signed in", () => {
       await expect.soft(page.locator('[data-testid^="act-preset-"]'), where).toHaveCount(4);
       await expect(page.getByTestId("own-hole")).toBeVisible();
       await expect.soft(page.getByTestId("felt-hand"), `no hand number beside the cards ${where}`).toHaveCount(0);
-      // The mark, or the words when the chain could not be read, over no card and not over the plate.
-      const note = await boxOf(page, '[data-testid^="commitment-"]');
-      for (const part of ['[data-testid="seat-0-plate"]', '[data-testid="own-hole"] [data-card]']) expect.soft(overlap(note, await boxOf(page, part)), `the chain note over ${part} ${where}`).toBeLessThanOrEqual(TOLERANCE_PX);
+      // The mark stands right of the cards, over none of them and not over the plate, and on the screen.
+      await expect(page.getByTestId("commitment-ok")).toBeVisible();
+      const mark = await boxOf(page, '[data-testid="commitment-ok"]');
+      const cards = await Promise.all((await page.locator('[data-testid="own-hole"] [data-card]').all()).map(async (card) => (await card.boundingBox()) as Box));
+      for (const part of [...cards, await boxOf(page, '[data-testid="seat-0-plate"]')]) expect.soft(overlap(mark, part), `the mark over a card or the plate ${where}`).toBeLessThanOrEqual(TOLERANCE_PX);
+      const beside = mark.x - Math.max(...cards.map((c) => c.x + c.width));
+      expect.soft(beside, `the mark right of the cards ${where}`).toBeGreaterThanOrEqual(-TOLERANCE_PX);
+      expect.soft(beside, `the mark close to the cards ${where}`).toBeLessThanOrEqual(MARK_GAP_MAX_PX);
+      expect.soft(inside(mark, size), `the mark on the screen ${where}`).toBe(true);
+      await shot(page, "my-turn-checked", size);
     }
+    await unscript();
   });
 
   test("upright, a seated player has the result and no hand number beside their cards", async () => {

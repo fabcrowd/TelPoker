@@ -46,7 +46,7 @@ export function startWeeklyLeaderboard({ api, site, groupId, webOrigin, clock, l
       // Only winners are named: nobody is put in front of the group for a loss or for 0 chips.
       const winners = people.filter((l) => BigInt(l.netWei) > 0n).slice(0, LISTED);
       if (people.length < MIN_PEOPLE || winners.length === 0) return null;
-      return { text: weeklyText(winners),button: "Leaderboard", url: `${webOrigin}${SITE_PATHS.leaderboard}` };
+      return { text: weeklyText(winners), button: "Leaderboard", url: `${webOrigin}${SITE_PATHS.leaderboard}` };
     },
   });
 }
