@@ -1,5 +1,5 @@
 // What a run against an already-running site knows: only what the site, its API and the real chain say.
-import { parseWeiString, TEL_DECIMALS, type FaucetView, type LobbyTableView, type TableServiceConfig } from "@telcoinpoker/shared";
+import { parseWeiString, TEL_DECIMALS, TOURNAMENT_TABLES, type FaucetView, type LobbyTableView, type TableServiceConfig } from "@telcoinpoker/shared";
 import type { Address, PublicClient } from "viem";
 import { loadLaunchConfig } from "../../../launch/config.js";
 import { LAUNCH_CONFIG_FILE } from "../../../launch/paths.js";
@@ -68,7 +68,9 @@ export async function hostedTables(api: string, client: PublicClient): Promise<T
   // The newcomer is fresh, so every log of its own is from here on.
   const deploymentBlock = await client.getBlockNumber({ cacheTime: 0 });
   const abi = loadAllArtifacts().HandLedger.abi;
-  const tables = await Promise.all(listed.map(async (t): Promise<TableInfo> => {
+  // The walk never sits at a tournament table.
+  const cash = listed.filter((t) => !TOURNAMENT_TABLES.includes(t.id));
+  const tables = await Promise.all(cash.map(async (t): Promise<TableInfo> => {
     const config = (await client.readContract({ address: ledger, abi, functionName: "tableConfig", args: [t.id] })) as TableConfigInput;
     const deployment: Deployment = { registry, vault, ledger, treasury: UNKNOWN, relayer: config.relayer, operator: UNKNOWN, table: t.id, deploymentBlock, config, txHashes: [] };
     // An older server lists no botsMax: there `houseBots` is the table's bots.

@@ -9,7 +9,7 @@ import { GAS } from "../table/config.js";
 import { createTable, deployContract, STAFF_FLAG } from "../table/deploy.js";
 import { DEPLOYMENT_REVISION } from "../table/deployFile.js";
 import { addressOf } from "../table/keys.js";
-import { configHash, operatorNeedWei, tableInput, type LaunchConfig } from "./config.js";
+import { configHash, operatorNeedWei, recordedTable, tableInput, type LaunchConfig } from "./config.js";
 import { identityProblems, readIdentity } from "./identity.js";
 import { LAUNCH_ROLES, loadLaunchKey, type LaunchAddresses } from "./keys.js";
 import type { LaunchTarget } from "./paths.js";
@@ -95,7 +95,7 @@ async function sendDeployment({ target, config, roles, operator, compliance, log
   const tables: LaunchRecord["tables"] = [];
   for (const table of config.tables) {
     const id = await createTable(operator, log, ledger.address, tableInput(table, roles.relayer));
-    tables.push({ id, config: table });
+    tables.push({ id, config: recordedTable(table) });
     print(`Table ${id} created`);
   }
   await send(operator, log, { kind: "setTableVault", to: vault.address, abi: abis.PlayerVault.abi, functionName: "setTableVault", args: [ledger.address], gas: GAS.setTableVault });

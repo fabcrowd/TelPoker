@@ -1,7 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { existsSync } from "node:fs";
 import { parseFlags, TARGET_FLAGS, targetOf } from "../src/launch/args.js";
-import { loadLaunchConfig, operatorNeedWei } from "../src/launch/config.js";
+import { closedTables, loadLaunchConfig, operatorNeedWei } from "../src/launch/config.js";
 import { addMissingKeys, keyFile, type LaunchAddresses } from "../src/launch/keys.js";
 import { forkTarget, LAUNCH_CONFIG_FILE, newForkDir, type LaunchTarget } from "../src/launch/paths.js";
 import { forgeBuild, startFork } from "../src/table/anvil.js";
@@ -46,7 +46,7 @@ async function main(): Promise<void> {
     const record = await deployLaunch(target, config, false, print);
     await sponsor(target);
     const status = await readStatus(createReadClient("fork", transportFor("fork")), record, undefined, helperWallets(target.keyDir, record));
-    for (const line of statusLines(record, status, config.funding.relayerLowWei)) print(line);
+    for (const line of statusLines(record, status, config.funding.relayerLowWei, closedTables(config))) print(line);
     if (statusProblems(status).length > 0) throw new Error("the fresh deployment has problems");
     print("LAUNCH deploy fork: PASS (the fork is stopped now; nothing was sent to the real chain)");
   } finally {

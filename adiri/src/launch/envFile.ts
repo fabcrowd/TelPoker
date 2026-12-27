@@ -18,6 +18,8 @@ export interface ServerHelpers {
   bots: readonly { tableId: number; value: string }[];
   /** The AdminPass contract, when one is recorded for this launch. */
   adminPass?: Address;
+  /** Tables out of service: left out of TABLE_IDS. Their bots are not in `bots` either. */
+  closed?: ReadonlySet<number>;
 }
 
 /** Pure: `tableId:a,b;tableId:c`, the shape of HOUSE_BOTS (addresses) and HOUSE_BOT_KEYS (keys). */
@@ -33,7 +35,7 @@ const WS_PER_ADDRESS_WITHOUT_BOTS = 20;
 export function serverSettings(record: LaunchRecord, relayerKey: Hex, relayerLowWei: bigint, helpers: ServerHelpers): Record<string, string> {
   return {
     TELCOIN_NETWORK: record.network,
-    TABLE_IDS: record.tables.map((t) => t.id).join(","),
+    TABLE_IDS: record.tables.map((t) => t.id).filter((id) => helpers.closed?.has(id) !== true).join(","),
     HAND_LEDGER_ADDRESS: record.contracts.ledger,
     PLAYER_VAULT_ADDRESS: record.contracts.vault,
     COMPLIANCE_REGISTRY_ADDRESS: record.contracts.registry,
@@ -86,8 +88,9 @@ function originOf(flag: string, text: string | undefined): string {
   return url.origin;
 }
 
-const botKeys = (target: LaunchTarget, record: LaunchRecord): { tableId: number; key: Hex }[] =>
-  botSlots(record.tables).map(({ tableId, bot }) => ({ tableId, key: loadLaunchKey(target.keyDir, botKeyName(bot)) }));
+/** The slots are numbered over every table first, so that closing one moves no other bot to another key. */
+const botKeys = (target: LaunchTarget, record: LaunchRecord, closed: ReadonlySet<number>): { tableId: number; key: Hex }[] =>
+  botSlots(record.tables).filter((slot) => !closed.has(slot.tableId)).map(({ tableId, bot }) => ({ tableId, key: loadLaunchKey(target.keyDir, botKeyName(bot)) }));
 
 const writtenLines = (out: string, what: string, settings: Readonly<Record<string, string>>, ownerOnly: boolean, last: string): string[] => [
   `${what} env file written: ${out}`,
@@ -97,7 +100,7 @@ const writtenLines = (out: string, what: string, settings: Readonly<Record<strin
 ];
 
 /** Writes the server's env file outside the repo. Never overwrites. Returns the lines to print, which never hold a key. */
-export function writeServerEnv(target: LaunchTarget, out: string, relayerLowWei: bigint, claimWei?: bigint, toWalletWei?: bigint): string[] {
+export function writeServerEnv(target: LaunchTarget, out: string, relayerLowWei: bigint, claimWei?: bigint, toWalletWei?: bigint, closed: ReadonlySet<number> = new Set()): string[] {
   // The server does not start with such a value.
   if (toWalletWei !== undefined && claimWei !== undefined && toWalletWei >= claimWei) {
     throw new Error(`the part sent to the wallet (${toWalletWei} wei) must be below the claim amount (${claimWei} wei)`);
@@ -111,7 +114,8 @@ export function writeServerEnv(target: LaunchTarget, out: string, relayerLowWei:
     faucetKey: loadLaunchKey(target.keyDir, "faucet"),
     ...(claimWei === undefined ? {} : { claimWei }),
     ...(toWalletWei === undefined ? {} : { toWalletWei }),
-    bots: botKeys(target, record).map(({ tableId, key }) => ({ tableId, value: addressOf(key) })),
+    bots: botKeys(target, record, closed).map(({ tableId, key }) => ({ tableId, value: addressOf(key) })),
+    closed,
   };
   const settings = serverSettings(record, loadRecordedKey(target.keyDir, "relayer", record.roles.relayer), relayerLowWei, helpers);
   const { ownerOnly } = writeSecretFile(out, envFileText(settings));
@@ -143,7 +147,7 @@ export interface EnvOutputs extends PublicOrigins {
 }
 
 /** The server's file, the bots' file or both. Everything is checked before the first one is written. */
-export function writeEnvFiles(target: LaunchTarget, outputs: EnvOutputs, relayerLowWei: bigint, claimWei?: bigint, toWalletWei?: bigint): string[] {
+export function writeEnvFiles(target: LaunchTarget, outputs: EnvOutputs, relayerLowWei: bigint, claimWei?: bigint, toWalletWei?: bigint, closed: ReadonlySet<number> = new Set()): string[] {
   const { out, botsOut } = outputs;
   if (out === undefined && botsOut === undefined) throw new Error("--out or --bots-out is needed");
   if (out !== undefined && botsOut !== undefined && resolve(out) === resolve(botsOut)) throw new Error("--out and --bots-out must be two different files");
@@ -153,9 +157,9 @@ export function writeEnvFiles(target: LaunchTarget, outputs: EnvOutputs, relayer
     assertSecretOut(botsOut);
     const record = loadRecord(target);
     assertCurrentRevision(record);
-    bots = botsSettings(record, botKeys(target, record), outputs);
+    bots = botsSettings(record, botKeys(target, record, closed), outputs);
   }
-  const lines = out === undefined ? [] : writeServerEnv(target, out, relayerLowWei, claimWei, toWalletWei);
+  const lines = out === undefined ? [] : writeServerEnv(target, out, relayerLowWei, claimWei, toWalletWei, closed);
   if (botsOut === undefined || bots === undefined) return lines;
   const { ownerOnly } = writeSecretFile(botsOut, envFileText(bots, BOTS_HEADER));
   return [...lines, ...writtenLines(botsOut, "House-bot", bots, ownerOnly, "Keep it with the bot process only.")];

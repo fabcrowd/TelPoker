@@ -20,7 +20,7 @@ import { API_ORIGIN, HAND_GAP_SECONDS, WEB_ORIGIN } from "../env.js";
 import { sleep, waitUntil } from "../player.js";
 import { lineSplitter } from "../speed.js";
 import type { TableInfo } from "./context.js";
-import { startBotsOf } from "./expect.js";
+import { cashTables, startBotsOf } from "./expect.js";
 
 /** A bot's gas, with room, on top of its buy-ins. */
 const BOT_GAS_WEI = 20_000_000_000_000_000n;
@@ -84,6 +84,10 @@ export function perTable(slots: readonly { tableId: number; bot: number }[], val
   return ids.map((id) => `${id}:${slots.filter((s) => s.tableId === id).map((s) => values[s.bot - 1]).join(",")}`).join(";");
 }
 
+/** The tables the server and the bots are given, as `launch:env` gives them: every table that is not closed, under its own id. */
+export const servedTables = (config: Pick<LaunchConfig, "tables">): { id: number; config: LaunchConfig["tables"][number] }[] =>
+  config.tables.map((t, i) => ({ id: i + 1, config: t })).filter((t) => t.config.closed !== true);
+
 export interface ForkChain {
   config: LaunchConfig;
   keys: RunKeys;
@@ -118,7 +122,8 @@ async function prepare(print: (line: string) => void): Promise<ForkChain> {
   const config = loadLaunchConfig(LAUNCH_CONFIG_FILE);
   const claimWei = config.funding.faucetClaimWei;
   if (claimWei === undefined) throw new Error("the launch config has no faucetClaimWei");
-  const botCount = config.tables.reduce((n, t) => n + (t.houseBots ?? 0), 0);
+  const slots = botSlots(servedTables(config));
+  const botCount = slots.length;
   const log = new RunLog();
   const operator = await makeActor("operator", loadTestKey(), "fork");
   await forkTestClient().setBalance({ address: operator.signer.address, value: FORK_TEST_BALANCE_WEI });
@@ -132,7 +137,7 @@ async function prepare(print: (line: string) => void): Promise<ForkChain> {
     [relayer.signer.address, config.funding.relayerStartWei],
     [addressOf(roles.faucet), claimWei * FAUCET_CLAIMS],
     // Bot n's table is the n-th slot, in table order.
-    ...botSlots(config.tables.map((t, i) => ({ id: i, config: t }))).map((slot) => [addressOf(roles.bots[slot.bot - 1]!), botWei(config.tables[slot.tableId]!)] as const),
+    ...slots.map((slot) => [addressOf(roles.bots[slot.bot - 1]!), botWei(config.tables[slot.tableId - 1]!)] as const),
   ]);
   const deployments = await deployTables(operator, log, config, relayer.signer.address, treasury);
   writeDeploymentFile(keys.runId, deployments[0] as Deployment);
@@ -145,14 +150,14 @@ async function prepare(print: (line: string) => void): Promise<ForkChain> {
 function startProcesses(chain: ForkChain, stack: Stack): void {
   const { config, roles, deployments, keys } = chain;
   const first = deployments[0] as Deployment;
-  const tables = deployments.map((d, i) => ({ id: d.table, config: config.tables[i] as LaunchConfig["tables"][number] }));
-  const slots = botSlots(tables);
+  const served = servedTables(config);
+  const slots = botSlots(served);
   const rpcUrl = rpcUrlFor("fork");
   stack.server = startServer({
     mode: "fork", rpcUrl, ledger: first.ledger, vault: first.vault, registry: first.registry, relayerKey: keys.relayer, tableId: first.table,
     handGapSeconds: HAND_GAP_SECONDS.play, databaseUrl: "pglite:memory",
     extra: {
-      TABLE_IDS: deployments.map((d) => d.table).join(","),
+      TABLE_IDS: served.map((t) => t.id).join(","),
       HOUSE_BOTS: perTable(slots, roles.bots.map(addressOf)),
       FAUCET_PRIVATE_KEY: roles.faucet,
       FAUCET_CLAIM_WEI: String(chain.claimWei),
@@ -166,7 +171,7 @@ function startProcesses(chain: ForkChain, stack: Stack): void {
 function startBots(chain: ForkChain, stack: Stack): void {
   const { config, roles, deployments } = chain;
   const first = deployments[0] as Deployment;
-  const slots = botSlots(deployments.map((d, i) => ({ id: d.table, config: config.tables[i] as LaunchConfig["tables"][number] })));
+  const slots = botSlots(servedTables(config));
   stack.bots = startHouseBots(
     {
       HOUSE_BOT_KEYS: perTable(slots, roles.bots),
@@ -220,8 +225,9 @@ export async function startForkStack(stack: Stack, print: (line: string) => void
 
 export function tableInfos(chain: ForkChain): TableInfo[] {
   const client = chain.operator.signer.publicClient;
-  return chain.deployments.map((deployment, i) => {
-    const t = chain.config.tables[i] as LaunchConfig["tables"][number];
+  const cash = new Set(cashTables(chain.config).map((t) => t.id));
+  return chain.deployments.filter((d) => cash.has(d.table)).map((deployment) => {
+    const t = chain.config.tables[deployment.table - 1] as LaunchConfig["tables"][number];
     return {
       id: deployment.table, smallBlind: t.smallBlindWei, bigBlind: t.bigBlindWei, minBuyIn: t.minBuyInWei, maxBuyIn: t.maxBuyInWei,
       houseBots: t.houseBots ?? 0, startBots: startBotsOf(t.houseBots ?? 0), maxSeats: t.maxSeats, reader: { client, deployment },

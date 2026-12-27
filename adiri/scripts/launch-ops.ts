@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createReadClient } from "../src/client.js";
 import { parseFlags, TARGET_FLAGS, targetOf, telAmount } from "../src/launch/args.js";
-import { loadLaunchConfig } from "../src/launch/config.js";
+import { closedTables, loadLaunchConfig } from "../src/launch/config.js";
 import { fromCaller, LAUNCH_CONFIG_FILE } from "../src/launch/paths.js";
 import { loadRecord } from "../src/launch/record.js";
 import { forgeBuild } from "../src/table/anvil.js";
@@ -67,7 +67,7 @@ async function main(): Promise<number> {
       const { transportFor } = await import("../src/table/chain.js");
       const record = loadRecord(target);
       const status = await readStatus(createReadClient(target.mode, transportFor(target.mode)), record, undefined, helperWallets(target.keyDir, record));
-      for (const line of statusLines(record, status, config.funding.relayerLowWei)) print(line);
+      for (const line of statusLines(record, status, config.funding.relayerLowWei, closedTables(config))) print(line);
       return statusProblems(status).length === 0 ? 0 : 1;
     }
     case "env": {
@@ -75,7 +75,7 @@ async function main(): Promise<number> {
       const file = (name: string): string | undefined => (flags.has(name) ? fromCaller(required(flags, name)) : undefined);
       const outputs = { out: file("--out"), botsOut: file("--bots-out"), apiOrigin: flags.get("--api-origin"), webOrigin: flags.get("--web-origin") };
       const toWallet = flags.has("--to-wallet") ? telAmount("--to-wallet", flags.get("--to-wallet")) : undefined;
-      for (const line of writeEnvFiles(target, outputs, config.funding.relayerLowWei, config.funding.faucetClaimWei, toWallet)) print(line);
+      for (const line of writeEnvFiles(target, outputs, config.funding.relayerLowWei, config.funding.faucetClaimWei, toWallet, closedTables(config))) print(line);
       return 0;
     }
     case "add-tables": {

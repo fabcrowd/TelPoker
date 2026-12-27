@@ -157,7 +157,8 @@ function sponsorLines(s: Pick<LaunchStatus, "sponsor" | "faucet">): string[] {
 }
 
 /** Pure: the report of `launch:status`. */
-export function statusLines(record: LaunchRecord, s: LaunchStatus, relayerLowWei: bigint): string[] {
+export function statusLines(record: LaunchRecord, s: LaunchStatus, relayerLowWei: bigint, closed: ReadonlySet<number> = new Set()): string[] {
+  const words = (id: number, kind: string | undefined): string => `${closed.has(id) ? "closed, " : ""}${kind === undefined ? "" : `${kind}, `}`;
   const problems = statusProblems(s);
   return [
     `Launch of ${record.deployedAt} (${record.mode}) at block ${s.block}: money-in is ${s.paused ? "PAUSED" : "open"}`,
@@ -170,7 +171,7 @@ export function statusLines(record: LaunchRecord, s: LaunchStatus, relayerLowWei
     ...s.tables.flatMap((t) => {
       const c = record.tables.find((r) => r.id === t.id)?.config;
       return [
-        ...(c === undefined ? [] : [`Table ${t.id}: blinds ${formatEther(c.smallBlindWei)}/${formatEther(c.bigBlindWei)}, buy-in ${formatEther(c.minBuyInWei)} to ${formatEther(c.maxBuyInWei)}, ${c.maxSeats} seats, rake ${c.rakeBps} bps capped at ${formatEther(c.rakeCapWei)}, hand fee ${formatEther(c.handFeeWei)}, timeouts ${c.actTimeoutSeconds}/${c.seedTimeoutSeconds}/${c.settleTimeoutSeconds} s (act/seed/settle), ${c.houseBots ?? 0} house bot(s)`]),
+        ...(c === undefined ? [] : [`Table ${t.id}: ${words(t.id, c.kind)}blinds ${formatEther(c.smallBlindWei)}/${formatEther(c.bigBlindWei)}, buy-in ${formatEther(c.minBuyInWei)} to ${formatEther(c.maxBuyInWei)}, ${c.maxSeats} seats, rake ${c.rakeBps} bps capped at ${formatEther(c.rakeCapWei)}, hand fee ${formatEther(c.handFeeWei)}, timeouts ${c.actTimeoutSeconds}/${c.seedTimeoutSeconds}/${c.settleTimeoutSeconds} s (act/seed/settle), ${c.houseBots ?? 0} house bot(s)`]),
         `  ${t.phase === null ? "no hand is open" : `hand ${t.openHand} is open, phase ${phaseName(t.phase)}, ${formatEther(t.committed)} TEL committed`}; unswept rake ${formatEther(t.unswept)}, unclaimed hand fees ${formatEther(t.unclaimedFees)}`,
         ...(t.seats.length === 0 ? ["  every seat is empty"] : t.seats.map((x) => `  seat ${x.seat}: ${x.owner} with ${formatEther(x.stack)} TEL${x.leaving ? ", leaving" : ""}`)),
       ];

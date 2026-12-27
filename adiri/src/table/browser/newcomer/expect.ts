@@ -1,6 +1,7 @@
 // The newcomer run's pure checks: each takes what was read and returns the problems (none: an empty list).
-import { ADIRI_PRESET_ENV, displayUnitFor, formatUnitAmount, type TelcoinNetwork } from "@telcoinpoker/shared";
+import { ADIRI_PRESET_ENV, displayUnitFor, formatUnitAmount, TOURNAMENT_TABLES, type TelcoinNetwork } from "@telcoinpoker/shared";
 import { numberToHex } from "viem";
+import type { LaunchConfig } from "../../../launch/config.js";
 import type { Mode } from "../../../mode.js";
 
 const UNIT = displayUnitFor(Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID));
@@ -56,18 +57,30 @@ export const ROW_TAGS = { bots: "Bots", playersOnly: "Players only" } as const;
 const START_BOTS = 2;
 export const startBotsOf = (houseBots: number): number => Math.min(START_BOTS, houseBots);
 
-const LINEUP = { tables: 8, withBots: 4, seats: 6 };
+type Seating = Pick<TableFigures, "id" | "maxSeats" | "houseBots">;
 
-/** The tables of the launch config as the run needs them: eight of six seats, bots on the first four by id only. */
-export function lineupProblems(tables: readonly Pick<TableFigures, "id" | "maxSeats" | "houseBots">[]): string[] {
-  const problems: string[] = [];
-  if (tables.length !== LINEUP.tables) problems.push(`${tables.length} tables, expected ${LINEUP.tables}`);
-  [...tables].sort((a, b) => a.id - b.id).forEach((t, i) => {
+/** The cash tables of the launch config that are in service: not closed and no tournament table. The id is the place in the config. */
+export function cashTables(config: Pick<LaunchConfig, "tables">): Seating[] {
+  return config.tables.flatMap((t, i) => (t.closed === true || t.kind === "tournament" ? [] : [{ id: i + 1, maxSeats: t.maxSeats, houseBots: t.houseBots ?? 0 }]));
+}
+
+/** The lobby rows the walk counts: a tournament table's row is not one of them, whether or not the lobby shows it. */
+export const LOBBY_ROWS = `[data-testid^="lobby-row-"]${TOURNAMENT_TABLES.map((id) => `:not([data-testid="lobby-row-${id}"])`).join("")}`;
+
+/** The run's tables against the ones it needs: the same ids, their seats, and bots where they are wanted. */
+export function lineupProblems(tables: readonly Seating[], wanted: readonly Seating[]): string[] {
+  const problems = wanted.filter((w) => !tables.some((t) => t.id === w.id)).map((w) => `table ${w.id} is missing`);
+  for (const t of [...tables].sort((a, b) => a.id - b.id)) {
     const at = `table ${t.id}`;
-    if (t.maxSeats !== LINEUP.seats) problems.push(`${at}: ${t.maxSeats} seats, expected ${LINEUP.seats}`);
-    if (i < LINEUP.withBots && t.houseBots === 0) problems.push(`${at}: has no bots, expected a table with bots`);
-    if (i >= LINEUP.withBots && t.houseBots > 0) problems.push(`${at}: has bots, expected a table for players only`);
-  });
+    const want = wanted.find((w) => w.id === t.id);
+    if (want === undefined) {
+      problems.push(`${at}: not a cash table in service`);
+      continue;
+    }
+    if (t.maxSeats !== want.maxSeats) problems.push(`${at}: ${t.maxSeats} seats, expected ${want.maxSeats}`);
+    if (want.houseBots > 0 && t.houseBots === 0) problems.push(`${at}: has no bots, expected a table with bots`);
+    if (want.houseBots === 0 && t.houseBots > 0) problems.push(`${at}: has bots, expected a table for players only`);
+  }
   return problems;
 }
 
