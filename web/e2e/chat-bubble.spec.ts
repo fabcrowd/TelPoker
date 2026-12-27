@@ -11,6 +11,9 @@ const TEXTS = [
   { name: "one-word", text: "W".repeat(200) },
 ];
 const TOLERANCE_PX = 0.5;
+/** The bubbles' own sizes: the phones, a small and a middle one more, and a phone on its side. */
+const BUBBLE_SIZES = [...PHONES, { width: 360, height: 640 }, { width: 390, height: 664 }, { width: 844, height: 390 }];
+const MIN_TEXT_PX = 11;
 /** Three lines of the phone bubble's text and its padding, as drawn. */
 const MAX_HEIGHT_PX = 62;
 const SHOTS = process.env.TABLE_SHOTS;
@@ -78,7 +81,7 @@ const say = (seat: number, text: string): void =>
 /** A bubble grows in from a smaller size: boxes are read once that has ended. */
 const grown = (): Promise<unknown> => page.evaluate(() => Promise.all([...document.querySelectorAll('[data-testid$="-speech"]')].flatMap((e) => e.getAnimations().map((a) => a.finished))));
 
-for (const phone of PHONES) {
+for (const phone of BUBBLE_SIZES) {
   test(`a bubble at every seat leaves the cards, the pot, the board and the controls free at ${phone.width}x${phone.height}`, async () => {
     await page.setViewportSize(phone);
     await page.goto("/table/1");
@@ -106,16 +109,20 @@ for (const phone of PHONES) {
           const others = [...document.querySelectorAll('[data-testid^="seat-"][data-testid$="-plate"], [data-testid$="-speech"]')].filter((e) => e !== bubble && e.getAttribute("data-testid") !== `seat-${seat}-plate`);
           const own = box(document.querySelector(`[data-testid="seat-${seat}-plate"]`)!);
           const [cx, cy, ox, oy] = [b.x + b.width / 2, b.y + b.height / 2, own.x + own.width / 2, own.y + own.height / 2];
+          const stage = document.querySelector<HTMLElement>('[data-testid="stage"]')!;
           return {
-            id: bubble.dataset.testid!, x: b.x, y: b.y, w: b.width, h: b.height, shown: [...span.textContent!].length, clipped: span.scrollHeight > span.clientHeight + 1,
+            drawn: parseFloat(getComputedStyle(bubble).fontSize) * (stage.getBoundingClientRect().width / stage.offsetWidth),
+            id: bubble.dataset.testid!,x: b.x, y: b.y, w: b.width, h: b.height, shown: [...span.textContent!].length, clipped: span.scrollHeight > span.clientHeight + 1,
             faces: { bottom: cy < oy, top: cy > oy, left: cx > ox, right: cx < ox }[bubble.dataset.tail as "top"],
             over: [...taken, ...others].filter(on).map((e) => e.getAttribute("data-testid") ?? "own card"),
           };
         });
       });
       console.log(`${phone.width}x${phone.height} ${name}: ${found.map((f) => `${f.id.split("-")[1]}:${Math.round(f.w)}x${Math.round(f.h)} ${f.shown} chars${f.clipped ? " clipped" : ""}`).join(", ")}`);
+      console.log(`${phone.width}x${phone.height} ${name}: text ${Math.min(...found.map((f) => f.drawn)).toFixed(1)} px at least, ${found.length} bubbles`);
+      for (const f of found) expect.soft(f.drawn, `${f.id}, ${name}: the drawn text size`).toBeGreaterThanOrEqual(MIN_TEXT_PX);
       expect(found.length).toBeGreaterThan(1);
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}/six-${name}-${phone.width}x${phone.height}-v2.png` });
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/six-${name}-${phone.width}x${phone.height}-v3.png` });
       for (const f of found) {
         const where = `${f.id}, ${name}`;
         expect.soft(f.faces, `${where} has its tail toward its seat`).toBe(true);

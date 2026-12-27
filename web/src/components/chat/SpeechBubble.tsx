@@ -30,10 +30,10 @@ function tailAt(p: BubblePlace): Record<string, string> {
 /** What a seated player just wrote, at their portrait. Screen readers have the chat itself, so the bubble is not read out. */
 export function SpeechBubble({ message, layout, at, side, isHero, seatNo, fit, onOpen, seats, read }: SpeechBubbleProps) {
   const p = bubblePlace(layout, at, side, isHero, fit, seats, read);
-  const position = { ...(p.right === undefined ? { left: p.left } : { right: layout.w - p.right }), ...(p.bottom === undefined ? { top: p.top } : { bottom: layout.h - p.bottom }), width: "max-content", maxWidth: p.maxWidth, ...(p.centered ? { translate: "-50% 0" } : {}), ...tailAt(p) };
+  const position = { ...(p.right === undefined ? { left: p.left } : { right: layout.w - p.right }), ...(p.bottom === undefined ? { top: p.top } : { bottom: layout.h - p.bottom }), width: "max-content", maxWidth: p.maxWidth, ...(p.centered ? { translate: "-50% 0" } : {}), ...tailAt(p), ["--bubble-read" as string]: read };
   return (
     <button key={message.id} type="button" className={styles.bubble} data-tail={p.tail} style={position} onClick={onOpen} tabIndex={-1} aria-hidden="true" data-hotkeys="off" data-testid={`seat-${seatNo}-speech`}>
-      <span style={{ WebkitLineClamp: p.lines }}>{speechPreview(message.text, Math.min(PREVIEW_CHARS, bubbleChars(layout, p.maxWidth, fit, p.lines)))}</span>
+      <span style={{ WebkitLineClamp: p.lines }}>{speechPreview(message.text, Math.min(PREVIEW_CHARS, bubbleChars(layout, p.maxWidth, read, p.lines)))}</span>
     </button>
   );
 }

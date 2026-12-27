@@ -132,6 +132,26 @@ describe("speech bubbles", () => {
     }
   });
 
+  it("keep their text's size on a small stage, with less of it, and stay clear", () => {
+    for (const L of [LOW_PORT, widePort(LOW_PORT_MAX_W), LAYOUTS.port]) {
+      for (const read of [0.42, 0.5, 0.6]) {
+        const fit = MIN_TEXT_FIT.port;
+        L.seats.forEach((at, k) => {
+          const box = bubbleBox(L, at, side(L, k), k === 0, fit, L.seats, undefined, read);
+          const where = `${L.w}x${L.h} read ${read} seat ${k} ${JSON.stringify(box)}`;
+          const cs = isLowPort(L) ? "s" : "l";
+          expect(insideStage(box, L), where).toBe(true);
+          // One line of text of 11 px on the screen at the least.
+          expect(box.h * read, where).toBeGreaterThanOrEqual(11 * 1.3);
+          for (const other of [potBox(L), boardBox(L, cs), heroCardsBox(L, cs)]) expect(boxesIntersect(box, other), where).toBe(false);
+          L.seats.forEach((seat, j) => {
+            if (j !== k) expect(boxesIntersect(box, seatPlateBox(L, seat, j === 0, fit)), `${where} over seat ${j}`).toBe(false);
+          });
+        });
+      }
+    }
+  });
+
   it("drop an older one that a newer one would lie on", () => {
     const at = (id: number, x: number) => ({ id, box: { x, y: 0, w: 100, h: 40 } });
     expect([...bubblesUnder([at(1, 0), at(2, 50), at(3, 200)])]).toEqual([1]);
