@@ -15,8 +15,8 @@ const SEAT_MS = 75_000;
 
 const tid = (p: Player, id: string) => p.page.getByTestId(id);
 
-export async function openTable(p: Player): Promise<void> {
-  await p.page.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
+export async function openTable(p: Player, tableId: number = TABLE_ID): Promise<void> {
+  await p.page.goto(`${WEB_ORIGIN}/table/${tableId}`);
   await waitUntil(`${p.label}: the table page to load`, STEP_MS, async () => ((await snapshotOf(p.page)).state !== null ? true : undefined));
 }
 
@@ -116,8 +116,8 @@ async function pageState(p: Player): Promise<string | null> {
  * Signs in with the wallet. A wallet without a profile is sent to the profile form by the table; the form is filled
  * there and the page returns to the table. A wallet that has a profile (a resumed table) goes straight to the table.
  */
-export async function signInAndClaim(p: Player, country: string): Promise<void> {
-  await openTable(p);
+export async function signInAndClaim(p: Player, country: string, tableId: number = TABLE_ID): Promise<void> {
+  await openTable(p, tableId);
   await waitState(p, ["needs-sign-in"]);
   await press(p.page, tid(p, "connect-button"));
   let profileSince: number | null = null;
@@ -127,7 +127,7 @@ export async function signInAndClaim(p: Player, country: string): Promise<void> 
     if (decided !== undefined) return decided;
     if (state === "needs-profile") {
       profileSince ??= Date.now();
-      if (Date.now() - profileSince > REDIRECT_GRACE_MS) await p.page.goto(`${WEB_ORIGIN}/welcome?next=${encodeURIComponent(`/table/${TABLE_ID}`)}`);
+      if (Date.now() - profileSince > REDIRECT_GRACE_MS) await p.page.goto(`${WEB_ORIGIN}/welcome?next=${encodeURIComponent(`/table/${tableId}`)}`);
     }
     return undefined;
   });
@@ -140,7 +140,7 @@ export async function signInAndClaim(p: Player, country: string): Promise<void> 
     await tid(p, "country-select").selectOption(country);
     await clickWhenEnabled(p, "welcome-submit", "the profile form's submit button");
     await p.page.waitForURL((url) => onTablePage(url.toString()) || url.pathname === "/account", { timeout: STEP_MS });
-    if (!onTablePage(p.page.url())) await openTable(p);
+    if (!onTablePage(p.page.url())) await openTable(p, tableId);
   }
   await waitState(p, ["needs-session-key", "ready"]);
   await settleKeyDecision(p);

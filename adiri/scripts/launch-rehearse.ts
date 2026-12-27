@@ -32,7 +32,7 @@ import type { ChainReader } from "../src/table/browser/chainView.js";
 import { lobbyOf } from "../src/table/browser/chainView.js";
 import { webProofProblems } from "../src/launch/webProof.js";
 import { buildShared, buildWeb, startServerWith, startWeb, stopChild, stopServer, waitForHttp, type Child } from "../src/table/browser/children.js";
-import { API_ORIGIN, PLAYER_COUNTRIES, SERVER_PORT, TABLE_ID, WEB_ORIGIN, WS_URL } from "../src/table/browser/env.js";
+import { API_ORIGIN, PLAYER_COUNTRIES, SERVER_PORT, WEB_ORIGIN, WS_URL } from "../src/table/browser/env.js";
 import { Film } from "../src/table/browser/film.js";
 import { auditFromChain, settleWallets, waitForRelayerIdle } from "../src/table/browser/finish.js";
 import { launchBrowsers, type Browsers } from "../src/table/browser/launch.js";
@@ -41,6 +41,7 @@ import { addTel, signInAndClaim, sitDown, withdrawAll } from "../src/table/brows
 import { Orchestrator } from "../src/table/browser/orchestrator.js";
 import { PHONE_BOT_INDEX } from "../src/table/browser/phone.js";
 import { botsLeave } from "../src/table/browser/playClose.js";
+import { cashTables } from "../src/table/browser/newcomer/expect.js";
 import type { Player } from "../src/table/browser/player.js";
 import { mulberry } from "../src/table/browser/policy.js";
 import { newStats, type RunEnv } from "../src/table/browser/runTypes.js";
@@ -191,7 +192,9 @@ async function main(): Promise<number> {
     await run("launch-ops", ["sponsor", ...grow], { code: 0, says: /Nothing was sent/ });
 
     const record = loadRecord(target);
-    const deployment = deploymentOf(record, TABLE_ID);
+    // Table 1 is replaced, so the visitors play at the first cash table that is in service.
+    const playId = cashTables(config)[0]!.id;
+    const deployment = deploymentOf(record, playId);
     // The visitors' amounts are those of the table they play at: they deposit its largest buy-in and sit with half of it.
     const { minBuyIn, maxBuyIn, handFee } = deployment.config;
     const funder = await makeActor("funder", funderKey, "fork");
@@ -238,13 +241,13 @@ async function main(): Promise<number> {
       p.page.on("request", (r) => void (r.url().includes("/api/") && called.add(new URL(r.url()).origin)));
       p.page.on("websocket", (ws) => void called.add(ws.url()));
     }
-    await spectator.page.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
-    for (const p of phoneSpectators) await p.page.goto(`${WEB_ORIGIN}/table/${TABLE_ID}`);
+    await spectator.page.goto(`${WEB_ORIGIN}/table/${playId}`);
+    for (const p of phoneSpectators) await p.page.goto(`${WEB_ORIGIN}/table/${playId}`);
     const phone = players[PHONE_BOT_INDEX] as Player;
     film = new Film("fork", "launch", (players[0] as Player).page, spectator.page, print, undefined, false, [...phoneSpectators, { name: `phone-${phone.label}`, page: phone.page }]);
     film.start();
 
-    await Promise.all(players.map((p, i) => signInAndClaim(p, PLAYER_COUNTRIES[i] as string)));
+    await Promise.all(players.map((p, i) => signInAndClaim(p, PLAYER_COUNTRIES[i] as string, playId)));
     const signer = players[SIGNING_VISITOR] as Player;
     // The container stack's web app calls the API on its own origin; the other web app forwards it.
     problems.push(...(await claimBySignature(signer, visitors[SIGNING_VISITOR]!, reader, docker ? STACK_API_ORIGIN : "")));

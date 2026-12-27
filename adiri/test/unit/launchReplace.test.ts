@@ -14,6 +14,9 @@ import { writeRecord, type LaunchRecord } from "../../src/launch/record.js";
 import { statusLines, type LaunchStatus } from "../../src/launch/status.js";
 import { ADIRI } from "../../src/network.js";
 import { addressOf } from "../../src/table/keys.js";
+import { WEB_ORIGIN } from "../../src/table/browser/env.js";
+import { openTable } from "../../src/table/browser/onboard.js";
+import type { Player } from "../../src/table/browser/player.js";
 
 const dir = mkdtempSync(join(tmpdir(), "adiri-replace-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -123,5 +126,16 @@ describe("launch:status with replacement tables", () => {
     expect(text).toContain("Table 1 (id 11): blinds");
     expect(text).toContain("bot-1 (table 1, id 11)");
     expect(text).toMatch(/treasury +0x\w+ holds 0\.000000000000000003 TEL/);
+  });
+});
+
+describe("the table a browser run opens", () => {
+  it("is table 1 unless the run names another, as the rehearsal does", async () => {
+    const opened: string[] = [];
+    const page = { goto: async (url: string) => void opened.push(url), evaluate: async () => ({ state: "ready" }) };
+    const player = { label: "p", page } as unknown as Player;
+    await openTable(player);
+    await openTable(player, 11);
+    expect(opened).toEqual([`${WEB_ORIGIN}/table/1`, `${WEB_ORIGIN}/table/11`]);
   });
 });
