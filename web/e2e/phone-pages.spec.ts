@@ -58,7 +58,7 @@ async function openLanding(page: Page): Promise<{ picture: Locator; headline: Lo
   return {
     picture: page.locator("svg", { has: page.getByTestId("landing-table") }),
     headline,
-    actions: [landing.getByRole("link", { name: "Take a seat" }), landing.getByRole("link", { name: "How it works" })],
+    actions: [landing.getByRole("link", { name: "Take a seat" }), landing.getByRole("link", { name: "Try a practice hand" })],
   };
 }
 

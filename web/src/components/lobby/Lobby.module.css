@@ -25,20 +25,18 @@
 /* ---------- Page ---------- */
 .panel { background: var(--ink-800); border: 1px solid var(--line-strong); border-radius: var(--r-l); }
 .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
-.top .sub { margin-top: 6px; max-width: 62ch; }
 .topSide { display: flex; align-items: center; gap: 10px 18px; flex-wrap: wrap; }
 .summary { font-size: 14px; color: var(--text-2); font-variant-numeric: tabular-nums; }
 .connection:empty { display: none; }
 .connection { padding: 10px 14px; border: 1px solid var(--amber-400); border-radius: var(--r-m); background: var(--ink-800); color: var(--amber-400); font-size: 14px; font-weight: 600; }
 .layout {
-  display: grid; grid-template-columns: minmax(0, 1fr) 320px; grid-template-rows: auto 1fr; gap: 20px; align-items: start;
-  grid-template-areas: "main aside" "how aside";
+  display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start;
+  grid-template-areas: "main aside";
 }
 .main { grid-area: main; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
 .aside { grid-area: aside; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
-.how { grid-area: how; }
 /* A signed-in player whose filters match no table has nothing in the side column. */
-.layout:has(> .aside:empty) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "how"; }
+.layout:has(> .aside:empty) { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main"; }
 .aside:empty { display: none; }
 /* Old numbers never look live. */
 .layout[data-stale="true"] .list, .layout[data-stale="true"] .room { opacity: 0.5; filter: grayscale(1); }
@@ -130,7 +128,7 @@
 .tags { display: flex; flex-wrap: wrap; gap: 4px; }
 .stakes { display: inline-flex; margin-right: 6px; vertical-align: -1px; color: var(--text-3); }
 
-/* ---------- Your money, sign in ---------- */
+/* ---------- Your money ---------- */
 .money { display: flex; flex-direction: column; gap: 10px; padding: 16px; }
 .money .sub:empty { display: none; }
 .balances { margin: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
@@ -138,22 +136,14 @@
 .balances dt { color: var(--text-2); }
 .balances dd { margin: 0; font-weight: 700; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; }
 
-/* ---------- How a seat works ---------- */
-/* The panel is the fold's box, so the fold's own rule under it goes, and its body takes the panel's width. */
-.how { padding: 0 20px; }
-.how > details { border-bottom: 0; }
-.how > details > div { max-width: none; }
-.steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 16px; }
-.steps li { display: flex; align-items: flex-start; gap: 14px; }
-.steps .sub { max-width: 64ch; margin-top: 2px; }
-.stepIcon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--line-strong); border-radius: var(--r-m); color: var(--text-2); }
-
 /* Both breakpoints leave the list about 800 px or more while it is a table: 9 seats and six-figure buy-ins need that. */
 /* ---------- Tablets: the side column goes under the list, side by side ---------- */
 @media (max-width: 1240px) {
-  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; grid-template-areas: "main" "aside" "how"; }
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "aside"; }
   .aside { flex-direction: row; align-items: flex-start; }
   .aside > * { flex: 1 1 0; min-width: 0; }
+  /* A visitor has only the preview here: it keeps the half it has beside the money box. */
+  .aside > .asidePreview:only-child { max-width: calc(50% - 8px); }
 }
 
 /* ---------- Phones and small tablets: a card per table, the preview inside the selected card ---------- */
@@ -186,5 +176,6 @@
   .rowPreview .preview { padding: 0; border: 0; background: none; }
   /* The card already says the name, seats and blinds. The section keeps its aria-label. */
   .rowPreview .previewHead { display: none; }
-  .how { padding: 0 16px; }
+  /* With only the hidden preview, the column would still take the grid's gap. */
+  .layout > .aside:has(> .asidePreview:only-child) { display: none; }
 }

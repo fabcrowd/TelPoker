@@ -59,7 +59,6 @@ const IDEAS: readonly Idea[] = [
   },
   {
     idea: "what the session key is",
-    // "Your session key signs, so no wallet window opens" in How a seat works is a passing mention and does not match.
     pattern: /session key (signs (your|each)|moves)|key in your browser/i,
     homes: [
       "app/about/",
@@ -87,8 +86,7 @@ const IDEAS: readonly Idea[] = [
     idea: "chips have no value",
     pattern: /\bno (real |money |cash |monetary )?value\b|\bworth nothing\b|\bnot worth (any|real) money\b/i,
     homes: [
-      // Its home: the facts row every visitor sees, and the two pages it links to.
-      "components/landing/Landing.tsx",
+      // Its home: the two pages that say it in full.
       "app/about/",
       "app/terms/",
       // The notice on every page and at every table (UI-DESIGN 11.1), kept word for word.
@@ -120,8 +118,6 @@ const IDEAS: readonly Idea[] = [
       "components/table/Cashier.tsx",
       "components/faq/Faq.tsx",
       "app/about/",
-      // The fold "How a seat works" ends at leaving: its last step says where the stack goes.
-      "components/lobby/HowASeatWorks.tsx",
     ],
   },
   {

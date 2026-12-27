@@ -83,7 +83,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
             <a href="https://metamask.io/download/" target="_blank" rel="noopener noreferrer">
               MetaMask
             </a>
-            . On a phone, use your wallet app&apos;s browser; without a wallet, sign-in opens the MetaMask app.
+            . On a phone, use your wallet app&apos;s browser; without a wallet, sign-in opens the MetaMask app. Signing in is one short message with no password and no gas, and it cannot move your TEL. The first time, you pick a username and a country that other players see; your profile page does not show your wallet address.
           </p>
         ),
       },
@@ -240,7 +240,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
       {
         id: "q-session-key",
         q: "What is a session key?",
-        a: <p>A key in your browser that signs your moves, so your wallet does not ask each time. It moves chips only between your lobby balance and tables, and cannot withdraw them.</p>,
+        a: <p>A key in your browser that signs your moves, so your wallet does not ask each time. You set it up from your own wallet, in the Cashier. It moves chips only between your lobby balance and tables, and cannot withdraw them.</p>,
       },
       {
         id: "q-waiting",
