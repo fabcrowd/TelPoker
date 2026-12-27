@@ -538,6 +538,7 @@ Notes on the list. Third-party trackers cannot be barred, because every hand is 
 - The table has its own layouts and does not reflow: Seat or Classic view from 900 px wide, Portrait view below. In landscape on a phone (below 1000 px wide and at most 500 px high) a low, wide version of the Portrait view takes the screen, with the action bar in a column on the right (presets in two rows; no slider under 400 px high). Fold, Call and Raise never leave that column's screen, and the vote bar stays over the felt; the smallest phones also drop the top bar's "How this table works" link (under 620 px wide) and the pot odds (under 340 px high). Without a seat, and unless a seat is held for the viewer, the phone's action area is only as tall as its one line and the sign-in or network button, which stand there instead of on a card over the felt.
 - The phone action area keeps Fold, Call and Raise as three full-width-thirds buttons, 56 px tall, with the presets in one scrolling row above and the slider above that.
 - An upright phone is kept uncrowded. It has four quick raises in one row (before the flop 2.5×, 3×, Pot, All-in; after it 25%, 50%, Pot, All-in). The pot odds are in what the "?" opens (with tips switched off there is no "?", and they stand beside the hand's name). The felt names the hand number only while the viewer holds no cards. The viewer's plate says "YOUR TURN" without the clock, and on the low oval the name then takes a row of its own. "Adiri testnet. Test TEL has no value." is one line of small text without a box.
+- When the viewer's cards match the chain, a check mark beside them says so on hover, focus or tap, on every screen size. While the check runs the mark is dimmed. A mismatch or a check that could not be made keeps its words on the felt.
 
 ## Page structure and copy budgets
 
@@ -548,7 +549,7 @@ Rules for the site's pages, so that they do not grow back. The picture of them i
 | Idea | Home |
 |---|---|
 | How a hand goes on the chain | `/about` ("How it works") |
-| Chips have no value | `/about` and `/terms`; also the footer and the answers on `/help` (removed from the landing on 2026-12-26 at the owner's request) |
+| Chips have no value | `/about` and `/terms`; the answers on `/help` (removed from the landing on 2026-12-26 at the owner's request) |
 | Getting chips, the wallet and the network | The get-started steps and the answers on `/help` |
 | The session key | `/about` and the cashier |
 | Cash-out, and what happens if the server stops | The table's drawer and one answer on `/help` |
