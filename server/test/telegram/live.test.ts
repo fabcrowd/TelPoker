@@ -45,12 +45,14 @@ const isLive = (text: string): boolean => /^(Table \d+ (is still going|has been 
 async function room(tables: object[], options: Options = {}, start = START) {
   const clock = new FakeClock();
   clock.time = start;
-  const state = { tables };
+  const state = { tables, down: false };
   const stop = new AbortController();
   const messages: Message[] = [];
+  const closing: Promise<void>[] = [];
   const h = harness({
-    routes: { "/api/tables": () => ({ body: { success: true, data: state.tables } }) },
+    routes: { "/api/tables": () => (state.down ? { status: 503, body: { success: false } } : { body: { success: true, data: state.tables } }) },
     signal: stop.signal,
+    atStop: (work) => void closing.push(work),
     clock,
     ...options,
     during: async (method) => {
@@ -71,6 +73,8 @@ async function room(tables: object[], options: Options = {}, start = START) {
     live: () => messages.filter((m) => m.live),
     deletes: () => h.of("deleteMessage"),
     set: (...next: object[]) => void (state.tables = next),
+    down: (value: boolean) => void (state.down = value),
+    closing,
     wait: (ms: number) => clock.advance(ms),
     to: (at: number) => clock.advance(at - clock.time),
   };
@@ -201,6 +205,153 @@ describe("when a live update is sent", () => {
     const r = await room([table(8, people(3))], { env });
     await r.wait(HOUR);
     expect(r.messages).toEqual([]);
+  });
+});
+
+describe("when Telegram fails", () => {
+  const no = (code: number, description = "no") => ({ ok: false, error_code: code, description });
+
+  it("does not try a refused send again before 45 minutes, and keeps the update that stands", async () => {
+    let fail = false;
+    const r = await room([table(8, people(3))], { answer: (method) => (method === "sendMessage" && fail ? no(400) : undefined) });
+    await r.wait(20 * MIN);
+    fail = true;
+    await r.wait(HOUR);
+    expect(r.live().map((m) => (m.at - START) / MIN)).toEqual([15, 60]);
+    expect(r.deletes()).toEqual([]);
+    fail = false;
+    await r.wait(25 * MIN);
+    expect(r.live().map((m) => (m.at - START) / MIN)).toEqual([15, 60, 105]);
+    expect(r.deletes()).toEqual([{ chat_id: GROUP, message_id: 7001 }]);
+  });
+
+  it("counts a send that may have arrived and takes the earlier update away", async () => {
+    let fail = false;
+    const r = await room([table(8, people(3))], { answer: (method) => (method === "sendMessage" && fail ? no(502) : undefined) });
+    await r.wait(20 * MIN);
+    fail = true;
+    await r.wait(20 * HOUR);
+    expect(r.live()).toHaveLength(8);
+    expect(r.deletes()).toEqual([{ chat_id: GROUP, message_id: 7001 }]);
+  });
+
+  it.each([
+    ["too many requests", no(429, "Too Many Requests")],
+    ["a server error", no(502, "Bad Gateway")],
+    ["a missing right", no(400, "Bad Request: not enough rights")],
+  ])("tries a delete again after %s", async (_what, answer) => {
+    let fail = true;
+    const r = await room([table(8, people(3))], { answer: (method) => (method === "deleteMessage" && fail ? answer : undefined) });
+    await r.wait(20 * MIN);
+    r.set(table(8));
+    await r.wait(3 * MIN);
+    fail = false;
+    const tries = r.deletes().length;
+    await r.wait(MIN);
+    expect(r.deletes()).toHaveLength(tries + 1);
+    expect(r.deletes().at(-1)).toEqual({ chat_id: GROUP, message_id: 7001 });
+  });
+
+  it("gives a delete up when the message is gone", async () => {
+    const r = await room([table(8, people(3))], { answer: (method) => (method === "deleteMessage" ? no(400, "Bad Request: message to delete not found") : undefined) });
+    await r.wait(20 * MIN);
+    r.set(table(8));
+    await r.wait(10 * MIN);
+    expect(r.deletes()).toHaveLength(1);
+  });
+});
+
+describe("when the list fails or a table goes", () => {
+  it("deletes the update once the tables could not be read for 10 minutes", async () => {
+    const r = await room([table(8, people(3))]);
+    await r.wait(20 * MIN);
+    r.down(true);
+    await r.wait(9 * MIN);
+    expect(r.deletes()).toEqual([]);
+    await r.wait(2 * MIN);
+    expect(r.deletes()).toEqual([{ chat_id: GROUP, message_id: 7001 }]);
+  });
+
+  it("deletes the update of a table that vanishes and waits 15 minutes when it returns", async () => {
+    const r = await room([table(8, people(3))]);
+    await r.wait(2 * HOUR);
+    r.set(table(2));
+    await r.wait(MIN);
+    expect(r.deletes().at(-1)).toEqual({ chat_id: GROUP, message_id: 7003 });
+    await r.wait(40 * MIN);
+    r.set(table(8, people(3)));
+    await r.wait(15 * MIN - 1);
+    expect(r.live()).toHaveLength(3);
+    await r.wait(MIN);
+    expect(r.live()).toHaveLength(4);
+  });
+
+  const quiet = (pots: Pot[] = []) => table(8, people(2), { pots });
+  const second = async (gone: (r: Awaited<ReturnType<typeof room>>) => void, back: number) => {
+    const r = await room([quiet()]);
+    await r.wait(2 * HOUR);
+    gone(r);
+    await r.wait(back);
+    r.down(false);
+    r.set(quiet([pot(1, 50_000n)]));
+    await r.wait(MIN);
+    r.set(quiet([pot(1, 50_000n), pot(2, 9_000n)]));
+    await r.wait(30 * MIN);
+    return r.live().at(-1)!.text.split("\n")[1];
+  };
+
+  it("counts no pot of the first read after an outage, and calls none the biggest for an hour", async () => {
+    expect(await second((r) => r.down(true), 5 * MIN)).toBe("A pot of 9,000 chips in the last hour.");
+  });
+
+  it("does the same for a table that vanished", async () => {
+    expect(await second((r) => r.set(table(2)), MIN)).toBe("A pot of 9,000 chips in the last hour.");
+  });
+
+  it("keeps its hour over one missed read", async () => {
+    expect(await second((r) => r.down(true), 30_000)).toBe("Biggest pot in the last hour: 50,000 chips.");
+  });
+});
+
+describe("at a stop", () => {
+  it("deletes the standing update, and a new start waits its 15 minutes again", async () => {
+    const r = await room([table(8, people(3))]);
+    await r.wait(20 * MIN);
+    r.stop.abort();
+    await Promise.all(r.closing);
+    expect(r.deletes()).toEqual([{ chat_id: GROUP, message_id: 7001 }]);
+    await r.wait(2 * HOUR);
+    expect(r.messages).toHaveLength(1);
+
+    const next = await room([table(8, people(3))], {}, r.h.clock.time);
+    await next.wait(15 * MIN - 1);
+    expect(next.messages).toEqual([]);
+    await next.wait(1);
+    expect(next.messages).toHaveLength(1);
+    expect(next.deletes()).toEqual([]);
+  });
+
+  it("deletes also the update that is just being sent", async () => {
+    let stop = (): void => undefined;
+    const r = await room([table(8, people(3))], { during: (method) => void (method === "sendMessage" && stop()) });
+    stop = () => r.stop.abort();
+    await r.wait(20 * MIN);
+    await Promise.all(r.closing);
+    expect(r.deletes()).toEqual([{ chat_id: GROUP, message_id: 7001 }]);
+  });
+
+  it("is not held up for more than 3 seconds by a delete that hangs", async () => {
+    const r = await room([table(8, people(3))], { during: (method) => (method === "deleteMessage" ? new Promise<void>(() => undefined) : undefined) });
+    await r.wait(20 * MIN);
+    r.stop.abort();
+    let done = false;
+    const all = Promise.all(r.closing).then(() => void (done = true));
+    await r.wait(2_999);
+    expect(done).toBe(false);
+    await r.wait(1);
+    await all;
+    expect(r.closing).toHaveLength(1);
+    expect(r.deletes()).toHaveLength(1);
   });
 });
 

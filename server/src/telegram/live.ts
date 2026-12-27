@@ -1,9 +1,10 @@
 // Tells the group now and then that a game is going on, so that people come and join it. It is fed by the one read of the
 // tables (alerts.ts). One update stands at a time: a new one replaces it, and it is deleted when its game ends. Only facts of
-// the public list are said, and no player is named. What was seen and sent is kept in memory, so a restart waits anew.
+// the public list are said, and no player is named. What was seen and sent is kept in memory, so a restart waits anew; a
+// normal stop takes the standing update with it.
 import { InlineKeyboard, type Api } from "grammy";
 import type { Logger } from "../bot/log";
-import { cleanName, seating } from "./alerts";
+import { ALERT_POLL_GAP_MS, cleanName, seating, undeletable } from "./alerts";
 import type { ApiTable } from "./api";
 import type { Clock } from "./clock";
 import { describeError, refused } from "./errors";
@@ -22,6 +23,12 @@ const UPDATE_GAP_MS = 45 * MINUTE_MS;
 const AFTER_POST_MS = 15 * MINUTE_MS;
 /** Telegram lets a bot delete its own message for this long. */
 const DELETE_LIMIT_MS = 48 * HOUR_MS;
+/** Longer than a few reads without the tables: what was watched has a hole in it. */
+const OUTAGE_MS = 5 * ALERT_POLL_GAP_MS;
+/** Unread this long, the standing update may no longer be true. */
+const STALE_MS = 10 * MINUTE_MS;
+/** A stop waits this long at most for the standing update to be deleted. */
+const STOP_DELETE_MS = 3_000;
 
 export interface LiveDeps {
   api: Api;
@@ -32,7 +39,18 @@ export interface LiveDeps {
   record: PostRecord;
 }
 
+export interface LiveUpdates {
+  /** Takes each read of the tables. */
+  read(tables: ApiTable[]): Promise<void>;
+  /** Told of each read that failed. */
+  unread(): Promise<void>;
+  /** Deletes the standing update; no other goes out after it. */
+  stop(): Promise<void>;
+}
+
 interface Seen {
+  /** Since when the table has been read without a break. */
+  from: number;
   /** Since when two or more people have been at the table; undefined while there is no game. */
   since?: number;
   lastTwo: number;
@@ -42,16 +60,18 @@ interface Seen {
   pots: { at: number; pot: bigint }[];
 }
 
-/** Returns what takes each read of the tables. */
-export function createLiveUpdates({ api, groupId, webOrigin, clock, log, record }: LiveDeps): (tables: ApiTable[]) => Promise<void> {
+export function createLiveUpdates({ api, groupId, webOrigin, clock, log, record }: LiveDeps): LiveUpdates {
   const cap = createAlertCap(clock, LIVE_UPDATES_PER_DAY, LIVE_UPDATES_PER_DAY);
   const seen = new Map<number, Seen>();
   /** Messages that are to be deleted, with the time they were sent. */
   const doomed = new Map<number, number>();
   let shown: { messageId: number; table: number; at: number } | undefined;
-  let watching: number | undefined;
+  let lastRead: number | undefined;
   let nextAt = 0;
   let sent = 0;
+  let stopped = false;
+  /** The read in hand, which a stop waits for. */
+  let reading: Promise<void> = Promise.resolve();
 
   /** A delete that fails is tried again at each read, until Telegram would refuse it anyway. */
   const discard = async (): Promise<void> => {
@@ -60,7 +80,7 @@ export function createLiveUpdates({ api, groupId, webOrigin, clock, log, record 
         await api.deleteMessage(groupId, messageId);
       } catch (error) {
         log.warn(describeError(error), "a live update could not be deleted");
-        if (!refused(error) && clock.now() - at < DELETE_LIMIT_MS) continue;
+        if (!undeletable(error) && clock.now() - at < DELETE_LIMIT_MS) continue;
       }
       doomed.delete(messageId);
     }
@@ -72,7 +92,7 @@ export function createLiveUpdates({ api, groupId, webOrigin, clock, log, record 
   };
 
   const note = (table: ApiTable, now: number): Seen => {
-    const known = seen.get(table.id) ?? { lastTwo: 0, pots: [] };
+    const known = seen.get(table.id) ?? { from: now, lastTwo: 0, pots: [] };
     seen.set(table.id, known);
     const { open, players } = seating(table);
     if (open && players >= 2) {
@@ -82,7 +102,7 @@ export function createLiveUpdates({ api, groupId, webOrigin, clock, log, record 
       known.since = undefined;
     }
     const fresh = known.hands === undefined ? [] : (table.pots ?? []).filter((p) => !known.hands?.has(p.hand) && p.players > 0);
-    known.hands = new Set((table.pots ?? []).map((p) => p.hand));
+    known.hands = table.pots && new Set(table.pots.map((p) => p.hand));
     known.pots = [...known.pots, ...fresh.map((p) => ({ at: now, pot: p.pot }))].filter((p) => now - p.at < HOUR_MS);
     return known;
   };
@@ -93,9 +113,13 @@ export function createLiveUpdates({ api, groupId, webOrigin, clock, log, record 
     return open && free + botSeats > 0;
   };
 
-  return async (tables) => {
+  const update = async (tables: ApiTable[]): Promise<void> => {
     const now = clock.now();
-    watching ??= now;
+    // After an outage, the pots and the hour are watched as if for the first time.
+    if (lastRead !== undefined && now - lastRead > OUTAGE_MS) {
+      for (const known of seen.values()) Object.assign(known, { from: now, hands: undefined });
+    }
+    lastRead = now;
     for (const table of tables) note(table, now);
     for (const id of seen.keys()) if (!tables.some((t) => t.id === id)) seen.delete(id);
 
@@ -103,7 +127,7 @@ export function createLiveUpdates({ api, groupId, webOrigin, clock, log, record 
     if (shown !== undefined && (about === undefined || seen.get(about.id)?.since === undefined || !joinable(about))) retire();
     await discard();
 
-    if (now < nextAt || !cap.allows() || record.gameWithin(AFTER_POST_MS)) return;
+    if (stopped || now < nextAt || !cap.allows() || record.gameWithin(AFTER_POST_MS)) return;
     const busy = tables
       .filter((table) => {
         const since = seen.get(table.id)?.since;
@@ -113,7 +137,7 @@ export function createLiveUpdates({ api, groupId, webOrigin, clock, log, record 
     const [table, other] = busy;
     if (table === undefined) return;
 
-    const { since = now, pots } = seen.get(table.id) as Seen;
+    const { from, since = now, pots } = seen.get(table.id) as Seen;
     const { players, free, botSeats } = seating(table);
     const name = cleanName(table);
     const words = liveText({
@@ -125,7 +149,7 @@ export function createLiveUpdates({ api, groupId, webOrigin, clock, log, record 
       hands: table.stats?.handsPerHour ?? null,
       pot: pots.reduce((most, p) => (p.pot > most ? p.pot : most), 0n),
       // Before a whole hour of reading, a larger pot may have gone by unseen.
-      wholeHour: now - watching >= HOUR_MS,
+      wholeHour: now - from >= HOUR_MS,
       turn: sent,
       second: other && { name: cleanName(other), players: seating(other).players },
     });
@@ -151,5 +175,30 @@ export function createLiveUpdates({ api, groupId, webOrigin, clock, log, record 
     retire();
     if (messageId !== undefined) shown = { messageId, table: table.id, at: now };
     await discard();
+  };
+
+  return {
+    read(tables) {
+      const done = update(tables);
+      reading = done.catch(() => undefined);
+      return done;
+    },
+    async unread() {
+      if (lastRead !== undefined && clock.now() - lastRead >= STALE_MS) retire();
+      await discard();
+    },
+    async stop() {
+      stopped = true;
+      let cancel = (): void => undefined;
+      const limit = new Promise<void>((resolve) => {
+        cancel = clock.setTimeout(resolve, STOP_DELETE_MS);
+      });
+      const last = reading.then(() => {
+        retire();
+        return discard();
+      });
+      await Promise.race([last, limit]);
+      cancel();
+    },
   };
 }

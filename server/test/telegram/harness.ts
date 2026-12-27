@@ -62,6 +62,8 @@ export interface Options {
   fetch?: typeof fetch;
   /** Given: the table alerts run until it aborts. */
   signal?: AbortSignal;
+  /** Gets the work a stop has to wait for. */
+  atStop?: (work: Promise<void>) => void;
 }
 
 export function env(overrides: Partial<TelegramEnv> = {}): TelegramEnv {
@@ -102,7 +104,7 @@ export function harness(options: Options = {}) {
   }) as typeof fetch;
   const log = createLogger((line) => void lines.push(line));
   const work: Promise<void>[] = [];
-  const bot = createTelegramBot({ env: env(options.env), log, fetch: options.fetch ?? fakeFetch, clock, botInfo: BOT_USER as never, detach: (task) => void work.push(task), signal: options.signal });
+  const bot = createTelegramBot({ env: env(options.env), log, fetch: options.fetch ?? fakeFetch, clock, botInfo: BOT_USER as never, detach: (task) => void work.push(task), signal: options.signal, atStop: options.atStop });
   const transformer: Transformer = async (_prev, method, payload) => {
     const sent = (payload ?? {}) as Record<string, any>;
     calls.push({ method, payload: sent });

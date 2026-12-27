@@ -156,9 +156,31 @@ describe("a large pot", () => {
     expect(r.h.sent()).toHaveLength(11);
   });
 
+  const slow = (seconds: number) => ({ ok: false, error_code: 429, description: "Too Many Requests", parameters: { retry_after: seconds } });
+
+  it("waits out retry_after and sends the pot then", async () => {
+    let fail = true;
+    const r = await room([table()], { answer: (method) => (method === "sendMessage" && fail ? slow(60) : undefined) });
+    await r.now(table([pot("1")]));
+    fail = false;
+    await r.wait(2 * POLL_MS);
+    expect(r.h.sent()).toHaveLength(1);
+    await r.wait(POLL_MS);
+    expect(r.h.sent().map((s) => s.text)).toEqual([TEXT, TEXT]);
+    await r.wait(HOUR_MS);
+    expect(r.h.sent()).toHaveLength(2);
+  });
+
+  it("gives up a pot that Telegram keeps holding back for 10 minutes", async () => {
+    const r = await room([table()], { answer: (method) => (method === "sendMessage" ? slow(300) : undefined) });
+    await r.now(table([pot("1")]));
+    await r.wait(HOUR_MS);
+    expect(r.h.sent()).toHaveLength(3);
+  });
+
   it("is dropped when the send fails, and the failure uses up no cap", async () => {
     let fail = true;
-    const r = await room([table()], { answer: (method) => (method === "sendMessage" && fail ? { ok: false, error_code: 429, description: "Too Many Requests" } : undefined) });
+    const r = await room([table()], { answer: (method) => (method === "sendMessage" && fail ? { ok: false, error_code: 400, description: "no" } : undefined) });
     await r.now(table([pot("1")]));
     fail = false;
     await r.wait(3 * POLL_MS);

@@ -1,6 +1,6 @@
 // Tells the group of a large pot, from the pots the public list of tables carries. No player is named. It is fed by the one
 // read of the tables (alerts.ts). What was seen is kept in memory only.
-import { InlineKeyboard, type Api } from "grammy";
+import { GrammyError, InlineKeyboard, type Api } from "grammy";
 import type { Logger } from "../bot/log";
 import { cleanName, seating } from "./alerts";
 import type { ApiTable } from "./api";
@@ -40,6 +40,8 @@ export function createPotAlerts({ api, groupId, webOrigin, clock, log, record }:
   let posted: { at: number; pot: bigint; bigBlind: bigint }[] = [];
   /** The largest pot that is held back by the time since the last post. */
   let waiting: { table: ApiTable; pot: bigint; since: number } | undefined;
+  /** Telegram asked for no send before this. */
+  let holdUntil = 0;
 
   return async (tables) => {
     const before = seen;
@@ -71,14 +73,15 @@ export function createPotAlerts({ api, groupId, webOrigin, clock, log, record }:
       return;
     }
     const last = posted.at(-1);
-    if (last !== undefined && now - last.at < (largest ? POT_RECORD_GAP_MS : POT_ALERT_GAP_MS)) return;
+    if (now < holdUntil || (last !== undefined && now - last.at < (largest ? POT_RECORD_GAP_MS : POT_ALERT_GAP_MS))) return;
     // The seats as they are now; the big blind stays the one the pot was measured by.
     const table = tables.find((t) => t.id === id) ?? waiting.table;
+    const held = waiting;
     waiting = undefined;
     const name = cleanName(table);
     const { open, free, botSeats } = seating(table);
     const label = `${open && free + botSeats > 0 ? "Join" : "Watch"} ${name}`;
-    // A send that fails is not tried again. It counts unless Telegram refused it: it may have arrived.
+    // A send that fails is not tried again, unless Telegram only asked to wait. It counts unless Telegram refused it: it may have arrived.
     try {
       await api.sendMessage(groupId, potAlertText(name, pot, bigBlind), {
         link_preview_options: { is_disabled: true },
@@ -86,6 +89,10 @@ export function createPotAlerts({ api, groupId, webOrigin, clock, log, record }:
       });
     } catch (error) {
       log.warn(describeError(error), "a pot alert could not be sent");
+      if (error instanceof GrammyError && error.error_code === 429) {
+        waiting = held;
+        holdUntil = clock.now() + (error.parameters.retry_after ?? 0) * 1_000;
+      }
       if (refused(error)) return;
     }
     cap.count();
