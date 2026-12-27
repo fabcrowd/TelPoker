@@ -13,6 +13,7 @@ import {
   type ClientShowCardsMessage,
   type ClientSeedMessage,
   type ClientStartVoteMessage,
+  type EventView,
   type HandResultView,
   type PendingView,
   type PublicSeatView,
@@ -27,6 +28,7 @@ import { HandPlay, OK, refuse, RESYNC_MAX_RETRIES, type HandContext, type Missin
 import type { RandomSource } from "./dealer";
 import { dueAtMs, SupersededError, sendTimeGated } from "./timeGate";
 import type { TxTimings } from "./txTimings";
+import { entryRefusal } from "./schedule";
 import { BotKeeps, CLAIM_BLOCKED, SeatClaims, type SeatClaim } from "./seatClaims";
 import { SeatHolds } from "./seatHolds";
 import { TableVotes, type MotionFacts, type Voter } from "./votes";
@@ -88,6 +90,8 @@ export interface TableLoopDeps {
   recorder?: SettledHandSink;
   /** Lower-case addresses of this table's house bots. Read by the public state only. */
   houseBots?: ReadonlySet<string>;
+  /** The table's scheduled event that is ahead or running (PLAN 3.18), from the server's copy of the events. */
+  event?: () => EventView | null;
 }
 
 interface PendingItem extends PendingView {
@@ -171,6 +175,7 @@ export class TableLoop {
   readonly #log: LoopLogger | undefined;
   readonly #recorder: SettledHandSink | undefined;
   readonly #houseBots: ReadonlySet<string>;
+  readonly #event: () => EventView | null;
 
   #config: OnChainTableConfig | null = null;
   #seats = new Map<number, ChainSeat>();
@@ -254,6 +259,7 @@ export class TableLoop {
     this.#log = deps.logger;
     this.#recorder = deps.recorder;
     this.#houseBots = deps.houseBots ?? new Set();
+    this.#event = deps.event ?? (() => null);
     this.#votes = new TableVotes({ now: this.#now, changed: () => this.#publish(), passed: (facts) => this.#agreed(facts) });
     this.#seatHolds = new SeatHolds({ ms: this.#options.seatHoldMs, now: this.#now, changed: () => this.#publish() });
     this.#claims = new SeatClaims({ now: this.#now });
@@ -384,7 +390,26 @@ export class TableLoop {
       handsPlayed: this.#handsPlayed,
       ...(this.#recoveringUntilMs !== null && this.#status === "running" ? { recovering: { untilMs: this.#recoveringUntilMs } } : {}),
       votes: this.#votesView(),
+      event: this.#event(),
     };
+  }
+
+  /** The events were read and differ from before: the page hears of it at once. */
+  eventChanged(): void {
+    this.#publish();
+  }
+
+  /** Why the table's event keeps newcomers out now (PLAN 3.18); null when they may come in. */
+  #eventRefusal(): string | null {
+    return entryRefusal(this.#event(), this.#now());
+  }
+
+  /** As #eventRefusal for a buy-in, which may also be the top-up of a player whose seat is held after running out of chips. */
+  #buyInRefusal(owner: Address, seat: number): string | null {
+    const why = this.#eventRefusal();
+    if (why === null || this.#event()?.kind !== "open" || !this.#seatHolds.has(owner) || this.#seatHolds.blocks(seat, owner)) return why;
+    // A claimant's hold is a newcomer's.
+    return this.#seatHolds.view().some((h) => h.seat === seat && h.claim !== true) ? null : why;
   }
 
   /**
@@ -445,6 +470,8 @@ export class TableLoop {
     return this.#serialJoin(async () => {
       const closedInQueue = this.#closedReply();
       if (closedInQueue !== null) return closedInQueue;
+      const notOpen = this.#buyInRefusal(owner, msg.seat);
+      if (notOpen !== null) return refuse("REJECTED", notOpen);
       if (this.#revertLimited(owner)) return refuse("RATE_LIMITED", REVERT_LIMITED_MESSAGE);
       const config = this.#config as OnChainTableConfig;
       const amount = BigInt(msg.amount);
@@ -476,6 +503,9 @@ export class TableLoop {
       // The stop may have begun during the simulation: no money comes in after it.
       const closedMeanwhile = this.#closedReply();
       if (closedMeanwhile !== null) return closedMeanwhile;
+      // The table may also have closed for new players meanwhile.
+      const closedForNew = this.#buyInRefusal(owner, msg.seat);
+      if (closedForNew !== null) return refuse("REJECTED", closedForNew);
       const item = this.#addPending({ kind: "buyIn", owner, seat: msg.seat, amount: amount.toString(), username: identity.username });
       if (this.isBot(owner)) this.#botsComing.add(lower(owner));
       this.#relay(item, this.#chain.buyIn(call));
@@ -538,10 +568,12 @@ export class TableLoop {
       if (early !== null) return early;
       // Its buy-in would be refused after the bot had gone.
       if (this.#revertLimited(owner)) return refuse("RATE_LIMITED", REVERT_LIMITED_MESSAGE);
-      const why = this.#claimRefusal(owner, msg.seat) ?? (await this.#claimProblem(owner));
+      const why = this.#eventRefusal() ?? this.#claimRefusal(owner, msg.seat) ?? (await this.#claimProblem(owner));
       if (why !== null) return refuse("REJECTED", why);
       const closedMeanwhile = this.#closedReply();
       if (closedMeanwhile !== null) return closedMeanwhile;
+      const closedForNew = this.#eventRefusal();
+      if (closedForNew !== null) return refuse("REJECTED", closedForNew);
       if (this.#claims.add(msg.seat, owner, identity.username, epoch, msg.claimId) !== null) {
         this.#publish();
         this.#poke();
@@ -635,6 +667,8 @@ export class TableLoop {
     const max = this.#houseBots.size;
     const { maxSeats } = this.#config as OnChainTableConfig;
     if (max === 0) return "This table is for players only.";
+    const notOpen = this.#eventRefusal();
+    if (notOpen !== null) return notOpen;
     const wanted = this.#botsWanted();
     if (wanted >= max) return "Every bot of this table is already at the table or on its way.";
     if (seat !== undefined && seat >= maxSeats) return "No such seat.";
@@ -644,8 +678,8 @@ export class TableLoop {
 
   /** A passed vote for one more bot. False when the table has no room for it any more. */
   #addBot(seat: number | undefined): boolean {
-    // The last free seat may have gone while the vote ran: then nothing changes.
-    if (this.#freeSeat() === undefined) return false;
+    // The last free seat may have gone, or the table closed, while the vote ran: then nothing changes.
+    if (this.#freeSeat() === undefined || this.#eventRefusal() !== null) return false;
     // Somebody may have taken the named seat: then the bot takes any other.
     const keep = seat !== undefined && this.#isFree(seat);
     this.#botTarget = this.#botsWanted() + 1;
@@ -685,11 +719,14 @@ export class TableLoop {
       this.#claims.drop(claim);
       return this.#publish();
     }
-    const problem = !this.#sink.isOnline(owner)
-      ? "You were offline when your seat came free."
-      : this.#holds(owner)
-        ? "You already have a seat or a request at this table."
-        : await this.#claimProblem(owner);
+    // A claim made before the table closed for new players takes nobody's seat afterwards.
+    const problem =
+      this.#eventRefusal() ??
+      (!this.#sink.isOnline(owner)
+        ? "You were offline when your seat came free."
+        : this.#holds(owner)
+          ? "You already have a seat or a request at this table."
+          : await this.#claimProblem(owner));
     if (gone()) return;
     if (problem !== null) return this.#refuseClaim(claim, problem);
     // The claimed seat itself when a vote or an idle removal got there first, else one that came free since the claim was made.

@@ -87,6 +87,7 @@ function tableView(state: PublicTableState, settled: SettledHands): LobbyTableVi
     claims: (state.claims ?? []).map((c) => c.seat),
     held: heldSeats(state),
     pots: settled.pots(),
+    event: state.event ?? null,
   };
 }
 

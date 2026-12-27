@@ -3,6 +3,7 @@ import {
   actionTypedData,
   pokerDomain,
   seedTypedData,
+  type EventView,
   type HandResultView,
   type LegalView,
   type PublicTableState,
@@ -186,7 +187,7 @@ export const TEST_LOOP_OPTIONS: LoopOptions = {
 };
 
 /** Loop options, plus overrides of the fake chain's table config (timeouts are seconds of chain time, the fee is wei). */
-export type SetupOptions = Partial<LoopOptions> & { config?: Partial<OnChainTableConfig>; houseBots?: ReadonlySet<string>; identity?: IdentityResolver; now?: () => number };
+export type SetupOptions = Partial<LoopOptions> & { config?: Partial<OnChainTableConfig>; houseBots?: ReadonlySet<string>; identity?: IdentityResolver; now?: () => number; event?: () => EventView | null };
 
 export interface Scenario {
   ledger: FakeLedger;
@@ -197,7 +198,7 @@ export interface Scenario {
 }
 
 export function setup(specs: PlayerSpec[], setupOptions: SetupOptions = {}, ledger = new FakeLedger(), logger?: LoopLogger, recorder?: SettledHandSink): Scenario {
-  const { config, houseBots, identity, now, ...options } = setupOptions;
+  const { config, houseBots, identity, now, event, ...options } = setupOptions;
   if (config !== undefined) ledger.core.config = { ...ledger.core.config, ...config };
   const sink = new TestSink();
   const players = specs.map((spec, i) => new TestPlayer(spec, ["alice", "bob", "carol", "dave", "erin"][i] as string, { sink }));
@@ -225,6 +226,7 @@ export function setup(specs: PlayerSpec[], setupOptions: SetupOptions = {}, ledg
     recorder,
     houseBots,
     now,
+    event,
     random: (n) => {
       counter += 1;
       const bytes = new Uint8Array(n).fill(counter % 251);

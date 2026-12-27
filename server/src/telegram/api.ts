@@ -1,4 +1,5 @@
 // The site's public API, read without signing in. Each answer is kept for 15 s: the server limits requests per address.
+import { eventViewSchema } from "@telcoinpoker/shared";
 import { z } from "zod";
 import type { Clock } from "./clock";
 
@@ -24,6 +25,7 @@ const tableSchema = z.object({
   held: z.array(z.object({ seat: z.number().int() })).optional(),
   claims: z.array(z.number().int()).optional(),
   pots: z.array(z.object({ hand: z.string(), pot: wei, players: z.number().int() })).optional(),
+  event: eventViewSchema.nullable().optional(),
 });
 // The claim's `available` and `networkLimited` speak of the caller's address, here the bot's server, so they are not read.
 const faucetSchema = z.object({ enabled: z.boolean(), amountWei: wei });
