@@ -1,7 +1,7 @@
 // The newcomer run's pure checks: each takes what was read and returns the problems (none: an empty list).
 import { ADIRI_PRESET_ENV, displayUnitFor, formatUnitAmount, TOURNAMENT_TABLES, type TelcoinNetwork } from "@telcoinpoker/shared";
 import { numberToHex } from "viem";
-import type { LaunchConfig } from "../../../launch/config.js";
+import { replacedTables, type LaunchConfig } from "../../../launch/config.js";
 import type { Mode } from "../../../mode.js";
 
 const UNIT = displayUnitFor(Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID));
@@ -59,9 +59,10 @@ export const startBotsOf = (houseBots: number): number => Math.min(START_BOTS, h
 
 type Seating = Pick<TableFigures, "id" | "maxSeats" | "houseBots">;
 
-/** The cash tables of the launch config that are in service: not closed and no tournament table. The id is the place in the config. */
+/** The cash tables of the launch config that are in service: not closed, not replaced and no tournament table. The id is the place in the config. */
 export function cashTables(config: Pick<LaunchConfig, "tables">): Seating[] {
-  return config.tables.flatMap((t, i) => (t.closed === true || t.kind === "tournament" ? [] : [{ id: i + 1, maxSeats: t.maxSeats, houseBots: t.houseBots ?? 0 }]));
+  const replaced = replacedTables(config.tables.map((t, i) => ({ id: i + 1, config: t })));
+  return config.tables.flatMap((t, i) => (t.closed === true || replaced.has(i + 1) || t.kind === "tournament" ? [] : [{ id: i + 1, maxSeats: t.maxSeats, houseBots: t.houseBots ?? 0 }]));
 }
 
 /** The lobby rows the walk counts: a tournament table's row is not one of them, whether or not the lobby shows it. */

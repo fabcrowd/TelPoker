@@ -45,8 +45,8 @@ const changed = (index: number, change: (table: Record<string, unknown>) => void
 
 describe("the tournament tables of the launch config", () => {
   it("are tables 9 and 10: six seats, 50/100 chips, 10,000 to 200,000, no rake, no fee, no bots", () => {
-    expect(config.tables).toHaveLength(10);
-    for (const table of config.tables.slice(8)) {
+    expect(config.tables).toHaveLength(17);
+    for (const table of config.tables.slice(8, 10)) {
       expect(table).toEqual({
         kind: "tournament", smallBlindWei: 50n * CHIP, bigBlindWei: 100n * CHIP, minBuyInWei: 10_000n * CHIP, maxBuyInWei: 200_000n * CHIP,
         maxSeats: 6, rakeBps: 0, rakeCapWei: 0n, actTimeoutSeconds: 45, seedTimeoutSeconds: 45, settleTimeoutSeconds: 60, handFeeWei: 0n,
@@ -71,7 +71,7 @@ describe("the tournament tables of the launch config", () => {
     expect(() => parseLaunchConfig(changed(8, (t) => void (t.maxBuyInWei = String(128_000n * CHIP))))).not.toThrow();
   });
 
-  it("are refused as an eleventh table", () => {
+  it("are refused as an eighteenth table", () => {
     const raw = JSON.parse(readFileSync(LAUNCH_CONFIG_FILE, "utf8")) as Raw;
     raw.tables.push(raw.tables[9]!);
     expect(() => parseLaunchConfig(JSON.stringify(raw))).toThrow(/tables/);
@@ -88,17 +88,17 @@ describe("a closed table", () => {
   });
 
   it("is no change of the table for add-tables, closed or reopened", () => {
-    expect(planAddTables(recordOf(8), config, chainWith(8)).map((s) => [s.kind, s.id])).toEqual([["create", 9], ["create", 10]]);
+    expect(planAddTables(recordOf(8), config, chainWith(8)).map((s) => [s.kind, s.id])).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17].map((id) => ["create", id]));
     const reopened: LaunchConfig = { ...config, tables: config.tables.map(({ closed: _closed, ...t }) => t) };
-    expect(planAddTables(recordOf(10), reopened, chainWith(10))).toEqual([]);
-    const withFlag: LaunchRecord = { ...recordOf(10), tables: config.tables.map((t, i) => ({ id: i + 1, config: t })) };
-    expect(planAddTables(withFlag, reopened, chainWith(10))).toEqual([]);
+    expect(planAddTables(recordOf(17), reopened, chainWith(17))).toEqual([]);
+    const withFlag: LaunchRecord = { ...recordOf(17), tables: config.tables.map((t, i) => ({ id: i + 1, config: t })) };
+    expect(planAddTables(withFlag, reopened, chainWith(17))).toEqual([]);
   });
 
   it("is written into no record", async () => {
     const shut: LaunchConfig = { ...config, tables: config.tables.map((t, i) => (i === 8 ? { ...t, closed: true as const } : t)) };
     const record = await applyTableSteps(recordOf(8), shut, planAddTables(recordOf(8), shut, chainWith(8)), async (s) => hash(s.id), () => undefined);
-    expect(record.tables).toEqual(tablesOf(10));
+    expect(record.tables).toEqual(tablesOf(17));
   });
 
   it("leaves the live deployment's record readable and adds what it lacks", () => {

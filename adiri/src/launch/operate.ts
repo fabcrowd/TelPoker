@@ -1,3 +1,4 @@
+import { displayUnitFor, formatUnitAmount } from "@telcoinpoker/shared";
 import { formatEther, getAddress, isAddress, type Abi, type Address } from "viem";
 import { createReadClient } from "../client.js";
 import { KEY_ENV_NAME, loadTestKey } from "../key.js";
@@ -190,6 +191,52 @@ export function sweepRefusal(state: { serverStopped: boolean; mined: number; pen
   return null;
 }
 
+/** Pure: what the treasury can send: all it holds less the transfer's own gas, 0 when that does not cover the gas. */
+export function recycleAmount(balanceWei: bigint, maxFeePerGas: bigint): bigint {
+  const fee = GAS.transfer * maxFeePerGas;
+  return balanceWei > fee ? balanceWei - fee : 0n;
+}
+
+/**
+ * Pure: why the rake must not go to the faucet key's address, or null. `sponsor` is the deployment's own record of the
+ * faucet account: the zero address when none is set, null when the vault of this revision has none.
+ */
+export function recycleRefusal(faucet: Address, sponsor: Address | null): string | null {
+  if (sponsor === null || /^0x0{40}$/i.test(sponsor) || sponsor.toLowerCase() === faucet.toLowerCase()) return null;
+  return `the vault's sponsor is ${sponsor}, but the faucet key's address is ${faucet}: one of them is wrong (npm run launch:status). Nothing was sent.`;
+}
+
+/**
+ * Sends the treasury's TEL to the faucet account, which pays the new players' claims. The treasury key signs and no other,
+ * so the relayer's and the faucet's nonce lines are untouched and the server may run. There is no address argument.
+ */
+export async function recycleRake(target: LaunchTarget, dryRun: boolean, print: Print): Promise<void> {
+  const l = await open(target, "treasury");
+  const faucet = helperAddress(target, "faucet");
+  const { publicClient, address } = l.actor.signer;
+  const sponsor = l.record.revision >= SPONSOR_REVISION ? ((await readNow(l, "PlayerVault", "sponsor")) as Address) : null;
+  const refusal = recycleRefusal(faucet, sponsor);
+  if (refusal !== null) throw new Error(refusal);
+  const unit = displayUnitFor(ADIRI.chainId);
+  const shown = (wei: bigint): string => `${formatEther(wei)} test TEL (${formatUnitAmount(wei, unit)} chips)`;
+  const balances = async (blockNumber?: bigint): Promise<bigint> => {
+    const at = blockNumber === undefined ? {} : { blockNumber };
+    const [treasury, held] = await l.actor.signer.guard(() => Promise.all([publicClient.getBalance({ address, ...at }), publicClient.getBalance({ address: faucet, ...at })]));
+    print(`treasury ${address} holds ${shown(treasury)}`);
+    print(`faucet ${faucet} holds ${shown(held)}`);
+    return treasury;
+  };
+  const held = await balances();
+  await l.actor.rig.refreshFees();
+  const wei = recycleAmount(held, l.actor.rig.feeFields().maxFeePerGas);
+  if (wei === 0n) return print("The treasury's balance does not cover the gas of a transfer. Nothing was sent.");
+  if (dryRun) return print(`Would send ${shown(wei)} from the treasury to the faucet. Dry run: nothing was sent.`);
+  print(`Sending ${shown(wei)} from the treasury to the faucet`);
+  const { hash, receipt } = await send(l.actor, l.log, transfer(faucet, wei));
+  print(`Done in block ${receipt.blockNumber} (${hash})`);
+  await balances(receipt.blockNumber);
+}
+
 /** With the server stopped: rake to the treasury, hand fees to the relayer, for every table. */
 export async function sweep(target: LaunchTarget, serverStopped: boolean, print: Print): Promise<void> {
   for (const line of SWEEP_HELP) print(line);
@@ -221,4 +268,5 @@ export async function sweep(target: LaunchTarget, serverStopped: boolean, print:
     if (left !== 0n) throw new Error(`table ${id} still holds ${left} wei of rake and hand fees after the sweep`);
     print(`Table ${id}: done in block ${block} (${l.log.txs.slice(sentBefore).map((t) => t.record.hash).join(", ")}); nothing is left to sweep or claim`);
   }
+  print("Next: npm run launch:recycle-rake sends what the treasury holds to the faucet account, which pays new players' claims.");
 }

@@ -67,7 +67,7 @@ Later on, from your own machine:
 
 ## 3a. More tables, the test-TEL claim and house bots
 
-`infra/launch/adiri.json` names ten tables of six seats. Tables 1 to 4 have `houseBots: 5`: five bot accounts belong to each, twenty bot keys in all, and one seat always stays for a person. Tables 5 to 8 are for players only. Tables 9 and 10 are the tournament tables (`"kind": "tournament"`, PLAN §3.18). Table 4 is closed (`"closed": true`, see "Close and reopen a table" below). Rake is 5% on tables 1 to 8 and nothing on tables 9 and 10, and the act, seed and settle timeouts are 45, 45 and 60 seconds on every table. One chip is 10^11 wei.
+`infra/launch/adiri.json` has seventeen table entries of six seats. Tables 11 to 17 are the replacements of tables 1, 2, 3, 5, 6, 7 and 8 with the lower rake (see "Change the rake" below): each takes the old one's number, players see it as that table, and everything this section says of a table holds for its replacement. Tables 1 to 4 have `houseBots: 5`: five bot accounts belong to each, twenty bot keys in all, and one seat always stays for a person. Tables 5 to 8 are for players only. Tables 9 and 10 are the tournament tables (`"kind": "tournament"`, PLAN §3.18). Table 4 is closed (`"closed": true`, see "Close and reopen a table" below). Rake is 1% on tables 11 to 17 (5% on tables 1 to 8, which they replace, and on the closed table 4) and nothing on tables 9 and 10, and the act, seed and settle timeouts are 45, 45 and 60 seconds on every table. One chip is 10^11 wei.
 
 | Tables (with bots, players only) | Blinds (chips) | Buy-in (chips) | Hand fee (chips) | Rake cap (chips) |
 |---|---|---|---|---|
@@ -80,14 +80,31 @@ A tournament table charges no hand fee, so nothing repays the gas of its hands: 
 
 ### Add the tournament tables to the live deployment
 
-`launch:add-tables` creates tables 9 and 10 and leaves tables 1 to 8 as they are. Put a server image that has the tournament mode on the host first (section 9, "Update to a new version"): an older server would run the two tables as ordinary cash tables. Run these on your own machine:
+`launch:add-tables` creates every table of the config that the record lacks and leaves the others as they are: tables 9 and 10, and also the replacements 11 to 17, so from its step 4 on follow "Change the rake" below too. Put a server image that has the tournament mode on the host first (section 9, "Update to a new version"): an older server would run the two tables as ordinary cash tables. Run these on your own machine:
 
-1. `npm run launch:add-tables -- --dry-run`. It names tables 9 and 10 and sends nothing.
-2. `npm run launch:status`. The operator needs a little test TEL for the gas of two transactions; `npm run launch:fund-operator` sends it when it is short.
+1. `npm run launch:add-tables -- --dry-run`. It names the tables it would create and sends nothing.
+2. `npm run launch:status`. The operator needs a little test TEL for the gas of one transaction per table; `npm run launch:fund-operator` sends it when it is short.
 3. `npm run launch:add-tables`. Commit `infra/launch/deployment.adiri.json`.
 4. `npm run launch:env -- --out <server file> --bots-out <bots file> --api-origin https://api.telcoinpoker.com --web-origin https://telcoinpoker.com`
 5. `npm run launch:status`. Every table must say `every seat is empty` before the next step.
 6. On the host, copy the server file's lines over the same names in `infra/.env` and the bots file into `infra/.env.bots`, delete both files, then run `dc up -d` and `dc --profile bots up -d bots`. Check `/readyz`.
+
+### Change the rake
+
+A table's rake is fixed when it is created, so a new rake is a new table on the same contracts. Lobby balances stay valid and no deployment is needed. A replacement's entry carries `"replaces": <id>`, which names an earlier cash table and may name it once; it has the same house bots, which keep their keys and accounts. Do not set `closed` on the old table: `launch:env` leaves a table out as soon as the record holds its replacement, so the same config file describes the time before and after. It also writes `TABLE_NUMBERS` (`11:1,12:2,...`), the numbers the server shows, and `launch:status` heads a replacement as `Table 8 (id 17)`.
+
+Put a server image that reads `TABLE_NUMBERS` on the host first (section 9, "Update to a new version"), and take that version's `infra/docker-compose.yml`, which passes the name on. Then, in this order:
+
+1. Create the tables on your own machine: `npm run launch:add-tables -- --dry-run`, then without `--dry-run`. Commit `infra/launch/deployment.adiri.json`. The server keeps playing the old tables meanwhile. If the command stops half way, run it again.
+2. Wait until nobody sits at any table: run `dc --profile bots stop bots` on the host, then `npm run launch:status` until every table says `every seat is empty`.
+3. `npm run launch:env -- --out <server file> --bots-out <bots file> --api-origin https://api.telcoinpoker.com --web-origin https://telcoinpoker.com`
+4. On the host, copy the server file's lines over the same names in `infra/.env` and the bots file into `infra/.env.bots`, delete both files, then run `dc up -d` and `dc --profile bots up -d bots`, which create the server and the bots anew. Check `/readyz` and `npm run launch:status`.
+5. Sweep the old tables' rake. The sweep needs the server stopped: `dc stop server`, then `npm run launch:sweep -- --server-stopped`, then `dc start server`. A server that stopped cleanly has swept already, and the command then says that there is nothing to sweep.
+6. Give the swept rake to the faucet: `npm run launch:recycle-rake -- --dry-run`, then without `--dry-run`.
+
+### Recycle the rake into the faucet
+
+`npm run launch:recycle-rake` sends what the treasury account holds, less the gas of that transfer, to the faucet account, which pays new players' claims and the sponsored deposits. It takes no address: the target is the faucet key's address, and on a vault with a sponsor it must be the sponsor, or nothing is sent. It reads the treasury key from the key folder on your machine; that key never goes to the server. Only the treasury signs, so the server may keep running. `-- --dry-run` prints both balances and the amount and sends nothing, and a balance that does not cover the gas is said and nothing is sent. After sending it prints both balances again, in TEL and in chips. `launch:status` shows the treasury's balance.
 
 ### Close and reopen a table
 
@@ -126,15 +143,16 @@ The server file now also holds:
 
 | Name | Value |
 |---|---|
-| `TABLE_IDS` | every table of the record that is not closed, such as `1,2,3,5,6,7,8,9,10` |
+| `TABLE_IDS` | every table of the record that is not closed or replaced, such as `9,10,11,12,13,14,15,16,17` |
+| `TABLE_NUMBERS` | the number each replacement is shown under, such as `11:1,12:2,13:3,14:5,15:6,16:7,17:8`; empty while nothing is replaced |
 | `FAUCET_PRIVATE_KEY` | secret: the key that pays the test-TEL claim, never the relayer key |
 | `FAUCET_CLAIM_WEI` | what one claim sends, from `funding.faucetClaimWei` in `infra/launch/adiri.json`: `1000000000000000000` (1 TEL, shown as 10,000,000 chips) |
-| `HOUSE_BOTS` | the bots' addresses by table: `1:0xAbc...,0xDef...;2:0x123...` (five for each of tables 1 to 4 that is not closed) |
+| `HOUSE_BOTS` | the bots' addresses by table: `1:0xAbc...,0xDef...;2:0x123...` (five for each of tables 1 to 4 that is not closed, or for its replacement) |
 | `FAUCET_TO_WALLET_WEI` | only when `--to-wallet` was given: the part of a claim without a fee that goes to the wallet |
 
 `infra/docker-compose.yml` passes the server only the names it lists. `FAUCET_PRIVATE_KEY`, `FAUCET_CLAIM_WEI` and `HOUSE_BOTS` must be listed there before the hosted server sees them. `FAUCET_TO_WALLET_WEI` is not listed there yet, so the hosted server uses its default of 0.01 TEL until it is.
 
-The server file also sets `WS_MAX_CONNECTIONS_PER_IP` to 20 plus the number of bots in the settings (35 for the fifteen bots while table 4 is closed), and it must reach `infra/.env` with the other values. The server allows 20 WebSocket connections per address by default, and the twenty bots connect from one address, so they would use all of it.
+The server file also sets `WS_MAX_CONNECTIONS_PER_IP` to 20 plus the number of bots in the settings (35 for the fifteen bots while table 4 is closed, also after the rake change), and it must reach `infra/.env` with the other values. The server allows 20 WebSocket connections per address by default, and the twenty bots connect from one address, so they would use all of it.
 
 The bots file is for the bot process only. It holds `TELCOIN_NETWORK`, `HAND_LEDGER_ADDRESS`, `PLAYER_VAULT_ADDRESS`, `TABLE_RPC_URL`, `BOT_API_ORIGIN`, `BOT_WEB_ORIGIN` and `HOUSE_BOT_KEYS` (secret; the same shape as `HOUSE_BOTS`, with private keys in place of addresses).
 

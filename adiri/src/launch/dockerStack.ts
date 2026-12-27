@@ -31,8 +31,8 @@ export function stackSettings(serverEnv: Readonly<Record<string, string>>, postg
 }
 
 /** Pure: the server answers 200 and its table runs. */
-export function isServing(status: number, body: Readiness): boolean {
-  return status === 200 && body.ok && body.tables.some((t) => t.table === TABLE_ID && t.state === "running");
+export function isServing(status: number, body: Readiness, tableId: number = TABLE_ID): boolean {
+  return status === 200 && body.ok && body.tables.some((t) => t.table === tableId && t.state === "running");
 }
 
 /** Pure: how often the server said that it stopped cleanly. The container's log goes on over a restart. */
@@ -41,9 +41,12 @@ export const cleanStops = (log: string): number => log.split(/\r?\n/).filter((li
 /** The production container stack on this machine, in its own compose project. */
 export class DockerStack {
   readonly #names: readonly string[];
+  /** The first table the server is given: table 1 may be closed or replaced. */
+  readonly #tableId: number;
 
   constructor(private readonly envFile: string, settings: Readonly<Record<string, string>>) {
     this.#names = Object.keys(settings);
+    this.#tableId = Number(settings.TABLE_IDS?.split(",")[0] ?? TABLE_ID);
   }
 
   #docker(args: readonly string[]): Promise<{ code: number | null; output: string }> {
@@ -136,7 +139,7 @@ export class DockerStack {
         const res = await fetch(`${STACK_API_ORIGIN}/readyz`, { signal: AbortSignal.timeout(3_000) });
         last = `${res.status} ${await res.text()}`;
         const body = last.slice(4);
-        if (isServing(res.status, JSON.parse(body) as Readiness)) return body;
+        if (isServing(res.status, JSON.parse(body) as Readiness, this.#tableId)) return body;
       } catch {
         // Caddy or the server is not up yet
       }

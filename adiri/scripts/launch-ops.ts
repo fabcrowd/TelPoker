@@ -8,15 +8,16 @@ import { loadRecord } from "../src/launch/record.js";
 import { forgeBuild } from "../src/table/anvil.js";
 
 // The operator commands of a deployed launch: launch-ops.ts <command> [flags]. Real chain unless --fork <folder> is given.
-const COMMANDS = ["status", "env", "add-tables", "fund-operator", "fund-relayer", "fund-faucet", "fund-gifts", "fund-bots", "sponsor", "pause", "unpause", "flag", "sweep", "drain", "clear-seats"] as const;
+const COMMANDS = ["status", "env", "add-tables", "fund-operator", "fund-relayer", "fund-faucet", "fund-gifts", "fund-bots", "sponsor", "pause", "unpause", "flag", "sweep", "recycle-rake", "drain", "clear-seats"] as const;
 type Command = (typeof COMMANDS)[number];
 const VALUE_FLAGS: Record<Command, readonly string[]> = {
   status: [], env: ["--out", "--bots-out", "--api-origin", "--web-origin", "--to-wallet"], sponsor: [],"add-tables": [], "fund-operator": ["--amount"], "fund-relayer": ["--amount"],
-  "fund-faucet": ["--amount"], "fund-gifts": ["--amount"], "fund-bots": ["--amount"], pause: [], unpause: [], flag: ["--address", "--flags"], sweep: [], drain: ["--return-to", "--keys"],
+  "fund-faucet": ["--amount"], "fund-gifts": ["--amount"], "fund-bots": ["--amount"], pause: [], unpause: [], flag: ["--address", "--flags"], sweep: [], "recycle-rake": [], drain: ["--return-to", "--keys"],
   "clear-seats": ["--record", "--max-wait-minutes"],
 };
 const BARE_FLAGS: Partial<Record<Command, readonly string[]>> = {
   "add-tables": ["--dry-run"], sponsor: ["--dry-run"], sweep: ["--server-stopped"],
+  "recycle-rake": ["--dry-run"],
   drain: ["--server-stopped", "--bots-stopped", "--admin-stopped", "--dry-run", "--help"],
   "clear-seats": ["--server-stopped", "--dry-run", "--help"],
 };
@@ -110,6 +111,9 @@ async function main(): Promise<number> {
       return 0;
     case "sweep":
       await ops.sweep(target, flags.has("--server-stopped"), print);
+      return 0;
+    case "recycle-rake":
+      await ops.recycleRake(target, flags.has("--dry-run"), print);
       return 0;
   }
 }

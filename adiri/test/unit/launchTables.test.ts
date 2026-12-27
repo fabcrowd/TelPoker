@@ -80,26 +80,26 @@ describe("the eight cash tables of the launch config", () => {
 });
 
 describe("the plan of add-tables", () => {
-  it("creates the nine tables that a one-table record lacks, with the record's relayer", () => {
+  it("creates the sixteen tables that a one-table record lacks, with the record's relayer", () => {
     const steps = planAddTables(recordOf(1), config, chainWith(1));
-    expect(steps.map((s) => [s.kind, s.id])).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10].map((id) => ["create", id]));
-    expect(steps.map((s) => s.table)).toEqual(tablesOf(config, 10).slice(1).map((t) => t.config));
-    expect(steps.map((s) => tableInput(s.table, roles.relayer).maxSeats)).toEqual([6, 6, 6, 6, 6, 6, 6, 6, 6]);
+    expect(steps.map((s) => [s.kind, s.id])).toEqual(Array.from({ length: 16 }, (_, i) => ["create", i + 2]));
+    expect(steps.map((s) => s.table)).toEqual(tablesOf(config, 17).slice(1).map((t) => t.config));
+    expect(steps.map((s) => tableInput(s.table, roles.relayer).maxSeats)).toEqual(Array<number>(16).fill(6));
   });
 
-  it("does nothing when the record already has all ten", () => {
-    expect(planAddTables(recordOf(10), config, chainWith(10))).toEqual([]);
+  it("does nothing when the record already has all seventeen", () => {
+    expect(planAddTables(recordOf(17), config, chainWith(17))).toEqual([]);
   });
 
   it("takes over a table that was created but not recorded, and creates only the rest", () => {
-    expect(planAddTables(recordOf(1), config, chainWith(2)).map((s) => [s.kind, s.id])).toEqual([["record", 2], ...[3, 4, 5, 6, 7, 8, 9, 10].map((id) => ["create", id])]);
+    expect(planAddTables(recordOf(1), config, chainWith(2)).map((s) => [s.kind, s.id])).toEqual([["record", 2], ...Array.from({ length: 15 }, (_, i) => ["create", i + 3])]);
   });
 
   it.each<[string, OnChainIdentity, LaunchRecord, RegExp]>([
     ["a recorded table that differs from the chain", { ...chainWith(1), tables: { 1: { ...tableInput(config.tables[0]!, roles.relayer), handFee: 1n } } }, recordOf(1), /table 1 handFee/],
     ["another relayer on the recorded table", { ...chainWith(1), tables: { 1: tableInput(config.tables[0]!, addr(99)) } }, recordOf(1), /table 1 relayer/],
     ["an unrecorded table that is not the config's", { ...chainWith(2), tables: { ...chainWith(2).tables, 2: tableInput(config.tables[2]!, roles.relayer) } }, recordOf(1), /table 2 smallBlind/],
-    ["more tables on the chain than in the config", { ...chainWith(10), tableCount: 11 }, recordOf(10), /tableCount is 11/],
+    ["more tables on the chain than in the config", { ...chainWith(17), tableCount: 18 }, recordOf(17), /tableCount is 18/],
     ["fewer tables on the chain than in the record", chainWith(1), recordOf(2), /tableCount is 1/],
     ["a recorded table that the config changed", chainWith(1), { ...recordOf(1), tables: [{ id: 1, config: { ...config.tables[0]!, rakeBps: 1 } }] }, /table 1 of the launch config differs/],
   ])("refuses %s", (_label, chain, record, message) => {
@@ -170,10 +170,10 @@ describe("the record while tables are added", () => {
 
   it("records the config's hash with the last table, and no transaction for a table taken over", async () => {
     const saved: LaunchRecord[] = [];
-    const steps = planAddTables(recordOf(1), config, chainWith(10));
+    const steps = planAddTables(recordOf(1), config, chainWith(17));
     await applyTableSteps(recordOf(1), config, steps, async () => { throw new Error("nothing to create"); }, (r) => void saved.push(r));
     const last = saved.at(-1)!;
-    expect(last.tables).toEqual(tablesOf(config, 10));
+    expect(last.tables).toEqual(tablesOf(config, 17));
     expect(last.configHash).toBe(configHash(config));
     expect(last.transactions).toHaveLength(1);
   });
@@ -243,7 +243,7 @@ describe("the env files", () => {
     const lines = writeEnvFiles(target, { out, botsOut, ...origins }, low, config.funding.faucetClaimWei);
     const server = parseEnvFile(readFileSync(out, "utf8"));
     expect(server).toEqual({
-      TELCOIN_NETWORK: "adiri", TABLE_IDS: "1,2,3,4,5,6,7,8", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), COMPLIANCE_REGISTRY_ADDRESS: addr(1),
+      TELCOIN_NETWORK: "adiri", TABLE_IDS: "1,2,3,4,5,6,7,8", TABLE_NUMBERS: "", HAND_LEDGER_ADDRESS: addr(3), PLAYER_VAULT_ADDRESS: addr(2), COMPLIANCE_REGISTRY_ADDRESS: addr(1),
       RELAYER_PRIVATE_KEY: key("relayer"), TABLE_RPC_URL: rpcUrlFor("real"), RELAYER_MIN_BALANCE_WEI: String(low),
       FAUCET_PRIVATE_KEY: key("faucet"), FAUCET_CLAIM_WEI: "1000000000000000000", HOUSE_BOTS: byBotTable((n) => botAddress(n)),
       WS_MAX_CONNECTIONS_PER_IP: "40",

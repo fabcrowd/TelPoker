@@ -183,7 +183,8 @@ async function main(): Promise<number> {
     await run("launch-ops", ["add-tables", ...grow, "--dry-run"], { code: 0, says: new RegExp(`Would add ${tableCount - 1} table\\(s\\)[\\s\\S]*nothing was sent`) });
     await run("launch-ops", ["add-tables", ...grow], { code: 0, says: new RegExp(`Record written: .*\\(${tableCount} tables`) });
     await run("launch-ops", ["add-tables", ...grow], { code: 0, says: /Nothing was sent/ });
-    await run("launch-ops", ["status", ...grow], { code: 0, says: new RegExp(`Table ${tableCount}:[\\s\\S]*hold exactly what they owe`) });
+    // A replacement table is headed by its number, with its id beside it.
+    await run("launch-ops", ["status", ...grow], { code: 0, says: new RegExp(`(Table ${tableCount}|\\(id ${tableCount}\\)):[\\s\\S]*hold exactly what they owe`) });
     // This deployment was made without the script's last step, so it has no sponsor yet.
     await run("launch-ops", ["sponsor", ...grow, "--dry-run"], { code: 0, says: /Would send PlayerVault\.setSponsor[\s\S]*nothing was sent/ });
     await run("launch-ops", ["sponsor", ...grow], { code: 0, says: /is the sponsor/ });

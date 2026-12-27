@@ -2,7 +2,7 @@
 // build and the bot process. Every process started here is recorded in `stack` at once, so a failure still stops it.
 import type { ChildProcess } from "node:child_process";
 import type { Abi, Address } from "viem";
-import { loadLaunchConfig, botSlots, tableInput, type LaunchConfig } from "../../../launch/config.js";
+import { loadLaunchConfig, botSlots, replacedTables, tableInput, tableNumbersText, type LaunchConfig } from "../../../launch/config.js";
 import { LAUNCH_CONFIG_FILE } from "../../../launch/paths.js";
 import { loadTestKey } from "../../../key.js";
 import { rpcUrlFor } from "../../../mode.js";
@@ -84,9 +84,12 @@ export function perTable(slots: readonly { tableId: number; bot: number }[], val
   return ids.map((id) => `${id}:${slots.filter((s) => s.tableId === id).map((s) => values[s.bot - 1]).join(",")}`).join(";");
 }
 
-/** The tables the server and the bots are given, as `launch:env` gives them: every table that is not closed, under its own id. */
-export const servedTables = (config: Pick<LaunchConfig, "tables">): { id: number; config: LaunchConfig["tables"][number] }[] =>
-  config.tables.map((t, i) => ({ id: i + 1, config: t })).filter((t) => t.config.closed !== true);
+/** The tables the server and the bots are given, as `launch:env` gives them: every table that is not closed or replaced, under its own id. */
+export const servedTables = (config: Pick<LaunchConfig, "tables">): { id: number; config: LaunchConfig["tables"][number] }[] => {
+  const all = config.tables.map((t, i) => ({ id: i + 1, config: t }));
+  const replaced = replacedTables(all);
+  return all.filter((t) => t.config.closed !== true && !replaced.has(t.id));
+};
 
 export interface ForkChain {
   config: LaunchConfig;
@@ -158,6 +161,7 @@ function startProcesses(chain: ForkChain, stack: Stack): void {
     handGapSeconds: HAND_GAP_SECONDS.play, databaseUrl: "pglite:memory",
     extra: {
       TABLE_IDS: served.map((t) => t.id).join(","),
+      TABLE_NUMBERS: tableNumbersText(config.tables.map((t, i) => ({ id: i + 1, config: t })), new Set(config.tables.flatMap((t, i) => (t.closed === true ? [i + 1] : [])))),
       HOUSE_BOTS: perTable(slots, roles.bots.map(addressOf)),
       FAUCET_PRIVATE_KEY: roles.faucet,
       FAUCET_CLAIM_WEI: String(chain.claimWei),

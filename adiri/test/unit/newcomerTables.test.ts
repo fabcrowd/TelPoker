@@ -44,11 +44,11 @@ describe("the tables of the new-player proof", () => {
     expect(lineupProblems(lineup.map((t) => (t.id === 4 ? { ...t, houseBots: 0 } : t)), lineup)).toEqual(["table 4: has no bots, expected a table with bots"]);
   });
 
-  it("takes from the config the cash tables in service, and serves every table that is not closed", () => {
+  it("takes from the config the cash tables in service, and serves every table that is not closed or replaced", () => {
     const config = loadLaunchConfig(LAUNCH_CONFIG_FILE);
-    expect(cashTables(config).map((t) => t.id)).toEqual([1, 2, 3, 5, 6, 7, 8]);
-    expect(servedTables(config).map((t) => t.id)).toEqual([1, 2, 3, 5, 6, 7, 8, 9, 10]);
-    expect(botSlots(servedTables(config)).map((s) => s.tableId)).toEqual([1, 2, 3].flatMap((id) => Array<number>(5).fill(id)));
+    expect(cashTables(config).map((t) => t.id)).toEqual([11, 12, 13, 14, 15, 16, 17]);
+    expect(servedTables(config).map((t) => t.id)).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17]);
+    expect(botSlots(servedTables(config)).map((s) => s.tableId)).toEqual([11, 12, 13].flatMap((id) => Array<number>(5).fill(id)));
   });
 
   it("counts no lobby row of a tournament table", () => {

@@ -4,7 +4,7 @@ import type { Address, Hex } from "viem";
 import { rpcUrlFor } from "../mode.js";
 import { addressOf } from "../table/keys.js";
 import { loadAdminPass } from "./adminPass.js";
-import { botSlots } from "./config.js";
+import { botSlots, replacedTables, tableNumbersText } from "./config.js";
 import { botKeyName, loadLaunchKey, loadRecordedKey, writeSecretFile } from "./keys.js";
 import { isInside, REPO_ROOT, type LaunchTarget } from "./paths.js";
 import { assertCurrentRevision, loadRecord, type LaunchRecord } from "./record.js";
@@ -35,7 +35,9 @@ const WS_PER_ADDRESS_WITHOUT_BOTS = 20;
 export function serverSettings(record: LaunchRecord, relayerKey: Hex, relayerLowWei: bigint, helpers: ServerHelpers): Record<string, string> {
   return {
     TELCOIN_NETWORK: record.network,
-    TABLE_IDS: record.tables.map((t) => t.id).filter((id) => helpers.closed?.has(id) !== true).join(","),
+    // A table is out of service when the config closes it, or once the record holds its replacement.
+    TABLE_IDS: record.tables.map((t) => t.id).filter((id) => helpers.closed?.has(id) !== true && !replacedTables(record.tables).has(id)).join(","),
+    TABLE_NUMBERS: tableNumbersText(record.tables, helpers.closed),
     HAND_LEDGER_ADDRESS: record.contracts.ledger,
     PLAYER_VAULT_ADDRESS: record.contracts.vault,
     COMPLIANCE_REGISTRY_ADDRESS: record.contracts.registry,
