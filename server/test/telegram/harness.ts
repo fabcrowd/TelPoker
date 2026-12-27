@@ -79,6 +79,8 @@ export function env(overrides: Partial<TelegramEnv> = {}): TelegramEnv {
     dailyRecap: false,
     // Off here: most tests give no list of events. events.test.ts switches it on.
     events: false,
+    // Off here: tests that keep two people at a table would get them too. live.test.ts switches it on.
+    liveUpdates: false,
     casKey: null,
     casAllowed: [],
     network: loadTelcoinNetwork({ TELCOIN_NETWORK: "adiri" }),

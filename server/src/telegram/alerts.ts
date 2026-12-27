@@ -5,7 +5,7 @@ import type { Logger } from "../bot/log";
 import type { ApiTable, SiteApi } from "./api";
 import type { Clock } from "./clock";
 import { attempt, describeError, refused } from "./errors";
-import { createAlertCap } from "./limits";
+import { createAlertCap, type PostRecord } from "./limits";
 import { SITE_PATHS } from "./sitePaths";
 import { tableAlertText } from "./texts";
 
@@ -13,6 +13,8 @@ import { tableAlertText } from "./texts";
 export const ALERT_POLL_GAP_MS = 20_000;
 /** At most one new alert per table in this time. */
 export const ALERT_TABLE_GAP_MS = 30 * 60_000;
+/** Right after a live update a seat alert only edits, which notifies nobody. */
+const AFTER_LIVE_MS = 5 * 60_000;
 const MAX_NAME_CHARS = 32;
 /** Telegram lets a bot delete its own message for this long. */
 const DELETE_LIMIT_MS = 48 * 60 * 60_000;
@@ -30,6 +32,8 @@ export interface TableAlertDeps {
   also?: (tables: ApiTable[]) => Promise<void>;
   /** Gets every read first, and answers which tables hold new seat alerts back (events.ts). */
   held?: (tables: ApiTable[]) => Promise<ReadonlySet<number>>;
+  /** Told of every alert, and asked whether a live update just went out. */
+  record?: PostRecord;
 }
 
 interface Kept {
@@ -49,7 +53,7 @@ interface Doomed {
 /** A name as an alert repeats it: letters, digits and spaces only, so that it can carry no link or mention. */
 export function cleanName(table: ApiTable): string {
   const words = table.name.normalize("NFKC").replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
-  return Array.from(words).slice(0, MAX_NAME_CHARS).join("").trim() || `Table ${table.id}`;
+  return Array.from(words).slice(0, MAX_NAME_CHARS).join("").trim() || `Table ${table.number ?? table.id}`;
 }
 
 /** What the lobby would say of a table: a halted or stopped one takes no buy-in, and a full one may have bot seats to take. */
@@ -69,7 +73,7 @@ const unchanged = (error: unknown): boolean => error instanceof GrammyError && e
 const undeletable = (error: unknown): boolean => error instanceof GrammyError && /message to delete not found|message can't be deleted|MESSAGE_ID_INVALID/.test(error.description);
 
 /** Starts reading the tables. Returns what stops it. */
-export function startTableAlerts({ api, site, groupId, webOrigin, clock, log, seats = true, also, held }: TableAlertDeps): () => void {
+export function startTableAlerts({ api, site, groupId, webOrigin, clock, log, seats = true, also, held, record }: TableAlertDeps): () => void {
   let holding: ReadonlySet<number> = new Set();
   const tables = new Map<number, Kept>();
   const cap = createAlertCap(clock);
@@ -99,7 +103,7 @@ export function startTableAlerts({ api, site, groupId, webOrigin, clock, log, se
     await discard(alert.messageId, message);
   };
 
-  const mayAnnounce = (kept: Kept): boolean => cap.allows() && (kept.sentAt === undefined || clock.now() - kept.sentAt >= ALERT_TABLE_GAP_MS);
+  const mayAnnounce = (kept: Kept): boolean => cap.allows() && !record?.liveWithin(AFTER_LIVE_MS) && (kept.sentAt === undefined || clock.now() - kept.sentAt >= ALERT_TABLE_GAP_MS);
 
   const update = async (table: ApiTable): Promise<void> => {
     const kept: Kept = tables.get(table.id) ?? {};
@@ -126,9 +130,11 @@ export function startTableAlerts({ api, site, groupId, webOrigin, clock, log, se
           if (!refused(error)) {
             kept.sentAt = clock.now();
             cap.count();
+            record?.game();
           }
           throw error;
         });
+        record?.game();
         await remove(kept);
         kept.sentAt = clock.now();
         kept.alert = { messageId: message.message_id, shows, at: kept.sentAt };

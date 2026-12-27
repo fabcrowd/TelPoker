@@ -4,6 +4,7 @@ import { InlineKeyboard, type Api } from "grammy";
 import type { Logger } from "../bot/log";
 import type { Clock } from "./clock";
 import { describeError, refused } from "./errors";
+import type { PostRecord } from "./limits";
 
 export const RETRY_GAP_MS = 10 * 60_000;
 export const MAX_RETRIES = 6;
@@ -19,10 +20,11 @@ export interface ScheduledPost {
   nextAt: (now: number) => number;
   /** The message as plain text with its one button, or null for no post this time. It throws when the site cannot be read. */
   compose: () => Promise<{ text: string; button: string; url: string } | null>;
+  record?: PostRecord;
 }
 
 /** Starts waiting for the next time. Returns what stops it. */
-export function startScheduledPost({ api, groupId, clock, log, what, nextAt, compose }: ScheduledPost): () => void {
+export function startScheduledPost({ api, groupId, clock, log, what, nextAt, compose, record }: ScheduledPost): () => void {
   let stopped = false;
   let cancel = (): void => undefined;
 
@@ -43,8 +45,10 @@ export function startScheduledPost({ api, groupId, clock, log, what, nextAt, com
       });
     } catch (error) {
       log.warn(describeError(error), `${what} could not be sent`);
+      if (!refused(error)) record?.game();
       return refused(error);
     }
+    record?.game();
     return false;
   };
 

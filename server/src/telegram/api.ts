@@ -13,6 +13,8 @@ const wei = z
   .transform((value) => BigInt(value));
 const tableSchema = z.object({
   id: z.number().int().positive(),
+  // The number people know a replacement table by; absent: the id.
+  number: z.number().int().positive().optional(),
   name: z.string(),
   smallBlind: wei,
   bigBlind: wei,
@@ -27,6 +29,7 @@ const tableSchema = z.object({
   claims: z.array(z.number().int()).optional(),
   pots: z.array(z.object({ hand: z.string(), pot: wei, players: z.number().int() })).optional(),
   event: eventViewSchema.nullable().optional(),
+  stats: z.object({ handsPerHour: z.number().int().nullable() }).optional(),
 });
 // The claim's `available` and `networkLimited` speak of the caller's address, here the bot's server, so they are not read.
 const faucetSchema = z.object({ enabled: z.boolean(), amountWei: wei });

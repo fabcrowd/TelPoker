@@ -142,6 +142,45 @@ export function eventOffText(table: string, event: EventView): string {
   return post(`${table}: the tournament is called off${few ? ", because too few players came" : ""}. ${sentence(event.name)}`);
 }
 
+export interface LiveFacts {
+  name: string;
+  players: number;
+  free: number;
+  botSeats: number;
+  /** Whole hours the game has been going, as far as the bot has seen it. */
+  hours: number;
+  /** Hands settled in the last hour; null when the list gives none. */
+  hands: number | null;
+  /** The largest pot the bot saw settle in the last hour; 0 for none. */
+  pot: bigint;
+  /** The bot has read the tables for a whole hour, so that `pot` is the largest there was. */
+  wholeHour: boolean;
+  /** How many updates went out before: the words change with it. */
+  turn: number;
+  second?: { name: string; players: number };
+}
+
+/** A live update of a game that is going on. Plain text, and no player is named. */
+export function liveText({ name, players, free, botSeats, hours, hands, pot, wholeHour, turn, second }: LiveFacts): string {
+  const open = free > 0 ? `${free} ${free === 1 ? "seat" : "seats"} open` : `${botSeats} bot seats to take`;
+  let lead = `${name} is still going: ${players} players, ${open}.`;
+  if (free + botSeats === 1) lead = `One seat left at ${name}: ${players} players are seated.`;
+  else if (turn % 2 === 1 && hours >= 1) lead = `${name} has been going for ${hours} ${hours === 1 ? "hour" : "hours"}: ${players} players, ${open}.`;
+  else if (turn % 4 === 2 || turn % 2 === 1) lead = `${players} players are at ${name} and ${free > 0 ? `${free} seats are open` : `${botSeats} bot seats can be taken`}.`;
+
+  const played = hands === null ? null : `${hands} hands in the last hour`;
+  const large = pot > 0n ? `${chips(pot)} chips` : null;
+  // Both, then the hands alone, then the pot alone, as far as there is something to say.
+  const which = turn % 3;
+  let fact: string | null = null;
+  if (played !== null && large !== null && which === 0) fact = `${played}, ${wholeHour ? `biggest pot ${large}` : `one of them a pot of ${large}`}.`;
+  else if (played !== null && (which !== 2 || large === null)) fact = `${played}.`;
+  else if (large !== null) fact = wholeHour ? `Biggest pot in the last hour: ${large}.` : `A pot of ${large} in the last hour.`;
+
+  const also = second ? `${second.name} is busy too, with ${second.players} players.` : null;
+  return post(...[lead, fact, also].filter((line) => line !== null));
+}
+
 export function playerText({ player, stats }: ApiPlayer): string {
   return `<b>${escapeHtml(player.username)}</b>${player.bot ? " (bot)" : ""}
 Hands: ${stats.hands}

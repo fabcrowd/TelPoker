@@ -132,27 +132,28 @@ describe("a large pot", () => {
     expect(r.h.sent().map((s) => s.text)).toEqual([TEXT]);
   });
 
-  it("is sent at most once an hour, and a pot over the cap is dropped", async () => {
+  it("is sent at most 3 times an hour, and a pot over the cap is dropped", async () => {
     const r = await room();
-    await r.now(table([pot("1")]));
-    await r.wait(59 * MINUTE_MS);
-    await r.now(table([pot("1"), pot("2")]));
-    await r.wait(2 * MINUTE_MS);
-    expect(r.h.sent()).toHaveLength(1);
-    await r.now(table([pot("2"), pot("3")]));
-    expect(r.h.sent()).toHaveLength(2);
+    for (let i = 1; i <= 4; i++) {
+      await r.now(table([pot(String(i))]));
+      await r.wait(11 * MINUTE_MS);
+    }
+    await r.wait(HOUR_MS);
+    expect(r.h.sent()).toHaveLength(3);
+    await r.now(table([pot("5")]));
+    expect(r.h.sent()).toHaveLength(4);
   });
 
-  it("is sent at most 4 times in 24 hours", async () => {
+  it("is sent at most 10 times in 24 hours", async () => {
     const r = await room();
-    for (let i = 1; i <= 6; i++) {
+    for (let i = 1; i <= 14; i++) {
       await r.now(table([pot(String(i))]));
       await r.wait(HOUR_MS);
     }
-    expect(r.h.sent()).toHaveLength(4);
-    await r.wait(19 * HOUR_MS);
-    await r.now(table([pot("7")]));
-    expect(r.h.sent()).toHaveLength(5);
+    expect(r.h.sent()).toHaveLength(10);
+    await r.wait(11 * HOUR_MS);
+    await r.now(table([pot("15")]));
+    expect(r.h.sent()).toHaveLength(11);
   });
 
   it("is dropped when the send fails, and the failure uses up no cap", async () => {
@@ -198,6 +199,87 @@ describe("a large pot", () => {
     r.stop.abort();
     await r.now(table([pot("1")]));
     expect(r.h.calls).toEqual([]);
+  });
+});
+
+describe("the pace of large pots", () => {
+  /** A room that notes when each post went out, in whole minutes after its first read. */
+  async function timed(first: object[] = [table()]) {
+    const at: number[] = [];
+    let start = 0;
+    let now = (): number => 0;
+    const r = await room(first, { during: (method) => void (method === "sendMessage" && at.push(Math.floor((now() - start) / MINUTE_MS))) });
+    now = r.h.clock.now;
+    start = now();
+    const to = (minute: number) => r.wait(start + minute * MINUTE_MS - now());
+    /** The hand settles at this minute. */
+    const settles = async (minute: number, ...hands: Pot[]) => {
+      await to(minute);
+      await r.now(table(hands));
+    };
+    return { ...r, at, to, settles, sizes: () => r.h.sent().map((s) => /\((\d+) big/.exec(String(s.text))?.[1]) };
+  }
+
+  it("posts both of the two pots of the live evening: 130 big blinds at 02:22 and 186 at 03:06", async () => {
+    const r = await timed();
+    await r.settles(22, pot("1", 13_000n));
+    await r.settles(66, pot("1", 13_000n), pot("2", 18_600n));
+    expect(r.sizes()).toEqual(["130", "186"]);
+    expect(r.at).toEqual([22, 66]);
+  });
+
+  it("gives 3 posts for ten equal pots in an hour", async () => {
+    const r = await timed();
+    for (let i = 0; i < 10; i++) await r.settles(i * 6, pot(String(i)));
+    await r.to(59);
+    expect(r.at).toEqual([0, 10, 20]);
+  });
+
+  it("posts every one of ten pots that each beat all before", async () => {
+    const r = await timed();
+    for (let i = 0; i < 10; i++) await r.settles(i * 6, pot(String(i), BigInt(11_000 + i * 1_000)));
+    expect(r.at).toHaveLength(10);
+  });
+
+  it("lets a record pot out when the caps are used up, 3 minutes after the last pot post", async () => {
+    const r = await timed();
+    for (let i = 0; i < 3; i++) await r.settles(i * 11, pot(String(i)));
+    await r.settles(23, pot("9", 30_000n));
+    await r.to(24);
+    expect(r.at).toHaveLength(3);
+    await r.to(26);
+    expect(r.sizes().at(-1)).toBe("300");
+    expect(r.at).toEqual([0, 11, 22, 25]);
+  });
+
+  it("keeps only the largest of the pots that wait", async () => {
+    const r = await timed();
+    await r.settles(0, pot("1", 40_000n));
+    await r.settles(2, pot("2", 20_000n));
+    await r.settles(4, pot("3", 30_000n));
+    await r.settles(6, pot("4", 15_000n));
+    await r.to(60);
+    expect(r.sizes()).toEqual(["400", "300"]);
+    expect(r.at).toEqual([0, 10]);
+  });
+
+  it("drops a pot that has waited more than 10 minutes", async () => {
+    const r = await timed();
+    await r.settles(0, pot("1"));
+    await r.settles(2, pot("2"));
+    r.down(true);
+    await r.to(13);
+    r.down(false);
+    await r.to(30);
+    expect(r.h.sent()).toHaveLength(1);
+  });
+
+  it("after a restart posts nothing that was there, and counts anew", async () => {
+    const r = await timed([table([pot("1", 18_600n)])]);
+    await r.to(5);
+    expect(r.at).toEqual([]);
+    await r.settles(6, pot("1", 18_600n), pot("2", 11_000n));
+    expect(r.sizes()).toEqual(["110"]);
   });
 });
 

@@ -7,6 +7,7 @@ import { cleanName } from "./alerts";
 import type { ApiTable, SiteApi } from "./api";
 import type { Clock } from "./clock";
 import { describeError, refused } from "./errors";
+import type { PostRecord } from "./limits";
 import * as text from "./render";
 import { SITE_PATHS } from "./sitePaths";
 
@@ -31,6 +32,7 @@ export interface EventPostDeps {
   webOrigin: string;
   clock: Clock;
   log: Logger;
+  record?: PostRecord;
 }
 
 interface Kept {
@@ -69,7 +71,7 @@ function calledOffAt(view: EventView, now: number): number | null {
 }
 
 /** What takes each read of the tables, posts what is due and answers which tables hold their seat alerts back. */
-export function createEventPosts({ api, site, groupId, webOrigin, clock, log }: EventPostDeps): (tables: ApiTable[]) => Promise<ReadonlySet<number>> {
+export function createEventPosts({ api, site, groupId, webOrigin, clock, log, record }: EventPostDeps): (tables: ApiTable[]) => Promise<ReadonlySet<number>> {
   const kept = new Map<number, Kept>();
   let failing = false;
 
@@ -109,6 +111,7 @@ export function createEventPosts({ api, site, groupId, webOrigin, clock, log }: 
     }
     entry.done.add(key);
     entry.told = true;
+    record?.game();
   };
 
   const due = async (entry: Kept, table: ApiTable | undefined): Promise<void> => {

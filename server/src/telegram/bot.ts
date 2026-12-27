@@ -5,7 +5,7 @@ import type { Logger } from "../bot/log";
 import { createAdminLog } from "./adminlog";
 import { createDirectory } from "./admins";
 import { startTableAlerts } from "./alerts";
-import { createSiteApi } from "./api";
+import { createSiteApi, type ApiTable } from "./api";
 import { createCas } from "./cas";
 import { createCasGuard, registerFirstMessageCheck } from "./casguard";
 import { createChallenge } from "./challenge";
@@ -17,7 +17,8 @@ import { createEventPosts } from "./events";
 import { registerHelp } from "./help";
 import { registerHygiene } from "./hygiene";
 import { registerJoin, type Withdraw } from "./join";
-import { createAnswerLimit } from "./limits";
+import { createAnswerLimit, createPostRecord } from "./limits";
+import { createLiveUpdates } from "./live";
 import { createLookalikes } from "./lookalike";
 import { registerModeration } from "./moderation";
 import { createNotify } from "./notices";
@@ -82,11 +83,20 @@ export function createTelegramBot({ env, log, fetch: fetcher = fetch, clock = sy
   const site = createSiteApi(env.apiOrigin, fetcher, clock);
   registerHelp(safe, { env, api: site, limit, notify, detach, log });
   if (signal && groupId !== null) {
-    const post = { api: bot.api, site, groupId, webOrigin: env.webOrigin, clock, log };
+    // One record of the last post about games, so that live updates keep their distance from all of them.
+    const record = createPostRecord(clock);
+    const post = { api: bot.api, site, groupId, webOrigin: env.webOrigin, clock, log, record };
     const stops: (() => void)[] = [];
-    // One read of the tables serves the seat alerts, the pot alerts and the posts of the scheduled events.
-    if (env.tableAlerts || env.potAlerts || env.events) {
-      stops.push(startTableAlerts({ ...post, seats: env.tableAlerts, also: env.potAlerts ? createPotAlerts(post) : undefined, held: env.events ? createEventPosts(post) : undefined }));
+    // One read of the tables serves the seat alerts, the pot alerts, the live updates and the posts of the scheduled events.
+    if (env.tableAlerts || env.potAlerts || env.events || env.liveUpdates) {
+      const pots = env.potAlerts ? createPotAlerts(post) : undefined;
+      const live = env.liveUpdates ? createLiveUpdates(post) : undefined;
+      // The live update comes last, so that it sees what else was just posted.
+      const also = async (tables: ApiTable[]): Promise<void> => {
+        await pots?.(tables);
+        await live?.(tables);
+      };
+      stops.push(startTableAlerts({ ...post, seats: env.tableAlerts, also, held: env.events ? createEventPosts(post) : undefined }));
     }
     if (env.weeklyLeaderboard) stops.push(startWeeklyLeaderboard(post));
     if (env.dailyRecap) stops.push(startDailyRecap(post));

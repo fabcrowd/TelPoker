@@ -16,8 +16,8 @@ const MAX_PEOPLE = 5_000;
 export const ALERTS_PER_HOUR = 3;
 export const ALERTS_PER_DAY = 12;
 /** Large pots have a count of their own, apart from the one above. */
-export const POT_ALERTS_PER_HOUR = 1;
-export const POT_ALERTS_PER_DAY = 4;
+export const POT_ALERTS_PER_HOUR = 3;
+export const POT_ALERTS_PER_DAY = 10;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -37,6 +37,30 @@ export function createAlertCap(clock: Clock, perHour: number = ALERTS_PER_HOUR, 
       return sent.length < perDay && sent.filter((at) => now - at < HOUR_MS).length < perHour;
     },
     count: () => void sent.push(clock.now()),
+  };
+}
+
+/** Live updates of a running game (live.ts). */
+export const LIVE_UPDATES_PER_DAY = 8;
+
+/** When the bot last posted about games, shared by all that post, so that live updates keep their distance. */
+export interface PostRecord {
+  /** A seat alert, a big pot, an event, the day's numbers or the week's leaderboard went out, or may have. */
+  game(): void;
+  /** A live update went out, or may have. */
+  live(): void;
+  gameWithin(ms: number): boolean;
+  liveWithin(ms: number): boolean;
+}
+
+export function createPostRecord(clock: Clock): PostRecord {
+  let game = -Infinity;
+  let live = -Infinity;
+  return {
+    game: () => void (game = clock.now()),
+    live: () => void (live = clock.now()),
+    gameWithin: (ms) => clock.now() - game < ms,
+    liveWithin: (ms) => clock.now() - live < ms,
   };
 }
 
