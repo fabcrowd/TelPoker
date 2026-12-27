@@ -4,7 +4,7 @@ import { ADIRI_FAUCET_URL } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PROJECT_URL } from "../../lib/site";
-import { onboardingNetwork } from "../onboarding/OnboardingScope";
+import { onboardingNetwork, useSharedOnboarding } from "../onboarding/OnboardingScope";
 import { Fold } from "../Fold";
 import { HandRanks } from "../table/HandRanks";
 import styles from "./Faq.module.css";
@@ -18,6 +18,27 @@ interface Question {
 
 const Key = ({ children }: { children: string }) => <kbd className={styles.key}>{children}</kbd>;
 
+/** The way to chips as this server offers it: one signed message where it can pay the lobby balance, else the wallet and the Cashier. */
+function GetChips() {
+  const direct = useSharedOnboarding()?.onboarding.faucet?.direct !== undefined;
+  return (
+    <ol>
+      <li>
+        Start with <a href="#setup">Your setup</a> above.
+      </li>
+      {direct ? (
+        <li>Press Get free chips when it appears and sign one message in your wallet: no fee. This site puts the chips in your lobby balance, so you need no TEL of your own and no faucet. Each account can claim once, and each network a few times a day.</li>
+      ) : (
+        <>
+          <li>Press the claim button when it appears. This site sends the chips to your wallet, so you need no TEL of your own and no faucet. Each account can claim once, and each network a few times a day.</li>
+          <li>Open a table, then the Cashier, and press Add chips.</li>
+        </>
+      )}
+      <li>{direct ? "Open a table, press" : "Press"} Sit here at a free seat and choose your buy-in.</li>
+    </ol>
+  );
+}
+
 // Each answer states what PLAN 3.12, the lobby and the table page do, with their own button names; change them together.
 // It names no amounts, because the claim, the buy-ins and the fees are settings of the server and its tables.
 // What /about or /terms already says is not repeated here: the answer links there.
@@ -28,18 +49,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
       {
         id: "q-get-chips",
         q: "How do I get chips to play?",
-        a: (
-          <>
-            <ol>
-              <li>
-                Start with <a href="#setup">Your setup</a> above.
-              </li>
-              <li>Press the claim button when it appears. This site sends the chips to your wallet, so you need no TEL of your own and no faucet. Each account can claim once, and each network a few times a day.</li>
-              <li>Open a table, then the Cashier, and press Add chips.</li>
-              <li>Press Sit here at a free seat and choose your buy-in.</li>
-            </ol>
-          </>
-        ),
+        a: <GetChips />,
       },
       {
         id: "q-faucet",

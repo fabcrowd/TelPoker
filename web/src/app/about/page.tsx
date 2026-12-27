@@ -4,6 +4,7 @@ import { InfoPage, type InfoSection } from "../../components/prose/InfoPage";
 import { TRUST_FACTS } from "../../components/table/Banners";
 import { PAGE_DESCRIPTIONS, PROJECT_URL } from "../../lib/site";
 import styles from "./About.module.css";
+import { DirectNote } from "./DirectNote";
 
 export const metadata: Metadata = { title: "About", description: PAGE_DESCRIPTIONS.about };
 
@@ -75,6 +76,7 @@ const SECTIONS: readonly InfoSection[] = [
         <p>
           Read <Link href="/help#q-get-chips">how to get chips</Link>.
         </p>
+        <DirectNote />
       </>
     ),
   },

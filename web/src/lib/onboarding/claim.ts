@@ -1,5 +1,5 @@
 // The test-TEL claim: the two calls, and what a refusal means in plain words.
-import { parseWeiString, type FaucetClaimView, type FaucetView } from "@telcoinpoker/shared";
+import { parseWeiString, type FaucetClaimView, type FaucetDirectView, type FaucetView } from "@telcoinpoker/shared";
 import { ApiError, apiRequest } from "../api";
 import { showsChips, unitName } from "../unit";
 
@@ -24,9 +24,9 @@ function readView(data: unknown): FaucetView {
 }
 
 /** A server without the route, or one that cannot answer, offers no claim: the public faucet link is still there. */
-export async function loadFaucet(): Promise<FaucetView> {
+export async function loadFaucet(): Promise<FaucetDirectView> {
   try {
-    return readView((await apiRequest<FaucetView>("/api/faucet")).data);
+    return readView((await apiRequest<FaucetDirectView>("/api/faucet")).data);
   } catch {
     return FAUCET_OFF_VIEW;
   }
