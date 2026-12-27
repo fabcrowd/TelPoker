@@ -15,6 +15,7 @@ import { EventSchedule } from "./schedule";
 import { STOP_TABLES_LIMIT_MS } from "./shutdown";
 import { checkTableTimeouts } from "./timeGate";
 import { createHandIdGenerator, TableLoop, type LoopLogger } from "./tableLoop";
+import type { TournamentStore } from "./tournament";
 import { TxTimings } from "./txTimings";
 import { chainFor, createViemTransport } from "./viemTransport";
 import type { IdentityResolver } from "./types";
@@ -43,7 +44,8 @@ export function haltAll(loops: Iterable<Pick<TableLoop, "relayerHalted">>, reaso
 export function identityFrom(players: PlayersRepo): IdentityResolver {
   return async (owner) => {
     const row = await players.findByAddress(owner);
-    return row === null ? null : { username: row.username, country: row.country, portrait: row.portrait };
+    if (row === null) return null;
+    return { username: row.username, country: row.country, portrait: row.portrait, ...(row.excludedReason === "staff" ? { staff: true as const } : {}) };
   };
 }
 
@@ -105,9 +107,21 @@ export async function startTableService(config: ServerConfig, db: Db, log: LoopL
   });
   // Before any request can arrive, so a restart does not let a newcomer into a closed table.
   await schedule.refresh();
+  // What a tournament changes is read into the schedule at once, not at its next read.
+  const readAgain = async <T>(written: Promise<T>): Promise<T> => {
+    const value = await written;
+    await schedule.refresh();
+    return value;
+  };
+  const tournaments: TournamentStore = {
+    ...events,
+    startTournament: (id, entrants, atMs) => readAgain(events.startTournament(id, entrants, atMs)),
+    markFinished: (id, atMs) => readAgain(events.markFinished(id, atMs)),
+    callOff: (id, reason, nowMs) => readAgain(events.callOff(id, reason, nowMs)),
+  };
   for (const table of env.tableIds) {
     const event = () => schedule.forTable(table);
-    loops.set(table, new TableLoop({ table, chain: adapter, sink, identity, handIds, options: env.loop, timings, logger: log, recorder, houseBots: env.houseBots.get(table), event }));
+    loops.set(table, new TableLoop({ table, chain: adapter, sink, identity, handIds, options: env.loop, timings, logger: log, recorder, houseBots: env.houseBots.get(table), event, tournaments }));
   }
   // Refuse to start on a table whose contract timeouts leave no safe room, before any loop touches the chain.
   for (const table of env.tableIds) checkTableTimeouts(table, (await adapter.loadTable(table)).config, env.loop);

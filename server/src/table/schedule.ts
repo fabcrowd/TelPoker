@@ -65,8 +65,8 @@ export class EventSchedule {
 const utc = (ms: number): string => `${new Date(ms).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 
 /**
- * Why the event lets nobody new into its table now; null when it does. A tournament's table takes nobody until the
- * tournament is over, also in its seating time: the server does not play tournaments yet.
+ * Why the event lets nobody new into its table now; null when it does. The table loop asks this for cash tables only:
+ * the tables made for tournaments have their own rule (tournament.ts).
  */
 export function entryRefusal(event: EventView | null, nowMs: number): string | null {
   if (event === null) return null;

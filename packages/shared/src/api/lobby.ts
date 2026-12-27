@@ -13,6 +13,8 @@ export interface LobbySeatView {
   bot: boolean;
   /** As on `PublicSeatView`. */
   portrait?: string | null;
+  /** The operator's own account. Present only then; the Telegram bot does not announce it. */
+  staff?: true;
 }
 
 export interface LobbyTableStats {

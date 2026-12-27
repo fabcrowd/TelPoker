@@ -244,6 +244,8 @@ export interface Identity {
   country: string;
   /** The chosen portrait code; absent or null means the automatic one. */
   portrait?: string | null;
+  /** The operator's own account (`players.excluded_reason`). Never part of the table's public state. */
+  staff?: true;
 }
 
 export type IdentityResolver = (owner: Address) => Promise<Identity | null>;

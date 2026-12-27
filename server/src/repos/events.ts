@@ -60,6 +60,30 @@ export interface ResultInput {
   atMs: number;
 }
 
+/** A player who was seated when the tournament started. */
+export interface Entrant {
+  address: string;
+  /** At the start of the hand `handId`, or the start stack before any. */
+  stack: bigint;
+  /** What that hand's settlement leaves; null before the first. */
+  stackAfter: bigint | null;
+  handId: string | null;
+  removed: boolean;
+  /** True once a result row names their place. */
+  placed: boolean;
+}
+
+export interface TournamentRecord {
+  event: EventView;
+  entrants: Entrant[];
+}
+
+export interface HandStacks {
+  address: string;
+  stack: bigint;
+  stackAfter: bigint;
+}
+
 const UNIQUE_VIOLATION = "23505";
 const CALLED_OFF_TOO_FEW = "Not enough players.";
 const COLUMNS = "id, table_id, kind, name, starts_at, closes_at, level_minutes, min_players, created_at, called_off_at, call_off_reason, started_at, finished_at";
@@ -194,7 +218,8 @@ export function eventsRepo(db: Db) {
       );
       return rows.map((row) =>
         toView(
-          row,
+          // An opening's finished_at only frees its table for the next one: to a reader it is open for its 24 hours.
+          row.kind === "open" ? { ...row, finished_at: null } : row,
           results
             .filter((r) => r.event_id === row.id)
             .map((r) => ({ place: r.place, username: r.username ?? "", reason: r.reason, chips: r.chips, atMs: ms(r.at) })),
@@ -251,6 +276,63 @@ export function eventsRepo(db: Db) {
         reason,
       ]);
       return done ? one(db, id) : refuseLate(id);
+    },
+
+    /** The table's tournament that is neither finished nor called off, with its entrants; null when there is none. */
+    async tournament(table: number): Promise<TournamentRecord | null> {
+      const rows = await db.query<RawEvent>(
+        `select ${COLUMNS} from table_events where table_id = $1 and kind = 'tournament' and finished_at is null and called_off_at is null`,
+        [table],
+      );
+      const row = rows[0];
+      if (!row) return null;
+      const entrants = await db.query<{ address: string; stack: string; stack_after: string | null; hand_id: string | null; removed: boolean; placed: boolean }>(
+        `select e.address, e.stack::text as stack, e.stack_after::text as stack_after, e.hand_id, e.removed, r.address is not null as placed
+         from tournament_entrants e left join tournament_results r on r.event_id = e.event_id and r.address = e.address
+         where e.event_id = $1 order by e.address`,
+        [row.id],
+      );
+      return {
+        event: toView(row, []),
+        entrants: entrants.map((e) => ({
+          address: e.address,
+          stack: BigInt(e.stack),
+          stackAfter: e.stack_after === null ? null : BigInt(e.stack_after),
+          handId: e.hand_id,
+          removed: e.removed,
+          placed: e.placed,
+        })),
+      };
+    },
+
+    /** Marks the start and writes the entrants in one transaction. False when it had already started or is over. */
+    async startTournament(id: number, entrants: readonly { address: string; stack: bigint }[], atMs: number): Promise<boolean> {
+      return db.transaction(async (tx) => {
+        if (!(await change(tx, id, "started_at = $2", "started_at is null", [new Date(atMs)]))) return false;
+        for (const e of entrants) {
+          await tx.query("insert into tournament_entrants (event_id, address, stack) values ($1, $2, $3)", [id, e.address.toLowerCase(), e.stack.toString()]);
+        }
+        return true;
+      });
+    },
+
+    /** What one hand does to the entrants' stacks. Writing a hand again changes nothing. */
+    async noteHand(id: number, handId: string, rows: readonly HandStacks[]): Promise<void> {
+      await db.transaction(async (tx) => {
+        for (const r of rows) {
+          await tx.query("update tournament_entrants set hand_id = $3, stack = $4, stack_after = $5 where event_id = $1 and address = $2", [
+            id,
+            r.address.toLowerCase(),
+            handId,
+            r.stack.toString(),
+            r.stackAfter.toString(),
+          ]);
+        }
+      });
+    },
+
+    async noteRemoved(id: number, address: string, removed: boolean): Promise<void> {
+      await db.query("update tournament_entrants set removed = $3 where event_id = $1 and address = $2", [id, address.toLowerCase(), removed]);
     },
 
     /** False when it had already started or is over. */

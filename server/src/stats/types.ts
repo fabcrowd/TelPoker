@@ -80,6 +80,8 @@ export interface StatSums {
   wonWhenSawFlop: number;
   netWei: bigint;
   netCentiBb: bigint;
+  /** The hands `netCentiBb` sums over, when tournament hands make it fewer than `hands`. */
+  bbHands?: number;
 }
 
 export type { PlayerStats } from "@telcoinpoker/shared";

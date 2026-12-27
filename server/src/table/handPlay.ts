@@ -65,6 +65,8 @@ export interface HandContext {
   warn?(obj: object, msg: string): void;
   /** Runs the openHand call once every relayed request still queued has been included, and before any later one is sent. */
   guardOpen?<T>(open: () => Promise<T>): Promise<T | null>;
+  /** A tournament table's: what the settle about to be sent leaves each dealt-in player. No card or seed with it. */
+  beforeSettle?(handId: bigint, rows: { owner: Address; stack: bigint; stackAfter: bigint }[]): Promise<void>;
 }
 
 export interface MissingSeat {
@@ -682,12 +684,17 @@ export class HandPlay {
       );
       return Promise.race([read, limit.promise.then(() => false)]).finally(limit.cancel);
     });
-    const done = await this.ctx.chain.settle(this.handId, this.#dealer.revealSeed());
-    const settledAtMs = this.ctx.now();
-    if (done.kind === "voided") throw new DivergenceError(`the chain voided the hand at settle (reason ${done.reason})`);
+    const serverSeed = this.#dealer.revealSeed();
     const { holes, board } = this.#dealer.revealedHand();
     const scores = holes.map((hole, pos) => (engine.folded[pos] === true ? 0 : rank7([...hole, ...board])));
     const settled = settleEngine(engine, scores);
+    await this.ctx.beforeSettle?.(
+      this.handId,
+      snap.seats.map((_, pos) => ({ owner: snap.owners[pos] as Address, stack: snap.stacks[pos] as bigint, stackAfter: settled.state.stacks[pos] as bigint })),
+    );
+    const done = await this.ctx.chain.settle(this.handId, serverSeed);
+    const settledAtMs = this.ctx.now();
+    if (done.kind === "voided") throw new DivergenceError(`the chain voided the hand at settle (reason ${done.reason})`);
     const same = settled.payouts.length === done.payouts.length && settled.payouts.every((p, i) => p === done.payouts[i]);
     if (!same || settled.rake !== done.rake || settled.uncalled !== done.uncalled) {
       throw new DivergenceError("the engine's payouts differ from the chain's");

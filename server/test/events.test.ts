@@ -1,5 +1,5 @@
 // PLAN §3.18: the stored events and `GET /api/events`.
-import type { ApiResponse, EventView } from "@telcoinpoker/shared";
+import { eventMoment, type ApiResponse, type EventView } from "@telcoinpoker/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Db } from "../src/db/types";
 import { buildApp } from "../src/http/app";
@@ -79,7 +79,10 @@ describe("the events repo", () => {
     await repo.plan(open, NOW);
     // The opening has passed: the table is free for the next one, and the old one counts as finished at its time.
     await repo.plan({ ...open, startsAtMs: STARTS + DAY }, STARTS);
-    expect((await repo.list(STARTS)).filter((e) => e.table === 1 && e.calledOffAtMs === null).map((e) => e.finishedAtMs)).toEqual([STARTS, null]);
+    expect(await db.query("select finished_at is not null as done from table_events where table_id = 1 and called_off_at is null order by starts_at")).toEqual([
+      { done: true },
+      { done: false },
+    ]);
   });
 
   it("frees a tournament table whose tournament never started", async () => {
@@ -122,6 +125,26 @@ describe("the events repo", () => {
           { place: 2, username: "", reason: "out_of_chips", chips: "0", atMs: STARTS + MIN },
         ],
       },
+    ]);
+  });
+
+  // A reader that restarts just after the time still has to see it: the bot's "is open" post, the server's tournament.
+  it("keeps an opening as open, and a tournament in its grace, when read after the start", async () => {
+    const repo = eventsRepo(db);
+    await repo.plan(open, NOW);
+    await repo.plan(tournament, NOW);
+    const states = async (now: number) => (await repo.list(now)).map((e) => [e.table, eventMoment(e, now).state]);
+    for (const late of [1_000, 5 * MIN]) {
+      expect(await states(STARTS + late)).toEqual([
+        [1, "open"],
+        [9, "seating"],
+      ]);
+    }
+    // Also once the next opening was planned, which writes the old one down as finished.
+    await repo.plan({ ...open, startsAtMs: STARTS + DAY }, STARTS + MIN);
+    expect((await states(STARTS + 5 * MIN)).filter(([table]) => table === 1)).toEqual([
+      [1, "open"],
+      [1, "planned"],
     ]);
   });
 

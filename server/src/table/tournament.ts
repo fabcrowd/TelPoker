@@ -1,0 +1,240 @@
+// The tournament of one table made for it (PLAN §3.18): who may enter, when the first hand is dealt, the clock of the
+// blinds, the places and the end. Between hands only, driven by the table loop. It moves no chip: every exit is the
+// loop's removeSeat to the owner's own lobby balance, or the player's own leave. What it holds is read from the events
+// tables and the chain's seats, so a restart loses nothing.
+import { eventMoment, tournamentStartStack } from "@telcoinpoker/shared";
+import type { Address } from "viem";
+import type { Entrant, EventsRepo, ResultInput, TournamentRecord } from "../repos/events";
+import { safeReason, type ChainSeat, type OnChainTableConfig } from "./types";
+
+export type TournamentStore = Pick<EventsRepo, "tournament" | "startTournament" | "noteHand" | "noteRemoved" | "writeResults" | "markFinished" | "callOff">;
+
+export interface TournamentHost {
+  now(): number;
+  seats(): ChainSeat[];
+  config(): OnChainTableConfig;
+  isOnline(owner: Address): boolean;
+  /** Whether the chain voided that hand. */
+  voided(handId: bigint): Promise<boolean>;
+  /** Removes these seats to their owners' lobby balances, telling each the reason. */
+  close(due: (seat: ChainSeat) => boolean, reason: string): Promise<void>;
+  /** Runs `fn` with no buy-in beside it, after every relayed request was included and the seats were read. */
+  serial(fn: () => Promise<void>): Promise<void>;
+  warn(obj: object, msg: string): void;
+}
+
+/** 50/100 doubled six times is 3,200/6,400, the most the table's range of buy-ins allows. */
+const MAX_LEVEL = 6;
+/** The contract's MIN_BIG_BLINDS. */
+const MIN_BIG_BLINDS = 20n;
+
+export const TOURNAMENT_ONLY = "This table is for tournaments. None is taking players now.";
+export const STARTED_MESSAGE = "The tournament at this table has started. Nobody can enter.";
+export const WON_MESSAGE = "You won the tournament. Your chips are in your lobby balance.";
+export const TOO_FEW_MESSAGE = "The tournament was called off: not enough players. Your chips are in your lobby balance.";
+const CALLED_OFF_MESSAGE = "No tournament is being played at this table. Your chips are in your lobby balance.";
+const MOVED_MESSAGE = "The tournament was moved. Your chips are in your lobby balance.";
+const TOO_FEW_REASON = "Not enough players.";
+
+const lower = (a: string): string => a.toLowerCase();
+
+interface Out {
+  entrant: Entrant;
+  chips: bigint;
+  result: ResultInput["reason"];
+}
+
+/** Places for players who went out together: more chips first, then the larger stack at the hand's start; equals share the better place. */
+function places(out: readonly Out[], stillIn: number, atMs: number): ResultInput[] {
+  const rank = (a: Out, b: Out): number => Number(b.chips - a.chips) || Number(b.entrant.stack - a.entrant.stack);
+  const sorted = [...out].sort(rank);
+  return sorted.map((o) => ({
+    address: o.entrant.address,
+    place: stillIn + 1 + sorted.findIndex((other) => rank(other, o) === 0),
+    reason: o.result,
+    chipsWei: o.chips,
+    atMs,
+  }));
+}
+
+export class Tournament {
+  /** Undefined until the first read; null when the table has no tournament to play. */
+  #record: TournamentRecord | null | undefined;
+  /** False after a failed read or write: no entry and no new hand until a later one works. */
+  #ok = false;
+
+  constructor(
+    private readonly table: number,
+    private readonly store: TournamentStore,
+    private readonly host: TournamentHost,
+  ) {}
+
+  async read(): Promise<void> {
+    await this.#stored("reading the tournament failed", async () => {
+      this.#record = await this.store.tournament(this.table);
+    });
+  }
+
+  /** Why nobody may take a seat now; null in the seating time of a tournament that has not started. */
+  refusal(): string | null {
+    if (!this.#ok || !this.#record) return TOURNAMENT_ONLY;
+    const { event } = this.#record;
+    if (event.startedAtMs !== null) return STARTED_MESSAGE;
+    const { state } = eventMoment(event, this.host.now());
+    if (state === "seating") return null;
+    if (state === "called_off") return TOURNAMENT_ONLY;
+    const at = new Date(event.startsAtMs).toISOString().slice(0, 16).replace("T", " ");
+    return `This table is for the tournament set for ${at} UTC. Seats open ten minutes before it.`;
+  }
+
+  buyInRefusal(amount: bigint): string | null {
+    const why = this.refusal();
+    if (why !== null) return why;
+    const stack = tournamentStartStack(this.host.config().minBuyIn);
+    return amount === stack ? null : "Everybody starts a tournament with the table's smallest buy-in. Buy in with exactly that.";
+  }
+
+  /** Whether the next hand may be dealt: started, two players still in, and what is stored could be read. */
+  mayDeal(): boolean {
+    const record = this.#record;
+    return this.#ok && !!record && record.event.startedAtMs !== null && record.entrants.filter((e) => !e.placed).length >= 2;
+  }
+
+  /** The blind level the chain should have now; null while that is not known. */
+  level(blindLevel: number): number | null {
+    if (!this.#ok || this.#record === undefined) return null;
+    const event = this.#record?.event;
+    if (!event || event.startedAtMs === null || event.levelMinutes === null) return 0;
+    const { bigBlind, maxBuyIn } = this.host.config();
+    const base = bigBlind >> BigInt(blindLevel);
+    let level = Math.min(MAX_LEVEL, Math.max(0, Math.floor((this.host.now() - event.startedAtMs) / (event.levelMinutes * 60_000))));
+    while (level > 0 && (base << BigInt(level)) * MIN_BIG_BLINDS > maxBuyIn) level -= 1;
+    return level;
+  }
+
+  /** Between hands: calls off what cannot start, writes the places of those who are gone, and ends what has a winner. */
+  async step(): Promise<void> {
+    await this.read();
+    const record = this.#record;
+    if (!this.#ok || record === undefined) return;
+    if (record === null) return this.host.close(() => true, CALLED_OFF_MESSAGE);
+    const { event } = record;
+    if (event.startedAtMs === null) {
+      const { state } = eventMoment(event, this.host.now());
+      if (state === "seating") return;
+      if (state !== "called_off") return this.host.close(() => true, MOVED_MESSAGE);
+      // Written first, so that a restart between here and the removals finds no tournament and still closes the seats.
+      const written = await this.#stored("calling the tournament off failed", async () => {
+        await this.store.callOff(event.id, TOO_FEW_REASON, this.host.now());
+        this.#record = null;
+      });
+      if (written) await this.host.close(() => true, TOO_FEW_MESSAGE);
+      return;
+    }
+    if (!(await this.#place(record))) return;
+    if (record.entrants.filter((e) => !e.placed).length <= 1) await this.#finish(record);
+  }
+
+  /** Starts the tournament when its time has come and enough players sit and are online. */
+  async start(): Promise<void> {
+    const due = (): TournamentRecord | null => {
+      const record = this.#record;
+      if (!this.#ok || !record || record.event.startedAtMs !== null) return null;
+      const now = this.host.now();
+      return now >= record.event.startsAtMs && eventMoment(record.event, now).state === "seating" ? record : null;
+    };
+    if (due() === null) return;
+    await this.host.serial(async () => {
+      const record = due();
+      const seats = this.host.seats();
+      if (record === null || seats.length < (record.event.minPlayers ?? 0)) return;
+      if (seats.some((s) => s.leaving || !this.host.isOnline(s.owner))) return;
+      const at = this.host.now();
+      await this.#stored("starting the tournament failed", async () => {
+        await this.store.startTournament(record.event.id, seats.map((s) => ({ address: lower(s.owner), stack: s.stack })), at);
+        this.#record = await this.store.tournament(this.table);
+      });
+    });
+  }
+
+  /** What the hand about to settle leaves each player. Stored first, so that a restart can tell the bust from the leaver. */
+  async noteHand(handId: bigint, rows: readonly { owner: Address; stack: bigint; stackAfter: bigint }[]): Promise<void> {
+    const record = this.#record;
+    if (!record || record.event.startedAtMs === null) return;
+    const stacks = rows.map((r) => ({ address: lower(r.owner), stack: r.stack, stackAfter: r.stackAfter }));
+    // A second try: the settle must not wait long, and a player may void a stalled hand.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const written = await this.#stored("writing the stacks of a tournament hand failed", () => this.store.noteHand(record.event.id, handId.toString(), stacks));
+      if (written) break;
+    }
+    for (const row of stacks) {
+      const entrant = record.entrants.find((e) => e.address === row.address);
+      if (entrant) Object.assign(entrant, { handId: handId.toString(), stack: row.stack, stackAfter: row.stackAfter });
+    }
+  }
+
+  /** The server is about to remove this player's seat (or, with false, could not): it decides the reason of their place. */
+  async removing(owner: Address, removed = true): Promise<void> {
+    const record = this.#record;
+    const entrant = record?.entrants.find((e) => e.address === lower(owner) && !e.placed);
+    if (!record || !entrant) return;
+    entrant.removed = removed;
+    await this.#stored("noting a removal failed", () => this.store.noteRemoved(record.event.id, entrant.address, removed));
+  }
+
+  /** Writes the place of every entrant who is gone and has none. False when that could not be done. */
+  async #place(record: TournamentRecord): Promise<boolean> {
+    const open = record.entrants.filter((e) => !e.placed);
+    const seats = new Map(this.host.seats().map((s) => [lower(s.owner), s]));
+    const voided = new Map<string, boolean>();
+    const out: Out[] = [];
+    for (const entrant of open) {
+      let settled = false;
+      if (entrant.handId !== null && entrant.stackAfter !== null) {
+        const known = voided.get(entrant.handId) ?? (await this.host.voided(BigInt(entrant.handId)));
+        voided.set(entrant.handId, known);
+        settled = !known;
+      }
+      // A busted seat that a lagging node still shows is gone all the same: nobody can enter again.
+      const busted = settled && entrant.stackAfter === 0n;
+      if (!busted && seats.has(entrant.address)) continue;
+      const chips = busted ? 0n : settled ? (entrant.stackAfter as bigint) : entrant.stack;
+      out.push({ entrant, chips, result: busted ? "out_of_chips" : entrant.removed ? "removed" : "left" });
+    }
+    if (out.length === 0) return true;
+    return this.#stored("writing the places failed", async () => {
+      await this.store.writeResults(record.event.id, places(out, open.length - out.length, this.host.now()));
+      for (const { entrant } of out) entrant.placed = true;
+    });
+  }
+
+  /** The winner's row, then their seat to the lobby balance, then the end: a restart between any two does the rest. */
+  async #finish(record: TournamentRecord): Promise<void> {
+    const winner = record.entrants.find((e) => !e.placed);
+    if (winner) {
+      const chips = this.host.seats().find((s) => lower(s.owner) === winner.address)?.stack ?? winner.stack;
+      const written = await this.#stored("writing the winner failed", async () => {
+        await this.store.writeResults(record.event.id, [{ address: winner.address, place: 1, reason: "won", chipsWei: chips, atMs: this.host.now() }]);
+        winner.placed = true;
+      });
+      if (!written) return;
+    }
+    await this.host.close(() => true, WON_MESSAGE);
+    if (this.host.seats().length > 0) return;
+    await this.#stored("finishing the tournament failed", async () => {
+      await this.store.markFinished(record.event.id, this.host.now());
+      this.#record = null;
+    });
+  }
+
+  async #stored(failure: string, run: () => Promise<unknown>): Promise<boolean> {
+    try {
+      await run();
+      this.#ok = true;
+    } catch (error) {
+      this.#ok = false;
+      this.host.warn({ reason: safeReason(error) }, failure);
+    }
+    return this.#ok;
+  }
+}
