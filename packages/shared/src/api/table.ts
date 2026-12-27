@@ -97,13 +97,15 @@ export const releaseSeatMessageSchema = z.object({ type: z.literal("releaseSeat"
  */
 export const claimSeatMessageSchema = z.object({ type: z.literal("claimSeat"), table: tableId, seat: seatNumber, claimId: claimIdString.optional() });
 export const pingMessageSchema = z.object({ type: z.literal("ping") });
+const blindLevelSeen = z.number().int().min(0).max(255);
 /** What a host does at once, without a vote: the bots and the blinds, and nothing about a person's seat, chips, cards or hand. */
 export const hostActionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("removeBot"), seat: seatNumber }),
   z.object({ kind: z.literal("addBot"), seat: seatNumber.optional() }),
-  z.object({ kind: z.literal("raiseBlinds") }),
-  z.object({ kind: z.literal("lowerBlinds") }),
-  z.object({ kind: z.literal("resetBlinds") }),
+  // `level`: the blind level the host saw. A press against another level is refused, so two presses never make two changes.
+  z.object({ kind: z.literal("raiseBlinds"), level: blindLevelSeen }),
+  z.object({ kind: z.literal("lowerBlinds"), level: blindLevelSeen }),
+  z.object({ kind: z.literal("resetBlinds"), level: blindLevelSeen }),
 ]);
 /** From a host only: an account that holds an admin pass. The server checks the pass itself; the connection has proved the session key. */
 export const hostActMessageSchema = z.object({ type: z.literal("hostAct"), table: tableId, act: hostActionSchema });

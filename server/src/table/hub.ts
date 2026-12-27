@@ -99,9 +99,10 @@ export class TableHub implements TableSink {
     return this.isOnline(owner) ? null : (this.#closedAt.get(owner.toLowerCase()) ?? null);
   }
 
-  keepKey(owner: Address, key: Address): void {
+  /** `key` null: the owner has no active key any more, so no connection speaks for them. */
+  keepKey(owner: Address, key: Address | null): void {
     for (const c of this.#conns) {
-      if (c.owner === null || c.key === null || !same(c.owner, owner) || same(c.key, key)) continue;
+      if (c.owner === null || c.key === null || !same(c.owner, owner) || (key !== null && same(c.key, key))) continue;
       c.owner = null;
       c.key = null;
       this.#noteClosed(owner); // the connection no longer speaks for the owner
@@ -254,6 +255,11 @@ export class TableHub implements TableSink {
       state.conn.send({ type: "host", host: false });
       return this.#error(state, "REJECTED", NOT_HOST, msg.table);
     }
+    // The proof may be old: the key can have been replaced, revoked or have expired since. An unreadable key refuses too.
+    const key = await this.deps.chain.activeSessionKey(owner).catch(() => undefined);
+    if (key === undefined) return this.#error(state, "REJECTED", "The table could not check your session key just now. Try again.", msg.table);
+    this.keepKey(owner, key); // signs out, with its reason, every connection on a key that is no longer the active one
+    if (state.owner !== owner) return;
     this.#reply(state, loop.hostAct(owner, msg), msg.table);
   }
 

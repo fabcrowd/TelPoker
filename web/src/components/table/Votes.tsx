@@ -195,6 +195,11 @@ export function VotesPanel({ state, votes, seated, me, host, connected, notice, 
   const leaving = (bot: PublicTableState["seats"][number]): boolean => bot.votedOut === true || bot.leaving || votes.botsOut.includes(bot.username);
   // A vote is started once; a host's presses do not wait for each other.
   const disabled = reason !== null || (press !== null && !press.host);
+  // The host's presses of different buttons do not wait for each other; the same button, and the blinds as one, wait for the answer.
+  const sent = (action: HostAction): boolean => press?.key === keyOf(action);
+  const blindsSent = press?.host === true && /Blinds:/.test(press.key);
+  // A first tap was about the blinds as they stood then.
+  useEffect(() => setSure(null), [votes.level]);
 
   const start = (motion: Motion): void => {
     setFailed(null);
@@ -212,8 +217,8 @@ export function VotesPanel({ state, votes, seated, me, host, connected, notice, 
     <button
       type="button"
       className="tp-btn primary"
-      disabled={disabled}
-      onClick={() => (othersSeated && sure !== kind ? setSure(kind) : act({ kind }))}
+      disabled={disabled || blindsSent}
+      onClick={() => (othersSeated && sure !== kind ? setSure(kind) : act({ kind, level: votes.level ?? 0 }))}
       data-testid={testId}
     >
       {sure === kind ? again : idle}
@@ -280,7 +285,7 @@ export function VotesPanel({ state, votes, seated, me, host, connected, notice, 
             <span className={styles.botName}>{bot.username}</span>
             <BotTag />
             {host ? (
-              <button type="button" className="tp-btn small" disabled={disabled || leaving(bot)} onClick={() => act({ kind: "removeBot", seat: bot.seat })} data-testid={`host-remove-${bot.seat}`}>
+              <button type="button" className="tp-btn small" disabled={disabled || leaving(bot) || sent({ kind: "removeBot", seat: bot.seat })} onClick={() => act({ kind: "removeBot", seat: bot.seat })} data-testid={`host-remove-${bot.seat}`}>
                 {leaving(bot) ? "Leaving" : "Remove"}
               </button>
             ) : seated ? (
@@ -301,7 +306,7 @@ export function VotesPanel({ state, votes, seated, me, host, connected, notice, 
           ) : (
             <>
               {host ? (
-                <button type="button" className="tp-btn primary" disabled={disabled || full} onClick={() => act({ kind: "addBot" })} data-testid="host-add-bot">
+                <button type="button" className="tp-btn primary" disabled={disabled || full || sent({ kind: "addBot" })} onClick={() => act({ kind: "addBot" })} data-testid="host-add-bot">
                   Add a bot
                 </button>
               ) : seated ? (

@@ -4,7 +4,7 @@ import type { HandResultView, HostAction, Motion, MyAccount } from "@telcoinpoke
 import { ADIRI_PRESET_ENV, holdsSeat, parseWeiString } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { eventAnnouncements, announcement } from "../../lib/table/announce";
 import { networkForChain, publicChain } from "../../lib/table/readClient";
 import { missingFor } from "../../lib/table/funds";
@@ -85,6 +85,17 @@ function RecoveringLine({ untilMs }: { untilMs: number }) {
     <span className={styles.pickBar} data-testid="recovering-line">
       The last hand was interrupted. Bets are being returned, and play goes on {when}.
     </span>
+  );
+}
+
+/** The line stands above whatever the player is asked to do, never instead of it. */
+function withRecovery(recovering: { untilMs: number } | undefined, step: ReactNode): ReactNode {
+  if (recovering === undefined) return step;
+  return (
+    <>
+      <RecoveringLine untilMs={recovering.untilMs} />
+      {step}
+    </>
   );
 }
 
@@ -949,7 +960,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={(state.recovering ? <RecoveringLine untilMs={state.recovering.untilMs} /> : null) ?? claimBar ??(promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} watchLog={watchLog} invite={bandInvite} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={withRecovery(state.recovering, claimBar ?? (promptInBand ? stepPrompt : null) ?? profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt)} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} watchLog={watchLog} invite={bandInvite} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} data-testid={accountStep === null ? undefined : "action-band"}>

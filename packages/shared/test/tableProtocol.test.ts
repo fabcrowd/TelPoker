@@ -71,7 +71,9 @@ describe("client message schemas", () => {
 
   it("takes the host's actions, and nothing else under that name", () => {
     const host = (act: object) => clientMessageSchema.safeParse({ type: "hostAct", table: 1, act }).success;
-    for (const act of [{ kind: "removeBot", seat: 2 }, { kind: "addBot" }, { kind: "addBot", seat: 8 }, { kind: "raiseBlinds" }, { kind: "lowerBlinds" }, { kind: "resetBlinds" }]) expect(host(act), act.kind).toBe(true);
+    for (const act of [{ kind: "removeBot", seat: 2 }, { kind: "addBot" }, { kind: "addBot", seat: 8 }, { kind: "raiseBlinds", level: 0 }, { kind: "lowerBlinds", level: 2 }, { kind: "resetBlinds", level: 2 }]) expect(host(act), act.kind).toBe(true);
+    // A change of the blinds names the level the host saw.
+    for (const act of [{ kind: "raiseBlinds" }, { kind: "lowerBlinds", level: -1 }, { kind: "resetBlinds", level: 1.5 }]) expect(host(act), act.kind).toBe(false);
     for (const act of [{ kind: "removeBot" }, { kind: "addBot", seat: 9 }, { kind: "removeSeat", seat: 1 }, { kind: "sweep" }]) expect(host(act), act.kind).toBe(false);
   });
 

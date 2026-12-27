@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import type { PublicTableState, VotesView } from "@telcoinpoker/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIG, tableState } from "../../lib/table/fixtures";
+import { PHONE_QUERY } from "../../lib/table/layout";
 
 const mocks = vi.hoisted(() => ({ session: null as unknown, socket: null as unknown, api: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => undefined }) }));
@@ -33,8 +34,9 @@ const open = (over = {}) => ({
 });
 const send = vi.fn(() => true);
 
-async function show(state: PublicTableState, username = "alice", host = false) {
-  mocks.session = sessionOf(username);
+/** `username` null: a visitor who has not signed in. */
+async function show(state: PublicTableState, username: string | null = "alice", host = false) {
+  mocks.session = username === null ? { ...sessionOf("x"), me: null, account: null, decision: null, sessionKey: null } : sessionOf(username);
   let seq = 0;
   const set = (s: PublicTableState, notice: string | null = null): void =>
     void (mocks.socket = { connected: true, attempts: 0, authed: true, host, proving: false, state: s, hole: null, result: null, notice, noticeCode: notice === null ? null : "REJECTED", noticeSeq: notice === null ? seq : ++seq, send, reconnect: vi.fn() });
@@ -143,6 +145,22 @@ describe("a hand interrupted by a restart", () => {
     update(table());
     expect(screen.queryByTestId("recovering-line")).toBeNull();
   });
+
+  const waiting = (): PublicTableState => ({ ...table(), hand: null, recovering: { untilMs: Date.now() + 120_000 } });
+
+  it("leaves a claimant the way to cancel", async () => {
+    await show({ ...waiting(), claims: [{ seat: 2, username: "carol" }] } as PublicTableState, "carol");
+    expect(screen.getByTestId("recovering-line")).toBeTruthy();
+    expect(screen.getByTestId("seat-claim-cancel")).toBeTruthy();
+  });
+
+  it("leaves a signed-out visitor on a phone the sign-in", async () => {
+    vi.stubGlobal("innerWidth", 390);
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_QUERY, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    await show(waiting(), null);
+    expect(screen.getByTestId("recovering-line")).toBeTruthy();
+    expect(screen.getByTestId("connect-button")).toBeTruthy();
+  });
 });
 
 describe("the host", () => {
@@ -161,15 +179,40 @@ describe("the host", () => {
     expect(send).not.toHaveBeenCalled();
     expect(screen.getByTestId("host-double").textContent).toBe("Tap again to double the blinds");
     fireEvent.click(screen.getByTestId("host-double"));
-    sent({ kind: "raiseBlinds" });
+    sent({ kind: "raiseBlinds", level: 0 });
+  });
+
+  it("sends one press once, until the table answers", async () => {
+    const update = await show(table(), "carol", true);
+    for (const id of ["host-add-bot", "host-add-bot", "host-remove-2", "host-remove-2"]) fireEvent.click(screen.getByTestId(id));
+    expect(send).toHaveBeenCalledTimes(2);
+    send.mockClear();
+    fireEvent.click(screen.getByTestId("host-double"));
+    fireEvent.click(screen.getByTestId("host-double"));
+    fireEvent.click(screen.getByTestId("host-double"));
+    fireEvent.click(screen.getByTestId("host-double"));
+    expect(send).toHaveBeenCalledTimes(1);
+    expect((screen.getByTestId("host-double") as HTMLButtonElement).disabled).toBe(true);
+    update(table({ level: 1, hostAct: { id: "h1", act: "raiseBlinds", bot: null } }));
+    expect((screen.getByTestId("host-double") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("forgets the first tap when the blinds change under it", async () => {
+    const update = await show(table(), "carol", true);
+    fireEvent.click(screen.getByTestId("host-double"));
+    update(table({ level: 1 }));
+    expect(screen.getByTestId("host-double").textContent).toBe("Double the blinds");
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("needs one tap when nobody else is seated, and can halve or go back to the start level", async () => {
     await show(tableState({ seats: [base.seats[0]!], votes: { ...VOTES, level: 2 } }), base.seats[0]!.username, true);
     fireEvent.click(screen.getByTestId("host-halve"));
-    sent({ kind: "lowerBlinds" });
+    sent({ kind: "lowerBlinds", level: 2 });
+    cleanup();
+    await show(tableState({ seats: [base.seats[0]!], votes: { ...VOTES, level: 2 } }), base.seats[0]!.username, true);
     fireEvent.click(screen.getByTestId("host-reset"));
-    sent({ kind: "resetBlinds" });
+    sent({ kind: "resetBlinds", level: 2 });
   });
 
   it("removes a bot from the right-click menu", async () => {

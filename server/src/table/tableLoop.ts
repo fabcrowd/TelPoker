@@ -783,7 +783,7 @@ export class TableLoop {
       if (why !== null) return refuse("REJECTED", why);
       this.#addBot(act.seat);
     } else {
-      const why = this.#setHostBlinds(act.kind);
+      const why = this.#setHostBlinds(act.kind, act.level);
       if (why !== null) return refuse("REJECTED", why);
     }
     this.#votes.cancel();
@@ -798,9 +798,11 @@ export class TableLoop {
   }
 
   /** Null once the new level is wanted; the main loop sets it on the chain between two hands. */
-  #setHostBlinds(kind: "raiseBlinds" | "lowerBlinds" | "resetBlinds"): string | null {
+  #setHostBlinds(kind: "raiseBlinds" | "lowerBlinds" | "resetBlinds", seen: number): string | null {
     const level = this.#nextLevel();
     if (level === null) return "The blinds of this table cannot change.";
+    // Another level is agreed or in force than the host saw: a second press, or another host's, changes nothing.
+    if (seen !== level) return "The blinds have just changed.";
     // The blinds go back to the start level whenever no person is seated (#reload), so a change would not last.
     if (![...this.#seats.values()].some((s) => !this.isBot(s.owner))) return "Nobody is seated, so the blinds stay at the start level.";
     if (kind === "raiseBlinds" && !this.#canDouble()) return "The blinds are at their highest.";
