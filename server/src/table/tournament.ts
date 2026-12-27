@@ -5,7 +5,7 @@
 import { eventMoment, tournamentStartStack } from "@telcoinpoker/shared";
 import type { Address } from "viem";
 import type { Entrant, EventsRepo, ResultInput, TournamentRecord } from "../repos/events";
-import { safeReason, type ChainSeat, type OnChainTableConfig } from "./types";
+import { safeReason, type ChainSeat, type OnChainTableConfig, type SettledStacks } from "./types";
 
 export type TournamentStore = Pick<EventsRepo, "tournament" | "startTournament" | "noteHand" | "noteRemoved" | "writeResults" | "markFinished" | "callOff">;
 
@@ -17,6 +17,8 @@ export interface TournamentHost {
   offlineSince(owner: Address): number | null;
   /** Whether the chain voided that hand. */
   voided(handId: bigint): Promise<boolean>;
+  /** The table's hands the chain settled with an id above `after`, since `sinceMs`. */
+  settledSince(after: bigint, sinceMs: number): Promise<SettledStacks[]>;
   /** Removes these seats to their owners' lobby balances, telling each the reason. */
   close(due: (seat: ChainSeat) => boolean, reason: string): Promise<void>;
   /** Runs `fn` with no buy-in beside it, after every relayed request was included and the seats were read. */
@@ -75,6 +77,9 @@ export class Tournament {
   /** A hand's stacks that are not stored yet. Until they are, nothing is read or placed and no hand is dealt. */
   #unwritten: { id: number; handId: string; stacks: { address: string; stack: bigint; stackAfter: bigint }[] } | null = null;
 
+  /** The tournament whose stored hands were checked against the chain's, so that a note lost with a process is found. */
+  #checked: number | null = null;
+
   constructor(
     private readonly table: number,
     private readonly store: TournamentStore,
@@ -109,7 +114,7 @@ export class Tournament {
   /** Whether the next hand may be dealt: started, two players still in, every seat an entrant's and everything stored. */
   mayDeal(): boolean {
     const record = this.#record;
-    if (!this.#ok || this.#unwritten !== null || !record || record.event.startedAtMs === null) return false;
+    if (!this.#ok || this.#unwritten !== null || !record || record.event.startedAtMs === null || this.#checked !== record.event.id) return false;
     return record.entrants.filter((e) => !e.placed).length >= 2 && this.entrantsOnly(this.host.seats());
   }
 
@@ -156,8 +161,36 @@ export class Tournament {
     if (!this.entrantsOnly(this.host.seats())) {
       await this.host.close((s) => !record.entrants.some((e) => e.address === lower(s.owner)), LATE_SEAT_MESSAGE);
     }
+    if (this.#checked !== event.id) {
+      if (!(await this.#catchUp(record))) return;
+      // What was just stored is read back before anybody is placed.
+      return this.step();
+    }
     if (!(await this.#place(record))) return;
     if (record.entrants.filter((e) => !e.placed).length <= 1) await this.#finish(record);
+  }
+
+  /** Stores the hands the chain settled after the last one stored. False while the chain or the database does not answer. */
+  async #catchUp(record: TournamentRecord): Promise<boolean> {
+    const { id, startedAtMs } = record.event;
+    const since = startedAtMs as number;
+    // Hand ids are the server's clock in milliseconds, so with nothing stored every hand of this tournament is above the start.
+    const stored = record.entrants.reduce((last, e) => (e.handId !== null && BigInt(e.handId) > last ? BigInt(e.handId) : last), 0n);
+    const after = stored > 0n ? stored : BigInt(since) - 1n;
+    let missing: SettledStacks[] = [];
+    if (!(await this.#stored("reading the settled hands failed", async () => (missing = await this.host.settledSince(after, since))))) return false;
+    for (const hand of missing) {
+      const stacks = hand.rows.map((r) => ({ address: lower(r.owner), stack: r.stack, stackAfter: r.stackAfter }));
+      this.#unwritten = { id, handId: hand.handId.toString(), stacks };
+      if (!(await this.#write())) return false;
+    }
+    this.#checked = id;
+    return true;
+  }
+
+  /** One more try for what is not stored yet, as the process stops. */
+  async flush(): Promise<void> {
+    await this.#write();
   }
 
   /** Starts the tournament when its time has come and enough players sit and are online. */
@@ -178,6 +211,8 @@ export class Tournament {
       await this.#stored("starting the tournament failed", async () => {
         await this.store.startTournament(record.event.id, seats.map((s) => ({ address: lower(s.owner), seat: s.seat, stack: s.stack })), at);
         this.#record = await this.store.tournament(this.table);
+        // Started by this process: there is no hand it could have missed.
+        this.#checked = record.event.id;
       });
     });
   }

@@ -10,7 +10,7 @@ import { toPlayerStats } from "../../src/stats/ratios";
 import type { HandRecord } from "../../src/stats/types";
 import { createHandIdGenerator, TableLoop } from "../../src/table/tableLoop";
 import { Tournament, type TournamentStore } from "../../src/table/tournament";
-import type { ChainSeat } from "../../src/table/types";
+import type { ChainSeat, SettledStacks } from "../../src/table/types";
 import { addr, freshDb } from "../helpers";
 import { FakeLedger } from "./fakeLedger";
 import { callStation, setup, shover, TEST_LOOP_OPTIONS, until, type PlayerSpec, type Scenario, type TestPlayer } from "./harness";
@@ -63,7 +63,7 @@ async function restart(s: Scenario): Promise<void> {
     chain: s.ledger.fork(),
     sink: s.sink,
     identity: async () => ({ username: "player", country: "US" }),
-    handIds: createHandIdGenerator(() => 2_000_000),
+    handIds: createHandIdGenerator(),
     options: { ...TEST_LOOP_OPTIONS, offlineGraceMs: 50 },
     tournaments: eventsRepo(db),
     now,
@@ -120,6 +120,7 @@ describe("a tournament", () => {
       isOnline: () => true,
       offlineSince: () => null,
       voided: async () => false,
+      settledSince: async () => [],
       close: async () => void seated.splice(0),
       serial: (fn) => fn(),
       warn: () => undefined,
@@ -151,6 +152,7 @@ describe("a tournament", () => {
       isOnline: (owner) => options.offlineSince?.(owner) == null,
       offlineSince: options.offlineSince ?? (() => null),
       voided: async () => false,
+      settledSince: async () => [],
       close: async (due) => void seated.splice(0, seated.length, ...seated.filter((s) => !due(s))),
       serial: (fn) => fn(),
       warn: () => undefined,
@@ -178,6 +180,81 @@ describe("a tournament", () => {
     expect(await places()).toEqual([[a, 3, "out_of_chips", "0"]]);
     expect(t.tournament.mayDeal()).toBe(true);
   });
+
+  /** A new process over the same database: what it finds settled on the chain, and which seats are still there. */
+  function reborn(id: Awaited<ReturnType<typeof started>>, settledSince: (after: bigint) => Promise<SettledStacks[]>) {
+    return new Tournament(TABLE, id.repo, {
+      now,
+      seats: () => id.seated,
+      config: () => ({ ...new FakeLedger().core.config, ...CONFIG }),
+      isOnline: () => true,
+      offlineSince: () => null,
+      voided: async () => false,
+      settledSince: (after) => settledSince(after),
+      close: async (due) => void id.seated.splice(0, id.seated.length, ...id.seated.filter((s) => !due(s))),
+      serial: (fn) => fn(),
+      warn: () => undefined,
+    });
+  }
+
+  it("takes a hand it never stored from the chain, so a bust does not read as having left", async () => {
+    const [a, b, c] = owners("a", "b", "c") as [Address, Address, Address];
+    const t = await started([a, b, c]);
+    await t.settle(7n, [[a, START, START], [b, START, START], [c, START, START]]);
+    // Hand 8 settled on the chain and was never stored: C lost everything, and the seat is gone.
+    t.seated.splice(2);
+    const rows = [[a, START, 20_000n], [c, START, 0n]] as const;
+    let answers = false;
+    const asked: bigint[] = [];
+    const next = reborn(t, async (after) => {
+      asked.push(after);
+      if (!answers) throw new Error("the chain does not answer");
+      return [{ handId: 8n, rows: rows.map(([owner, stack, stackAfter]) => ({ owner, stack, stackAfter })) }];
+    });
+    await next.step();
+    expect(await places()).toEqual([]);
+    expect(next.mayDeal()).toBe(false);
+    answers = true;
+    await next.step();
+    expect(await places()).toEqual([[c, 3, "out_of_chips", "0"]]);
+    expect(asked).toEqual([7n, 7n]);
+    expect((await t.repo.tournament(TABLE))?.entrants.find((e) => e.address === a)).toMatchObject({ handId: "8", stackAfter: 20_000n });
+  });
+
+  it("names the right winner when the database was down at the last hand, the winner left and the server restarted", async () => {
+    await plan(0, 2);
+    const repo = eventsRepo(db);
+    const s = table(seats(2), { handIdNow: Date.now, tournaments: { ...repo, noteHand: () => Promise.reject(new Error("down")) } });
+    await s.loop.start();
+    await until(() => s.sink.results().length > 0 && [...s.ledger.core.hands.values()].some((h) => h.engine.stacks.some((x) => x === 0n)), "a bust", 20_000);
+    await s.loop.stop(0);
+    expect(await places()).toEqual([]);
+    const winner = [...s.ledger.core.seats.values()].find((x) => x.stack > 0n)!;
+    s.ledger.externalLeave(winner.seat);
+    await restart(s);
+    const id = (await read()).id;
+    await untilAsync(() => finished(id), "the tournament's end");
+    const won = winner.owner.toLowerCase();
+    const lost = s.players.map(address).find((a) => a !== won) as string;
+    expect(await places()).toEqual([
+      [won, 1, "won", (START * 2n).toString()],
+      [lost, 2, "out_of_chips", "0"],
+    ]);
+    conserved(s, 2);
+  }, 60_000);
+
+  it("writes what it still holds when it stops and the database is back", async () => {
+    await plan(0, 2);
+    const repo = eventsRepo(db);
+    let down = true;
+    const s = table(seats(2), { handIdNow: Date.now, tournaments: { ...repo, noteHand: (...args) => (down ? Promise.reject(new Error("down")) : repo.noteHand(...args)) } });
+    await s.loop.start();
+    await until(() => s.sink.results().length > 0, "a settled hand", 20_000);
+    down = false;
+    await s.loop.stop(0);
+    const stored = await db.query<{ n: number }>("select count(*)::int as n from tournament_entrants where hand_id is not null");
+    expect(stored[0]?.n).toBe(2);
+  }, 30_000);
 
   it("never lets an earlier hand's late write replace a later one's", async () => {
     const [a, b] = owners("a", "b") as [Address, Address];

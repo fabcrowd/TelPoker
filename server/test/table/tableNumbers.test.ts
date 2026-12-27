@@ -45,6 +45,8 @@ describe("TABLE_NUMBERS", () => {
     ["the id of another table in service", "17:4", /number 4/],
     ["something that is no number", "17:x", /tableId:number/],
     ["a number under 1", "17:0", /tableId:number/],
+    ["another number for a tournament table", "9:19", /tournament/],
+    ["a tournament table's number for a cash table", "11:10", /tournament/],
   ])("refuses %s", (_what, value, message) => {
     expect(() => read(value)).toThrow(message);
   });

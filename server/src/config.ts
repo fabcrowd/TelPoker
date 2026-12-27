@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import { ADIRI_PRESET_ENV, loadTelcoinConfig, loadTelcoinNetwork, type TelcoinConfig } from "@telcoinpoker/shared";
+import { ADIRI_PRESET_ENV, loadTelcoinConfig, loadTelcoinNetwork, TOURNAMENT_TABLES, type TelcoinConfig } from "@telcoinpoker/shared";
 import { isAddress, isHex, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { z } from "zod";
@@ -207,6 +207,9 @@ function tableNumbers(env: Record<string, string | undefined>, tableIds: readonl
     if (numbers.has(table)) throw bad(`table ${table} is listed twice`);
     if ([...numbers.values()].includes(number)) throw bad(`number ${number} is given twice`);
     if (number !== table && tableIds.includes(number)) throw bad(`number ${number} is the id of another table in service`);
+    if (number !== table && (TOURNAMENT_TABLES.includes(table) || TOURNAMENT_TABLES.includes(number))) {
+      throw bad(`tournament tables ${TOURNAMENT_TABLES.join(" and ")} keep their numbers, and no other table takes one`);
+    }
     numbers.set(table, number);
   }
   return numbers;

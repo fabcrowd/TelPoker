@@ -300,6 +300,8 @@ export class TableLoop {
     const grace = setTimeout(() => this.#play?.abandon(), handGraceMs);
     await this.#run;
     clearTimeout(grace);
+    // A tournament hand's stacks that the database did not take yet.
+    await this.#tournament?.flush();
     if (!this.#halted()) {
       // The queue first: a leave still in it is relayed by its turn. Nothing new enters it once the table is stopping.
       await this.#queue;
@@ -922,6 +924,7 @@ export class TableLoop {
       isOnline: (owner) => this.#sink.isOnline(owner),
       offlineSince: (owner) => this.#sink.offlineSince(owner),
       voided: async (handId) => (await this.#chain.handStatus(handId)).phase === Phase.Voided,
+      settledSince: (after, sinceMs) => this.#chain.settledSince(this.table, after, sinceMs),
       close: async (due, reason) => {
         await this.#removeBetweenHands(() => [...this.#seats.values()].filter(due), reason);
       },

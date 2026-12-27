@@ -9,6 +9,7 @@ import { createDb, migrate } from "../../src/db";
 import { buildApp } from "../../src/http/app";
 import { eventsRepo } from "../../src/repos/events";
 import { playersRepo } from "../../src/repos/players";
+import { createChainAdapter } from "../../src/table/chain";
 import { startTableService } from "../../src/table/service";
 import { until } from "../table/harness";
 import { CHAIN_ID, deploy, newRoles, startAnvil, type Anvil } from "./chain";
@@ -132,6 +133,15 @@ describe.skipIf(!RUN)("a tournament on a local anvil", () => {
       expect([...lobbies].sort()).toEqual([0n, 0n, START * 3n]);
       expect(names[lobbies.indexOf(START * 3n)]).toBe(event?.winner);
       expect(await publicClient.getBalance({ address: deployed.handLedger })).toBe(0n);
+
+      // The stacks a restart takes from the events: every hand conserves the chips, and the last one leaves the winner all.
+      // Reads only, so the relayer is never used.
+      const adapter = createChainAdapter({ publicClient: publicClient as never, relayer: {} as never, relayerAddress: roles.relayer.address, handLedger: deployed.handLedger, playerVault: deployed.playerVault, chainId: CHAIN_ID });
+      const hands = await adapter.settledSince(TABLE, 0n, now);
+      expect(hands.length).toBeGreaterThan(0);
+      const sum = (values: bigint[]) => values.reduce((a, b) => a + b, 0n);
+      for (const h of hands) expect(sum(h.rows.map((r) => r.stackAfter))).toBe(sum(h.rows.map((r) => r.stack)));
+      expect(hands.at(-1)?.rows.map((r) => r.stackAfter).sort().at(-1)).toBe(START * 3n);
     },
     LONG + 120_000,
   );

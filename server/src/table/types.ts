@@ -174,7 +174,16 @@ export const CLAIM_KEY_MARGIN_SECONDS = 600;
  * when the transaction is included. Any revert, failed send or timeout halts the relayer behind it: the promise
  * rejects with HaltedError and every later write rejects too.
  */
+/** A settled hand, with what each dealt-in seat had when it was opened and after its settlement. */
+export interface SettledStacks {
+  handId: bigint;
+  rows: { owner: Address; stack: bigint; stackAfter: bigint }[];
+}
+
 export interface ChainAdapter {
+  /** The table's settled hands with an id above `after`, oldest first, from the contract's events; a voided hand is not
+   *  one. Nothing before `sinceMs` is looked for. Reads only. */
+  settledSince(table: number, after: bigint, sinceMs: number): Promise<SettledStacks[]>;
   readonly chainId: number;
   readonly handLedger: Address;
   blockNumber(): Promise<bigint>;
