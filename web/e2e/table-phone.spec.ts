@@ -383,8 +383,9 @@ test.describe("signed in", () => {
       await expect.soft(page.locator('[data-testid^="act-preset-"]'), where).toHaveCount(4);
       await expect(page.getByTestId("own-hole")).toBeVisible();
       await expect.soft(page.getByTestId("felt-hand"), `no hand number beside the cards ${where}`).toHaveCount(0);
-      const note = await boxOf(page, '[data-testid="own-hole"] p');
-      expect.soft(overlap(note, await boxOf(page, '[data-testid="seat-0-plate"]')), `the chain note over the plate ${where}`).toBeLessThanOrEqual(TOLERANCE_PX);
+      // The mark, or the words when the chain could not be read, over no card and not over the plate.
+      const note = await boxOf(page, '[data-testid^="commitment-"]');
+      for (const part of ['[data-testid="seat-0-plate"]', '[data-testid="own-hole"] [data-card]']) expect.soft(overlap(note, await boxOf(page, part)), `the chain note over ${part} ${where}`).toBeLessThanOrEqual(TOLERANCE_PX);
     }
   });
 

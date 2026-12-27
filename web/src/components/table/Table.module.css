@@ -73,6 +73,14 @@
 /* A winning card is already lifted by .tp-card.win; on the narrow stage the viewer's cards stay down, because the board is right above them. */
 :global(.tp-stage.portrait) .heroCards > :global(.tp-card.win) { transform: none; }
 .commit { font-size: max(11px, min(17px, calc(12px / var(--fit, 1)))); height: auto; min-height: 22px; margin: 0; }
+/* The cards' match with the chain: a check mark off their lower right corner. The stage is scaled, so its sizes are in screen px over that
+   scale: 20 px drawn, 44 px to press. */
+.chainMark { --px: calc(1px / var(--read, var(--fit, 1))); position: absolute; left: calc(100% + 10px); bottom: 0; z-index: 3; display: flex; align-items: center; justify-content: center; width: calc(20 * var(--px)); height: calc(20 * var(--px)); border-radius: 50%; background: var(--ink-850); color: var(--mint-400); }
+.chainMark svg { width: 70%; height: 70%; }
+.chainButton { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 1px solid currentColor; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+.chainButton::after { content: ""; position: absolute; left: 50%; top: 50%; width: calc(44 * var(--px)); height: calc(44 * var(--px)); translate: -50% -50%; }
+.chainButton:focus-visible { outline: 2px solid var(--brass-300); outline-offset: 2px; }
+.chainWaiting { opacity: 0.45; }
 .commitBad { max-width: 320px; margin: 0; padding: 6px 10px; border-radius: var(--r-m); background: rgba(201, 64, 47, 0.9); color: #fff; font-size: 12px; font-weight: 650; text-align: center; }
 .cardsBox { position: absolute; top: 34px; width: max-content; z-index: 1; }
 /* Cards never shrink: width from --card-w, height from the aspect ratio, and the row overflows toward the table centre. */
