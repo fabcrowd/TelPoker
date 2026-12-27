@@ -12,10 +12,9 @@ import { unitName } from "../../lib/unit";
 import { HelpLinks } from "../faq/HelpLinks";
 import { GetStarted } from "../onboarding/GetStarted";
 import { onboardingNetwork, OnboardingScope } from "../onboarding/OnboardingScope";
-import { HowASeatWorks } from "./HowASeatWorks";
 import { ZapIcon } from "./icons";
 import styles from "./Lobby.module.css";
-import { CashierPanel, MoneyPanel, SignInPanel } from "./MoneyPanel";
+import { CashierPanel, MoneyPanel } from "./MoneyPanel";
 import { TableList } from "./TableList";
 import { TablePreview } from "./TablePreview";
 
@@ -37,14 +36,13 @@ export interface LobbyProps {
   initialTables: LobbyTableView[] | null;
   me: MyAccount | null;
   /** The chain the tables play on, or null when it is not known. */
-  networkName: string | null;
   chainId: number | null;
   /** 2 when something above the lobby holds the page's h1. */
   titleLevel?: 1 | 2;
 }
 
 /** The cash-games page: only what the server's tables really are, refreshed while the tab is visible. */
-export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 }: LobbyProps) {
+export function Lobby({ initialTables, me, chainId, titleLevel = 1 }: LobbyProps) {
   const Title = titleLevel === 1 ? "h1" : "h2";
   const { value: tables, lost } = usePolled<LobbyTableView[] | null>(loadTables, { initial: initialTables, intervalMs: REFRESH_MS });
   const [filter, setFilter] = useState(NO_FILTER);
@@ -86,9 +84,6 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
         <header className={styles.top}>
           <div>
             <Title className={styles.title}>Cash games</Title>
-            <p className={styles.sub}>
-              No-limit hold&apos;em{networkName === null ? "" : ` on ${networkName}`}.
-            </p>
           </div>
           {all.length > 0 ? (
             <div className={styles.topSide}>
@@ -151,16 +146,12 @@ export function Lobby({ initialTables, me, networkName, chainId, titleLevel = 1 
                 <TablePreview table={selected} username={username} />
               </div>
             ) : null}
-            {me === null ? (
-              <SignInPanel />
-            ) : selected ? (
+            {me === null ? null : selected ? (
               <MoneyPanel balances={money.balances} lost={money.lost} username={username} tables={all} tablesLost={lost} cashierTable={selected.id} />
             ) : all.length === 0 ? (
               <CashierPanel table={lastListed.current} />
             ) : null}
           </aside>
-
-          <HowASeatWorks />
         </div>
         {onboardingNetwork(chainId) === null ? null : <HelpLinks />}
       </div>

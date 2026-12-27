@@ -546,13 +546,15 @@ Rules for the site's pages, so that they do not grow back. The picture of them i
 | Idea | Home |
 |---|---|
 | How a hand goes on the chain | `/about` ("How it works") |
-| Chips have no value | The facts row on `/` and `/terms` |
+| Chips have no value | `/about` and `/terms`; also the footer and the answers on `/help` (removed from the landing on 2026-12-26 at the owner's request) |
 | Getting chips, the wallet and the network | The get-started steps and the answers on `/help` |
 | The session key | `/about` and the cashier |
 | Cash-out, and what happens if the server stops | The table's drawer and one answer on `/help` |
 | Bots | `/about` and one answer on `/help` |
 
 The footer's trust facts and testnet line, and the facts of 11.1 where 11.1 puts them, are notices, not explanations. They stay word for word.
+
+**What the menus hold is not repeated (2026-12-26, at the owner's request).** The landing is the headline, one line and two buttons. The lobby has no line under its title, no sign-in box, no "How a seat works" fold and no help links; the get-started steps have no links to How to play or the practice table; `/login` has no fold about signing in; the footer has no slogan.
 
 **When to fold.**
 - Fold what only some people need.

@@ -70,15 +70,3 @@ export function CashierPanel({ table }: { table: number }) {
 function NetworkLine() {
   return showsChips() ? <p className={styles.sub}>{`Works on the ${ADIRI_PRESET_ENV.TELCOIN_CHAIN_NAME} only. Your wallet is asked to switch if it is on another network.`}</p> : null;
 }
-
-export function SignInPanel() {
-  return (
-    <section className={`${styles.panel} ${styles.money}`} aria-label="Sign in" data-testid="lobby-sign-in">
-      <h2 className={styles.h3}>Sign in to play</h2>
-      <p className={styles.sub}>Taking a seat needs a sign-in and a username.</p>
-      <Link href="/login" className={styles.btn}>
-        Sign in
-      </Link>
-    </section>
-  );
-}

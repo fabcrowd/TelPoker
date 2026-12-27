@@ -86,46 +86,29 @@ describe("the landing on /", () => {
 });
 
 describe("what the landing says", () => {
-  it("has a headline, one line, one brass button beside two quiet ones and the row of facts, in this order", () => {
+  it("has a headline, one line, one brass button beside one quiet one, in this order", () => {
     render(<Landing />);
     expect(screen.getByRole("heading", { name: HEADLINE })).toBeTruthy();
-    const link = screen.getByRole("link", { name: "What the operator can do" });
-    expect(link.getAttribute("href")).toBe("/how-a-hand-is-checked");
-    const line = link.closest("p") as HTMLElement;
-    expect(line.textContent).toBe("Free no-limit hold'em, played with test chips. The contract ranks the hands and pays the pot of every hand that settles. What the operator can do");
+    const line = screen.getByText("Free no-limit hold'em, played with test chips.");
     const seat = screen.getByRole("link", { name: "Take a seat" });
     const practice = screen.getByRole("link", { name: "Try a practice hand" });
-    const how = screen.getByRole("link", { name: "How it works" });
-    expect([seat, practice, how].map((a) => a.getAttribute("href"))).toEqual(["#tables", "/practice", "/about"]);
-    expect([seat, practice, how].map((a) => a.className)).toEqual(["btn", "btn btn-secondary", "btn btn-secondary"]);
-    const facts = screen.getByRole("list", { name: "Before you play" });
+    expect(screen.getAllByRole("link")).toEqual([seat, practice]);
+    expect([seat, practice].map((a) => a.getAttribute("href"))).toEqual(["#tables", "/practice"]);
+    expect([seat, practice].map((a) => a.className)).toEqual(["btn", "btn btn-secondary"]);
     for (const [before, after] of [
       [screen.getByRole("heading", { name: HEADLINE }), line],
       [line, screen.getByRole("link", { name: "Take a seat" })],
-      [how, facts],
     ] as const) {
       expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     }
   });
 
-  it("states three facts, never folded, each a link to its home", () => {
+  // The footer, the common questions, About and Terms state them.
+  it("has no panel of facts", () => {
     render(<Landing />);
-    const facts = within(screen.getByRole("list", { name: "Before you play" })).getAllByRole("link");
-    expect(facts.map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
-      ["Test chips are free and have no value.", "/about#chips"],
-      ["The operator can see live cards in v1.", "/about#trust"],
-      ["The contracts are not audited.", "/about#trust"],
-    ]);
-    expect(screen.getByTestId("landing").querySelector("details")).toBeNull();
-  });
-
-  it("draws an icon beside each fact, hidden from assistive technology, so the link names stay the sentences", () => {
-    render(<Landing />);
-    const list = within(screen.getByRole("list", { name: "Before you play" }));
-    for (const name of ["Test chips are free and have no value.", "The operator can see live cards in v1.", "The contracts are not audited."]) {
-      const icons = list.getByRole("link", { name }).querySelectorAll("svg");
-      expect(icons).toHaveLength(1);
-      expect(icons[0]?.getAttribute("aria-hidden")).toBe("true");
+    expect(screen.queryByRole("list", { name: "Before you play" })).toBeNull();
+    for (const fact of ["Test chips are free and have no value.", "The operator can see live cards in v1.", "The contracts are not audited."]) {
+      expect(text()).not.toContain(fact);
     }
   });
 

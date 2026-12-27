@@ -21,32 +21,6 @@
   background: var(--ink-900);
 }
 
-/* The lobby's two columns: the steps, then what they lead to. */
-.columns {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: var(--space-5);
-  align-items: start;
-}
-/* Without the steps (they are only for the test network) the explanation takes the row. */
-.about:only-child { grid-column: 1 / -1; }
-.about { min-width: 0; }
-.facts {
-  display: grid;
-  gap: var(--space-4);
-  margin: 0;
-  font-size: 14px;
-  line-height: 20px;
-}
-.facts dt { font-weight: 700; }
-.facts dd {
-  max-width: 60ch;
-  margin: var(--space-1) 0 0;
-  color: var(--text-2);
-  text-wrap: pretty;
-}
-
-@media (max-width: 900px) { .columns { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 700px) {
   .title { font-size: 34px; }
 }

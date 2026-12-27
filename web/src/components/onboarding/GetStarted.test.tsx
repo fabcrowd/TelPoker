@@ -87,7 +87,7 @@ describe("GetStarted without a wallet", () => {
     expect(step("wallet").getByRole("link", { name: "Open this page in MetaMask" }).getAttribute("href")).toBe(metaMaskDeepLink(window.location.href));
     expect(screen.getByText(/reload this page/i)).toBeTruthy();
     expect(step("wallet").getByText(/none was found/)).toBeTruthy();
-    expect(step("wallet").getByRole("link", { name: "Try a practice hand first." }).getAttribute("href")).toBe("/practice");
+    expect(screen.queryByRole("link", { name: "Try a practice hand first." })).toBeNull();
     expect(screen.queryByRole("button", { name: "Add Adiri to my wallet" })).toBeNull();
     expect(screen.queryByTestId("login-button")).toBeNull();
   });
@@ -135,17 +135,9 @@ describe("GetStarted progress", () => {
     spy.mockRestore();
   });
 
-  it("offers no practice hand once a wallet is found", async () => {
+  it("has no link to how to play: the header's menu has it", async () => {
     await show(null);
-    expect(screen.queryByRole("link", { name: "Try a practice hand first." })).toBeNull();
-  });
-
-  it("points someone new to poker at how to play, under the box of steps", async () => {
-    await show(null);
-    const link = screen.getByRole("link", { name: "New to poker? How to play" });
-    expect(link.getAttribute("href")).toBe("/learn");
-    expect(screen.getByTestId("get-started").contains(link)).toBe(false);
-    expect(screen.getByTestId("get-started").compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "New to poker? How to play" })).toBeNull();
   });
 });
 

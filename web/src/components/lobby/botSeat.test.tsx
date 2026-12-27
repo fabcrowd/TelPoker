@@ -27,7 +27,7 @@ function full(id: number, bots: number, over: Partial<LobbyTableView> = {}): Lob
 const settle = (): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(10)));
 async function show(tables: LobbyTableView[]): Promise<void> {
   vi.mocked(loadTables).mockResolvedValue(tables);
-  render(<Lobby initialTables={tables} me={ME} networkName={null} chainId={2017} />);
+  render(<Lobby initialTables={tables} me={ME} chainId={2017} />);
   await settle();
 }
 const row = (id: number) => within(screen.getByTestId(`lobby-row-${id}`));

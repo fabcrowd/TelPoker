@@ -15,7 +15,7 @@ const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const INLAY_PX = 2;
 const ACTIONS_MARGIN_PX = 24;
-const LANDING_ACTION_NAMES = ["Take a seat", "Try a practice hand", "How it works"];
+const LANDING_ACTION_NAMES = ["Take a seat", "Try a practice hand"];
 const TAP_MIN_PX = 44;
 const LOCKUP_MIN_PX = 20;
 const TAB_STOPS = 14;
@@ -66,7 +66,7 @@ async function snapActionsRow(page: Page, testInfo: TestInfo, row: Locator, file
 // The dark brass is the rim of panels and controls (--line-strong), so only the bright brass is counted below.
 test.describe("brass is one button a screen", () => {
   // The one filled brass button of each page, by its words. A page listed with none has no main action of its own.
-  // The landing on / has one brass action and two quiet ones.
+  // The landing on / has one brass action and one quiet one.
   const MAIN_ACTION: Record<string, string[]> = {
     "/": ["Take a seat"],
     "/login": ["Sign in with your wallet"],
@@ -88,7 +88,7 @@ test.describe("brass is one button a screen", () => {
     });
   }
 
-  test("the landing's three actions: only Take a seat is brass, and pointing at or pressing a quiet one does not fill it", async ({ page }) => {
+  test("the landing's two actions: only Take a seat is brass, and pointing at or pressing a quiet one does not fill it", async ({ page }) => {
     await page.setViewportSize(DESKTOP);
     // No color transition, so that a fill that should not be there cannot hide behind the fade.
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -126,7 +126,7 @@ test.describe("brass is one button a screen", () => {
     }
   });
 
-  test("the landing's actions row: at rest, and with the first and third action hovered", async ({ page }, testInfo) => {
+  test("the landing's actions row: at rest, and with the first and second action hovered", async ({ page }, testInfo) => {
     await page.setViewportSize(DESKTOP);
     await settle(page, "/");
     const link = (name: string) => page.getByTestId("landing").getByRole("link", { name, exact: true });
@@ -135,7 +135,7 @@ test.describe("brass is one button a screen", () => {
     await page.mouse.move(0, 0);
     const rest: Record<string, string> = {};
     for (const name of LANDING_ACTION_NAMES) rest[name] = await link(name).evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(LANDING_ACTION_NAMES.map((name) => rest[name])).toEqual([BRASS, QUIET, QUIET]);
+    expect(LANDING_ACTION_NAMES.map((name) => rest[name])).toEqual([BRASS, QUIET]);
     await waitForActionColors(page, null, rest);
     await snapActionsRow(page, testInfo, row, "actions-rest.png");
 
@@ -143,9 +143,9 @@ test.describe("brass is one button a screen", () => {
     await waitForActionColors(page, { name: LANDING_ACTION_NAMES[0]!, color: BRASS_HOVER }, rest);
     await snapActionsRow(page, testInfo, row, "actions-hover-1.png");
 
-    await link(LANDING_ACTION_NAMES[2]!).hover();
-    await waitForActionColors(page, { name: LANDING_ACTION_NAMES[2]!, color: QUIET_HOVER }, rest);
-    await snapActionsRow(page, testInfo, row, "actions-hover-3.png");
+    await link(LANDING_ACTION_NAMES[1]!).hover();
+    await waitForActionColors(page, { name: LANDING_ACTION_NAMES[1]!, color: QUIET_HOVER }, rest);
+    await snapActionsRow(page, testInfo, row, "actions-hover-2.png");
   });
 
   for (const { width, height } of [{ width: 390, height: 844 }, { width: 360, height: 740 }]) {

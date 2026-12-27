@@ -45,7 +45,6 @@ export function Footer({ chainId }: { chainId: number | null }) {
         <div className={styles.top}>
           <div className={styles.brand}>
             <BrandLockup />
-            <p>No-limit hold&apos;em. Every blind, bet, deal and result is a transaction on a public chain.</p>
           </div>
           <nav className={styles.links} aria-label="About this site">
             {COLUMNS.map(({ title, links }) => (
