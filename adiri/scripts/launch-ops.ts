@@ -16,7 +16,7 @@ const VALUE_FLAGS: Record<Command, readonly string[]> = {
   "clear-seats": ["--record", "--max-wait-minutes"],
 };
 const BARE_FLAGS: Partial<Record<Command, readonly string[]>> = {
-  "add-tables": ["--dry-run"], sponsor: ["--dry-run"], sweep: ["--server-stopped"],
+  env: ["--replaced-checked"], "add-tables": ["--dry-run"], sponsor: ["--dry-run"], sweep: ["--server-stopped"],
   "recycle-rake": ["--dry-run"],
   drain: ["--server-stopped", "--bots-stopped", "--admin-stopped", "--dry-run", "--help"],
   "clear-seats": ["--server-stopped", "--dry-run", "--help"],
@@ -72,11 +72,14 @@ async function main(): Promise<number> {
       return statusProblems(status).length === 0 ? 0 : 1;
     }
     case "env": {
-      const { writeEnvFiles } = await import("../src/launch/envFile.js");
+      const { writeEnvFilesChecked } = await import("../src/launch/envFile.js");
+      const { transportFor } = await import("../src/table/chain.js");
+      const client = createReadClient(target.mode, transportFor(target.mode));
       const file = (name: string): string | undefined => (flags.has(name) ? fromCaller(required(flags, name)) : undefined);
       const outputs = { out: file("--out"), botsOut: file("--bots-out"), apiOrigin: flags.get("--api-origin"), webOrigin: flags.get("--web-origin") };
       const toWallet = flags.has("--to-wallet") ? telAmount("--to-wallet", flags.get("--to-wallet")) : undefined;
-      for (const line of writeEnvFiles(target, outputs, config.funding.relayerLowWei, config.funding.faucetClaimWei, toWallet, closedTables(config))) print(line);
+      const lines = await writeEnvFilesChecked(target, outputs, config.funding.relayerLowWei, config.funding.faucetClaimWei, toWallet, closedTables(config), flags.has("--replaced-checked"), client);
+      for (const line of lines) print(line);
       return 0;
     }
     case "add-tables": {
@@ -110,7 +113,7 @@ async function main(): Promise<number> {
       await ops.setFlags(target, required(flags, "--address"), ops.parseFlagNames(required(flags, "--flags")), print);
       return 0;
     case "sweep":
-      await ops.sweep(target, flags.has("--server-stopped"), print);
+      await ops.sweep(target, flags.has("--server-stopped"), print, closedTables(config));
       return 0;
     case "recycle-rake":
       await ops.recycleRake(target, flags.has("--dry-run"), print);

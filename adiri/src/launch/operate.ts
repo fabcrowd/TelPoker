@@ -183,12 +183,32 @@ export const SWEEP_HELP = [
 ];
 
 /** Pure: why the sweep must not send now, or null. */
-export function sweepRefusal(state: { serverStopped: boolean; mined: number; pending: number; openHands: readonly { table: number; hand: bigint }[] }): string | null {
+export function sweepRefusal(state: { serverStopped: boolean; mined: number; pending: number; openHands: readonly OpenHand[] }): string | null {
   if (!state.serverStopped) return "say that the server is stopped with --server-stopped. Nothing was sent.";
   if (state.pending > state.mined) return `the relayer has ${state.pending - state.mined} transaction(s) waiting for a block, so a server may still be running. Nothing was sent.`;
   const [open] = state.openHands;
-  if (open !== undefined) return `table ${open.table} has hand ${open.hand} open: start the server, which ends or voids it and sweeps by itself. Nothing was sent.`;
-  return null;
+  return open === undefined ? null : openHandRefusal(open);
+}
+
+/** A table with an open hand, and why the server's settings may not name it: replaced by another table, or closed. */
+export interface OpenHand {
+  table: number;
+  hand: bigint;
+  replacedBy?: number;
+  closed?: boolean;
+}
+
+/** The server ends a hand only at a table its settings name, so the message says how to name it again. */
+function openHandRefusal({ table, hand, replacedBy, closed }: OpenHand): string {
+  const has = `table ${table} has hand ${hand} open`;
+  const after = "which ends or voids the hand and sweeps by itself";
+  if (replacedBy !== undefined) {
+    return `${has}, and the settings after the replacement do not name it: in infra/.env on the host, add ${table} to TABLE_IDS and take ${replacedBy} out of TABLE_IDS, TABLE_NUMBERS and HOUSE_BOTS (the settings from before the change), then start the server, ${after}; stop it and run this again. Nothing was sent.`;
+  }
+  if (closed === true) {
+    return `${has}, and TABLE_IDS does not name table ${table}: take "closed" off it in infra/launch/adiri.json, run launch:env, put the settings on the host and start the server, ${after}; stop it and run this again. Nothing was sent.`;
+  }
+  return `${has}: start the server, which ends or voids it and sweeps by itself. Nothing was sent.`;
 }
 
 /** Pure: what the treasury can send: all it holds less the transfer's own gas, 0 when that does not cover the gas. */
@@ -206,48 +226,73 @@ export function recycleRefusal(faucet: Address, sponsor: Address | null): string
   return `the vault's sponsor is ${sponsor}, but the faucet key's address is ${faucet}: one of them is wrong (npm run launch:status). Nothing was sent.`;
 }
 
+/** What `recycleRake` asks of the chain. A test gives its own. */
+export interface RecycleChain {
+  balance(address: Address, blockNumber?: bigint): Promise<bigint>;
+  /** Null when the vault of this revision has no sponsor. */
+  sponsor(): Promise<Address | null>;
+  maxFeePerGas(): Promise<bigint>;
+  /** Signed with the treasury key. */
+  send(to: Address, wei: bigint): Promise<{ hash: string; blockNumber: bigint }>;
+}
+
+async function recycleChain(target: LaunchTarget): Promise<RecycleChain> {
+  const l = await open(target, "treasury");
+  const { publicClient } = l.actor.signer;
+  return {
+    balance: (address, blockNumber) => l.actor.signer.guard(() => publicClient.getBalance({ address, ...(blockNumber === undefined ? {} : { blockNumber }) })),
+    sponsor: async () => (l.record.revision >= SPONSOR_REVISION ? ((await readNow(l, "PlayerVault", "sponsor")) as Address) : null),
+    maxFeePerGas: async () => {
+      await l.actor.rig.refreshFees();
+      return l.actor.rig.feeFields().maxFeePerGas;
+    },
+    send: async (to, wei) => {
+      const { hash, receipt } = await send(l.actor, l.log, transfer(to, wei));
+      return { hash, blockNumber: receipt.blockNumber };
+    },
+  };
+}
+
 /**
  * Sends the treasury's TEL to the faucet account, which pays the new players' claims. The treasury key signs and no other,
  * so the relayer's and the faucet's nonce lines are untouched and the server may run. There is no address argument.
  */
-export async function recycleRake(target: LaunchTarget, dryRun: boolean, print: Print): Promise<void> {
-  const l = await open(target, "treasury");
+export async function recycleRake(target: LaunchTarget, dryRun: boolean, print: Print, connect = recycleChain): Promise<void> {
+  const address = loadRecord(target).roles.treasury;
+  const chain = await connect(target);
   const faucet = helperAddress(target, "faucet");
-  const { publicClient, address } = l.actor.signer;
-  const sponsor = l.record.revision >= SPONSOR_REVISION ? ((await readNow(l, "PlayerVault", "sponsor")) as Address) : null;
-  const refusal = recycleRefusal(faucet, sponsor);
+  const refusal = recycleRefusal(faucet, await chain.sponsor());
   if (refusal !== null) throw new Error(refusal);
   const unit = displayUnitFor(ADIRI.chainId);
   const shown = (wei: bigint): string => `${formatEther(wei)} test TEL (${formatUnitAmount(wei, unit)} chips)`;
   const balances = async (blockNumber?: bigint): Promise<bigint> => {
-    const at = blockNumber === undefined ? {} : { blockNumber };
-    const [treasury, held] = await l.actor.signer.guard(() => Promise.all([publicClient.getBalance({ address, ...at }), publicClient.getBalance({ address: faucet, ...at })]));
+    const [treasury, held] = await Promise.all([chain.balance(address, blockNumber), chain.balance(faucet, blockNumber)]);
     print(`treasury ${address} holds ${shown(treasury)}`);
     print(`faucet ${faucet} holds ${shown(held)}`);
     return treasury;
   };
   const held = await balances();
-  await l.actor.rig.refreshFees();
-  const wei = recycleAmount(held, l.actor.rig.feeFields().maxFeePerGas);
+  const wei = recycleAmount(held, await chain.maxFeePerGas());
   if (wei === 0n) return print("The treasury's balance does not cover the gas of a transfer. Nothing was sent.");
   if (dryRun) return print(`Would send ${shown(wei)} from the treasury to the faucet. Dry run: nothing was sent.`);
   print(`Sending ${shown(wei)} from the treasury to the faucet`);
-  const { hash, receipt } = await send(l.actor, l.log, transfer(faucet, wei));
-  print(`Done in block ${receipt.blockNumber} (${hash})`);
-  await balances(receipt.blockNumber);
+  const { hash, blockNumber } = await chain.send(faucet, wei);
+  print(`Done in block ${blockNumber} (${hash})`);
+  await balances(blockNumber);
 }
 
 /** With the server stopped: rake to the treasury, hand fees to the relayer, for every table. */
-export async function sweep(target: LaunchTarget, serverStopped: boolean, print: Print): Promise<void> {
+export async function sweep(target: LaunchTarget, serverStopped: boolean, print: Print, closed: ReadonlySet<number> = new Set()): Promise<void> {
   for (const line of SWEEP_HELP) print(line);
   const l = await open(target, "relayer");
   const { publicClient, address, guard } = l.actor.signer;
   const pending = await guard(() => publicClient.getTransactionCount({ address, blockTag: "pending" }));
   const mined = await guard(() => publicClient.getTransactionCount({ address, blockTag: "latest" }));
-  const openHands: { table: number; hand: bigint }[] = [];
+  const openHands: OpenHand[] = [];
   for (const { id } of l.record.tables) {
     const hand = (await readNow(l, "HandLedger", "openHandOf", [id])) as bigint;
-    if (hand !== 0n) openHands.push({ table: id, hand });
+    const replacedBy = l.record.tables.find((t) => t.config.replaces === id)?.id;
+    if (hand !== 0n) openHands.push({ table: id, hand, closed: closed.has(id), ...(replacedBy === undefined ? {} : { replacedBy }) });
   }
   const refusal = sweepRefusal({ serverStopped, mined, pending, openHands });
   if (refusal !== null) throw new Error(refusal);

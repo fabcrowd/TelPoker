@@ -67,7 +67,7 @@ Later on, from your own machine:
 
 ## 3a. More tables, the test-TEL claim and house bots
 
-`infra/launch/adiri.json` has seventeen table entries of six seats. Tables 11 to 17 are the replacements of tables 1, 2, 3, 5, 6, 7 and 8 with the lower rake (see "Change the rake" below): each takes the old one's number, players see it as that table, and everything this section says of a table holds for its replacement. Tables 1 to 4 have `houseBots: 5`: five bot accounts belong to each, twenty bot keys in all, and one seat always stays for a person. Tables 5 to 8 are for players only. Tables 9 and 10 are the tournament tables (`"kind": "tournament"`, PLAN §3.18). Table 4 is closed (`"closed": true`, see "Close and reopen a table" below). Rake is 1% on tables 11 to 17 (5% on tables 1 to 8, which they replace, and on the closed table 4) and nothing on tables 9 and 10, and the act, seed and settle timeouts are 45, 45 and 60 seconds on every table. One chip is 10^11 wei.
+`infra/launch/adiri.json` has seventeen table entries of six seats. Tables 11 to 17 are the replacements of tables 1, 2, 3, 5, 6, 7 and 8 with the lower rake (see "Add tables to the live deployment" below): each takes the old one's number, players see it as that table, and everything this section says of a table holds for its replacement. Tables 1 to 4 have `houseBots: 5`: five bot accounts belong to each, twenty bot keys in all, and one seat always stays for a person. Tables 5 to 8 are for players only. Tables 9 and 10 are the tournament tables (`"kind": "tournament"`, PLAN §3.18). Table 4 is closed (`"closed": true`, see "Close and reopen a table" below). Rake is 1% on tables 11 to 17 (5% on tables 1 to 8, which they replace, and on the closed table 4) and nothing on tables 9 and 10, and the act, seed and settle timeouts are 45, 45 and 60 seconds on every table. One chip is 10^11 wei.
 
 | Tables (with bots, players only) | Blinds (chips) | Buy-in (chips) | Hand fee (chips) | Rake cap (chips) |
 |---|---|---|---|---|
@@ -78,29 +78,27 @@ Later on, from your own machine:
 
 A tournament table charges no hand fee, so nothing repays the gas of its hands: **tournament hands are paid by the relayer.** Watch the relayer's balance in `launch:status`, above all around an event. The minimum buy-in of 10,000 chips is the start stack (100 big blinds). The maximum is only there so that the blinds can double six times. The launch tools refuse a tournament entry with a rake, a hand fee or house bots, with another minimum, or with a maximum under 20 times the big blind of level 6 (128,000 chips).
 
-### Add the tournament tables to the live deployment
+### Add tables to the live deployment (tournament tables, a new rake)
 
-`launch:add-tables` creates every table of the config that the record lacks and leaves the others as they are: tables 9 and 10, and also the replacements 11 to 17, so from its step 4 on follow "Change the rake" below too. Put a server image that has the tournament mode on the host first (section 9, "Update to a new version"): an older server would run the two tables as ordinary cash tables. Run these on your own machine:
-
-1. `npm run launch:add-tables -- --dry-run`. It names the tables it would create and sends nothing.
-2. `npm run launch:status`. The operator needs a little test TEL for the gas of one transaction per table; `npm run launch:fund-operator` sends it when it is short.
-3. `npm run launch:add-tables`. Commit `infra/launch/deployment.adiri.json`.
-4. `npm run launch:env -- --out <server file> --bots-out <bots file> --api-origin https://api.telcoinpoker.com --web-origin https://telcoinpoker.com`
-5. `npm run launch:status`. Every table must say `every seat is empty` before the next step.
-6. On the host, copy the server file's lines over the same names in `infra/.env` and the bots file into `infra/.env.bots`, delete both files, then run `dc up -d` and `dc --profile bots up -d bots`. Check `/readyz`.
-
-### Change the rake
+`launch:add-tables` creates every table of the config that the record lacks and leaves the others as they are. Today that is the tournament tables 9 and 10 and the replacements 11 to 17, so one procedure covers both.
 
 A table's rake is fixed when it is created, so a new rake is a new table on the same contracts. Lobby balances stay valid and no deployment is needed. A replacement's entry carries `"replaces": <id>`, which names an earlier cash table and may name it once; it has the same house bots, which keep their keys and accounts. Do not set `closed` on the old table: `launch:env` leaves a table out as soon as the record holds its replacement, so the same config file describes the time before and after. It also writes `TABLE_NUMBERS` (`11:1,12:2,...`), the numbers the server shows, and `launch:status` heads a replacement as `Table 8 (id 17)`.
 
-Put a server image that reads `TABLE_NUMBERS` on the host first (section 9, "Update to a new version"), and take that version's `infra/docker-compose.yml`, which passes the name on. Then, in this order:
+The new settings need a server image that has the tournament mode and reads `TABLE_NUMBERS`: an older one would run the tournament tables as ordinary cash tables. Take a backup first. `npm` commands run on your own machine, `dc` commands on the host. **Until step 9, change nothing in `infra/.env` or `infra/.env.bots` and run no `dc up`:** `dc start server` then brings back the stopped server with its old settings and image.
 
-1. Create the tables on your own machine: `npm run launch:add-tables -- --dry-run`, then without `--dry-run`. Commit `infra/launch/deployment.adiri.json`. The server keeps playing the old tables meanwhile. If the command stops half way, run it again.
-2. Wait until nobody sits at any table: run `dc --profile bots stop bots` on the host, then `npm run launch:status` until every table says `every seat is empty`.
-3. `npm run launch:env -- --out <server file> --bots-out <bots file> --api-origin https://api.telcoinpoker.com --web-origin https://telcoinpoker.com`
-4. On the host, copy the server file's lines over the same names in `infra/.env` and the bots file into `infra/.env.bots`, delete both files, then run `dc up -d` and `dc --profile bots up -d bots`, which create the server and the bots anew. Check `/readyz` and `npm run launch:status`.
-5. Sweep the old tables' rake. The sweep needs the server stopped: `dc stop server`, then `npm run launch:sweep -- --server-stopped`, then `dc start server`. A server that stopped cleanly has swept already, and the command then says that there is nothing to sweep.
-6. Give the swept rake to the faucet: `npm run launch:recycle-rake -- --dry-run`, then without `--dry-run`.
+1. Create the tables: `npm run launch:add-tables -- --dry-run`, then `npm run launch:status` (the operator needs a little test TEL for one transaction per table; `npm run launch:fund-operator` sends it), then `npm run launch:add-tables`. Commit `infra/launch/deployment.adiri.json`. The server keeps playing the old tables. If the command stops half way, run it again.
+2. Tell players the time in the player chat. `npm run launch:status` until no person sits anywhere (the house bots' addresses are listed with the tables they belong to).
+3. `npm run launch:pause`. Deposits and buy-ins are refused and no new hand opens; leaving and withdrawing always work. The server keeps running. The table page shows no notice: a seated player sees a table that deals no hand, and a buy-in is refused. Run `npm run launch:status` again, for a person who sat down just before the pause; let them leave.
+4. `dc --profile bots stop bots`. Each bot leaves its seat through the running server, after the hand it is in (it waits up to 45 s). The server removes a bot that did not get out after 60 s offline, so wait two minutes before the next step.
+5. `dc stop server`. A stop removes nobody from a seat. If the last lines of `dc logs server` say `stopped with the hand still open`, go back with `dc start server`, wait two minutes and repeat this step.
+6. `npm run launch:sweep -- --server-stopped`. It needs the relayer key only, and refuses while any table has a hand open or the relayer has a transaction waiting. A server that stopped cleanly has swept already, and the command then says that there is nothing to sweep.
+7. `npm run launch:status`. Every table must say `every seat is empty` and `no hand is open`. If one does not, run `dc start server` (the old settings), wait at least two minutes so that the server ends the hand and removes the players who are offline, ask a player who is still there to leave, and repeat from step 5.
+8. `npm run launch:env -- --out <server file> --bots-out <bots file> --api-origin https://api.telcoinpoker.com --web-origin https://telcoinpoker.com`. It reads the chain and writes nothing while a replaced table has a seat taken or a hand open. `--replaced-checked` writes all the same: use it only when what is left there may stay until its owner leaves from their own wallet.
+9. On the host, put the new version there as in section 9, "Update to a new version", steps 2 to 4 (`git pull` brings the `infra/docker-compose.yml` that passes `TABLE_NUMBERS`), and before its `dc up -d` copy the server file's lines over the same names in `infra/.env` and the bots file into `infra/.env.bots`, then delete both files. Run `dc up -d` without the bots profile.
+10. Check `/readyz` and `npm run launch:status`.
+11. `npm run launch:unpause`.
+12. `dc --profile bots up -d bots`.
+13. Give the swept rake to the faucet: `npm run launch:recycle-rake -- --dry-run`, then without `--dry-run`.
 
 ### Recycle the rake into the faucet
 

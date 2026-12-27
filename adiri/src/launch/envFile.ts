@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
-import type { Address, Hex } from "viem";
+import { handLedgerAbi } from "@telcoinpoker/shared";
+import type { Address, Hex, PublicClient } from "viem";
 import { rpcUrlFor } from "../mode.js";
 import { addressOf } from "../table/keys.js";
 import { loadAdminPass } from "./adminPass.js";
@@ -146,6 +147,44 @@ export function botsSettings(record: LaunchRecord, keys: readonly { tableId: num
 export interface EnvOutputs extends PublicOrigins {
   out?: string;
   botsOut?: string;
+}
+
+/** A line for every replaced table of the record that the chain shows in use. */
+async function replacedInUse(record: LaunchRecord, client: PublicClient): Promise<string[]> {
+  const lines: string[] = [];
+  for (const { id, config } of record.tables) {
+    const replacement = record.tables.find((t) => t.config.replaces === id)?.id;
+    if (replacement === undefined) continue;
+    const read = (functionName: "openHandOf" | "seatOf", args: readonly number[]): Promise<unknown> =>
+      client.readContract({ address: record.contracts.ledger, abi: handLedgerAbi, functionName, args } as never);
+    const hand = (await read("openHandOf", [id])) as bigint;
+    const seats = (await Promise.all(Array.from({ length: config.maxSeats }, (_, seat) => read("seatOf", [id, seat])))) as (readonly [Address, bigint, boolean])[];
+    const taken = seats.filter(([owner]) => !/^0x0{40}$/i.test(owner)).length;
+    const found = [...(hand === 0n ? [] : [`hand ${hand} is open`]), ...(taken === 0 ? [] : [`${taken} seat(s) taken`])];
+    if (found.length > 0) lines.push(`table ${id} (replaced by ${replacement}): ${found.join(", ")}`);
+  }
+  return lines;
+}
+
+/**
+ * writeEnvFiles, after a look at the chain: the new settings leave a replaced table out, and the server ends no hand and
+ * removes nobody at a table it does not serve. `replacedChecked` is the operator's word that this is meant.
+ */
+export async function writeEnvFilesChecked(
+  target: LaunchTarget,
+  outputs: EnvOutputs,
+  relayerLowWei: bigint,
+  claimWei: bigint | undefined,
+  toWalletWei: bigint | undefined,
+  closed: ReadonlySet<number>,
+  replacedChecked: boolean,
+  client: PublicClient,
+): Promise<string[]> {
+  const inUse = replacedChecked ? [] : await replacedInUse(loadRecord(target), client);
+  if (inUse.length > 0) {
+    throw new Error(`the new settings leave out a table that is still in use: ${inUse.join("; ")}. Empty it while the server still serves it, or give --replaced-checked to write all the same. Nothing was written.`);
+  }
+  return writeEnvFiles(target, outputs, relayerLowWei, claimWei, toWalletWei, closed);
 }
 
 /** The server's file, the bots' file or both. Everything is checked before the first one is written. */

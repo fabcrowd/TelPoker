@@ -1,13 +1,13 @@
 // Replacement tables: the rake is fixed when a table is created, so a new rake is a new table that takes the old one's
 // number and house bots. The config holds both, and the record says which state the deployment is in.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Address } from "viem";
+import type { Address, PublicClient } from "viem";
 import { afterAll, describe, expect, it } from "vitest";
 import { botCount, botSlots, closedTables, loadLaunchConfig, parseLaunchConfig } from "../../src/launch/config.js";
 import { drainKeys } from "../../src/launch/drainPlan.js";
-import { parseEnvFile, writeEnvFiles } from "../../src/launch/envFile.js";
+import { parseEnvFile, writeEnvFiles, writeEnvFilesChecked } from "../../src/launch/envFile.js";
 import { addMissingKeys, LAUNCH_ROLES, loadLaunchKey } from "../../src/launch/keys.js";
 import { LAUNCH_CONFIG_FILE, type LaunchTarget } from "../../src/launch/paths.js";
 import { writeRecord, type LaunchRecord } from "../../src/launch/record.js";
@@ -137,5 +137,50 @@ describe("the table a browser run opens", () => {
     await openTable(player);
     await openTable(player, 11);
     expect(opened).toEqual([`${WEB_ORIGIN}/table/1`, `${WEB_ORIGIN}/table/11`]);
+  });
+});
+
+describe("launch:env while a replaced table is still in use", () => {
+  const EMPTY = addr(0);
+  const client = (seatAt: number | null, handAt: number | null): PublicClient => ({
+    readContract: async ({ functionName, args }: { functionName: string; args: [number, number?] }) => {
+      if (functionName === "openHandOf") return args[0] === handAt ? 7n : 0n;
+      return args[0] === seatAt && args[1] === 3 ? [addr(50), 1n, false] : [EMPTY, 0n, false];
+    },
+  }) as unknown as PublicClient;
+  const write = (name: string, count: number, chain: PublicClient, replacedChecked = false): { run: Promise<string[]>; out: string } => {
+    const target: LaunchTarget = { mode: "real", keyDir: join(dir, name, "keys"), recordFile: join(dir, name, "deployment.adiri.json"), resultsDir: join(dir, name, "results") };
+    addMissingKeys(target.keyDir, 20);
+    const who = Object.fromEntries(LAUNCH_ROLES.map((r) => [r, addressOf(loadLaunchKey(target.keyDir, r))])) as LaunchRecord["roles"];
+    writeRecord(target, recordOf(count, who));
+    const out = join(dir, name, "server.env");
+    return { run: writeEnvFilesChecked(target, { out }, 1n, undefined, undefined, closedTables(config), replacedChecked, chain), out };
+  };
+
+  it.each<[string, number | null, number | null, RegExp]>([
+    ["a seat", 8, null, /table 8 \(replaced by 17\): 1 seat/],
+    ["an open hand", null, 1, /table 1 \(replaced by 11\): hand 7 is open/],
+  ])("refuses over %s there and writes nothing", async (name, seatAt, handAt, message) => {
+    const { run, out } = write(name.replaceAll(" ", "-"), 17, client(seatAt, handAt));
+    await expect(run).rejects.toThrow(message);
+    await expect(run).rejects.toThrow(/--replaced-checked.*Nothing was written/);
+    expect(existsSync(out)).toBe(false);
+  });
+
+  it("writes when the replaced tables are empty, whatever sits at the others", async () => {
+    const { run, out } = write("empty", 17, client(4, 9));
+    await run;
+    expect(existsSync(out)).toBe(true);
+  });
+
+  it("writes over a seat with --replaced-checked", async () => {
+    const { run, out } = write("checked", 17, client(8, null), true);
+    await run;
+    expect(existsSync(out)).toBe(true);
+  });
+
+  it("reads no chain while nothing is replaced", async () => {
+    const { run } = write("none", 10, {} as PublicClient);
+    await expect(run).resolves.not.toHaveLength(0);
   });
 });
