@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 
@@ -13,8 +14,19 @@ export interface TestWallet {
   refuseNext(method: string, error: { code: number; message: string }): void;
 }
 
+/**
+ * The server takes 10 sign-ins and 300 requests a minute from one address, and the whole suite comes from one. Each wallet's API
+ * calls name an address of their own in x-forwarded-for, which the API believes from the web server on loopback. Only the test
+ * browser does this.
+ */
+async function ownAddress(page: Page): Promise<void> {
+  const address = `10.${[...randomBytes(3)].join(".")}`;
+  await page.route("**/api/**", (route) => route.fallback({ headers: { ...route.request().headers(), "x-forwarded-for": address } }));
+}
+
 /** Installs a fake EIP-1193 wallet backed by a key held in Node, a fresh one unless given. Call before the first navigation. */
 export async function installWallet(page: Page, privateKey?: `0x${string}`): Promise<{ address: string }> {
+  await ownAddress(page);
   const account = privateKeyToAccount(privateKey ?? generatePrivateKey());
   await page.exposeFunction("__e2eSign", (message: string) => account.signMessage({ message }));
   await page.addInitScript((address: string) => {
@@ -79,6 +91,7 @@ export async function installWallet(page: Page, privateKey?: `0x${string}`): Pro
  * and every method asked of it is listed in `window.__walletCalls`. Call before the first navigation.
  */
 export async function installMobileBugWallet(page: Page, options: { canReconnect?: boolean } = {}): Promise<{ address: string }> {
+  await ownAddress(page);
   const account = privateKeyToAccount(generatePrivateKey());
   await page.exposeFunction("__e2eMobileSign", (message: string) => account.signMessage({ message }));
   await page.addInitScript(

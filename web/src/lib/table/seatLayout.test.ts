@@ -195,6 +195,36 @@ describe("speech bubbles", () => {
     }
   });
 
+  it("point their tail at their own seat, at every layout, seat and size of the stage", () => {
+    const shapes: [LayoutName, Layout][] = [["land", LAYOUTS.land], ["port", LAYOUTS.port], ["port", LOW_PORT], ["port", widePort(LOW_PORT_MAX_W)], ["short", LAYOUTS.short]];
+    const wrong: string[] = [];
+    for (const [name, oval] of shapes) {
+      for (const fit of FITS[name]) {
+        for (const read of name === "land" ? [fit] : [fit, 0.6, 0.5, 0.44, 0.4]) {
+          for (const cs of isLowPort(oval) ? (["s"] as const) : SIZES) {
+            for (const seated of [true, false]) {
+              const L = standing(oval, cs, seated);
+              L.seats.forEach((at, k) => {
+                const isHero = seated && k === 0;
+                const { tail } = bubblePlace(L, at, side(L, k), isHero, fit, L.seats, read, cs);
+                const own = seatPlateBox(L, at, isHero, fit);
+                // A long line at the bubble's widest, and a short one, which is drawn narrower in the same place.
+                for (const chars of [undefined, 6]) {
+                  const box = bubbleBox(L, at, side(L, k), isHero, fit, L.seats, chars, read, cs);
+                  const [cx, cy, ox, oy] = [box.x + box.w / 2, box.y + box.h / 2, own.x + own.w / 2, own.y + own.h / 2];
+                  if (!{ bottom: cy < oy, top: cy > oy, left: cx > ox, right: cx < ox }[tail]) {
+                    wrong.push(`${name} ${L.w}x${L.h} fit ${fit} read ${read} ${cs} ${seated ? "seated" : "watching"} seat ${k} chars ${chars}: tail ${tail} ${JSON.stringify(box)} at ${JSON.stringify(own)}`);
+                  }
+                }
+              });
+            }
+          }
+        }
+      }
+    }
+    expect(wrong.slice(0, 12), `${wrong.length} wrong tails`).toEqual([]);
+  });
+
   it("drop an older one that a newer one would lie on", () => {
     const at = (id: number, x: number) => ({ id, box: { x, y: 0, w: 100, h: 40 } });
     expect([...bubblesUnder([at(1, 0), at(2, 50), at(3, 200)])]).toEqual([1]);

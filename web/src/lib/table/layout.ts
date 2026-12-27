@@ -737,7 +737,11 @@ export function bubblePlace(layout: Layout, at: Point, side: Side, isHero: boole
     if (box.y >= seat.y + seat.h - 4) return "top";
     if (box.x >= seat.x + seat.w - 4) return "left";
     if (box.x + box.w <= seat.x + 4) return "right";
-    return box.y + box.h / 2 < aim.y ? "bottom" : "top";
+    // It lies over a part of the plate. With its middle past one end of the plate, the seat is to that side, not above or below.
+    const middle = box.x + box.w / 2;
+    if (middle < seat.x) return "right";
+    if (middle > seat.x + seat.w) return "left";
+    return box.y + box.h / 2 < seat.y + seat.h / 2 ? "bottom" : "top";
   };
   if (name === "land") {
     // The wide stage has a place of its own at every seat.
@@ -768,8 +772,15 @@ export function bubblePlace(layout: Layout, at: Point, side: Side, isHero: boole
   const within = (x: number, w: number): number => Math.max(2, Math.min(layout.w - 2 - w, x));
   const placed = (box: Box, edge: "top" | "bottom", lines: number): BubblePlace => {
     const tail = tailOf(box);
-    const across = tail === "left" ? { left: box.x } : tail === "right" ? { right: box.x + box.w } : side === "r" ? { right: box.x + box.w } : side === "l" ? { left: box.x } : { left: box.x + box.w / 2, centered: true };
-    return { ...across, ...(edge === "top" ? { top: box.y } : { bottom: box.y + box.h }), tail, aim, maxWidth: box.w, lines };
+    // A short text is drawn smaller than its box, and keeps one edge. Over the plate, that must not carry it to the other side.
+    const middled = { left: box.x + box.w / 2, centered: true };
+    const across =
+      tail === "left" ? (box.x >= seat.x + seat.w - 4 ? { left: box.x } : middled)
+      : tail === "right" ? (box.x + box.w <= seat.x + 4 ? { right: box.x + box.w } : middled)
+      : side === "r" ? { right: box.x + box.w } : side === "l" ? { left: box.x } : middled;
+    const level = box.y < seat.y + seat.h - 4 && box.y + box.h > seat.y + 4;
+    const kept = level && (tail === "top" || tail === "bottom") ? (tail === "bottom" ? "top" : "bottom") : edge;
+    return { ...across, ...(kept === "top" ? { top: box.y } : { bottom: box.y + box.h }), tail, aim, maxWidth: box.w, lines };
   };
   const apartOf = (box: Box): number => Math.max(seat.y - (box.y + box.h), box.y - (seat.y + seat.h), seat.x - (box.x + box.w), box.x - (seat.x + seat.w));
   const shapeGroups = name === "land" ? [[[BUBBLE_LAND_W, BUBBLE_LINES], [200, BUBBLE_LINES]] as const] : BUBBLE_SHAPES;
