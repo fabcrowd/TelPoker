@@ -39,7 +39,7 @@ describe("the weekly leaderboard", () => {
     expect(r.h.sent()).toHaveLength(1);
     const sent = r.h.last();
     expect(sent.chat_id).toBe(GROUP);
-    expect(sent.text).toBe("Top players of the last 7 days\n1. ada: +1,200 chips, 34 hands\n2. bo: +5 chips, 10 hands\n3. cy: 0 chips, 10 hands\n4. di: -10 chips, 10 hands\n5. ed: -1,500 chips, 10 hands\nTest chips have no value.");
+    expect(sent.text).toBe("Top players of the last 7 days\n1. ada: +1,200 chips, 34 hands\n2. bo: +5 chips, 10 hands\nTest chips have no value.");
     expect(sent.parse_mode).toBeUndefined();
     expect(sent.link_preview_options).toEqual({ is_disabled: true });
     expect(buttons(sent)).toEqual([{ text: "Leaderboard", url: `${WEB}/leaderboard` }]);
@@ -70,6 +70,20 @@ describe("the weekly leaderboard", () => {
     await r.to(MONDAY + DAY_MS);
     expect(r.h.sent()).toEqual([]);
     expect(r.h.fetched).toHaveLength(1);
+  });
+
+  it("is not posted when nobody is above 0 chips", async () => {
+    const r = await room(MONDAY - DAY_MS, { rows: [row("Robo", 9n, true), row("ada", 0n), row("bo", 0n), row("cy", -1n)] });
+    await r.to(MONDAY + DAY_MS);
+    expect(r.h.sent()).toEqual([]);
+    expect(r.h.fetched).toHaveLength(1);
+  });
+
+  it("lists the first five of those above 0 chips", async () => {
+    const r = await room(MONDAY - 1, { rows: ["a", "b", "c", "d", "e", "f"].map((n, i) => row(n, BigInt(6 - i))) });
+    await r.to(MONDAY);
+    expect(r.h.last().text).toContain("5. e: +2 chips");
+    expect(r.h.last().text).not.toContain("6. f");
   });
 
   it("carries a name as it is, as plain text", async () => {

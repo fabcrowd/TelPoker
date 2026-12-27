@@ -40,6 +40,8 @@ export const MIN_HANDS_FOR_WINRATE = 500; // BB/100 leaderboard eligibility
 export interface ApiMeta { sampleData?: boolean; period?: StatsPeriod; metric?: LeaderboardMetric; limit?: number; total?: number;
   /** Leaderboard only: the signed-in caller's own entry, null when the caller is not ranked. Absent when signed out. */
   you?: LeaderboardEntry | null;
+  /** Leaderboard only: when the counting last started over (ISO 8601). Absent when nobody is ranked. */
+  since?: string;
   /** My hands only: pass as `before` for the next page, null on the last one. */
   nextBefore?: string | null;
 }

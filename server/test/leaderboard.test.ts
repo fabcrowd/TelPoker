@@ -179,6 +179,46 @@ describe("GET /api/leaderboard: total and the caller's own rank", () => {
     }
   });
 
+  it("counts no row without people figures: a former bot's, or one stored by the older server", async () => {
+    const other = await freshDb();
+    try {
+      const BOT = addr(9);
+      const players = playersRepo(other);
+      await players.createProfile(TOP, "Topper", "US");
+      await players.createProfile(BOT, "Former_Bot", "US");
+      await statsRepo(other, new Set([BOT])).ingestHand(blindWon("with-bot", TOP, BOT, TEL), "chain");
+      await other.query("insert into hands (hand_id, table_id, ended_at, big_blind_wei, source) values ('old', 't', now(), 2, 'chain')");
+      await other.query(
+        `insert into player_hand_facts (hand_id, address, ended_at, vpip, pfr, three_bet_opp, three_bet, cbet_opp, cbet,
+           agg_postflop, calls_postflop, saw_flop, went_to_showdown, won_at_showdown, won_when_saw_flop, net_wei, net_centi_bb)
+         values ('old', $1, now(), false, false, false, false, false, false, 0, 0, false, false, false, false, 5, 250)`,
+        [TOP],
+      );
+      // The bot is off HOUSE_BOTS now.
+      const page = await statsRepo(other, new Set()).leaderboardPage("hands", "all", 50, BOT);
+      expect(page.rows.map((r) => [r.username, r.hands])).toEqual([["Topper", 1]]);
+      expect(page.you).toBeNull();
+    } finally {
+      await other.close();
+    }
+  });
+
+  it("says since when the leaderboard counts, with rows only", async () => {
+    const other = await freshDb();
+    try {
+      await other.query("update leaderboard_reset set since = '2026-12-26T12:00:00Z'");
+      const stats = statsRepo(other, new Set());
+      expect((await stats.leaderboardPage("net", "all", 50, null)).since).toBeUndefined();
+      await playersRepo(other).createProfile(TOP, "Topper", "US");
+      await stats.ingestHand(blindWon("h", TOP, LOSER, TEL, new Date("2026-12-27T00:00:00Z")), "chain");
+      expect((await stats.leaderboardPage("net", "all", 50, null)).since).toBe("2026-12-26T12:00:00.000Z");
+      await other.query("update leaderboard_reset set since = '-infinity'");
+      expect((await stats.leaderboardPage("net", "all", 50, null)).since).toBeUndefined();
+    } finally {
+      await other.close();
+    }
+  });
+
   it("counts hands with a bot, but none of its chips, and never lists it", async () => {
     const other = await freshDb();
     try {

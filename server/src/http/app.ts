@@ -360,6 +360,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       period,
       limit: q.limit,
       total: page.total,
+      ...(page.since ? { since: page.since } : {}),
       sampleData: await stats.hasSampleData(),
       // Only the caller ever receives their own entry.
       ...(caller ? { you: page.you } : {}),

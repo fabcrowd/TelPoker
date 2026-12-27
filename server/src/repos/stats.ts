@@ -49,6 +49,8 @@ export interface LeaderboardPage {
   rows: LeaderboardRow[];
   total: number;
   you: LeaderboardRow | null;
+  /** When the counting started (ISO 8601); left out when no row is ranked or it never restarted. */
+  since?: string;
 }
 
 interface RawSums {
@@ -201,6 +203,7 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string>) {
         people_hands: number;
         net_wei: string;
         net_centi_bb: string;
+        since: Date | null;
       }>(
         `with ranked as (
            select p.address, p.username, p.country, p.portrait, count(*)::int as hands,
@@ -208,10 +211,13 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string>) {
                   coalesce(sum(f.people_net_wei), 0)::text as net_wei, coalesce(sum(f.people_net_centi_bb), 0)::text as net_centi_bb,
                   (row_number() over (order by ${ORDER_SQL[metric]}, p.username_key))::int as rank,
                   (count(*) over ())::int as total,
-                  coalesce(p.address = $2::text, false) as is_caller
+                  coalesce(p.address = $2::text, false) as is_caller,
+                  (select since from leaderboard_reset where isfinite(since)) as since
            from player_hand_facts f
            join players p on p.address = f.address
            where p.show_on_leaderboards and p.excluded_reason is null and f.address <> all($3::text[])
+             -- Without people figures: a bot's row, also after it left HOUSE_BOTS, or one an older server stored.
+             and f.with_people is not null
              and f.ended_at >= (select since from leaderboard_reset) ${PERIOD_SQL[period]}
            group by p.address, p.username, p.username_key, p.country, p.portrait
            ${having}
@@ -239,7 +245,13 @@ export function statsRepo(db: Db, houseBots: ReadonlySet<string>) {
         };
       };
       const own = rows.find((r) => r.is_caller);
-      return { rows: rows.filter((r) => r.rank <= limit).map(toRow), total: rows[0]?.total ?? 0, you: own ? toRow(own) : null };
+      const since = rows[0]?.since;
+      return {
+        rows: rows.filter((r) => r.rank <= limit).map(toRow),
+        total: rows[0]?.total ?? 0,
+        you: own ? toRow(own) : null,
+        ...(since ? { since: new Date(since).toISOString() } : {}),
+      };
     },
 
     /**

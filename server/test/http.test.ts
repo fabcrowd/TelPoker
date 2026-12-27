@@ -311,7 +311,7 @@ describe("http api", () => {
 
     const board = await app.inject({ method: "GET", url: "/api/leaderboard?metric=hands&period=all&limit=5" });
     expect(board.statusCode).toBe(200);
-    expect(json(board).meta).toEqual({ metric: "hands", period: "all", limit: 5, total: 1, sampleData: true });
+    expect(json(board).meta).toEqual({ metric: "hands", period: "all", limit: 5, total: 1, sampleData: true, since: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) });
     expect(json(board).data[0]).toMatchObject({ rank: 1, username: "Public_Pat", hands: 3 });
     expect(board.body).not.toMatch(/0x[0-9a-fA-F]{40}/);
 

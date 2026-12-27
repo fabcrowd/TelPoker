@@ -49,7 +49,7 @@ export async function seedE2eHands(db: Db, address: string): Promise<void> {
   if (process.env.NODE_ENV === "production") throw new Error("Refusing to seed when NODE_ENV=production.");
   // The seed has no house bots.
   const stats = statsRepo(db, new Set());
-  const player =address.toLowerCase() as `0x${string}`;
+  const player = address.toLowerCase() as `0x${string}`;
   const players = playersRepo(db);
   if (!(await players.findByAddress(player))) {
     await players.createProfile(player, E2E_USERNAME, "NL");

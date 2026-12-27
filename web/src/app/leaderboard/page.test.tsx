@@ -173,8 +173,16 @@ describe("leaderboard page", () => {
     cleanup();
     await show([], { total: 0 }, null, { period: "all" });
     const empty = screen.getByTestId("leaderboard-empty");
-    expect(empty.textContent).toContain("No hands since the reset yet.");
+    expect(empty.textContent).toContain("No player to rank since the reset yet.");
     expect(within(empty).getByRole("link", { name: "Back to the lobby" }).getAttribute("href")).toBe("/");
+  });
+
+  it("says when the leaderboard started over, only when the answer says so", async () => {
+    await show(ROWS, { total: 4, since: "2026-12-26T23:30:00.000Z" });
+    expect(fold("How it is computed").textContent).toContain("The leaderboard started over on December 26, 2026.");
+    cleanup();
+    await show(ROWS, { total: 4 });
+    expect(fold("How it is computed").textContent).not.toContain("started over");
   });
 
   it("states the real minimum exactly once, and shows the sample banner only for sample data", async () => {
