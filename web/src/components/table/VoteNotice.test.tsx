@@ -43,7 +43,8 @@ async function show(state: PublicTableState, username: string | null = "alice", 
   set(state);
   const view = render(<TablePage tableId={1} />);
   await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
-  return (next: PublicTableState, notice: string | null = null): void => {
+  return (next: PublicTableState, notice: string | null = null, nowHost = host): void => {
+    host = nowHost;
     set(next, notice);
     view.rerender(<TablePage tableId={1} />);
   };
@@ -126,6 +127,34 @@ describe("the notice on the table", () => {
     expect(screen.queryByTestId("vote-bar")).toBeNull();
   });
 
+  it("names the new blinds on the bar, in the Votes tab and in the result", async () => {
+    const update = await show(table());
+    expect(screen.getByTestId("start-blinds-vote").textContent).toBe("Start a vote to double the blinds to 2.00 / 4.00");
+    update(table({ open: open({ blinds: VOTES.nextBlinds }) }));
+    expect(screen.getByTestId("vote-bar").textContent).toContain("bob wants to double the blinds to 2.00 / 4.00.");
+    expect(screen.getByTestId("vote-card").textContent).toContain("bob wants to double the blinds to 2.00 / 4.00.");
+    update(table({ blinds: "agreed", last: { id: "v1", motion: { kind: "raiseBlinds" }, bot: null, passed: true, endedAtMs: 1, yes: 2, needed: 2 } }));
+    expect(screen.getByTestId("vote-bar").textContent).toBe("Passed: the blinds double to 2.00 / 4.00 with the next hand");
+  });
+
+  it("tells a seated player whom the vote began without why they have no buttons", async () => {
+    const why = "This vote began before you joined.";
+    const update = await show(table({ open: open({ voters: ["bob", "dave"], late: ["alice"] }) }));
+    expect(screen.getByTestId("vote-bar").textContent).toContain(why);
+    expect(screen.getByTestId("vote-card").textContent).toContain(why);
+    expect(screen.queryByTestId("vote-yes")).toBeNull();
+    update(table({ open: open() }));
+    expect(screen.getByTestId("vote-bar").textContent).not.toContain(why);
+  });
+
+  it("says that the host's action ended the running vote", async () => {
+    const update = await show(table({ open: open() }), "carol");
+    update(table({ hostAct: { id: "h1", act: "lowerBlinds", bot: null, endedVote: true } }));
+    expect(screen.getByTestId("vote-bar").textContent).toBe("The host changed the blinds, so the vote ended.");
+    update(table({ hostAct: { id: "h2", act: "removeBot", bot: "bot_ada", endedVote: true } }));
+    expect(screen.getByTestId("vote-bar").textContent).toBe("The host removed bot_ada, so the vote ended.");
+  });
+
   it("tells everybody what the host did", async () => {
     const update = await show(table(), "carol");
     update(table({ hostAct: { id: "h1", act: "raiseBlinds", bot: null } }));
@@ -193,8 +222,40 @@ describe("the host", () => {
     fireEvent.click(screen.getByTestId("host-double"));
     expect(send).toHaveBeenCalledTimes(1);
     expect((screen.getByTestId("host-double") as HTMLButtonElement).disabled).toBe(true);
-    update(table({ level: 1, hostAct: { id: "h1", act: "raiseBlinds", bot: null } }));
+    const doubled = table({ level: 1, hostAct: { id: "h1", act: "raiseBlinds", bot: null } });
+    update({ ...doubled, rules: { ...doubled.rules, bigBlind: "4000000000000000000" } });
     expect((screen.getByTestId("host-double") as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("does not double twice for four quick taps with the answer after the second", async () => {
+    const update = await show(table(), "carol", true);
+    const tap = () => fireEvent.click(screen.getByTestId("host-double"));
+    const off = () => (screen.getByTestId("host-double") as HTMLButtonElement).disabled;
+    tap();
+    tap();
+    // The answer: the level is agreed, the hand still runs with the old blinds.
+    const agreed = table({ level: 1, hostAct: { id: "h1", act: "raiseBlinds", bot: null } });
+    update(agreed);
+    tap();
+    tap();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(off()).toBe(true);
+    // The new blinds are shown: a change starts again with its first tap.
+    update({ ...agreed, rules: { ...agreed.rules, bigBlind: "4000000000000000000" } });
+    expect(off()).toBe(false);
+    tap();
+    expect(screen.getByTestId("host-double").textContent).toBe("Tap again to double the blinds");
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it("loses the buttons and an open confirm step when the server says the host is one no more", async () => {
+    const update = await show(table(), "carol", true);
+    fireEvent.click(screen.getByTestId("host-double"));
+    update(table(), null, false);
+    for (const id of ["host-double", "host-add-bot", "host-remove-2"]) expect(screen.queryByTestId(id)).toBeNull();
+    update(table(), null, true);
+    expect(screen.getByTestId("host-double").textContent).toBe("Double the blinds");
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("forgets the first tap when the blinds change under it", async () => {

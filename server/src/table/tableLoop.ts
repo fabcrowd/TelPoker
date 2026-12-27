@@ -786,9 +786,10 @@ export class TableLoop {
       const why = this.#setHostBlinds(act.kind, act.level);
       if (why !== null) return refuse("REJECTED", why);
     }
+    const endedVote = this.#votes.view().open !== null;
     this.#votes.cancel();
     const name = bot === null ? null : this.#voter(bot).username;
-    this.#hostLine = { id: `${this.#now()}-${this.#nextHostAct++}`, act: act.kind, bot: name };
+    this.#hostLine = { id: `${this.#now()}-${this.#nextHostAct++}`, act: act.kind, bot: name, ...(endedVote ? { endedVote } : {}) };
     const line = { table: this.table, host, act: act.kind, bot: name };
     if (this.#log?.info !== undefined) this.#log.info(line, "host action");
     else this.#log?.warn(line, "host action");
@@ -820,10 +821,15 @@ export class TableLoop {
   #canDouble(): boolean {
     const level = this.#nextLevel();
     if (level === null) return false;
+    return this.#blindsAt(level + 1).bigBlind * MIN_BIG_BLINDS <= (this.#config as OnChainTableConfig).maxBuyIn;
+  }
+
+  /** The blinds of a level, from the ones in force. */
+  #blindsAt(level: number): { smallBlind: bigint; bigBlind: bigint } {
     const c = this.#config as OnChainTableConfig;
-    const up = level + 1 - (this.#blindLevel as number);
-    const big = up >= 0 ? c.bigBlind << BigInt(up) : c.bigBlind >> BigInt(-up);
-    return big * MIN_BIG_BLINDS <= c.maxBuyIn;
+    const up = level - (this.#blindLevel ?? 0);
+    const at = (blind: bigint): bigint => (up >= 0 ? blind << BigInt(up) : blind >> BigInt(-up));
+    return { smallBlind: at(c.smallBlind), bigBlind: at(c.bigBlind) };
   }
 
   // ------------------------------------------------------------------ votes
@@ -866,11 +872,15 @@ export class TableLoop {
   }
 
   #votesView(): VotesView {
-    const c = this.#config as OnChainTableConfig;
-    const next = { smallBlind: (c.smallBlind * 2n).toString(), bigBlind: (c.bigBlind * 2n).toString() };
-    const blinds = this.#blindLevel === null ? "fixed" : (this.#agreedLevel ?? 0) > this.#blindLevel ? "agreed" : c.bigBlind * 2n * MIN_BIG_BLINDS > c.maxBuyIn ? "max" : "open";
-    const { open, last } = this.#votes.view();
     const level = this.#nextLevel();
+    const blinds = this.#blindLevel === null ? "fixed" : (this.#agreedLevel ?? 0) > this.#blindLevel ? "agreed" : this.#canDouble() ? "open" : "max";
+    // What a raise brings: the level already agreed, else one above the level of the next hand.
+    const raised = this.#blindsAt(blinds === "agreed" ? (level as number) : (level ?? 0) + 1);
+    const next = { smallBlind: raised.smallBlind.toString(), bigBlind: raised.bigBlind.toString() };
+    const view = this.#votes.view();
+    const { last } = view;
+    const late = view.open === null ? [] : this.#people().map((s) => this.#voter(s).username).filter((name) => !view.open!.voters.includes(name));
+    const open = view.open === null ? null : { ...view.open, ...(late.length === 0 ? {} : { late }), ...(view.open.motion.kind === "raiseBlinds" ? { blinds: next } : {}) };
     const waits = this.#votes.waits();
     // An add vote travels in its own fields, which an older page does not read (VotesView).
     const addOpen = open?.motion.kind === "addBot" ? open : null;
@@ -905,7 +915,9 @@ export class TableLoop {
     let done = true;
     if (bot !== null) this.#removeBot(bot.owner);
     else if (motion.kind === "addBot") done = this.#addBot(motion.seat);
-    else if (this.#blindLevel !== null) this.#agreedLevel = this.#blindLevel + 1;
+    // From the level of the next hand: a change the host made that is still to be set is not overwritten.
+    else if (this.#canDouble()) this.#agreedLevel = (this.#nextLevel() as number) + 1;
+    else done = false;
     this.#poke();
     return done;
   }

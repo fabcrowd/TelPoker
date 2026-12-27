@@ -354,6 +354,10 @@ export interface VoteView {
   needed: number;
   /** Wall-clock milliseconds, server clock. */
   endsAtMs: number;
+  /** Usernames of the people seated now who are not among the voters. Absent when there is nobody. */
+  late?: string[];
+  /** The blinds a vote to raise them would bring. Absent for every other motion. */
+  blinds?: { smallBlind: string; bigBlind: string };
 }
 
 export interface LastVoteView {
@@ -373,6 +377,8 @@ export interface HostActView {
   act: HostAction["kind"];
   /** The username of the bot that was removed; null otherwise. */
   bot: string | null;
+  /** The action ended a vote that was running. */
+  endedVote?: true;
 }
 
 /**

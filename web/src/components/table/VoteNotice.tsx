@@ -2,7 +2,7 @@
 
 import type { VoteView } from "@telcoinpoker/shared";
 import { useLocalNow } from "../../lib/table/useLocalNow";
-import { mineOf, motionText, secondsLeft } from "./Votes";
+import { LATE_TEXT, mineOf, motionText, secondsLeft } from "./Votes";
 import styles from "./Votes.module.css";
 
 function Running({ vote, me, onCast }: { vote: VoteView; me: string | null; onCast: (id: string, yes: boolean) => void }) {
@@ -18,6 +18,7 @@ function Running({ vote, me, onCast }: { vote: VoteView; me: string | null; onCa
           {" "}
           {vote.yes.length} of {vote.needed} needed{mine === "yes" || mine === "no" ? `, you voted ${mine}` : ""}
         </span>
+        {me !== null && vote.late?.includes(me) ? <span className="c-3"> {LATE_TEXT}</span> : null}
       </p>
       {/* Hidden from screen readers: the live region would speak every second. */}
       <time className={styles.clock} aria-hidden="true">

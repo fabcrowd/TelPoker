@@ -46,6 +46,20 @@ describe("who is a host", () => {
     expect(await t.hosts.isHost(HOST)).toBe(false);
   });
 
+  it("refuses a holder taken off the list, or whose pass is gone, after the refresh time", async () => {
+    let holders: Address[] = [HOST, addr(2)];
+    const t = make(async () => holders);
+    expect(await t.hosts.isHost(HOST)).toBe(true);
+    expect(await t.hosts.isHost(addr(2))).toBe(true);
+    // Taken off: another account is left on the list. A pass that is gone (burned, expired) leaves the list the same way.
+    holders = [addr(2)];
+    t.clock.now += 21_000;
+    expect(await t.hosts.isHost(HOST)).toBe(false);
+    holders = [];
+    t.clock.now += 21_000;
+    expect(await t.hosts.isHost(addr(2))).toBe(false);
+  });
+
   it("limits how often one account may act", () => {
     const t = make(async () => [HOST]);
     for (let i = 0; i < HOST_RATE_MAX; i++) expect(t.hosts.allow(HOST)).toBe(true);
@@ -122,6 +136,28 @@ describe("what a host does, seated or not", () => {
     expect(s.votes().open).not.toBeNull();
     expect(s.act({ kind: "removeBot", seat: 2 })).toEqual({ ok: true });
     expect(s.votes().open).toBeNull();
+    // Said to everybody, and only of an action that did end one.
+    expect(s.votes().hostAct).toMatchObject({ endedVote: true });
+    expect(s.act({ kind: "raiseBlinds" })).toEqual({ ok: true });
+    expect(s.votes().hostAct?.endedVote).toBeUndefined();
+  });
+
+  it("is not overwritten by a vote that passes while its change of the blinds is still pending", async () => {
+    const s = await table();
+    const start = bigBlind(s);
+    expect(s.act({ kind: "raiseBlinds" })).toEqual({ ok: true });
+    await until(() => bigBlind(s) === start * 2n, "doubled");
+    // The chain does not take the next level yet: the halving stays pending.
+    s.ledger.setBlindLevel = () => Promise.resolve(null);
+    expect(s.act({ kind: "lowerBlinds" })).toEqual({ ok: true });
+    (s.players[1] as TestPlayer).online = true;
+    s.loop.startVote((s.players[0] as TestPlayer).address, { type: "startVote", table: 1, motion: { kind: "raiseBlinds" } });
+    // The vote doubles the blinds the host set, not the ones still on the chain, and the page is told those amounts.
+    expect(s.votes().nextBlinds?.bigBlind).toBe((start * 2n).toString());
+    expect(s.votes().open?.blinds?.bigBlind).toBe((start * 2n).toString());
+    const vote = s.votes().open!.id;
+    expect(s.loop.castVote((s.players[1] as TestPlayer).address, { type: "castVote", table: 1, voteId: vote, yes: true })).toEqual({ ok: true });
+    expect(s.votes()).toMatchObject({ level: 1, last: { passed: true } });
   });
 
   it("is held to the table's limits and takes nothing from a person", async () => {
@@ -190,9 +226,9 @@ describe("what a host does, seated or not", () => {
 });
 
 describe("on the game channel", () => {
-  async function channel(hosts: TableHosts | undefined) {
+  async function channel(hosts: TableHosts | undefined, hostCheckMs?: number) {
     const s = await table();
-    const hub = new TableHub({ chain: s.ledger, loops: new Map([[1, s.loop]]), identity: async () => null, hosts });
+    const hub = new TableHub({ chain: s.ledger, loops: new Map([[1, s.loop]]), identity: async () => null, hosts, hostCheckMs });
     const connect = async (who = privateKeyToAccount(generatePrivateKey()), prove = true) => {
       const inbox: ServerMessage[] = [];
       const handle = hub.connect({ send: (m) => void inbox.push(m), close: () => undefined });
@@ -219,6 +255,60 @@ describe("on the game channel", () => {
     await until(() => c.inbox.some((m) => m.type === "host" && m.host), "told");
     await c.act();
     expect(s.votes().hostAct).toMatchObject({ act: "raiseBlinds" });
+  });
+
+  /** A hub that looks at its hosts every few milliseconds, over a list and a clock the test sets. */
+  async function watched() {
+    const me = privateKeyToAccount(generatePrivateKey());
+    const clock = { now: 1_000_000 };
+    const list = { holders: [me.address] as Address[], fail: false, reads: 0 };
+    const reader = {
+      holders: async () => {
+        list.reads += 1;
+        if (list.fail) throw new Error("rpc down");
+        return list.holders;
+      },
+    };
+    const s = await channel(createTableHosts(reader, () => clock.now), 5);
+    const flags = (c: { inbox: ServerMessage[] }) => c.inbox.flatMap((m) => (m.type === "host" ? [m.host] : []));
+    const rounds = () => new Promise((r) => setTimeout(r, 40));
+    return { ...s, me, clock, list, flags, rounds };
+  }
+
+  it("tells a connected host, once, when a new list no longer names them, and nobody else", async () => {
+    const t = await watched();
+    const stays = privateKeyToAccount(generatePrivateKey());
+    t.list.holders = [t.me.address, stays.address];
+    const first = await t.connect(t.me);
+    const second = await t.connect(stays);
+    const other = await t.connect();
+    await until(() => t.flags(first).length === 1 && t.flags(second).length === 1, "told");
+    await t.rounds();
+    expect(t.list.reads).toBe(1);
+    t.list.holders = [stays.address];
+    t.clock.now += 21_000;
+    await until(() => t.flags(first).length === 2, "told that it ended");
+    await t.rounds();
+    expect([t.flags(first), t.flags(second), t.flags(other)]).toEqual([[true, false], [true], []]);
+    // One read for all the connections together.
+    expect(t.list.reads).toBe(2);
+    t.list.holders = [t.me.address, stays.address];
+    t.clock.now += 21_000;
+    await until(() => t.flags(first).length === 3, "a host again");
+    expect([t.flags(first), t.flags(second)]).toEqual([[true, false, true], [true]]);
+  });
+
+  it("counts a read that has failed past its limit as no host", async () => {
+    const t = await watched();
+    const c = await t.connect(t.me);
+    await until(() => t.flags(c).length === 1, "told");
+    t.list.fail = true;
+    t.clock.now += 59_000;
+    await t.rounds();
+    expect(t.flags(c)).toEqual([true]);
+    t.clock.now += 3_000;
+    await until(() => t.flags(c).length === 2, "told that it ended");
+    expect(t.flags(c)).toEqual([true, false]);
   });
 
   it("refuses everybody else with a clear error, and a connection that proved nothing", async () => {

@@ -32,9 +32,14 @@ export function startRefusal(votes: VotesView, seated: boolean): string | null {
   return votes.open !== null ? VOTE_RUNNING_TEXT : null;
 }
 
+/** Said to a seated player whom the running vote began without. */
+export const LATE_TEXT = "This vote began before you joined.";
+
+const toBlinds = (next: VotesView["nextBlinds"]): string => (next === null ? "" : ` to ${exactText(next.smallBlind)} / ${exactText(next.bigBlind)}`);
+
 export function motionText(vote: VoteView): string {
   if (vote.motion.kind === "addBot") return "add a bot";
-  return vote.bot !== null ? `remove ${vote.bot}` : "double the blinds";
+  return vote.bot !== null ? `remove ${vote.bot}` : `double the blinds${toBlinds(vote.blinds ?? null)}`;
 }
 
 export function mineOf(vote: VoteView, me: string | null): "yes" | "no" | "open" | null {
@@ -42,17 +47,21 @@ export function mineOf(vote: VoteView, me: string | null): "yes" | "no" | "open"
   return vote.yes.includes(me) ? "yes" : vote.no.includes(me) ? "no" : "open";
 }
 
-function outcomeText(last: LastVoteView): string {
+function outcomeText(last: LastVoteView, agreed: VotesView["nextBlinds"]): string {
   if (!last.passed) {
     if (last.yes === undefined || last.needed === undefined) return "Not passed";
     // A vote to add a bot can have its yes votes and still find no free seat.
     return last.yes >= last.needed ? "Not passed: the table has no room for it" : `Not passed: ${last.yes} of ${last.needed} said yes`;
   }
   if (last.motion.kind === "addBot") return "Passed: a bot joins the table";
-  return last.bot !== null ? `Passed: ${last.bot} leaves between hands` : "Passed: the blinds double with the next hand";
+  return last.bot !== null ? `Passed: ${last.bot} leaves between hands` : `Passed: the blinds double${toBlinds(agreed)} with the next hand`;
 }
 
-function hostText({ act, bot }: HostActView): string {
+function hostText({ act, bot, endedVote }: HostActView): string {
+  if (endedVote) {
+    const did = act === "removeBot" ? `removed ${bot ?? "a bot"}` : act === "addBot" ? "added a bot" : "changed the blinds";
+    return `The host ${did}, so the vote ended.`;
+  }
   if (act === "removeBot") return `The host removed ${bot ?? "a bot"}. It leaves between hands.`;
   if (act === "addBot") return "The host added a bot. It joins between hands.";
   const what = act === "raiseBlinds" ? "doubled the blinds" : act === "lowerBlinds" ? "halved the blinds" : "put the blinds back to the start level";
@@ -77,7 +86,8 @@ export function useVoteNote(votes: VotesView | null): string | null {
     seen.current = { last: lastId, host: hostId };
     if (before === null) return;
     if (host !== null && hostId !== before.host) setNote({ text: hostText(host), key: hostId as string });
-    else if (last !== null && lastId !== before.last) setNote({ text: outcomeText(last), key: lastId as string });
+    // The amounts are named only while the raise is agreed: once it is in force, the next ones are a further doubling.
+    else if (last !== null && lastId !== before.last) setNote({ text: outcomeText(last, votes?.blinds === "agreed" ? votes.nextBlinds : null), key: lastId as string });
   }, [known, lastId, hostId]); // eslint-disable-line react-hooks/exhaustive-deps
   const key = note?.key;
   useEffect(() => {
@@ -101,6 +111,7 @@ function VoteCard({ vote, me, onCast }: { vote: VoteView; me: string | null; onC
       <p className={styles.cardText}>
         <strong>{vote.startedBy}</strong> wants to {motionText(vote)}.
       </p>
+      {me !== null && vote.late?.includes(me) ? <p className={styles.cardText}>{LATE_TEXT}</p> : null}
       {mine === "yes" || mine === "no" ? <p className={styles.cardText}>You voted {mine}</p> : null}
       <p className={styles.cardText}>
         {vote.yes.length} of {vote.needed} needed
@@ -159,12 +170,19 @@ export function VotesPanel({ state, votes, seated, me, host, connected, notice, 
   const [failed, setFailed] = useState<string | null>(null);
   /** The host's change of the blinds that waits for its second tap. */
   const [sure, setSure] = useState<HostAction["kind"] | null>(null);
+  /** The host's change of the blinds until the new ones are shown: the big blind at the press, and the id of the answer. */
+  const [held, setHeld] = useState<{ big: string; answer?: string | null } | null>(null);
   const newest = press?.host === true ? (votes.hostAct?.id ?? null) : (votes.last?.id ?? null);
   useEffect(() => {
     if (press === null) return;
-    if (newest !== press.before || (!press.host && votes.open !== null)) setPress(null);
-    else if (noticeSeq !== press.seq) {
+    if (newest !== press.before || (!press.host && votes.open !== null)) {
       setPress(null);
+      // A confirm step starts anew after every answer.
+      setSure(null);
+      if (press.host) setHeld((h) => (h === null ? null : { ...h, answer: newest }));
+    } else if (noticeSeq !== press.seq) {
+      setPress(null);
+      setHeld(null);
       setFailed(notice ?? NO_ANSWER_TEXT);
     }
   }, [press, newest, votes.open, notice, noticeSeq]);
@@ -172,6 +190,7 @@ export function VotesPanel({ state, votes, seated, me, host, connected, notice, 
     if (press === null) return;
     const timer = setTimeout(() => {
       setPress(null);
+      setHeld(null);
       setFailed(NO_ANSWER_TEXT);
     }, ANSWER_MS);
     return () => clearTimeout(timer);
@@ -198,8 +217,10 @@ export function VotesPanel({ state, votes, seated, me, host, connected, notice, 
   // The host's presses of different buttons do not wait for each other; the same button, and the blinds as one, wait for the answer.
   const sent = (action: HostAction): boolean => press?.key === keyOf(action);
   const blindsSent = press?.host === true && /Blinds:/.test(press.key);
+  // Until the new blinds are shown, or a later action of a host replaces the one that was answered.
+  const blindsHeld = held !== null && held.big === rules.bigBlind && (held.answer === undefined || held.answer === (votes.hostAct?.id ?? null));
   // A first tap was about the blinds as they stood then.
-  useEffect(() => setSure(null), [votes.level]);
+  useEffect(() => setSure(null), [votes.level, host]);
 
   const start = (motion: Motion): void => {
     setFailed(null);
@@ -209,6 +230,7 @@ export function VotesPanel({ state, votes, seated, me, host, connected, notice, 
   const act = (action: HostAction): void => {
     setFailed(null);
     setSure(null);
+    if (/Blinds$/.test(action.kind)) setHeld({ big: rules.bigBlind });
     setPress({ key: keyOf(action), seq: noticeSeq, before: votes.hostAct?.id ?? null, host: true });
     onHost(action);
   };
@@ -217,7 +239,7 @@ export function VotesPanel({ state, votes, seated, me, host, connected, notice, 
     <button
       type="button"
       className="tp-btn primary"
-      disabled={disabled || blindsSent}
+      disabled={disabled || blindsSent || blindsHeld}
       onClick={() => (othersSeated && sure !== kind ? setSure(kind) : act({ kind, level: votes.level ?? 0 }))}
       data-testid={testId}
     >
@@ -273,7 +295,7 @@ export function VotesPanel({ state, votes, seated, me, host, connected, notice, 
         ) : null}
         {!host && seated && votes.blinds === "open" ? (
           <button type="button" className="tp-btn primary" disabled={disabled} onClick={() => start({ kind: "raiseBlinds" })} data-testid="start-blinds-vote">
-            {label({ kind: "raiseBlinds" }, "Start a vote to double the blinds")}
+            {label({ kind: "raiseBlinds" }, `Start a vote to double the blinds${toBlinds(votes.nextBlinds)}`)}
           </button>
         ) : null}
       </section>

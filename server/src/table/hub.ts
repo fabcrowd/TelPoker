@@ -34,7 +34,12 @@ export interface HubDeps {
   now?: () => number;
   /** Who holds an admin pass. Absent: nobody is a host. */
   hosts?: TableHosts;
+  /** How often the connected hosts are looked at again. */
+  hostCheckMs?: number;
 }
+
+/** A look is answered from the kept list until that is old, so this adds no chain read per look or per connection. */
+const HOST_CHECK_MS = 5_000;
 
 const NOT_HOST = "Only the host, who holds the admin pass, can do that.";
 
@@ -50,6 +55,8 @@ interface ConnState {
   /** What failed proofs count against: the client key, or this connection alone when none was given. */
   client: string;
   proving: boolean;
+  /** The host flag last sent. Absent: this connection's owner has not been told that they are the host. */
+  host?: boolean;
 }
 
 const RATE_WINDOW_MS = 5_000;
@@ -70,6 +77,8 @@ export class TableHub implements TableSink {
   /** Client to the times of its failed proofs within the window, oldest first. */
   readonly #authFailures = new Map<string, number[]>();
   readonly #now: () => number;
+  /** Runs only while a connection has been told that it is a host's. */
+  #hostTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly deps: HubDeps) {
     this.#now = deps.now ?? Date.now;
@@ -252,6 +261,7 @@ export class TableHub implements TableSink {
     // Signed out, or signed in as another account, while the pass was read.
     if (state.owner !== owner) return this.#error(state, "NOT_AUTHENTICATED", "Prove your session key first.", msg.table);
     if (!host) {
+      if (state.host !== undefined) state.host = false;
       state.conn.send({ type: "host", host: false });
       return this.#error(state, "REJECTED", NOT_HOST, msg.table);
     }
@@ -266,8 +276,31 @@ export class TableHub implements TableSink {
   /** Not waited for: the proof is answered at once, and the page learns a moment later that it is the host's. */
   #tellHost(state: ConnState, owner: Address): void {
     void this.deps.hosts?.isHost(owner).then((host) => {
-      if (host && state.owner === owner && this.#conns.has(state)) state.conn.send({ type: "host", host: true });
+      if (!host || state.owner !== owner || !this.#conns.has(state)) return;
+      state.host = true;
+      state.conn.send({ type: "host", host: true });
+      this.#watchHosts();
     });
+  }
+
+  #watchHosts(): void {
+    if (this.#hostTimer !== null) return;
+    this.#hostTimer = setTimeout(() => void this.#checkHosts(), this.deps.hostCheckMs ?? HOST_CHECK_MS);
+    this.#hostTimer.unref();
+  }
+
+  /** Tells those whose standing changed since they were last told: taken off the list, the list unreadable for too long, or back. */
+  async #checkHosts(): Promise<void> {
+    for (const state of [...this.#conns]) {
+      const { owner } = state;
+      if (owner === null || state.host === undefined) continue;
+      const host = (await this.deps.hosts?.isHost(owner)) === true;
+      if (state.owner !== owner || !this.#conns.has(state) || state.host === undefined || state.host === host) continue;
+      state.host = host;
+      state.conn.send({ type: "host", host });
+    }
+    this.#hostTimer = null;
+    if ([...this.#conns].some((c) => c.host !== undefined)) this.#watchHosts();
   }
 
   /** One proof at a time per connection, and none for a client that has failed too many lately. */
@@ -303,6 +336,7 @@ export class TableHub implements TableSink {
     const before = state.owner;
     state.owner = owner;
     state.key = key;
+    delete state.host; // told again below if this owner is a host
     this.#noteClosed(before); // the connection now speaks for another owner
     this.keepKey(owner, key); // the key just read is the active one, so a page on another key is stale
     // A failed username read is not fatal: the game does not need the name, and a database outage must not stop a seated player
