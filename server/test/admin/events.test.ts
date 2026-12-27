@@ -196,6 +196,8 @@ describe("coming up", () => {
     const body = await get("/admin/events");
     expect(body).toContain(`data-until="${STARTS}">in 3 h 0 min</`);
     expect(body).toContain("2 seated (1 a house bot)");
+    // Side by side, in one row.
+    expect(body).toMatch(/<div class="actions"><details><summary>Move<span class="sr">[\s\S]*?<\/details><details><summary>Call off<span/);
     expect(body).toContain("Planned");
     now = STARTS - 30 * MIN;
     expect(await get("/admin/events")).toContain("Taking no new players");

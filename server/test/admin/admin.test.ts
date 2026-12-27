@@ -300,6 +300,29 @@ describe("branding", () => {
     expect(STYLE.match(/#f6d48a/g)).toHaveLength(1);
     expect(STYLE).toContain("--brass-light: #f6d48a;");
   });
+
+  it("wears the site's felt and wood, with no blue link or edge", () => {
+    const site = readFileSync(fileURLToPath(new URL("../../../web/src/app/globals.css", import.meta.url)), "utf8");
+    const token = (css: string, name: string): string | undefined => new RegExp(`--${name}: (#[0-9a-f]{6})`).exec(css)?.[1];
+    const same: [string, string][] = [["ground", "ink-900"], ["well", "ink-850"], ["panel", "ink-800"], ["line", "line"], ["felt-line", "felt-line"], ["text", "text"], ["text-2", "text-2"], ["text-3", "text-3"]];
+    for (const [own, theirs] of same) expect([own, token(STYLE, own)]).toEqual([own, token(site, theirs)]);
+    expect(STYLE).not.toMatch(/--blue|#4cc2ff/);
+    expect(STYLE).toContain("a { color: var(--text); text-decoration: underline; text-decoration-color: var(--felt-line);");
+  });
+
+  it("keeps every text color at 4.5:1 or more on each ground", () => {
+    const token = (name: string): string => new RegExp(`--${name}: (#[0-9a-f]{6})`).exec(STYLE)?.[1] as string;
+    const light = (hex: string): number => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)) as [number, number, number];
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    for (const text of ["text", "text-2", "text-3", "good", "warn", "bad"]) {
+      for (const ground of ["ground", "well", "panel"]) {
+        const ratio = (light(token(text)) + 0.05) / (light(token(ground)) + 0.05);
+        expect([text, ground, ratio >= 4.5]).toEqual([text, ground, true]);
+      }
+    }
+  });
 });
 
 describe("page modules and actions", () => {

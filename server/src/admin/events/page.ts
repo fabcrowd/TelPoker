@@ -242,10 +242,10 @@ ${e.kind === "open" && closesSelect(closes)}
 <button>Move it</button></form></details>`;
 
   const off = problems(query, `call-off-${e.id}`, mine);
-  return html`${moveForm}<details${calledOff && html` open`}><summary>Call off<span class="sr"> ${e.name}</span></summary>
+  return html`<div class="actions">${moveForm}<details${calledOff && html` open`}><summary>Call off<span class="sr"> ${e.name}</span></summary>
 <form class="game" method="post" action="${BASE}/call-off"><input type="hidden" name="id" value="${randomUUID()}"><input type="hidden" name="event" value="${e.id}">
 <label>Reason (players can read it)<input type="text" name="reason" value="${mine ? said(query, "reason").trim() : ""}" maxlength="${MAX_REASON}" autocomplete="off" required${off.mark("reason")}></label>${off.note("reason")}
-<button>Confirm: call it off</button></form></details>`;
+<button>Confirm: call it off</button></form></details></div>`;
 }
 
 function comingCard(ctx: AdminContext, e: EventView, table: LiveTable | undefined, nowMs: number, query: Query): Html {
