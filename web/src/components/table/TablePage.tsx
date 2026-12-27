@@ -213,12 +213,14 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
     notifyRef.current("The table restarted, so this page reloaded its settings and is checking your session key again.");
     reloadConfig();
   }, [reloadConfig]);
+  // What the page reads the chain through: the wallet, or the public node in a browser without one.
+  const tableReads = chain ?? session.playChain ?? null;
   const socket = useTableSocket({
     wsUrl: config?.wsUrl ?? null,
     table: tableId,
     owner: account,
     sessionKey,
-    chain: chain ?? session.playChain ?? null,
+    chain: tableReads,
     expected: config ? { chainId: config.chainId, handLedger: config.contracts.handLedger } : null,
     onStale,
   });
@@ -240,7 +242,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const spoken = useMemo(() => (held.runout ? withoutFreshStreets(tracker) : tracker), [tracker, held.runout]);
   const hole = held.hole;
 
-  const commitment = useCommitmentCheck(chain, hole);
+  const commitment = useCommitmentCheck(tableReads, hole);
 
   const username = session.me?.profile?.username ?? null;
   const { chat, shown: chatShown, unread, markRead, hidden, hide, showAll } = useChatRoom(username, drawerOpen && drawerTab === "chat");
@@ -574,7 +576,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   // Only a running turn clock needs the fast tick.
   const turnRunning = shownHand?.turn != null;
   const walletLeave =
-    local.shown?.action === "leave-direct" ? (
+    local.shown?.action === "leave-direct" && session.walletMissing !== true ? (
       <button type="button" className="tp-btn small primary" onClick={onLeaveDirect} data-testid="notice-leave-direct">
         Leave from my wallet
       </button>
@@ -701,6 +703,8 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
     walletMissing && mySeat === null && session.decision !== null && (session.decision !== "ready" || (session.lobby !== null && minBuyIn !== undefined && session.lobby < parseWeiString(minBuyIn))) ? <NoWalletStep className={styles.pickBar} /> : null;
   // An empty seat that cannot be sat in yet leads to the step that comes first.
   const onEmptySeat = (): void => {
+    // Not yet known who is signed in, or the service cannot say: a remembered player is not sent to sign in.
+    if (!session.me && (remembered || session.meUnknown?.())) return;
     if (!session.me) return router.push(`/login?next=${encodeURIComponent(`/table/${tableId}`)}`);
     if (!session.me.profile) return router.push(welcomeUrl);
     if (needsNetwork) return void switching.run(askToSwitch);
@@ -754,7 +758,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const barChat = chat.phase === "on" ? { open: chatOpen, unread, onToggle: onToggleChat } : null;
   const roomNotice = halted ? (
     <p className={`${styles.notice} ${styles.noticeWarn}`} role="alert" data-testid="table-halted">
-      This table is halted{state?.haltReason ? `: ${state.haltReason}` : ""}. You can still leave from your wallet or void a stalled hand. {walletLeave}
+      This table is halted{state?.haltReason ? `: ${state.haltReason}` : ""}. {session.walletMissing ? "" : "You can still leave from your wallet or void a stalled hand. "}{walletLeave}
     </p>
   ) : notice && !noTable ? (
     <p className={styles.notice} role="alert" data-testid="table-notice">
@@ -1000,7 +1004,10 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
           settings: <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} autoTopUpOffered={rawState?.holds !== undefined} />,
           help: (
             <>
-              {mySeat !== null || (chain !== null && account !== null) ? (
+              {walletMissing && mySeat !== null ? (
+                // These exits are wallet transactions.
+                <NoWalletStep className={styles.pickBar}>Force exit and voiding a stalled hand need your wallet, and there is none in this browser.</NoWalletStep>
+              ) : mySeat !== null || (chain !== null && account !== null) ? (
                 <LiveExits chain={chain} tableId={tableId} serverSeated={state === null ? null : mySeat !== null} seedTimeout={state?.rules.seedTimeout ?? null} settleTimeout={state?.rules.settleTimeout ?? null} activity={rawState} onLeaveDirect={onLeaveDirect} onVoid={onVoid} onForceExit={onForceExit} />
               ) : null}
               <InviteFriend table={tableId} />

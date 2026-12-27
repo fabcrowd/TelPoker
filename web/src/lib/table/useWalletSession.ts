@@ -30,6 +30,8 @@ export interface WalletSession {
   /** The browser-held key, only while it is the chain's current key and not expired. */
   sessionKey: Hex | null;
   chain: ChainContext | null;
+  /** True while the browser still has to ask who is signed in, so a null `me` says nothing yet. */
+  meUnknown?: () => boolean;
   /** True once this browser is known to have no wallet and no way to one: none in the page, and no wallet app it can connect to. */
   walletMissing?: boolean;
   /** Reads for such a browser, from the public node: enough to play with the lobby balance. Nothing can be sent through it. */
@@ -93,6 +95,7 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
   // A wallet may still come into the page late.
   useEffect(() => (walletMissing ? watchForWallet(pickWallet) : undefined), [walletMissing, pickWallet]);
 
+  const meUnknown = useCallback((): boolean => meWanted.current, []);
   const canAskMe = config !== null && !serviceDown;
   const askMe = useCallback(async (): Promise<void> => {
     if (!canAskMe || !meWanted.current || askingMe.current) return;
@@ -345,5 +348,5 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
     }
   }, [provider, config, moveToTableChain, walletOnly, refresh]);
 
-  return { provider, me, meLoaded: true, account, chainOk, wallet, lobby, decision, keyExpiry, sessionKey, chain, walletMissing, playChain, error, networkName, wallets, chooseWallet, signIn, ensureChain, switchChain, refresh };
+  return { provider, me, meLoaded: true, meUnknown, account, chainOk, wallet, lobby, decision, keyExpiry, sessionKey, chain, walletMissing, playChain, error, networkName, wallets, chooseWallet, signIn, ensureChain, switchChain, refresh };
 }
