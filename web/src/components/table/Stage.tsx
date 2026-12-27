@@ -447,13 +447,8 @@ export function Stage(props: StageProps) {
                 Chain check unavailable
               </p>
             ) : (
-              // Still checking: the mark, dimmed, and no words on the felt.
-              <span className={`${styles.chainMark} ${styles.chainWaiting}`} data-testid="commitment-unknown" title="Checking the posted commitment on chain...">
-                <span className="sr-only">Checking chain...</span>
-                <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M5 13l4 4L19 7" />
-                </svg>
-              </span>
+              // Still checking: nothing is drawn, so nothing can be read as checked. A screen reader is told.
+              <span className="sr-only" data-testid="commitment-unknown">Checking chain...</span>
             )}
           </div>
         ) : null}

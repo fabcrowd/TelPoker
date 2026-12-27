@@ -58,13 +58,10 @@ export function TableList({ tables, listed, selected, picked, onSelect, username
           const row = (
             <li key={table.id} className={styles.row} data-selected={on} data-testid={`lobby-row-${table.id}`} onClick={() => onSelect(table.id)}>
               <span className={styles.name}>
-                {tables.length > 1 ? (
-                  <button type="button" className={styles.pick} aria-pressed={on} onClick={() => onSelect(table.id)}>
-                    {table.name}
-                  </button>
-                ) : (
-                  table.name
-                )}
+                {/* A lone table has it too: on a phone it is the only way to its preview for a keyboard or a screen reader. */}
+                <button type="button" className={tables.length > 1 ? styles.pick : `${styles.pick} ${styles.lone}`} aria-pressed={on} onClick={() => onSelect(table.id)}>
+                  {table.name}
+                </button>
                 <span className={styles.tags}>
                   <span className={styles.kind} data-testid="lobby-kind">
                     {hasBots(table) ? "Bots" : "Players only"}

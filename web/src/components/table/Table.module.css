@@ -80,7 +80,6 @@
 .chainButton { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; padding: 0; border: 1px solid currentColor; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
 .chainButton::after { content: ""; position: absolute; left: 50%; top: 50%; width: calc(44 * var(--px)); height: calc(44 * var(--px)); translate: -50% -50%; }
 .chainButton:focus-visible { outline: 2px solid var(--brass-300); outline-offset: 2px; }
-.chainWaiting { opacity: 0.45; }
 .commitBad { max-width: 320px; margin: 0; padding: 6px 10px; border-radius: var(--r-m); background: rgba(201, 64, 47, 0.9); color: #fff; font-size: 12px; font-weight: 650; text-align: center; }
 .cardsBox { position: absolute; top: 34px; width: max-content; z-index: 1; }
 /* Cards never shrink: width from --card-w, height from the aspect ratio, and the row overflows toward the table centre. */

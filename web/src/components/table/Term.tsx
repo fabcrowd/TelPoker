@@ -92,6 +92,19 @@ export function Disclosure({ name, children, body, label, className, hit, above 
     };
   }, [open]);
 
+  // A popover that the pointer alone opened has no focus inside, so the key handler below never hears Escape.
+  useEffect(() => {
+    if (!open || !hover) return;
+    const escape = (event: KeyboardEvent): void => {
+      const target = event.target as Node;
+      if (event.key !== "Escape" || button.current?.contains(target) || pop.current?.contains(target)) return;
+      event.stopPropagation();
+      setOpen(false);
+    };
+    window.addEventListener("keydown", escape, true);
+    return () => window.removeEventListener("keydown", escape, true);
+  }, [open, hover]);
+
   // Empty while closed, so the words around it read as before.
   const popover = (
     <span ref={pop} id={popId} className={styles.pop} style={place} hidden={!open} tabIndex={-1}>
@@ -111,7 +124,8 @@ export function Disclosure({ name, children, body, label, className, hit, above 
           : undefined
       }
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+        // A popover drawn on the body is outside this span in the page, and still part of it.
+        if (!event.currentTarget.contains(event.relatedTarget) && !pop.current?.contains(event.relatedTarget)) setOpen(false);
       }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !open) return;

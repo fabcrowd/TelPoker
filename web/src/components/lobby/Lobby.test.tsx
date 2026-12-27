@@ -216,6 +216,12 @@ describe("The preview inside the list", () => {
     expect(items()).toEqual(["lobby-row-1", "lobby-row-2", "lobby-row-3", "Preview of Table 3"]);
   });
 
+  it("opens for a lone table by its name too, a halted one included", async () => {
+    await show([lobbyTable(1, 2, { status: "halted" })]);
+    fireEvent.click(row(1).getByRole("button", { name: "Table 1" }));
+    expect(items()).toEqual(["lobby-row-1", "Preview of Table 1"]);
+  });
+
   it("keeps the unit of the blinds and the buy-in apart from the short label", async () => {
     await show([lobbyTable(1, 2)]);
     for (const [cell, name] of [["lobby-blinds", "Blinds"], ["lobby-buyin", "Buy-in"]] as const) {

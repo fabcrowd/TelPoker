@@ -37,10 +37,30 @@ describe("the chain check beside the viewer's cards", () => {
     expect(screen.getByTestId("stage").contains(said)).toBe(false);
   });
 
-  it("shows only a dimmed mark while it checks", () => {
+  it("draws nothing while it checks, or when it cannot run: no mark that could read as checked", () => {
     stage(null);
-    expect(screen.getByTestId("commitment-unknown").querySelector(".sr-only")?.textContent).toBe("Checking chain...");
-    expect(screen.queryByRole("button", { name: "Cards match chain" })).toBeNull();
+    const waiting = screen.getByTestId("commitment-unknown");
+    expect(waiting.className).toBe("sr-only");
+    expect(waiting.textContent).toBe("Checking chain...");
+    expect(screen.getByTestId("own-hole").querySelector("p, button, [data-testid^='commitment-'] svg")).toBeNull();
+  });
+
+  it("stays open while its own popover is pressed", () => {
+    stage("match");
+    const mark = screen.getByRole("button", { name: "Cards match chain" });
+    fireEvent.focus(mark);
+    const pop = screen.getByText(CHECKED, { exact: false }).closest<HTMLElement>("[tabindex='-1']")!;
+    fireEvent.blur(mark, { relatedTarget: pop });
+    expect(pop.isConnected).toBe(true);
+    fireEvent.blur(pop, { relatedTarget: document.body });
+    expect(screen.queryByText(CHECKED, { exact: false })).toBeNull();
+  });
+
+  it("closes on Escape when the pointer alone opened it", () => {
+    stage("match");
+    fireEvent.mouseEnter(screen.getByRole("button", { name: "Cards match chain" }).parentElement!);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(screen.queryByText(CHECKED, { exact: false })).toBeNull();
   });
 
   it("keeps its words when the chain could not be read, and when the cards do not match", () => {

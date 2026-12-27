@@ -79,6 +79,10 @@
 .name { min-width: 0; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
 .pick { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .pick:hover { color: var(--text); text-decoration: underline; }
+/* A lone table's name, where the preview always shows: it reads as the plain words it was. A phone gives it .pick's size back. */
+@media (min-width: 901px) {
+  .pick.lone { min-height: 0; text-decoration: none; }
+}
 .cell { text-align: right; }
 .cell[data-area="seats"] { text-align: left; }
 .value { font-size: 14px; font-weight: 650; font-stretch: 88%; font-variant-numeric: tabular-nums lining-nums; color: var(--text-2); white-space: nowrap; }
