@@ -11,7 +11,7 @@ import {
   type ApiErrorCode,
   type ApiMeta,
   type ApiResponse,
-  type FaucetView,
+  type FaucetDirectView,
   type LeaderboardEntry,
   type MyAccount,
   type MyHandView,
@@ -21,7 +21,8 @@ import {
   type UsernameAvailability,
 } from "@telcoinpoker/shared";
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from "fastify";
-import { getAddress, isAddress } from "viem";
+import { getAddress, isAddress, type Address, type Hex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
 import { ZodError, z } from "zod";
 import { AuthError, createSiweService, type ContractWalletVerifier } from "../auth/siwe";
 import { registerChatRoutes } from "../chat/routes";
@@ -104,6 +105,23 @@ const verifyBody = z.object({
   message: z.string().min(1).max(MAX_MESSAGE_LENGTH),
   signature: z.string().regex(/^0x[0-9a-fA-F]{2,400}$/),
 });
+const uint = (bits: number) =>
+  z
+    .string()
+    .regex(/^[0-9]{1,78}$/)
+    .refine((v) => BigInt(v) < 1n << BigInt(bits));
+// Unknown fields are dropped: the claim goes to the signed-in wallet, whatever a body names.
+const claimBody = z.object({
+  authorization: z
+    .object({
+      key: z.string().regex(/^0x[0-9a-fA-F]{40}$/).transform((v) => v as Address),
+      expiry: uint(64),
+      nonce: uint(256),
+      deadline: uint(64),
+      signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/).transform((v) => v as Hex),
+    })
+    .optional(),
+});
 const createProfileBody = z.object({ username: z.string().max(MAX_FIELD_LENGTH), country: z.string().max(MAX_FIELD_LENGTH) });
 const patchProfileBody = z.object({
   country: z.string().max(MAX_FIELD_LENGTH).optional(),
@@ -157,7 +175,18 @@ function createFaucet({ config, db, faucetWallet, now }: AppDeps, log: FaucetLog
     });
   const { claimWei, dailyClaims, ipDailyClaims, receiptTimeoutMs } = env;
   const repo = faucetRepo(db);
-  return new FaucetService({ repo, wallet, claimWei, dailyClaims, ipDailyClaims, receiptTimeoutMs, log, now: now ?? (() => new Date()) });
+  const table = config.table;
+  const direct = table
+    ? {
+        vault: getAddress(table.playerVault.toLowerCase()),
+        chainId: config.telcoin.network.chainId,
+        toWalletWei: env.toWalletWei,
+        forbiddenKeys: new Set(
+          [privateKeyToAccount(table.relayerKey).address, wallet.address, table.handLedger, table.playerVault, table.complianceRegistry].map((a) => a.toLowerCase()),
+        ),
+      }
+    : undefined;
+  return new FaucetService({ repo, wallet, claimWei, dailyClaims, ipDailyClaims, receiptTimeoutMs, log, now: now ?? (() => new Date()), ...(direct ? { direct } : {}) });
 }
 
 export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
@@ -356,14 +385,17 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   });
 
   app.get("/api/faucet", async (req) => {
-    const off: FaucetView = { enabled: false, amountWei: "0", available: false, claim: null };
+    const off: FaucetDirectView ={ enabled: false, amountWei: "0", available: false, claim: null };
     return ok(faucet ? await faucet.view(await callerAddress(req), clientKey(req)) : off);
   });
 
-  // No body is read: the TEL goes to the signed-in wallet and nowhere else.
+  // The TEL goes to the signed-in wallet, or to its own lobby balance, and nowhere else: a body only carries the session
+  // key that wallet signed.
   app.post("/api/faucet/claim", async (req) => {
     if (!faucet) throw new HttpError(404, "FAUCET_OFF", "This server has no faucet.");
-    return ok(await faucet.claim(await requireAddress(req), clientKey(req)));
+    const address = await requireAddress(req);
+    const { authorization } = parse(claimBody, req.body);
+    return ok(await faucet.claim(address, clientKey(req), authorization));
   });
 
   registerHealthRoutes(app, db, deps.health, faucet);

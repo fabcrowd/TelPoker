@@ -43,6 +43,8 @@ export interface FaucetEnvConfig {
   /** The faucet's own key. Read from env only; never logged or returned. */
   key: Hex;
   claimWei: bigint;
+  /** The part of a claim paid into the lobby balance that goes to the wallet instead, when the amount owed is above it. */
+  toWalletWei: bigint;
   /** All accounts together per UTC day. */
   dailyClaims: number;
   /** Per client address (IPv6: per /64) per UTC day. */
@@ -134,6 +136,7 @@ const MS_PER_SECOND = 1000;
 /** Faster than this only loads the RPC: a block takes about 2 s. */
 const MIN_POLL_MS = 100;
 const DEFAULT_FAUCET_CLAIM_WEI = 5_000_000_000_000_000n;
+const DEFAULT_FAUCET_TO_WALLET_WEI = 10_000_000_000_000_000n;
 const DEFAULT_FAUCET_DAILY_CLAIMS = 100;
 const DEFAULT_FAUCET_IP_DAILY_CLAIMS = 3;
 /** A visitor's request waits this long; far shorter than the relayer's limit. */
@@ -263,6 +266,16 @@ function faucetClaimWei(env: Record<string, string | undefined>): bigint {
   return BigInt(raw);
 }
 
+/** A set value must be below the claim amount. The default may not be: a claim not above it sends the wallet nothing. */
+function faucetToWalletWei(env: Record<string, string | undefined>, claimWei: bigint): bigint {
+  const raw = env.FAUCET_TO_WALLET_WEI?.trim();
+  if (!raw) return DEFAULT_FAUCET_TO_WALLET_WEI;
+  if (!/^[0-9]{1,31}$/.test(raw) || BigInt(raw) >= claimWei) {
+    throw tableError("must be a whole number of wei below the claim amount", "FAUCET_TO_WALLET_WEI");
+  }
+  return BigInt(raw);
+}
+
 function loadFaucetEnv(env: Record<string, string | undefined>, network: TelcoinConfig["network"], table: TableEnvConfig | null): FaucetEnvConfig | null {
   const key = env.FAUCET_PRIVATE_KEY?.trim();
   if (!key) return null;
@@ -273,9 +286,11 @@ function loadFaucetEnv(env: Record<string, string | undefined>, network: Telcoin
   if (table !== null && faucet === keyAddress(table.relayerKey, "RELAYER_PRIVATE_KEY")) {
     throw tableError("must not be the relayer's key: the faucet needs a key and nonce line of its own", "FAUCET_PRIVATE_KEY");
   }
+  const claimWei = faucetClaimWei(env);
   return {
     key: key as Hex,
-    claimWei: faucetClaimWei(env),
+    claimWei,
+    toWalletWei: faucetToWalletWei(env, claimWei),
     dailyClaims: count(env, "FAUCET_DAILY_CLAIMS", DEFAULT_FAUCET_DAILY_CLAIMS),
     ipDailyClaims: count(env, "FAUCET_IP_DAILY_CLAIMS", DEFAULT_FAUCET_IP_DAILY_CLAIMS),
     rpcUrl: env.TABLE_RPC_URL?.trim() || (network.rpcUrls[0] as string),

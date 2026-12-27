@@ -26,6 +26,13 @@ export class FakeWallet implements FaucetWallet {
   afterNextRead: (() => void) | null = null;
   /** Runs once while the next transfer is being signed. */
   onPrepare: (() => Promise<void>) | null = null;
+  /** What the vault's `sponsor()` answers; null: a vault without that function. */
+  vaultSponsor: Address | null = null;
+  sponsorReads = 0;
+  simulation: "succeeds" | "reverts" | "fails" = "succeeds";
+  /** Appended to the error of a broadcast that gives no answer, as a node's message may quote the call. */
+  errorDetail = "";
+  readonly #data = new Map<Hex, Hex>();
   readonly #signed = new Map<Hex, FakeTransfer>();
   readonly #pool = new Map<number, Hex>();
   /** Addresses whose transfers revert. */
@@ -83,7 +90,27 @@ export class FakeWallet implements FaucetWallet {
     return this.gas;
   }
 
-  async prepare(to: Address, value: bigint): Promise<SignedTransfer> {
+  async sponsorOf(): Promise<Address> {
+    this.sponsorReads += 1;
+    if (this.vaultSponsor === null) throw new Error("execution reverted");
+    return this.vaultSponsor;
+  }
+
+  async simulate(): Promise<boolean> {
+    if (this.simulation === "fails") throw new Error("rpc down");
+    return this.simulation === "succeeds";
+  }
+
+  get signedCount(): number {
+    return this.#signed.size;
+  }
+
+  /** The call data of a signed transfer; none for a plain one. */
+  dataOf(hash: Hex): Hex | undefined {
+    return this.#data.get(hash);
+  }
+
+  async prepare(to: Address, value: bigint, call?: { data: Hex }): Promise<SignedTransfer> {
     await new Promise((r) => setTimeout(r, 1));
     const hook = this.onPrepare;
     this.onPrepare = null;
@@ -94,6 +121,7 @@ export class FakeWallet implements FaucetWallet {
     this.#next += 1;
     const hash: Hex = `0x${this.#next.toString(16).padStart(64, "0")}`;
     this.#signed.set(hash, { to, value, nonce, hash });
+    if (call) this.#data.set(hash, call.data);
     return { nonce, hash, serialized: hash };
   }
 
@@ -106,7 +134,7 @@ export class FakeWallet implements FaucetWallet {
       if (this.#pool.get(transfer.nonce) === transfer.hash) throw new Error("already known");
       this.#pool.set(transfer.nonce, transfer.hash);
     }
-    if (this.broadcastMode !== "accepted") throw new Error("no answer from the node");
+    if (this.broadcastMode !== "accepted") throw new Error(`no answer from the node ${this.errorDetail}`.trim());
   }
 
   async minedCount(): Promise<number> {

@@ -1,6 +1,37 @@
 import type { CountryCode } from "../identity/countries.js";
+import type { FaucetView } from "./faucet.js";
 
-export type ApiErrorCode = "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "USERNAME_TAKEN" | "USERNAME_INVALID" | "COUNTRY_INVALID" | "PROFILE_EXISTS" | "NONCE_INVALID" | "SIGNATURE_INVALID" | "RATE_LIMITED" | "INTERNAL" | "FAUCET_OFF" | "FAUCET_CLAIMED" | "FAUCET_PENDING" | "FAUCET_UNAVAILABLE";
+export type ApiErrorCode = "BAD_REQUEST" | "UNAUTHENTICATED" | "FORBIDDEN" | "NOT_FOUND" | "USERNAME_TAKEN" | "USERNAME_INVALID" | "COUNTRY_INVALID" | "PROFILE_EXISTS" | "NONCE_INVALID" | "SIGNATURE_INVALID" | "RATE_LIMITED" | "INTERNAL" | "FAUCET_OFF" | "FAUCET_CLAIMED" | "FAUCET_PENDING" | "FAUCET_UNAVAILABLE" | "FAUCET_DIRECT_OFF" | "FAUCET_DIRECT_REFUSED" | "FAUCET_AUTHORIZATION_INVALID";
+
+/** The player's signed `AuthorizeSessionKey` (engine/eip712.ts). Its owner is always the signed-in address. Numbers are decimal strings. */
+export interface FaucetSessionAuthorization {
+  key: `0x${string}`;
+  /** Unix seconds. */
+  expiry: string;
+  nonce: string;
+  /** Unix seconds; at most an hour ahead. */
+  deadline: string;
+  signature: `0x${string}`;
+}
+
+/** The optional body of POST /api/faucet/claim. Without it the claim is a plain transfer to the wallet. */
+export interface FaucetClaimBody {
+  authorization?: FaucetSessionAuthorization;
+}
+
+/** How this server pays a claim straight into the lobby balance (PlayerVault.sponsorDeposit). */
+export interface FaucetDirect {
+  vault: `0x${string}`;
+  /** The part of the claim that goes to the wallet; "0" when the amount owed is not above the set part. */
+  toWalletWei: string;
+  /** The longest session-key expiry, in seconds from now. */
+  maxExpirySeconds: number;
+}
+
+/** What GET /api/faucet answers: `direct` is present only when this server can pay straight to the lobby balance. */
+export interface FaucetDirectView extends FaucetView {
+  direct?: FaucetDirect;
+}
 export type StatsPeriod = "7d" | "30d" | "all";
 export const STATS_PERIODS: readonly StatsPeriod[] = ["7d", "30d", "all"];
 export type LeaderboardMetric = "net" | "bb100" | "hands";

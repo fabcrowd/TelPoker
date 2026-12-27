@@ -1,10 +1,30 @@
 // The test-TEL claim: at most the claim amount per account in total, capped per UTC day, sent from the faucet's own
 // wallet one at a time.
-import type { ApiErrorCode, FaucetClaimView, FaucetView } from "@telcoinpoker/shared";
-import { getAddress, type Address, type Hex } from "viem";
+import { playerVaultAbi, type ApiErrorCode, type FaucetClaimView, type FaucetDirectView, type FaucetSessionAuthorization } from "@telcoinpoker/shared";
+import { encodeFunctionData, getAddress, type Address, type Hex } from "viem";
 import type { FaucetClaimRow, FaucetRepo, FaucetSettledRow } from "../repos/faucet";
 import { safeReason } from "../table/types";
-import type { FaucetWallet, SignedTransfer } from "./wallet";
+import { checkAuthorization, MAX_KEY_SECONDS, type SignedAuthorization } from "./authorization";
+import type { FaucetCall, FaucetWallet, SignedTransfer } from "./wallet";
+
+/**
+ * The gas limit of a sponsored deposit. On a local anvil a first claim (new lobby balance, session key, nonce word, send
+ * to a new wallet) used 149,474 gas, and 157,103 when the wallet part burned all its gas and fell back to the lobby
+ * (test/anvil/faucet.anvil.test.ts).
+ */
+export const SPONSOR_GAS = 300_000n;
+/** How long one reading of the vault's sponsor is used. */
+const SPONSOR_READ_MS = 60_000;
+
+/** Where a claim can be paid straight into the lobby balance. */
+export interface FaucetDirectDeps {
+  vault: Address;
+  chainId: number;
+  /** The part of a sponsored claim sent to the wallet itself. */
+  toWalletWei: bigint;
+  /** Lower-case addresses that may not be a session key. */
+  forbiddenKeys: ReadonlySet<string>;
+}
 
 export class FaucetError extends Error {
   constructor(
@@ -31,11 +51,16 @@ export interface FaucetDeps {
   receiptTimeoutMs: number;
   log: FaucetLogger;
   now: () => Date;
+  /** Absent without a table: claims are then plain transfers only. */
+  direct?: FaucetDirectDeps;
 }
 
 const unavailable = (): FaucetError => new FaucetError(503, "FAUCET_UNAVAILABLE", "No test TEL can be sent right now. Please try again later.");
 const claimed = (): FaucetError => new FaucetError(409, "FAUCET_CLAIMED", "This account has already claimed its test TEL.");
 const pending = (): FaucetError => new FaucetError(409, "FAUCET_PENDING", "Your test TEL is on its way. Please check again in a few minutes.");
+
+const refused = (): FaucetError =>
+  new FaucetError(409, "FAUCET_DIRECT_REFUSED", "The chain refused the deposit and no test TEL moved. Please sign a new request and try again.");
 
 // No word about the public faucet: the page puts its own line with the link under every refusal.
 const failed = (): FaucetError =>
@@ -47,24 +72,44 @@ const claimView = (amountWei: bigint, txHash: Hex, createdAt: Date): FaucetClaim
   claimedAt: createdAt.toISOString(),
 });
 
-const utcDayStart = (at: Date): Date => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()));
+/** The wallet part of a sponsored claim: nothing when the amount owed is not above it. */
+const toWallet = (direct: FaucetDirectDeps, owed: bigint): bigint => (owed > direct.toWalletWei ? direct.toWalletWei : 0n);
+
+function sponsorCall(owner: Address, owed: bigint, sponsored: SignedAuthorization & { direct: FaucetDirectDeps }): FaucetCall {
+  const { direct, key, expiry, nonce, deadline, signature } = sponsored;
+  const args = [owner, toWallet(direct, owed), key, expiry, nonce, deadline, signature] as const;
+  return { data: encodeFunctionData({ abi: playerVaultAbi, functionName: "sponsorDeposit", args }), gas: SPONSOR_GAS };
+}
+
+const utcDayStart =(at: Date): Date => new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth(), at.getUTCDate()));
 
 export class FaucetService {
   readonly #deps: FaucetDeps;
   /** Claims run one after another, so nonces stay in order and the caps and the balance are never read stale. */
   #queue: Promise<unknown> = Promise.resolve();
+  /** The last reading of the vault's sponsor: whether it is this faucet. */
+  #sponsorRead: { at: number; on: Promise<boolean> } | null = null;
 
   constructor(deps: FaucetDeps) {
     this.#deps = deps;
+    void this.#direct();
   }
 
-  async view(caller: Address | null, clientKey: string | null = null): Promise<FaucetView> {
+  async view(caller: Address | null, clientKey: string | null = null): Promise<FaucetDirectView> {
     const { claimWei, repo } = this.#deps;
     // Before the counts: a row that is released here no longer counts.
     const { claim, amountWei, failed } = caller ? await this.#ownStanding(caller) : { claim: null, amountWei: claimWei, failed: false };
     const available = (await this.#claimsLeftToday()) && (await this.#funded(amountWei));
     // `failed` leaves `available` alone: a page older than the field would read false as "out for today".
-    const view: FaucetView = { enabled: true, amountWei: amountWei.toString(), available, claim, ...(failed ? { failed } : {}) };
+    const direct = await this.#direct();
+    const view: FaucetDirectView = {
+      enabled: true,
+      amountWei: amountWei.toString(),
+      available,
+      claim,
+      ...(failed ? { failed } : {}),
+      ...(direct ? { direct: { vault: direct.vault, toWalletWei: toWallet(direct, amountWei).toString(), maxExpirySeconds: MAX_KEY_SECONDS } } : {}),
+    };
     if (!available || claim || clientKey === null || !(await this.#networkUsedUp(clientKey, this.#deps.now()))) return view;
     // A claim already in flight is settled before the cap is looked at, so its account may still ask. A confirmed row
     // means a top-up, which the cap refuses like a first claim.
@@ -82,17 +127,47 @@ export class FaucetService {
     return { address: wallet.address, balanceWei };
   }
 
-  async claim(address: Address, clientKey: string): Promise<FaucetClaimView> {
+  async claim(address: Address, clientKey: string, authorization?: FaucetSessionAuthorization): Promise<FaucetClaimView> {
     // Before the queue: an account that can have no more need not wait for other people's transfers.
     const known = await this.#deps.repo.find(address);
     if (known?.failedAt) throw failed();
     if (known?.confirmedAt && (await this.#standing(address, known)).owed <= 0n) throw claimed();
-    const turn = this.#queue.then(() => this.#claimInTurn(address, clientKey));
+    const sponsored = authorization === undefined ? null : await this.#authorized(address, authorization);
+    const turn = this.#queue.then(() => this.#claimInTurn(address, clientKey, sponsored));
     this.#queue = turn.catch(() => undefined);
     return turn;
   }
 
-  async #claimInTurn(address: Address, clientKey: string): Promise<FaucetClaimView> {
+  /** The vault to pay into, or null when its sponsor is not this faucet or cannot be read. */
+  async #direct(): Promise<FaucetDirectDeps | null> {
+    const { direct, wallet, log, now } = this.#deps;
+    if (!direct) return null;
+    const at = now().getTime();
+    if (this.#sponsorRead === null || at - this.#sponsorRead.at >= SPONSOR_READ_MS) {
+      const on = wallet.sponsorOf(direct.vault).then(
+        (sponsor) => sponsor.toLowerCase() === wallet.address.toLowerCase(),
+        (error: unknown) => {
+          // A vault without the function answers like this every time, so it is not an error.
+          log.debug({ reason: safeReason(error) }, "faucet: the vault's sponsor could not be read");
+          return false;
+        },
+      );
+      this.#sponsorRead = { at, on };
+    }
+    return (await this.#sponsorRead.on) ? direct : null;
+  }
+
+  async #authorized(owner: Address, authorization: FaucetSessionAuthorization): Promise<SignedAuthorization & { direct: FaucetDirectDeps }> {
+    const direct = await this.#direct();
+    if (!direct) throw new FaucetError(409, "FAUCET_DIRECT_OFF", "This server cannot pay test TEL into the lobby balance.");
+    const { vault, chainId, forbiddenKeys } = direct;
+    const nowSeconds = Math.floor(this.#deps.now().getTime() / 1000);
+    const checked = await checkAuthorization(authorization, { owner, vault, chainId, nowSeconds, forbiddenKeys });
+    if (typeof checked === "string") throw new FaucetError(400, "FAUCET_AUTHORIZATION_INVALID", checked);
+    return { ...checked, direct };
+  }
+
+  async #claimInTurn(address: Address, clientKey: string, sponsored: (SignedAuthorization & { direct: FaucetDirectDeps }) | null): Promise<FaucetClaimView> {
     const { repo, now } = this.#deps;
     const row = await repo.find(address);
     const confirmed = row?.confirmedAt ? row : null;
@@ -106,12 +181,13 @@ export class FaucetService {
     if (await this.#networkUsedUp(clientKey, createdAt)) {
       throw new FaucetError(429, "RATE_LIMITED", "Too many claims from your network today. Please try again tomorrow.");
     }
-    if (!(await this.#claimsLeftToday()) || !(await this.#funded(owed))) throw unavailable();
+    if (!(await this.#claimsLeftToday()) || !(await this.#funded(owed, sponsored ? SPONSOR_GAS : undefined))) throw unavailable();
     // Only now, so a refused top-up leaves the confirmed row where it is.
     if (confirmed?.txHash) await repo.setAside(address, confirmed.txHash);
-    if (!(await repo.reserve({ address, amountWei: owed, clientKey, createdAt }))) throw claimed();
-    const txHash = await this.#send(address, owed);
-    await this.#awaitReceipt(address, txHash);
+    const sponsorVault = sponsored?.direct.vault;
+    if (!(await repo.reserve({ address, amountWei: owed, clientKey, createdAt, ...(sponsorVault ? { sponsorVault } : {}) }))) throw claimed();
+    const txHash = await this.#send(address, owed, sponsored);
+    await this.#awaitReceipt(address, txHash, sponsored !== null);
     await repo.confirm(address, txHash, now());
     return claimView(owed, txHash, createdAt);
   }
@@ -187,6 +263,10 @@ export class FaucetService {
         return claimView(row.amountWei, txHash, row.createdAt);
       }
       if (status === "reverted") {
+        if (row.sponsorVault !== null) {
+          await this.#releaseReverted(address, txHash);
+          return "released";
+        }
         await this.#fail(address, txHash);
         return "failed";
       }
@@ -228,35 +308,56 @@ export class FaucetService {
    * Signs, stores the nonce, hash and bytes, then broadcasts, in that order: whatever the node was given can be looked up.
    * Nothing is broadcast when a step before it fails.
    */
-  async #send(address: Address, amountWei: bigint): Promise<Hex> {
+  async #send(address: Address, amountWei: bigint, sponsored: (SignedAuthorization & { direct: FaucetDirectDeps }) | null): Promise<Hex> {
     const { repo, wallet, log, now } = this.#deps;
-    let signed: SignedTransfer;
+    let signed: SignedTransfer | null = null;
     try {
-      signed = await wallet.prepare(getAddress(address), amountWei);
-      if (!(await repo.markSent(address, signed, now()))) throw new Error("the reservation was released");
+      const to = sponsored ? sponsored.direct.vault : getAddress(address);
+      const call = sponsored ? sponsorCall(getAddress(address), amountWei, sponsored) : undefined;
+      if (!call || (await wallet.simulate(to, amountWei, call))) {
+        signed = await wallet.prepare(to, amountWei, call);
+        if (!(await repo.markSent(address, signed, now()))) throw new Error("the reservation was released");
+      }
     } catch (error) {
       log.error({ reason: safeReason(error), to: address }, "faucet: the transfer could not be prepared");
       await repo.release(address, null);
       throw unavailable();
     }
-    await wallet.broadcast(signed.serialized).catch((error: unknown) => {
+    if (signed === null) {
+      log.error({ to: address }, "faucet: the deposit would revert and was not sent");
+      await repo.release(address, null);
+      throw refused();
+    }
+    const { serialized, hash } = signed;
+    await wallet.broadcast(serialized).catch((error: unknown) => {
       // The node may have taken it all the same, so the row stays and the chain decides.
-      log.error({ reason: safeReason(error), to: address, txHash: signed.hash }, "faucet: the broadcast gave no answer");
+      log.error({ reason: safeReason(error), to: address, txHash: hash }, "faucet: the broadcast gave no answer");
       throw pending();
     });
-    return signed.hash;
+    return hash;
   }
 
   /** Without a receipt the row stays as sent, and a later request settles it. */
-  async #awaitReceipt(address: Address, txHash: Hex): Promise<void> {
+  async #awaitReceipt(address: Address, txHash: Hex, sponsored: boolean): Promise<void> {
     const { wallet, log } = this.#deps;
     const status = await wallet.receiptStatus(txHash).catch((error: unknown) => {
       log.error({ reason: safeReason(error), to: address, txHash }, "faucet: no receipt yet");
       throw pending();
     });
     if (status === "success") return;
+    if (sponsored) {
+      await this.#releaseReverted(address, txHash);
+      throw refused();
+    }
     await this.#fail(address, txHash);
     throw failed();
+  }
+
+  /** A reverted deposit moved no TEL, and anyone who copies the signature can use its nonce first: the claim stays open. */
+  async #releaseReverted(address: Address, txHash: Hex): Promise<void> {
+    const { repo, log } = this.#deps;
+    log.error({ to: address, txHash }, "faucet: the deposit reverted and the claim is released");
+    await repo.release(address, txHash);
   }
 
   /** A recipient that reverts gets no second attempt: each one costs the faucet gas. */
@@ -276,10 +377,10 @@ export class FaucetService {
   }
 
   /** False also when the chain cannot be asked. */
-  async #funded(amountWei: bigint): Promise<boolean> {
+  async #funded(amountWei: bigint, gasLimit?: bigint): Promise<boolean> {
     const { wallet, log } = this.#deps;
     try {
-      const [balance, gas] = await Promise.all([wallet.balance(), wallet.transferGasWei()]);
+      const [balance, gas] = await Promise.all([wallet.balance(), wallet.transferGasWei(gasLimit)]);
       return balance >= amountWei + gas;
     } catch (error) {
       log.error({ reason: safeReason(error) }, "faucet: the chain could not be read");
