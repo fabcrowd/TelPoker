@@ -6,12 +6,12 @@ import type { TableSocket } from "../../lib/table/useTableSocket";
 import type { WalletSession } from "../../lib/table/useWalletSession";
 import { MINUTE, openEvent, START, tournament } from "../../lib/events/fixtures";
 
-const mocks = vi.hoisted(() => ({ session: null as unknown, socket: null as unknown, events: [] as unknown[], asked: [] as string[] }));
+const mocks = vi.hoisted(() => ({ session: null as unknown, socket: null as unknown, events: [] as unknown[], pending: null as Promise<unknown> | null, asked: [] as string[] }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: () => undefined }) }));
 vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: unknown }) => <a href={href} {...rest}>{children as never}</a> }));
 vi.mock("../../lib/api", () => ({
-  apiRequest: async (path: string) => (mocks.asked.push(path), { data: path === "/api/events" ? mocks.events : CONFIG, meta: undefined }),
+  apiRequest: async (path: string) => (mocks.asked.push(path), { data: path === "/api/events" ? await (mocks.pending ?? mocks.events) : CONFIG, meta: undefined }),
   ApiError: class extends Error {},
   pageHead: async () => ({ headers: new Headers({ date: new Date(Date.now()).toUTCString() }) }),
 }));
@@ -47,6 +47,7 @@ beforeEach(() => {
   vi.setSystemTime(START - 42 * MINUTE - 10_000);
   mocks.events = [];
   mocks.asked = [];
+  mocks.pending = null;
   localStorage.clear();
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
   vi.stubGlobal("ResizeObserver", class { observe(): void {} disconnect(): void {} });
@@ -141,6 +142,109 @@ describe("a table that is closed for new players", () => {
     expect(screen.queryByTestId("event-strip")).toBeNull();
     expect(screen.getByTestId("sit-here-2")).toBeTruthy();
     expect(mocks.asked).not.toContain("/api/events");
+  });
+});
+
+describe("a tournament's table with no tournament", () => {
+  const quiet = (): PublicTableState => at(null, { seats: [] });
+
+  it.each([["signed out", base], ["signed in", ready("carol")]])("says so to somebody %s, with the other tables as the one way on", async (_who, session) => {
+    setup(session, quiet());
+    render(<TablePage tableId={9} />);
+    await tick(0);
+    expect(document.body.textContent).toContain("No tournament is planned here.");
+    const other = screen.getByTestId("other-tables");
+    expect(other.getAttribute("href")).toBe("/#tables");
+    expect(other.className).toContain("primary");
+    expect(screen.queryByTestId("connect-button")).toBeNull();
+    expect(screen.queryByTestId("sit-here-2")).toBeNull();
+    expect(screen.queryByTestId("empty-seat-2")).toBeNull();
+    expect(screen.queryByTestId("invite-friend")).toBeNull();
+    expect(screen.queryByTestId("band-invite")).toBeNull();
+    expect(screen.queryByTestId("topbar-invite")).toBeNull();
+    expect(screen.queryByTestId("event-panel")).toBeNull();
+  });
+
+  it("offers no buy-in in the cashier, and keeps Withdraw", async () => {
+    setup({ ...ready("carol"), decision: "first-time", sessionKey: null }, quiet());
+    render(<TablePage tableId={9} />);
+    await tick(0);
+    expect(screen.getByTestId("cashier")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /withdraw/i })).toBeTruthy();
+    expect(screen.queryByTestId("buy-in-range")).toBeNull();
+    expect(screen.queryByTestId("first-deposit-steps")).toBeNull();
+    expect(screen.queryByTestId("first-deposit-bar")).toBeNull();
+    expect(screen.queryByTestId("cashier-pick-seat")).toBeNull();
+  });
+
+  it("keeps the way to the wallet's network, for a withdrawal", async () => {
+    setup({ ...ready("carol"), chainOk: false }, quiet());
+    render(<TablePage tableId={9} />);
+    await tick(0);
+    expect(screen.getByTestId("switch-network")).toBeTruthy();
+    expect(document.body.textContent).toContain("No tournament is planned here.");
+  });
+
+  it("changes to the countdown by itself when one is planned", async () => {
+    setup(base, quiet());
+    const view = render(<TablePage tableId={9} />);
+    await tick(0);
+    setup(base, at(tournament(), { seats: [] }));
+    view.rerender(<TablePage tableId={9} />);
+    await tick(0);
+    expect(screen.getByTestId("event-panel")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("No tournament is planned here.");
+  });
+
+  it.each(["expired", "missing", "mismatch"] as const)("offers no renewal that does nothing with a key that is %s", async (decision) => {
+    setup({ ...ready("carol"), decision }, quiet(), { authed: false, notice: "Prove your session key.", noticeCode: "NOT_AUTHENTICATED", noticeSeq: 1 });
+    render(<TablePage tableId={9} />);
+    await tick(0);
+    expect(screen.queryByRole("button", { name: /renew/i })).toBeNull();
+    expect(screen.queryByTestId("notice-renew-key")).toBeNull();
+    expect(screen.queryByTestId("renew-session-key")).toBeNull();
+    expect(screen.getByRole("button", { name: /withdraw/i })).toBeTruthy();
+  });
+
+  it.each([["is still out", () => new Promise(() => undefined)], ["has failed", () => Promise.reject(new Error("down"))]])("claims nothing while the read of the events %s, and offers no seat", async (_how, answer) => {
+    const failing = answer();
+    failing.catch(() => undefined);
+    mocks.pending = failing;
+    setup(base, quiet());
+    render(<TablePage tableId={9} />);
+    await tick(0);
+    expect(document.body.textContent).not.toContain("No tournament is planned here.");
+    expect(screen.getByTestId("other-tables")).toBeTruthy();
+    expect(screen.queryByTestId("connect-button")).toBeNull();
+    expect(screen.queryByTestId("sit-here-2")).toBeNull();
+    expect(screen.queryByTestId("empty-seat-2")).toBeNull();
+  });
+
+  it("asks again when a game ends under the reader, and claims nothing from the older answer", async () => {
+    setup(base, quiet());
+    const view = render(<TablePage tableId={9} />);
+    await tick(0);
+    setup(base, at(tournament({ startedAtMs: START }), { seats: [] }));
+    view.rerender(<TablePage tableId={9} />);
+    await tick(0);
+    let answer: (events: EventView[]) => void = () => undefined;
+    mocks.pending = new Promise<EventView[]>((resolve) => (answer = resolve));
+    setup(base, quiet());
+    view.rerender(<TablePage tableId={9} />);
+    await tick(0);
+    expect(document.body.textContent).not.toContain("No tournament is planned here.");
+    await act(async () => answer([tournament({ startedAtMs: START, finishedAtMs: START, winner: "bob" })]));
+    await tick(0);
+    expect(screen.getByTestId("event-panel").textContent).toContain("bob won");
+    expect(document.body.textContent).not.toContain("No tournament is planned here.");
+  });
+
+  it("says nothing of it to a player with a seat", async () => {
+    setup(ready("alice"), at(null));
+    render(<TablePage tableId={9} />);
+    await tick(0);
+    expect(document.body.textContent).not.toContain("No tournament is planned here.");
+    expect(screen.getByTestId("exits")).toBeTruthy();
   });
 });
 

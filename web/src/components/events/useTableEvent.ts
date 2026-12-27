@@ -11,7 +11,10 @@ import { useServerNow } from "./useServerNow";
 const ENDED_POLL_MS = 10_000;
 /** How long the page waits after the server's "not yet" before it offers the seat again. */
 const NOT_YET_MS = 3_000;
-const NONE: EventView[] = [];
+interface Answer {
+  after: number;
+  events: EventView[];
+}
 
 const loadEvents = async (): Promise<EventView[]> => (await apiRequest<EventView[]>("/api/events")).data;
 
@@ -22,6 +25,8 @@ const latest = (events: readonly EventView[], table: number): EventView | null =
 export interface TableEventView {
   event: EventView | null;
   nowMs: number;
+  /** A tournament's table whose ended games are not read yet: nothing is claimed about what was or is planned. */
+  unknown: boolean;
   /** The table is a tournament's: no top-up, no vote, no host's button, and a fixed buy-in. */
   tournament: boolean;
   /** Somebody who is not seated has no way to take a seat now. */
@@ -41,8 +46,13 @@ export function useTableEvent(tableId: number, state: PublicTableState | null, n
   // Undefined: no state yet, or a server from before the field.
   const carried = state?.event;
   const tournamentTable = carried !== undefined && TOURNAMENT_TABLES.includes(tableId);
-  const listed = usePolled(loadEvents, { initial: NONE, intervalMs: ENDED_POLL_MS, enabled: tournamentTable && carried === null });
-  const event = carried ?? (tournamentTable ? latest(listed.value, tableId) : null);
+  // An answer counts only if it was asked for after the last game the state carried: an older one knows nothing of how that ended.
+  const lastGame = useRef(0);
+  if (carried) lastGame.current = carried.id;
+  const listed = usePolled<Answer | null>(async () => ({ after: lastGame.current, events: await loadEvents() }), { initial: null, intervalMs: ENDED_POLL_MS, enabled: tournamentTable && carried === null });
+  const answer = listed.value?.after === lastGame.current ? listed.value : null;
+  const unknown = tournamentTable && carried === null && answer === null;
+  const event = carried ?? (tournamentTable && answer !== null ? latest(answer.events, tableId) : null);
   const nowMs = useServerNow(event !== null) ?? serverNow();
 
   const [holdUntil, setHoldUntil] = useState(0);
@@ -72,5 +82,5 @@ export function useTableEvent(tableId: number, state: PublicTableState | null, n
   }, [noEntry, notYet, tableId, state?.number]);
 
   // A table that only opens has nothing left to say once it has: only a tournament has an ending.
-  return { event: over && event?.kind === "open" ? null : event, nowMs, tournament, noEntry, closed, over, notYet, quiet: lagging, said };
+  return { event: over && event?.kind === "open" ? null : event, nowMs, unknown, tournament, noEntry, closed, over, notYet, quiet: lagging, said };
 }

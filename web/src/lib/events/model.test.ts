@@ -56,14 +56,15 @@ describe("who may sit", () => {
 });
 
 describe("the lobby's list and strip", () => {
-  it("shows a tournament table only while a game is ahead or running there, or to a player seated at it", () => {
+  it("shows a tournament table only while a game is ahead or running there, or somebody is still seated", () => {
     const seat = { seat: 0, username: "me" };
-    expect(lobbyListed({ id: 9, event: null, seats: [] }, START, null)).toBe(false);
-    expect(lobbyListed({ id: 9, event: tournament(), seats: [] }, START - MINUTE, null)).toBe(true);
-    expect(lobbyListed({ id: 9, event: null, seats: [seat] }, START, "me")).toBe(true);
-    expect(lobbyListed({ id: 3, event: null, seats: [] }, START, null)).toBe(true);
+    expect(lobbyListed({ id: 9, event: null, seats: [] }, START)).toBe(false);
+    expect(lobbyListed({ id: 9, event: tournament(), seats: [] }, START - MINUTE)).toBe(true);
+    // Whoever it is: the reader, another player or nobody signed in looking on.
+    expect(lobbyListed({ id: 9, event: null, seats: [seat] }, START)).toBe(true);
+    expect(lobbyListed({ id: 3, event: null, seats: [] }, START)).toBe(true);
     // An older server sends no field: nothing changes.
-    expect(lobbyListed({ id: 9, seats: [] }, START, null)).toBe(true);
+    expect(lobbyListed({ id: 9, seats: [] }, START)).toBe(true);
   });
 
   it("lists the next three games by their start and counts the rest", () => {
