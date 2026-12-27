@@ -5,7 +5,7 @@ import type { Eip1193Provider } from "../wallet";
 import { ethCall, openHandOf, seatOfOwner, type ChainContext } from "./chain";
 
 /** A deployment has a handful of tables; this only bounds the reads if a vault points at something unexpected. */
-export const MAX_EARLIER_TABLES = 16;
+export const MAX_EARLIER_TABLES = 32;
 
 export interface EarlierSeat {
   vault: Address;

@@ -1,8 +1,8 @@
 // A replacement table (ids 11 to 17) is known by the old number: people see the number, links and requests keep the id,
 // and an old link to a table that is no longer in service leads to the one with that number.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { handLedgerAbi, type LobbyTableView, type PublicTableState } from "@telcoinpoker/shared";
-import { decodeFunctionData, encodeFunctionResult, type Address, type Hex } from "viem";
+import { handLedgerAbi, Phase, type LobbyTableView, type PublicTableState } from "@telcoinpoker/shared";
+import { decodeFunctionData, encodeFunctionResult, zeroAddress, type Address, type Hex } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lobbyTable } from "../../lib/lobby/fixtures";
 import { CONFIG, tableState } from "../../lib/table/fixtures";
@@ -129,6 +129,70 @@ describe("a seat left at the table that was replaced", () => {
     await onReplacement(1, true);
     expect(screen.getByTestId("replaced-unread").textContent).toContain("could not check whether you still have a seat at the old table 1");
     expect(screen.queryByTestId("earlier-seats")).toBeNull();
+  });
+});
+
+/** `chainWith(1)` as a wallet too, which keeps what it is asked to send. `stalled`: the owner has asked to leave and the hand is long past its wait. */
+function walletWith(stalled: boolean) {
+  const abi = handLedgerAbi;
+  const base = chainWith(1).reader;
+  const sends: { from: string; to: string; data: Hex }[] = [];
+  const request = async ({ method, params }: { method: string; params?: unknown[] | object }): Promise<unknown> => {
+    if (method === "eth_chainId") return `0x${CONFIG.chainId.toString(16)}`;
+    if (method === "eth_getCode") return "0x60";
+    if (method === "eth_estimateGas") return "0x10000";
+    if (method === "eth_sendTransaction") {
+      sends.push((params as [(typeof sends)[number]])[0]);
+      return `0x${"ab".repeat(32)}`;
+    }
+    if (method === "eth_getTransactionByHash") return { nonce: "0x1" };
+    if (method === "eth_getTransactionCount") return "0x1";
+    if (method === "eth_getTransactionReceipt") return null;
+    if (stalled && method === "eth_call") {
+      const [{ data }] = params as [{ data: Hex }];
+      const { functionName, args } = decodeFunctionData({ abi, data });
+      const mine = Number(args?.[0] ?? 0) === 1;
+      if (functionName === "seatOf") return encodeFunctionResult({ abi, functionName, result: [OWNER, 4n * 10n ** 18n, true] });
+      if (functionName === "openHandOf") return encodeFunctionResult({ abi, functionName, result: mine ? 9n : 0n });
+      if (functionName === "tableConfig")
+        return encodeFunctionResult({ abi, functionName, result: { smallBlind: 1n, bigBlind: 2n, minBuyIn: 10n, maxBuyIn: 100n, maxSeats: 6, rakeBps: 0, rakeCap: 0n, actTimeout: 30, seedTimeout: 60, settleTimeout: 120, relayer: zeroAddress, handFee: 0n } });
+      if (functionName === "handView") return encodeFunctionResult({ abi, functionName, result: [Phase.AwaitDeal, 1, 0, 0n, 4, [], [], 0, 0] });
+      // Its last progress is one second after 1970: every wait is over.
+      if (functionName === "handMeta") return encodeFunctionResult({ abi, functionName, result: [`0x${"00".repeat(32)}`, 1n, 0, 0, 0, 0n, 0, [1], [zeroAddress], [0n]] });
+    }
+    return base.request({ method, params } as Parameters<typeof base.request>[0]);
+  };
+  return { sends, provider: { request } };
+}
+
+describe("the ways out of a seat at the replaced table", () => {
+  const open = async (stalled: boolean) => {
+    const { provider, sends } = walletWith(stalled);
+    setup(tableState({ table: 11, number: 1 }));
+    mocks.session = { ...base, account: OWNER, chainOk: true, provider, chain: { ...chainWith(1), provider, reader: provider } };
+    render(<TablePage tableId={11} />);
+    await settle();
+    await settle();
+    return sends;
+  };
+  const press = async (testId: string): Promise<void> => {
+    fireEvent.click(screen.getByTestId(testId));
+    await settle();
+  };
+  const sent = (sends: { from: string; to: string; data: Hex }[]) =>
+    sends.map(({ from, to, data }) => ({ from: from.toLowerCase(), to: to.toLowerCase(), ...decodeFunctionData({ abi: handLedgerAbi, data }) }));
+  const ours = { from: OWNER.toLowerCase(), to: CONFIG.contracts.handLedger.toLowerCase(), args: [1] };
+
+  it("sends the leave request for the old table from the player's own wallet", async () => {
+    const sends = await open(false);
+    await press("earlier-seat-leave-0");
+    expect(sent(sends)).toEqual([{ ...ours, functionName: "requestLeaveDirect" }]);
+  });
+
+  it("sends the force exit for the old table once it is due", async () => {
+    const sends = await open(true);
+    await press("earlier-seat-force-0");
+    expect(sent(sends)).toEqual([{ ...ours, functionName: "forceExit" }]);
   });
 });
 

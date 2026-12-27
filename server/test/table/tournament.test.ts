@@ -74,6 +74,8 @@ async function restart(s: Scenario): Promise<void> {
 }
 
 const seats = (n: number, strategy = shover): PlayerSpec[] => Array.from({ length: n }, (_, seat) => ({ seat, stack: START, strategy }));
+/** Two players who push every chip in and always send this seed: the first hand's pot is split at 29 and not at 1. */
+const cards = (n: number): PlayerSpec[] => seats(2).map((p) => ({ ...p, playerSeed: `0x${n.toString(16).padStart(2, "0").repeat(32)}` }));
 const address = (p: TestPlayer): string => p.address.toLowerCase();
 const finished = async (id: number): Promise<boolean> =>
   (await db.query<{ done: boolean }>("select finished_at is not null as done from table_events where id = $1", [id]))[0]?.done === true;
@@ -224,7 +226,8 @@ describe("a tournament", () => {
   it("names the right winner when the database was down at the last hand, the winner left and the server restarted", async () => {
     await plan(0, 2);
     const repo = eventsRepo(db);
-    const s = table(seats(2), { handIdNow: Date.now, tournaments: { ...repo, noteHand: () => Promise.reject(new Error("down")) } });
+    // Known cards: with the database down only one hand is dealt, so a split pot would leave nobody out.
+    const s = table(cards(1), { handIdNow: Date.now, tournaments: { ...repo, noteHand: () => Promise.reject(new Error("down")) } });
     await s.loop.start();
     await until(() => s.sink.results().length > 0 && [...s.ledger.core.hands.values()].some((h) => h.engine.stacks.some((x) => x === 0n)), "a bust", 20_000);
     await s.loop.stop(0);
@@ -255,6 +258,27 @@ describe("a tournament", () => {
     const stored = await db.query<{ n: number }>("select count(*)::int as n from tournament_entrants where hand_id is not null");
     expect(stored[0]?.n).toBe(2);
   }, 30_000);
+
+  it("plays on after a split pot that was held back by a database that was down", async () => {
+    const id = await plan(0, 2);
+    const repo = eventsRepo(db);
+    let down = true;
+    const s = table(cards(29), { handIdNow: Date.now, tournaments: { ...repo, noteHand: (...args) => (down ? Promise.reject(new Error("down")) : repo.noteHand(...args)) } });
+    await s.loop.start();
+    await until(() => s.sink.results().length > 0, "the split hand", 20_000);
+    expect([...s.ledger.core.seats.values()].map((x) => x.stack)).toEqual([START, START]);
+    await new Promise((r) => setTimeout(r, 200));
+    expect(s.ledger.core.hands.size).toBe(1);
+    expect(await places()).toEqual([]);
+    down = false;
+    await untilAsync(() => finished(id), "the tournament's end");
+    expect(s.ledger.core.hands.size).toBeGreaterThan(1);
+    expect((await places()).map(([, place, reason, chips]) => [place, reason, chips])).toEqual([
+      [1, "won", (START * 2n).toString()],
+      [2, "out_of_chips", "0"],
+    ]);
+    conserved(s, 2);
+  }, 60_000);
 
   it("never lets an earlier hand's late write replace a later one's", async () => {
     const [a, b] = owners("a", "b") as [Address, Address];

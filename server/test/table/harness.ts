@@ -47,6 +47,8 @@ export interface PlayerSpec {
   silentSeed?: boolean;
   silentAction?: boolean;
   noSessionKey?: boolean;
+  /** The seed this player sends for every hand, for a test that needs known cards; random without one. */
+  playerSeed?: Hex;
 }
 
 export class TestPlayer {
@@ -95,7 +97,7 @@ export class TestPlayer {
 
   async #sendSeed(handId: string, seat: number): Promise<void> {
     const table = this.table.sink.loop().table;
-    const playerSeed = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+    const playerSeed = this.spec.playerSeed ?? bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
     const typed = seedTypedData(pokerDomain(2017, LEDGER), { table, handId: BigInt(handId), seat, playerSeed });
     const signature = await this.session.signTypedData(typed);
     await this.table.sink.loop().submitSeed(this.address, { type: "seed", table, handId, seat, playerSeed, signature });
