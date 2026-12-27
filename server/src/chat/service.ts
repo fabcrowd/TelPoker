@@ -1,5 +1,5 @@
-// The one chat room: who may write, how often, and who hears about it. The database holds the messages; this holds the
-// open connections and the recent posting times, so it needs the server to be one process (as the table service does).
+// The chat rooms, Global and one for each table: who may write, how often, and who hears about it. The database holds the messages;
+// this holds the open connections and the recent posting times, so it needs the server to be one process (as the table service does).
 import {
   CHAT_HISTORY,
   checkChatText,
@@ -42,6 +42,11 @@ export interface ChatDeps {
   houseBots: ReadonlySet<string>;
   warn(obj: object, msg: string): void;
   now?: () => number;
+  /** The rooms of the tables; absent while the table service is off. The only thing the chat knows of a table. */
+  tables?: {
+    has(table: number): boolean;
+    mayWriteAt(address: string, table: number): Promise<boolean>;
+  };
 }
 
 type Author = Pick<ChatRow, "address" | "username" | "country">;
@@ -61,12 +66,20 @@ export class ChatService {
     this.#now = deps.now ?? Date.now;
   }
 
-  /** Adds an open connection. Call the returned function when it closes. */
-  listen(listener: Listener): () => void {
-    this.#listeners.add(listener);
+  /** Refuses a table that has no room. */
+  checkRoom(table: number): void {
+    if (this.deps.tables?.has(table) !== true) throw new ChatError(400, "BAD_REQUEST", "There is no table with that number.");
+  }
+
+  /** Adds an open connection: it hears the Global room, and the room of `table` if one is named. Call the returned function when it closes. */
+  listen(listener: Listener, table: number | null = null): () => void {
+    const heard: Listener = (event) => {
+      if (event.type !== "message" || event.message.table === undefined || event.message.table === table) listener(event);
+    };
+    this.#listeners.add(heard);
     this.#announceOnline();
     return () => {
-      if (this.#listeners.delete(listener)) this.#announceOnline();
+      if (this.#listeners.delete(heard)) this.#announceOnline();
     };
   }
 
@@ -76,10 +89,12 @@ export class ChatService {
     this.#listeners.clear();
   }
 
-  async view(caller: string | null): Promise<Omit<ChatView, "wsUrl">> {
+  async view(caller: string | null, table: number | null = null): Promise<Omit<ChatView, "wsUrl">> {
+    if (table !== null) this.checkRoom(table);
     this.#purgeWhenDue();
-    const [rows, standing] = await Promise.all([this.deps.repo.recent(CHAT_HISTORY), this.#standing(caller)]);
+    const [rows, standing] = await Promise.all([this.deps.repo.recent(CHAT_HISTORY, table), this.#standing(caller)]);
     return {
+      ...(table === null ? {} : { table }),
       messages: rows.map((r) => this.#toView(r, r)),
       connected: this.#listeners.size,
       you: standing.standing,
@@ -87,20 +102,21 @@ export class ChatService {
     };
   }
 
-  async post(caller: string, raw: string): Promise<ChatMessageView> {
-    return this.#inTurn(caller, () => this.#post(caller, raw));
+  async post(caller: string, raw: string, table: number | null = null): Promise<ChatMessageView> {
+    return this.#inTurn(caller, () => this.#post(caller, raw, table));
   }
 
-  async #post(caller: string, raw: string): Promise<ChatMessageView> {
+  async #post(caller: string, raw: string, table: number | null): Promise<ChatMessageView> {
     const { standing, player } = await this.#standing(caller);
     if (player === null) throw new ChatError(403, "FORBIDDEN", "Pick a username before you write in the chat.");
     if (standing === "muted") throw new ChatError(403, "FORBIDDEN", "A moderator has paused your chat. Try again later.");
     if (standing !== "ok") throw new ChatError(403, "FORBIDDEN", "This account cannot write in the chat.");
     const checked = checkChatText(raw);
     if (!checked.ok) throw new ChatError(400, "BAD_REQUEST", checked.message);
+    if (table !== null) await this.#checkSeat(player.address, table);
     this.#countPost(player.address);
-    const { id, createdAt } = await this.deps.repo.add(player.address, checked.text);
-    const message = this.#toView(player, { id, body: checked.text, createdAt });
+    const { id, createdAt } = await this.deps.repo.add(player.address, checked.text, table);
+    const message = this.#toView(player, { id, body: checked.text, createdAt, table });
     this.#publish({ type: "message", message });
     return message;
   }
@@ -113,6 +129,13 @@ export class ChatService {
     if (author === null) throw new ChatError(404, "NOT_FOUND", "That message is gone.");
     if (action === "mute") return this.#inTurn(author, async () => this.#removed(await repo.muteAuthor(author, caller, CHAT_MUTE_HOURS)));
     return this.#removed(await repo.removeOne(id, caller));
+  }
+
+  /** A table's room is written by its players only, so that somebody watching cannot feed one of them. House bots never write there. */
+  async #checkSeat(address: string, table: number): Promise<void> {
+    this.checkRoom(table);
+    const seated = !this.deps.houseBots.has(address.toLowerCase()) && (await this.deps.tables?.mayWriteAt(address, table)) === true;
+    if (!seated) throw new ChatError(403, "FORBIDDEN", "Take a seat to write to the table.");
   }
 
   #removed(ids: number[]): number[] {
@@ -145,8 +168,10 @@ export class ChatService {
     return caller !== null && this.deps.moderators.has(caller.toLowerCase());
   }
 
-  #toView(who: Author, message: Pick<ChatRow, "id" | "body" | "createdAt">): ChatMessageView {
+  #toView(who: Author, message: Pick<ChatRow, "id" | "body" | "createdAt" | "table">): ChatMessageView {
     return {
+      // A Global message has no such field, as before there were table rooms.
+      ...(message.table === null ? {} : { table: message.table }),
       id: message.id,
       username: who.username,
       country: who.country,

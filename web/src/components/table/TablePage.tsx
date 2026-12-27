@@ -1,7 +1,7 @@
 "use client";
 
 import type { HandResultView, Motion, MyAccount } from "@telcoinpoker/shared";
-import { ADIRI_PRESET_ENV, parseWeiString } from "@telcoinpoker/shared";
+import { ADIRI_PRESET_ENV, holdsSeat, parseWeiString } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -245,7 +245,8 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const commitment = useCommitmentCheck(chain, hole);
 
   const username = session.me?.profile?.username ?? null;
-  const { chat, shown: chatShown, unread, markRead, hidden, hide, showAll } = useChatRoom(username, drawerOpen && drawerTab === "chat");
+  const chatSeated = rawState !== null && username !== null && holdsSeat(rawState, username);
+  const { chat, shown: chatShown, unread, markRead, hidden, hide, showAll, tabs: chatRooms } = useChatRoom(username, drawerOpen && drawerTab === "chat", { table: tableId, seated: chatSeated });
   const speech = useSpeech(chatShown, chat.phase === "on", chat.historyTop);
   const mySeatView = state && username ? state.seats.find((s) => s.username === username) : undefined;
   const mySeat = mySeatView?.seat ?? null;
@@ -521,10 +522,11 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const openSettings = useCallback(() => openDrawerAt("settings"), [openDrawerAt]);
   const chatOpen = drawerOpen && drawerTab === "chat";
   // On a narrow screen the field does not take the focus: the phone's keyboard would cover the messages.
-  const chatFocus = chat.you === "ok" && fullBar ? "chat-input" : undefined;
+  // The table's room has no field for somebody without a seat.
+  const chatFocus = chat.you === "ok" && fullBar && !(chatRooms?.tab === "table" && !chatRooms.seated) ? "chat-input" : undefined;
   const openChat = useCallback((): void => openDrawerAt("chat", chatFocus), [openDrawerAt, chatFocus]);
   const onToggleChat = useCallback((): void => (chatOpen ? closeDrawer() : openChat()), [chatOpen, closeDrawer, openChat]);
-  const chatGlance = chat.phase === "on" ? { messages: chatShown, unread, onOpen: openChat } : null;
+  const chatGlance = chat.phase === "on" ? { messages: chatShown, unread, onOpen: openChat, labelGlobal: chatRooms !== null } : null;
   const openReceipt = useCallback(() => openDrawerAt("receipt"), [openDrawerAt]);
   const openTrustFacts = useCallback(() => openDrawerAt("help", undefined, "trust-note"), [openDrawerAt]);
   const openHandRanks = useCallback(() => openDrawerAt("help", undefined, "hand-ranks"), [openDrawerAt]);
@@ -962,8 +964,8 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
             ? {
                 chat: (
                   <div className={chatStyles.drawer}>
-                    <p className="t-small c-3" data-testid="chat-connected">{["Every table and the lobby share this chat.", connectedText(chat)].filter(Boolean).join(" ")}</p>
-                    <ChatPanel chat={chat} me={username} hidden={hidden} onHide={hide} onShowAll={showAll} returnTo={`/table/${tableId}`} />
+                    <p className="t-small c-3" data-testid="chat-connected">{[chatRooms === null ? "Every table and the lobby share this chat." : chatRooms.tab === "global" ? "Every table and the lobby share Global." : "Only this table's players write here.", connectedText(chat)].filter(Boolean).join(" ")}</p>
+                    <ChatPanel chat={chat} me={username} hidden={hidden} onHide={hide} onShowAll={showAll} returnTo={`/table/${tableId}`} rooms={chatRooms} />
                   </div>
                 ),
               }

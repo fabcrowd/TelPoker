@@ -7,14 +7,29 @@ import { unreadCount } from "../../lib/chat/room";
 import { useChat, type Chat } from "../../lib/chat/useChat";
 
 const SEEN_KEY = "tp-chat-seen";
+const TAB_KEY = "tp-chat-tab";
+
+export type RoomTab = "table" | "global";
+
+/** The two rooms of a table page. */
+export interface RoomTabs {
+  table: number;
+  tab: RoomTab;
+  pick: (tab: RoomTab) => void;
+  unread: Record<RoomTab, number>;
+  /** The player has a seat here, or one held for them, so may write to the table. The server has the last word. */
+  seated: boolean;
+}
 
 export interface ChatRoom extends ReturnType<typeof useHiddenPlayers> {
   chat: Chat;
-  /** The messages of everyone this browser does not hide. */
+  /** The messages of everyone this browser does not hide, of both rooms at a table, in time order. */
   shown: ChatMessageView[];
   /** Messages of others since the chat was last read in this browser, on any page of the site. */
   unread: number;
   markRead: () => void;
+  /** Null where there is only Global. */
+  tabs: RoomTabs | null;
 }
 
 /** Whether the browser tab is in front: a message that comes while it is not has not been read. */
@@ -32,46 +47,92 @@ function useTabInFront(): boolean {
 const parseSeen = (raw: string | null): number | null => (raw !== null && /^\d{1,15}$/.test(raw) ? Number(raw) : null);
 
 /** The id the browser last read, or the newest message for one that never opened the chat. */
-function storedSeen(newest: number): number {
+function storedSeen(key: string, newest: number): number {
   let stored: number | null = null;
   try {
-    stored = parseSeen(localStorage.getItem(SEEN_KEY));
+    stored = parseSeen(localStorage.getItem(key));
   } catch {
     // Blocked storage reads as nothing seen.
   }
   return stored === null ? newest : Math.min(stored, newest);
 }
 
-/** The chat with its unread count. `open`: the full chat is on the screen. */
-export function useChatRoom(username: string | null, open: boolean): ChatRoom {
-  const chat = useChat(username);
-  const players = useHiddenPlayers();
-  const { hidden } = players;
-  const reading = useTabInFront() && open;
-  const [seenId, setSeenId] = useState<number | null>(null);
-  const newest = chat.messages.at(-1)?.id ?? 0;
-  const loaded = chat.phase === "on";
+/** How far one room has been read, kept under `key`. */
+function useSeen(key: string, newest: number, loaded: boolean, reading: boolean): { seenId: number | null; markRead: () => void } {
+  const [seen, setSeen] = useState<{ key: string; id: number } | null>(null);
+  // Another table's marker says nothing about this one.
+  const seenId = seen?.key === key ? seen.id : null;
   useEffect(() => {
-    if (loaded) setSeenId((seen) => (reading ? newest : (seen ?? storedSeen(newest))));
-  }, [loaded, reading, newest]);
+    if (loaded) setSeen((now) => ({ key, id: reading ? newest : now?.key === key ? now.id : storedSeen(key, newest) }));
+  }, [key, loaded, reading, newest]);
   useEffect(() => {
-    if (seenId === null) return;
+    if (seen === null) return;
     try {
-      localStorage.setItem(SEEN_KEY, String(seenId));
+      localStorage.setItem(seen.key, String(seen.id));
     } catch {
       // Without storage the marker lives as long as the page does.
     }
-  }, [seenId]);
+  }, [seen]);
   // Read in another tab of this browser is read here too.
   useEffect(() => {
     const onStorage = (event: StorageEvent): void => {
-      const other = event.key === SEEN_KEY ? parseSeen(event.newValue) : null;
-      if (other !== null) setSeenId((seen) => (seen === null ? seen : Math.max(seen, other)));
+      const other = event.key === key ? parseSeen(event.newValue) : null;
+      if (other !== null) setSeen((now) => (now === null ? now : { key: now.key, id: Math.max(now.id, other) }));
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
+  }, [key]);
+  const markRead = useCallback(() => setSeen((now) => (now === null ? now : { key: now.key, id: newest })), [newest]);
+  return { seenId, markRead };
+}
+
+/** The tab somebody picked stays picked for this browser. */
+function usePickedTab(): [RoomTab | null, (tab: RoomTab) => void] {
+  const [picked, setPicked] = useState<RoomTab | null>(null);
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem(TAB_KEY);
+      if (stored === "table" || stored === "global") setPicked(stored);
+    } catch {
+      // Blocked storage reads as nothing picked.
+    }
   }, []);
-  const markRead = useCallback(() => setSeenId((seen) => (seen === null ? seen : newest)), [newest]);
+  const pick = useCallback((tab: RoomTab): void => {
+    setPicked(tab);
+    try {
+      localStorage.setItem(TAB_KEY, tab);
+    } catch {
+      // Without storage the pick lives as long as the page does.
+    }
+  }, []);
+  return [picked, pick];
+}
+
+/** The chat with its unread count. `open`: the full chat is on the screen. `at`: the table of a table page, and whether the player has a seat there. */
+export function useChatRoom(username: string | null, open: boolean, at?: { table: number; seated: boolean }): ChatRoom {
+  const chat = useChat(username, at?.table);
+  const players = useHiddenPlayers();
+  const { hidden } = players;
+  const reading = useTabInFront() && open;
+  const [picked, pick] = usePickedTab();
+  const table = chat.table ?? null;
+  const seated = at?.seated === true;
+  const tab: RoomTab = table === null ? "global" : (picked ?? (seated ? "table" : "global"));
+  const loaded = chat.phase === "on";
+  const global = useMemo(() => chat.messages.filter((m) => m.table === undefined), [chat.messages]);
+  const local = useMemo(() => chat.messages.filter((m) => m.table !== undefined && m.table === table), [chat.messages, table]);
+  const seenGlobal = useSeen(SEEN_KEY, global.at(-1)?.id ?? 0, loaded, reading && tab === "global");
+  const seenTable = useSeen(`${SEEN_KEY}-table-${table}`, local.at(-1)?.id ?? 0, loaded && table !== null, reading && tab === "table");
+  const count = (messages: ChatMessageView[], seenId: number | null, read: boolean): number =>
+    read || seenId === null ? 0 : unreadCount(messages, seenId, username, hidden);
+  const unread = { global: count(global, seenGlobal.seenId, reading && tab === "global"), table: count(local, seenTable.seenId, reading && tab === "table") };
+  const markGlobal = seenGlobal.markRead;
+  const markTable = seenTable.markRead;
+  const markRead = useCallback(() => {
+    markGlobal();
+    markTable();
+  }, [markGlobal, markTable]);
   const shown = useMemo(() => chat.messages.filter((m) => !hidden.has(m.username)), [chat.messages, hidden]);
-  return { ...players, chat, shown, markRead, unread: reading || seenId === null ? 0 : unreadCount(chat.messages, seenId, username, hidden) };
+  const tabs = table === null ? null : { table, tab, pick, unread, seated };
+  return { ...players, chat, shown, markRead, unread: unread.global + unread.table, tabs };
 }

@@ -15,6 +15,7 @@ interface Message {
   address: string;
   username: string;
   body: string;
+  table_id: number | null;
   created_at: Date;
   removed_at: Date | null;
 }
@@ -44,7 +45,7 @@ export const chatPage: PageModule = (app, ctx) => {
   app.get("/admin/chat", async (req, reply) => {
     const data = await read(() =>
       Promise.all([
-        ctx.db.query<Message>("select m.id, m.address, p.username, m.body, m.created_at, m.removed_at from chat_messages m join players p on p.address = m.address order by m.id desc limit $1::int", [MESSAGES_SHOWN]),
+        ctx.db.query<Message>("select m.id, m.address, p.username, m.body, m.table_id, m.created_at, m.removed_at from chat_messages m join players p on p.address = m.address order by m.id desc limit $1::int", [MESSAGES_SHOWN]),
         ctx.db.query<Mute>("select c.address, p.username, c.muted_until from chat_mutes c join players p on p.address = c.address where c.muted_until > now() order by c.muted_until, c.address"),
       ]),
     );
@@ -55,7 +56,7 @@ export const chatPage: PageModule = (app, ctx) => {
       html`<th>Time (UTC)</th><th>Player</th><th>Message</th><th>State</th>`,
       (data?.[0] ?? []).map((m) => {
         const state = m.removed_at !== null ? html`<span class="muted">removed ${when(m.removed_at)}</span>` : on && actionForm("/admin/chat/remove", { message: String(m.id) }, "Remove");
-        return html`<tr><td>${when(m.created_at)}</td><th>${player(m.address, m.username)}</th><td class="wrap">${m.body}</td><td>${state}</td></tr>`;
+        return html`<tr><td>${when(m.created_at)}</td><th>${player(m.address, m.username)}</th><td class="wrap">${m.table_id !== null && html`<span class="muted">Table ${String(m.table_id)}:</span> `}${m.body}</td><td>${state}</td></tr>`;
       }),
       4,
       data === null ? unread : "No messages.",

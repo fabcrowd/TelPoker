@@ -6,6 +6,11 @@
 .chat { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .chat p { margin: 0; }
 .chat :focus-visible { outline: 2px solid var(--brass-300); outline-offset: 2px; }
+/* The Table and Global tabs of a table page, on tp-seg. */
+.rooms.rooms { display: flex; flex: none; }
+.rooms > button { flex: 1 1 0; justify-content: center; cursor: pointer; }
+.roomName { position: relative; }
+.roomLabel { color: var(--text-3); font-weight: 650; }
 .list { height: 300px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 12px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--ink-850); }
 .empty { padding: 12px 0; font-size: 14px; color: var(--text-3); }
 .message { padding: 4px 0 8px; }
@@ -52,7 +57,7 @@
 @media (max-width: 900px), (pointer: coarse) {
   .head { min-height: 44px; }
   .more { width: 44px; height: 44px; margin-right: -8px; }
-  .small, .textButton { min-height: 44px; }
+  .small, .textButton, .rooms > button { min-height: 44px; }
 }
 
 /* ---------- The badge: red, round, white count ---------- */

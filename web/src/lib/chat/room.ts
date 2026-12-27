@@ -1,9 +1,15 @@
 import { CHAT_HISTORY, type ChatMessageView } from "@telcoinpoker/shared";
 
-/** Adds messages in order, each once, and keeps the newest ones. */
+/** Adds messages in order, each once, and keeps the newest ones of each room, so a busy room cannot push the other one out. */
 export function addMessages(current: readonly ChatMessageView[], incoming: readonly ChatMessageView[]): ChatMessageView[] {
   const byId = new Map([...current, ...incoming].map((m) => [m.id, m]));
-  return [...byId.values()].sort((a, b) => a.id - b.id).slice(-CHAT_HISTORY);
+  const kept = new Map<number | undefined, number>();
+  const newestFirst = [...byId.values()].sort((a, b) => b.id - a.id).filter((m) => {
+    const count = (kept.get(m.table) ?? 0) + 1;
+    kept.set(m.table, count);
+    return count <= CHAT_HISTORY;
+  });
+  return newestFirst.reverse();
 }
 
 /** How many messages of other players came after the last one the player saw. */

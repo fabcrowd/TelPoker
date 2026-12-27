@@ -10,15 +10,17 @@ export const ChatIcon = ({ size = 18 }: { size?: number }) => (
 );
 
 /** The red count of unread messages. A new count pops, as a badge does on a phone. */
-export const ChatBadge = ({ count }: { count: number }) =>
+export const ChatBadge = ({ count, testId = "chat-unread" }: { count: number; testId?: string }) =>
   count > 0 ? (
-    <span key={count} className={styles.badge} data-testid="chat-unread" aria-hidden="true">
+    <span key={count} className={styles.badge} data-testid={testId} aria-hidden="true">
       {badgeText(count)}
     </span>
   ) : null;
 
-const Line = ({ message }: { message: ChatMessageView }) => (
+/** `labelGlobal`: at a table, where the line may be of either room. */
+const Line = ({ message, labelGlobal }: { message: ChatMessageView; labelGlobal?: boolean }) => (
   <>
+    {labelGlobal && message.table === undefined ? <span className={styles.roomLabel}>Global </span> : null}
     <b>{message.username}</b> {message.text}
   </>
 );
@@ -29,6 +31,7 @@ export interface GlanceProps {
   messages: readonly ChatMessageView[];
   unread: number;
   onOpen: () => void;
+  labelGlobal?: boolean;
 }
 
 /** A message older than this is no longer shown on the bar: an old last word reads as a dead room. */
@@ -49,7 +52,7 @@ function useFresh(sentAt: string | undefined): boolean {
 }
 
 /** The newest message on one line while it is new, with the badge. Pressing it opens the chat. `here`: the count in words, where the caller has it. */
-export function ChatGlance({ messages, unread, onOpen, here, testId }: GlanceProps & { here?: string; testId: string }) {
+export function ChatGlance({ messages, unread, onOpen, labelGlobal, here, testId }: GlanceProps & { here?: string; testId: string }) {
   const newest = messages.at(-1);
   const fresh = useFresh(newest?.sentAt);
   return (
@@ -60,7 +63,7 @@ export function ChatGlance({ messages, unread, onOpen, here, testId }: GlancePro
       </span>
       <span className="sr-only">{openLabel(unread)}</span>
       <span className={styles.glanceLine} data-testid="chat-newest">
-        {newest && fresh ? <Line message={newest} /> : ["Player chat", here].filter(Boolean).join(" · ")}
+        {newest && fresh ? <Line message={newest} labelGlobal={labelGlobal} /> :["Player chat", here].filter(Boolean).join(" · ")}
       </span>
     </button>
   );
@@ -70,7 +73,7 @@ export function ChatGlance({ messages, unread, onOpen, here, testId }: GlancePro
 const FELT_LINES = 4;
 
 /** The last messages in the free corner of the wide felt. The pointer on it is enough to count them as read; pressing it opens the chat. */
-export function FeltChat({ messages, unread, onOpen, onRead }: GlanceProps & { onRead: () => void }) {
+export function FeltChat({ messages, unread, onOpen, onRead, labelGlobal }: GlanceProps & { onRead: () => void }) {
   const lines = messages.slice(-FELT_LINES);
   return (
     <button type="button" className={`tp-panel ${styles.felt}`} onClick={onOpen} onPointerEnter={onRead} data-hotkeys="off" data-testid="chat-dock">
@@ -82,7 +85,7 @@ export function FeltChat({ messages, unread, onOpen, onRead }: GlanceProps & { o
       {lines.length === 0 ? <span className={styles.feltLine}>Say hello to everyone.</span> : null}
       {lines.map((m) => (
         <span key={m.id} className={styles.feltLine}>
-          <Line message={m} />
+          <Line message={m} labelGlobal={labelGlobal} />
         </span>
       ))}
     </button>

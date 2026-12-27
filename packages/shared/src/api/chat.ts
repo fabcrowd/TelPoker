@@ -1,6 +1,7 @@
-// The one chat room of the site (PLAN 3.11): HTTP types, the channel's events and the rule for a message's text.
-// Messages are public and off chain. They show the username, never the wallet address.
+// The chat of the site (PLAN 3.11): the Global room and a room for each table. HTTP types, the channel's events and the rule
+// for a message's text. Messages are public and off chain. They show the username, never the wallet address.
 import type { CountryCode } from "../identity/countries.js";
+import type { PublicTableState } from "./table.js";
 
 export const CHAT_WS_PATH = "/ws/chat";
 /** In code points, the way Postgres counts. */
@@ -18,13 +19,23 @@ export interface ChatMessageView {
   text: string;
   /** ISO 8601. */
   sentAt: string;
+  /** The table whose room it was written in. Absent: the Global room. */
+  table?: number;
+}
+
+/** Whether the player has a seat at the table, or one held or being bought for them: who may write in the table's room. */
+export function holdsSeat(state: Pick<PublicTableState, "seats" | "holds" | "pending">, username: string): boolean {
+  const theirs = (s: { username: string }): boolean => s.username === username;
+  return state.seats.some(theirs) || (state.holds ?? []).some(theirs) || state.pending.some((p) => p.kind === "buyIn" && theirs(p));
 }
 
 /** Whether the caller may write, and if not, why. */
 export type ChatStanding = "ok" | "signed-out" | "no-profile" | "muted" | "blocked";
 
-/** GET /api/chat. */
+/** GET /api/chat: the Global room, or with `?table=3` the room of that table. */
 export interface ChatView {
+  /** The table whose room this is. Absent: the Global room. */
+  table?: number;
   /** Oldest first. */
   messages: ChatMessageView[];
   /** Open chat connections: pages, not people. */
