@@ -38,7 +38,9 @@
   .row { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 700px) {
-  .countryControl { flex-wrap: wrap; }
+  .countryControl,
+  .sessionControl { flex-wrap: wrap; }
   .countryControl :global(.btn),
+  .sessionControl :global(.btn),
   .signOut { flex: 1 0 100%; }
 }

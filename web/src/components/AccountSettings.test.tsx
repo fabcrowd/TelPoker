@@ -23,6 +23,12 @@ describe("AccountSettings", () => {
     expect(screen.getByTestId("show-on-leaderboards")).toBeTruthy();
   });
 
+  it("offers to disconnect the wallet as well as to sign out", () => {
+    render(<AccountSettings profile={profile} />);
+    expect(screen.getByTestId("sign-out")).toBeTruthy();
+    expect(screen.getByTestId("disconnect-wallet").textContent).toBe("Disconnect wallet");
+  });
+
   it("labels each control and keeps Save off until the country changes", () => {
     render(<AccountSettings profile={profile} />);
     expect(screen.getByLabelText("Country")).toBe(screen.getByTestId("account-country-select"));

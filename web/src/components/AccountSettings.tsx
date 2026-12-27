@@ -4,6 +4,7 @@ import { isCountryCode, listCountries, type MyAccount, type MyProfile } from "@t
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { apiRequest } from "../lib/api";
+import { DisconnectWalletButton } from "./DisconnectWalletButton";
 import { PortraitEditor } from "./account/PortraitEditor";
 import styles from "./AccountSettings.module.css";
 import { CountryFlag } from "./CountryFlag";
@@ -139,12 +140,13 @@ export function AccountSettings({ profile }: { profile: MyProfile }) {
       <div className={styles.row}>
         <div>
           <p className={styles.name}>Session</p>
-          <p className={styles.help}>You are signed in with your wallet in this browser.</p>
+          <p className={styles.help}>Sign out ends this browser session. Disconnect wallet also asks the wallet to forget this site, so you can sign in with another account.</p>
         </div>
-        <div className={styles.control}>
+        <div className={`${styles.control} ${styles.sessionControl}`}>
           <button type="button" className={`btn btn-secondary ${styles.signOut}`} onClick={onSignOut} disabled={busy} data-testid="sign-out">
             Sign out
           </button>
+          <DisconnectWalletButton className={`btn btn-secondary ${styles.signOut}`} />
         </div>
       </div>
     </div>
