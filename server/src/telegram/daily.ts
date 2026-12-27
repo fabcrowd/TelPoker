@@ -4,6 +4,7 @@ import type { Api } from "grammy";
 import type { Logger } from "../bot/log";
 import type { SiteApi } from "./api";
 import type { Clock } from "./clock";
+import type { PostRecord } from "./limits";
 import { dailyText } from "./render";
 import { startScheduledPost } from "./schedule";
 import { SITE_PATHS } from "./sitePaths";
@@ -19,6 +20,7 @@ export interface DailyDeps {
   webOrigin: string;
   clock: Clock;
   log: Logger;
+  record?: PostRecord;
 }
 
 /** The first 01:00 UTC later than `now`. */
@@ -29,12 +31,13 @@ export function nextRecapAt(now: number): number {
 }
 
 /** Starts waiting for the next 01:00. Returns what stops it. */
-export function startDailyRecap({ api, site, groupId, webOrigin, clock, log }: DailyDeps): () => void {
+export function startDailyRecap({ api, site, groupId, webOrigin, clock, log, record }: DailyDeps): () => void {
   return startScheduledPost({
     api,
     groupId,
     clock,
     log,
+    record,
     what: "the daily recap",
     nextAt: nextRecapAt,
     compose: async () => {

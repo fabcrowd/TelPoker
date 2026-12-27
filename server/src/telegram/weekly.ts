@@ -4,6 +4,7 @@ import type { Api } from "grammy";
 import type { Logger } from "../bot/log";
 import type { SiteApi } from "./api";
 import type { Clock } from "./clock";
+import type { PostRecord } from "./limits";
 import { weeklyText } from "./render";
 import { startScheduledPost } from "./schedule";
 import { SITE_PATHS } from "./sitePaths";
@@ -23,6 +24,7 @@ export interface WeeklyDeps {
   webOrigin: string;
   clock: Clock;
   log: Logger;
+  record?: PostRecord;
 }
 
 /** The first Monday 18:00 UTC later than `now`. */
@@ -33,12 +35,13 @@ export function nextPostAt(now: number): number {
 }
 
 /** Starts waiting for the next Monday. Returns what stops it. */
-export function startWeeklyLeaderboard({ api, site, groupId, webOrigin, clock, log }: WeeklyDeps): () => void {
+export function startWeeklyLeaderboard({ api, site, groupId, webOrigin, clock, log, record }: WeeklyDeps): () => void {
   return startScheduledPost({
     api,
     groupId,
     clock,
     log,
+    record,
     what: "the weekly leaderboard",
     nextAt: nextPostAt,
     compose: async () => {
