@@ -50,9 +50,7 @@ describe("while a hand is played", () => {
         { id: "pot split", box: potSplitBox(L), group: "pot" },
         { id: "deck", box: deckBox(L, cs) },
         { id: "board", box: boardBox(L, cs) },
-        // With the large cards on an upright phone the chain note (shown only when the chain cannot be read) touches the corner of the lower
-        // left seat's face-down cards: nothing else has room for it.
-        ...(seated ? [{ id: "hero cards", box: heroCardsBox(L, cs), group: "seat 0" }, ...(name === "port" && cs === "l" ? [] : [{ id: "hero note", box: heroNoteBox(L, cs, fit) }])] : []),
+        ...(seated ? [{ id: "hero cards", box: heroCardsBox(L, cs), group: "seat 0" }, { id: "hero note", box: heroNoteBox(L, cs, fit) }] : []),
         ...L.bets.map((at, k) => ({ id: `bet ${k}`, box: betBox(L, at, fit, units) })),
         ...L.dealer.map((at, k) => ({ id: `dealer button ${k}`, box: { x: at[0] - 13, y: at[1] - 13, w: 26, h: 26 }, group: `seat ${k}` })),
         ...L.seats.flatMap((at, k) => {
@@ -66,6 +64,26 @@ describe("while a hand is played", () => {
       expectClear(parts, L, `${name} fit ${fit} cards ${cs} ${seated ? "seated" : "watching"}`);
     });
   });
+});
+
+// A player who left in the middle of the hand keeps their cards on screen, while the bottom place is an ordinary seat again.
+it.each(SIZES)("keeps that seat's bet off a departed viewer's cards, and by its own plate (cards %s)", (cs) => {
+  for (const oval of [LAYOUTS.port, LOW_PORT]) {
+    const size = oval === LOW_PORT ? "s" : cs;
+    for (const fit of FITS.port) {
+      const L = standing(oval, size, false, true);
+      const mine = heroCardsBox(L, size);
+      const own = [seatPlateBox(L, L.seats[0]!, false, fit), ...opponentCards(L, L.seats[0]!, side(L, 0), size, fit)];
+      const bet = betBox(L, L.bets[0]!, fit, "tel");
+      const where = `fit ${fit} cards ${size}`;
+      for (const box of [mine, ...own]) expect(boxesIntersect(bet, box), `${where} ${JSON.stringify(bet)} over ${JSON.stringify(box)}`).toBe(false);
+      for (const box of own) expect(boxesIntersect(mine, box), `${where} cards over the seat's`).toBe(false);
+      const distance = (boxes: readonly Box[]): number => Math.min(...boxes.map((b) => Math.hypot(Math.max(b.x - L.bets[0]![0], 0, L.bets[0]![0] - b.x - b.w), Math.max(b.y - L.bets[0]![1], 0, L.bets[0]![1] - b.y - b.h))));
+      const others = [mine, ...L.seats.slice(1).map((at) => seatPlateBox(L, at, false, fit))];
+      expect(distance(others), where).toBeGreaterThanOrEqual(1.5 * distance(own));
+      expect(insideStage(bet, L), where).toBe(true);
+    }
+  }
 });
 
 // Below the felt a chip or the button reads as nobody's: it lies on the dark floor, far from the seat it belongs to.
@@ -120,9 +138,7 @@ describe("when the hand's result shows", () => {
         { id: "deck", box: deckBox(L, cs) },
         { id: "board", box: lifted(boardBox(L, cs)) },
         { id: "result", box: resultRowPlan(L, 3, cs).box },
-        // On an upright phone the chain note (shown only when the chain cannot be read) has no room of its own while a result shows:
-        // the result, drawn over it, wins.
-        ...(seated ? [{ id: "hero cards", box: heroCardsBox(L, cs), group: "seat 0" }, ...(name === "port" ? [] : [{ id: "hero note", box: heroNoteBox(L, cs, fit) }])] : []),
+        ...(seated ? [{ id: "hero cards", box: heroCardsBox(L, cs), group: "seat 0" }, { id: "hero note", box: heroNoteBox(L, cs, fit) }] : []),
         ...L.seats.flatMap((at, k) => {
           const isHero = seated && k === 0;
           return [

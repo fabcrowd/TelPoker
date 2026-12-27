@@ -65,6 +65,8 @@ export interface StageProps {
   layoutName: LayoutName;
   nowMs: number;
   onSit: (seat: number) => void;
+  /** A tap on an empty seat that cannot be sat in yet (SeatView). */
+  onEmptySeat?: (seat: number) => void;
   onBotMenu?: (seat: number, x: number, y: number) => void;
   onSeatMenu?: (seat: number, x: number, y: number) => void;
   actions?: Record<number, ActionTag>;
@@ -133,8 +135,8 @@ export function Stage(props: StageProps) {
   const { state, mySeat, hole, commitment, result, settings, layoutName, nowMs } = props;
   const { roomRef, fit, L: oval } = useFit(layoutName);
   const cardSize = isLowPort(oval) ? "s" : settings.cards;
-  // A viewer with cards in this hand has them at the bottom, seated or not.
-  const L = standing(oval, cardSize, mySeat !== null || (hole !== null && hole.handId === state.hand?.handId));
+  // A viewer with cards in this hand has them at the bottom, seated or not: one who left mid-hand keeps them over an ordinary seat.
+  const L = standing(oval, cardSize, mySeat !== null, hole !== null && hole.handId === state.hand?.handId);
   const textScale = textFit(layoutName, fit.s);
   const count = state.rules.maxSeats;
   const slots = seatSlots(L, count);
@@ -371,6 +373,7 @@ export function Stage(props: StageProps) {
               returned={outcome?.kind === "returned" ? outcome.amount.toString() : null}
               amounts={amounts}
               onSit={props.onSit}
+              onEmpty={props.onEmptySeat}
               onBotMenu={props.onBotMenu}
               onSeatMenu={props.onSeatMenu}
               action={tags?.[seatNo] ?? null}
@@ -441,6 +444,27 @@ export function Stage(props: StageProps) {
                   <span className="sr-only">Cards match chain</span>
                   <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M5 13l4 4L19 7" />
+                  </svg>
+                </Disclosure>
+              </span>
+            ) : commitment === "unavailable" && layoutName === "port" ? (
+              <span className={`${styles.chainMark} ${styles.chainUnknown}`} data-testid="commitment-unknown">
+                <Disclosure
+                  name="chain"
+                  label="Chain check unavailable"
+                  className={styles.chainButton}
+                  hover
+                  portal
+                  above
+                  body={
+                    <>
+                      <strong>Chain check unavailable.</strong> Could not read the posted commitment from the chain.
+                    </>
+                  }
+                >
+                  <span className="sr-only">Chain check unavailable</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
+                    <path d="M12 5v9M12 19v0.01" />
                   </svg>
                 </Disclosure>
               </span>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lobbyTable, TEL } from "../lobby/fixtures";
-import { allDone, GAS_MARGIN_WEI, neededWei, progress, stepStates, stepsShown, type OnboardingFacts, type StepState } from "./steps";
+import { allDone, GAS_MARGIN_WEI, neededWei, networkApplies, progress,stepStates, stepsShown, type OnboardingFacts, type StepState } from "./steps";
 
 const NEEDED = TEL / 25n + GAS_MARGIN_WEI;
 
@@ -28,7 +28,7 @@ describe("stepStates", () => {
   });
 
   it("is still to do while the wallet is being looked for", () => {
-    expect(stepStates(facts({ wallet: { kind: "checking" } })).wallet).toBe("todo");
+    expect(stepStates(facts({ signedIn: false, wallet: { kind: "checking" } })).wallet).toBe("todo");
   });
 
   it("does not count the network as done on another chain, and flags a refusal", () => {
@@ -68,6 +68,30 @@ describe("stepStates", () => {
     expect(allDone(stepStates(facts({ seated: true })))).toBe(true);
     expect(allDone(stepStates(facts({ walletWei: NEEDED })))).toBe(false);
     expect(allDone(stepStates(facts({ seated: true, network: "off" })))).toBe(false);
+  });
+});
+
+describe("the wallet and network steps, signed in or out, with a wallet in the page or the MetaMask app", () => {
+  const off = { network: "unknown" } as const;
+  const none = { kind: "none" } as const;
+  const app = { kind: "none", app: true } as const;
+
+  it.each<[string, Partial<OnboardingFacts>, StepState, StepState, boolean]>([
+    ["signed in on a phone, the connection not seen", { wallet: app }, "done", "done", false],
+    ["signed in on a desktop, no wallet seen", { wallet: none, ...off }, "done", "done", false],
+    ["signed in, still looking for the wallet", { wallet: { kind: "checking" }, ...off }, "done", "todo", true],
+    ["signed in, connected through the app, another chain", { wallet: { kind: "found", name: null, app: true }, network: "off" }, "done", "done", false],
+    ["signed in, a wallet in the page on another chain", { network: "off" }, "done", "todo", true],
+    ["signed out on a phone without a wallet", { wallet: app, signedIn: false, ...off }, "todo", "done", false],
+    ["signed out on a desktop without a wallet", { wallet: none, signedIn: false, ...off }, "attention", "todo", true],
+  ])("%s", (_name, over, wallet, network, applies) => {
+    const f = facts(over);
+    expect([stepStates(f).wallet, stepStates(f).network, networkApplies(f.wallet, f.signedIn)]).toEqual([wallet, network, applies]);
+  });
+
+  it("leaves a step that does not apply out of the path, not counting it as done", () => {
+    const visitor = stepStates(facts({ wallet: app, signedIn: false, ...off }));
+    expect(progress(visitor, ["wallet", "signIn", "tel", "play"], "network").map((s) => [s.id, s.done, s.current])).toEqual([["wallet", false, true], ["signIn", false, false], ["tel", false, false], ["play", false, false]]);
   });
 });
 

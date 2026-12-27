@@ -320,6 +320,7 @@ const HERO_ABOVE_SEAT = { tall: 47, low: 50 } as const;
 /** From the viewer's seat point up to a watcher's bet, over their plate. */
 const WATCH_BET_ABOVE = { tall: 58, low: 68 } as const;
 const WATCH_NOTE_ABOVE = 31;
+const HELD_BET_ASIDE = 136;
 /** From the top of the viewer's lifted cards up to the middle of their bet. */
 const BET_ABOVE_CARDS = 16;
 
@@ -327,12 +328,15 @@ const BET_ABOVE_CARDS = 16;
  * The upright phone's stage as this viewer has it: the viewer's cards stand on their plate at whatever size they are, their bet directly
  * over the cards, and a watcher's bet over the plate at the bottom. The other stages do not change.
  */
-export function standing(layout: Layout, cs: CardSize, seated: boolean): Layout {
+export function standing(layout: Layout, cs: CardSize, seated: boolean, held = false): Layout {
   if (stageName(layout) !== "port") return layout;
   const oval = layout.h === LOW_PORT.h ? "low" : "tall";
   const [x, y] = layout.seats[0] as Point;
   const tall = heroTall(CARD_W.port[cs].hero);
   const cards = Math.round(y - HERO_ABOVE_SEAT[oval] - tall / 2);
+  // A player who left mid-hand still has cards there, over what is now an ordinary seat: its bet stands beside that seat's own cards,
+  // so that it is neither over the departed player's nor read as theirs.
+  if (held && !seated) return { ...layout, hero: [layout.hero[0], cards], bets: [[x + HELD_BET_ASIDE, y], ...layout.bets.slice(1)] };
   const bet: Point = [x, seated ? Math.round(cards - tall / 2 - HERO_LIFT - BET_ABOVE_CARDS) : y - WATCH_BET_ABOVE[oval]];
   // A watcher has no cards there: that place holds the felt's hand number, which stands over their bet.
   const hero: Point = [layout.hero[0], seated ? cards : bet[1] - WATCH_NOTE_ABOVE];
@@ -413,8 +417,8 @@ export function heroNoteBox(layout: Pick<Layout, "hero" | "w">, cs: CardSize, fi
     const w = 12.1 * Math.max(11, 11 / fit) + 16;
     return { x: layout.hero[0] - 213 - w / 2, y: layout.hero[1] - 53, w, h: 18 };
   }
-  // On the upright phone it wraps to two lines left of the viewer's bet: the plate is right under the cards.
-  if (stageName(layout) === "port") return { x: layout.hero[0] - 97, y: Math.round(layout.hero[1] - heroTall(c) / 2) - HERO_LIFT - 33, w: 61, h: 32 };
+  // On the upright phone it is a 20 px sign beside the cards, where the check mark stands (.chainMark).
+  if (stageName(layout) === "port") return { x: layout.hero[0] + half.w + 7, y: layout.hero[1] + half.h - 20 / fit, w: 20 / fit, h: 20 / fit };
   return { x: layout.hero[0] + half.w + 14, y: layout.hero[1] - half.h, w: 12.1 * NOTE_FONT(fit) + 16, h: Math.max(22, 1.3 * NOTE_FONT(fit) + 4) };
 }
 
@@ -577,14 +581,25 @@ export interface TagAnchor {
 }
 
 /**
+ * A low oval's stage widened past WIDE_STAGE_W is drawn small for a short screen: the Chat and Menu buttons, which keep their size, then
+ * reach CORNER_BUTTON_CLEAR stage px into it from each side.
+ */
+const CORNER_BUTTON_CLEAR = 100;
+const WIDE_STAGE_W = 450;
+/**
  * Tags and the cards beside the plate share one plan: with cards on show the tag ends TAG_CARD_GAP screen px before them, however wide
  * its text is. The top seat of the narrow stage has cards that near while they are face down too.
  */
 export function tagAnchor(layout: Pick<Layout, "board" | "w" | "h">, at: Point, side: Side, cs: CardSize, fit: number, revealed: boolean): TagAnchor {
   const port = stageName(layout) !== "land";
   const none: TagAnchor = { edge: null, inset: 0, lift: 0 };
-  if (!revealed && !(port && side === "t")) return none;
   const plate = seatPlateBox(layout, at, false, fit);
+  // On the low oval the Chat and Menu buttons lie over the felt's upper corners, so the upper side seats' tags start further in.
+  if (!revealed && isLowPort(layout) && layout.w > WIDE_STAGE_W && (side === "l" || side === "r") && at[1] < layout.board[1]) {
+    const inset = CORNER_BUTTON_CLEAR - (side === "l" ? plate.x : layout.w - plate.x - plate.w);
+    if (inset > 0) return { edge: side === "l" ? "left" : "right", inset, lift: 0 };
+  }
+  if (!revealed && !(port && side === "t")) return none;
   const [first, second] = revealed ? revealedCards(layout, at, side, cs, fit) : opponentCards(layout, at, side, cs, fit);
   const gap = TAG_CARD_GAP / fit;
   if (port && (side === "l" || side === "r")) return tagPlace(layout, at, side, false) === "above" ? { ...none, lift: plate.y - second.y } : none;

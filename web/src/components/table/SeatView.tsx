@@ -59,6 +59,8 @@ export interface SeatViewProps {
   /** The units the player chose for amounts on the table. */
   amounts?: AmountContext;
   onSit: (seatNo: number) => void;
+  /** A tap on an empty seat that cannot be sat in yet: it leads to the step that comes first. Absent for a player with a seat. */
+  onEmpty?: (seatNo: number) => void;
   /** A right-click on a bot's seat, at these window coordinates. Absent when the table has no votes. */
   onBotMenu?: (seatNo: number, x: number, y: number) => void;
   /** A right-click on a free seat, at these window coordinates. Absent at a table without house bots. */
@@ -256,8 +258,16 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
           </div>
         </>
       ) : !p.sitting && !p.pendingBuyIn && !p.kept && !p.canSit ? (
-        // Nothing to do here, so the seat is only a faint ring; it stands in for the plate in the layout check.
-        <div className="tp-avatar is-ring" role="img" aria-label={`Seat ${p.seatNo + 1}, empty`} data-testid={`seat-${p.seatNo}-plate`} />
+        // Nothing to sit in here yet, so the seat is only a faint ring; it stands in for the plate in the layout check.
+        p.onEmpty && !p.held ? (
+          // The tap area is larger than a small ring, so it lies over it and not inside it.
+          <div className={styles.emptyRing}>
+            <div className="tp-avatar is-ring" data-testid={`seat-${p.seatNo}-plate`} />
+            <button type="button" className={styles.emptyTap} aria-label={`Seat ${p.seatNo + 1}, empty`} onClick={() => p.onEmpty?.(p.seatNo)} data-testid={`empty-seat-${p.seatNo}`} />
+          </div>
+        ) : (
+          <div className="tp-avatar is-ring" role="img" aria-label={`Seat ${p.seatNo + 1}, empty`} data-testid={`seat-${p.seatNo}-plate`} />
+        )
       ) : (
         <>
           <div className="tp-plate" data-testid={`seat-${p.seatNo}-plate`}>

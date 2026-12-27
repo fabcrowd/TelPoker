@@ -60,6 +60,27 @@ describe("the setup check", () => {
     vi.restoreAllMocks();
   });
 
+  it("says to a signed-in phone without a wallet what the card says: no wallet or network task", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148");
+    vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] });
+    vi.mocked(loadBalances).mockResolvedValue({ lobby: 0n, wallet: TEL });
+    await show();
+    expect(found()).toBe("deposit");
+    expect(check().getByText("Wallet").parentElement?.textContent).toBe("Wallet0x000...0d4");
+    expect(check().queryByText("Network")).toBeNull();
+    expect(check().queryByRole("link", { name: /MetaMask/ })).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it("offers a visitor on a phone installing as the second choice, with no reload", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile");
+    vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] });
+    await show(null);
+    expect(check().getByRole("link", { name: "Get MetaMask" }).classList.contains("btn-secondary")).toBe(true);
+    expect(check().queryByText(/reload/)).toBeNull();
+    vi.restoreAllMocks();
+  });
+
   it("without a wallet, leads to one", async () => {
     vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] });
     await show(null);

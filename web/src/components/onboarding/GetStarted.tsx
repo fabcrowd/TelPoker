@@ -1,7 +1,7 @@
 "use client";
 
 import type { LobbyTableView, MyAccount, TelcoinNetwork } from "@telcoinpoker/shared";
-import { progress, stepsShown } from "../../lib/onboarding/steps";
+import { networkApplies, progress, stepsShown } from "../../lib/onboarding/steps";
 import { useOnboarding, type Onboarding } from "../../lib/onboarding/useOnboarding";
 import styles from "./GetStarted.module.css";
 import { NetworkStep } from "./NetworkStep";
@@ -39,9 +39,10 @@ function Steps({ chainId, me, pickHref, signInHere, network, onboarding }: GetSt
   if (!stepsShown(onboarding)) return null;
   // Signing in took a wallet, so for a signed-in player its two steps show only when one of them needs something.
   const showWallet = me === null || (settled && states.wallet !== "done");
-  const showNetwork = me === null || (settled && states.network !== "done");
+  const hasNetwork = networkApplies(wallet, me !== null);
+  const showNetwork = hasNetwork && (me === null || (settled && states.network !== "done"));
   const shown = [showWallet ? "wallet" : null, showNetwork ? "network" : null, "signIn", "tel", "play"] as const;
-  const path = progress(states, shown);
+  const path = progress(states, shown, hasNetwork ? null : "network");
   const open = path.find((step) => step.current)?.id;
   const done = path.filter((step) => step.done).length;
   // A signed-in player's two hidden steps count as done, which is only known once the facts are in. Until then no number is
@@ -63,7 +64,7 @@ function Steps({ chainId, me, pickHref, signInHere, network, onboarding }: GetSt
           ))}
         </div>
         <ol className={styles.steps}>
-          {showWallet ? <WalletStep state={states.wallet} wallet={wallet} open={open === "wallet"} /> : null}
+          {showWallet ? <WalletStep state={states.wallet} wallet={wallet} chainId={chainId} signInHere={signInHere} open={open === "wallet"} /> : null}
           {showNetwork ? <NetworkStep onboarding={onboarding} chainName={network.chainName} open={open === "network"} /> : null}
           <SignInStep state={states.signIn} wallet={wallet} me={me} chainId={chainId} signInHere={signInHere} open={open === "signIn"} />
           <TelStep onboarding={onboarding} signedIn={me !== null} network={network} open={open === "tel"} />

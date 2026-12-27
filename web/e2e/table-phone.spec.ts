@@ -86,7 +86,10 @@ async function scriptTable(page: Page, first: PublicTableState | null): Promise<
       // The viewer in seat 0 is dealt two aces, so the column has a hand name to hold.
       if (state.seats[0]?.username !== NAMES[0]) ws.send(JSON.stringify({ type: "hole", table: 1, handId: HAND, seat: 0, cards: [12, 25], salt: `0x${"11".repeat(32)}` }));
     };
-    ws.onMessage(() => undefined);
+    // Answered pings keep one channel: a new one deals the cards again, and their chain check would start over every twenty seconds.
+    ws.onMessage((message) => {
+      if (String(message).includes('"ping"')) ws.send(JSON.stringify({ type: "pong" }));
+    });
     ws.send(JSON.stringify({ type: "hello", nonce: "ab", chainId: 2017, handLedger: LEDGER, authMessage: "x" }));
     send(latest);
   });
@@ -96,8 +99,8 @@ async function scriptTable(page: Page, first: PublicTableState | null): Promise<
   };
 }
 
-/** Scripts the chain's public endpoint so that the viewer's two aces match the commitment posted for seat 0. */
-async function scriptCommitment(page: Page): Promise<() => Promise<void>> {
+/** Scripts the chain's public endpoint so that the viewer's two aces match the commitment posted for seat 0, or so that none is found. */
+async function scriptCommitment(page: Page, found = true): Promise<() => Promise<void>> {
   const zero: Hex = `0x${"0".repeat(64)}`;
   const posted = keccak256(encodePacked(["uint64", "uint8", "uint8", "uint8", "bytes32"], [BigInt(HAND), 0, 12, 25, `0x${"11".repeat(32)}`]));
   const meta = encodeFunctionResult({ abi: handLedgerAbi, functionName: "handMeta", result: [zero, 0n, 1, 1, 0, 0n, 0, [0, 1, 2, 3, 4, 5], [], []] });
@@ -107,7 +110,7 @@ async function scriptCommitment(page: Page): Promise<() => Promise<void>> {
   };
   type Call = { id: number; method: string; params?: { data?: string }[] };
   const answer = ({ id, method, params }: Call) => {
-    const result = method === "eth_getLogs" ? [log]
+    const result = method === "eth_getLogs" ? (found ? [log] : [])
       : method === "eth_getCode" ? "0x01"
       : method === "eth_blockNumber" || method === "eth_getBalance" ? "0x1"
       : params?.[0]?.data?.startsWith(toFunctionSelector("handMeta(uint64)")) ? meta : `0x${"0".repeat(128)}`;
@@ -439,13 +442,19 @@ test.describe("signed in", () => {
     let seq = 0;
     // Watching first: the page keeps the cards it was dealt, so a seated round would leave them on a watcher's felt.
     for (const seated of [false, true]) {
-      for (const size of PORTRAIT) {
+      // A large phone and a small tablet besides: both are upright too.
+      for (const size of [...PORTRAIT, { width: 430, height: 932 }, { width: 768, height: 1024 }]) {
         for (const amount of [4, 125]) {
           // 40,000 and 1,250,000 chips at every seat. Each seat also has a fresh action, so its tag is up.
           const base = stateFor(seated ? me : null, seated ? 0 : 1);
           const state: PublicTableState = { ...base, seats: base.seats.map((s) => ({ ...s, streetBet: wei(amount), committed: wei(amount) })) };
           push(state);
-          await resize(page, size);
+          // On a tablet the stage stops at its largest scale and does not fill its room, which is what `resize` waits for.
+          if (size.width < 600) await resize(page, size);
+          else {
+            await page.setViewportSize(size);
+            await page.waitForTimeout(600);
+          }
           seq += 10;
           // A player's own seat has its tag beside the plate; a watcher's bottom seat has it above, like the others.
           const actions = [0, 1, 2, 3, 4, 5].slice(seated ? 1 : 0).map((seat) => ({ seq: seq + seat, seat, street: 1, kind: "raise" as const, amount: wei(amount), to: wei(amount) }));
@@ -482,6 +491,13 @@ test.describe("signed in", () => {
               for (const b of bets) if (b.seat > bet.seat && meet(bet.box, b.box) > tolerance) bad.push(`bet ${bet.seat} over bet ${b.seat}`);
               if (bet.box.left < view.left - tolerance || bet.box.right > view.right + tolerance) bad.push(`bet ${bet.seat} is off the screen`);
             }
+            // The Chat and Menu buttons lie over the felt's upper corners: no tag, bet or plate goes under them.
+            for (const id of ["open-chat", "toggle-drawer"]) {
+              const button = rect(document.querySelector(`[data-testid="${id}"]`)!);
+              for (const part of [...all(".tp-act"), ...all('[data-testid$="-plate"], .tp-bet')]) {
+                if (meet(button, rect(part)) > tolerance) bad.push(`${part.getAttribute("data-testid") ?? part.textContent} under ${id} by ${meet(button, rect(part)).toFixed(1)}`);
+              }
+            }
             const mine = bets[0]!.box;
             if (seated && !(mine.bottom <= Math.min(...hero.map((h) => h.top)) + tolerance && Math.abs((mine.left + mine.right) / 2 - (view.left + view.right) / 2) <= 2)) bad.push("the viewer's bet is not directly above the own cards");
             const card = (selector: string) => {
@@ -497,6 +513,28 @@ test.describe("signed in", () => {
         }
       }
     }
+    await unscript();
+  });
+
+  test("upright, a chain that cannot be read is a sign beside the cards that says so when tapped", async () => {
+    const size = { width: 320, height: 568 };
+    const unscript = await scriptCommitment(page, false);
+    push(stateFor(me, 0));
+    await page.setViewportSize(size);
+    await page.goto("/table/1");
+    const sign = page.getByTestId("commitment-unknown").getByRole("button", { name: "Chain check unavailable" });
+    // The page gives up only after its last retry, about half a minute in.
+    test.setTimeout(150_000);
+    await expect(sign).toBeVisible({ timeout: 90_000 });
+    await page.waitForTimeout(600);
+    await shot(page, "chain-unavailable", size);
+    const mark = await boxOf(page, '[data-testid="commitment-unknown"]');
+    const cards = await Promise.all((await page.locator('[data-testid="own-hole"] [data-card]').all()).map(async (card) => (await card.boundingBox()) as Box));
+    for (const part of [...cards, await boxOf(page, '[data-testid="seat-0-plate"]')]) expect.soft(overlap(mark, part), "the sign over a card or the plate").toBeLessThanOrEqual(TOLERANCE_PX);
+    expect.soft(inside(mark, size), "the sign on the screen").toBe(true);
+    await sign.tap();
+    await expect(page.getByText("Could not read the posted commitment from the chain.")).toBeVisible();
+    await shot(page, "chain-unavailable-tapped", size);
     await unscript();
   });
 
