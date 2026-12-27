@@ -1,7 +1,8 @@
 "use client";
 
-import type { KeyboardEvent, ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import styles from "./Table.module.css";
+import { Ticker } from "./Ticker";
 
 export type DrawerTab = "cashier" | "chat" | "receipt" | "votes" | "settings" | "help";
 
@@ -17,12 +18,120 @@ const TABS: readonly { id: DrawerTab; label: string }[] = [
 const tabId = (id: DrawerTab): string => `drawer-tab-${id}`;
 const panelId = (id: DrawerTab): string => `drawer-panel-${id}`;
 
+/** The share of the screen's height at which an upright phone's sheet ends, and the least height it keeps. */
+const SHEET_END = 0.55;
+const SHEET_MIN_PX = 200;
+/** A visible area this much shorter than the window means that the on-screen keyboard is up. */
+const KEYBOARD_PX = 150;
+/** How long the controls ignore taps after they come in under the sheet, so that a button never takes a tap meant for what stood there. */
+export const TAP_GUARD_MS = 300;
+const TURN_BAR_PX = 44;
+const TEXT_FIELD = 'textarea, input:not([type="button"], [type="checkbox"], [type="radio"], [type="range"], [readonly])';
+
+/** An upright phone's drawer is a sheet over the top of the table, not a dialog: the table under it stays live. */
+export interface DrawerSheet {
+  /** The deadline of the viewer's turn; null while it is not theirs. */
+  turnDeadlineMs: number | null;
+  /** The newest action of the hand, at the sheet's lower edge; empty says nothing. */
+  line: ReactNode;
+}
+
 function nextIndex(key: string, at: number, count: number): number | null {
   if (key === "ArrowRight") return (at + 1) % count;
   if (key === "ArrowLeft") return (at - 1 + count) % count;
   if (key === "Home") return 0;
   if (key === "End") return count - 1;
   return null;
+}
+
+/** The sheet's height, and where the text field stands while the keyboard is up (null otherwise). Neither is set for the docked drawer. */
+function useSheetRoom(ref: RefObject<HTMLElement | null>, on: boolean): { height: number | null; fieldTop: number | null } {
+  const [height, setHeight] = useState<number | null>(null);
+  const [fieldTop, setFieldTop] = useState<number | null>(null);
+  useEffect(() => {
+    const sheet = ref.current;
+    if (!on || !sheet) {
+      setHeight(null);
+      setFieldTop(null);
+      return;
+    }
+    const view = window.visualViewport;
+    /** `reveal` brings the field into what is left of the sheet: not on a scroll, which is the player's. */
+    const measure = (reveal: boolean): void => {
+      const top = sheet.getBoundingClientRect().top;
+      const field = document.activeElement;
+      const keyboard = view != null && field instanceof HTMLElement && sheet.contains(field) && field.matches(TEXT_FIELD) && window.innerHeight - view.height > KEYBOARD_PX;
+      const full = Math.max(SHEET_MIN_PX, window.innerHeight * SHEET_END - top);
+      const next = keyboard ? Math.min(full, view.offsetTop + view.height - top) : full;
+      setHeight(next);
+      if (keyboard && reveal) {
+        // At once, so that the field is scrolled to inside the new height and not the old one.
+        sheet.style.height = `${next}px`;
+        field.scrollIntoView?.({ block: "nearest" });
+      }
+      setFieldTop(keyboard ? field.getBoundingClientRect().top : null);
+    };
+    const room = (): void => measure(true);
+    const scrolled = (): void => measure(false);
+    // The next field has not got the focus yet while this one loses it.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const soon = (): void => {
+      clearTimeout(timer);
+      timer = setTimeout(room, 0);
+    };
+    room();
+    window.addEventListener("resize", room);
+    view?.addEventListener("resize", room);
+    view?.addEventListener("scroll", scrolled);
+    sheet.addEventListener("focusin", room);
+    sheet.addEventListener("focusout", soon);
+    sheet.addEventListener("scroll", scrolled, true);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("resize", room);
+      view?.removeEventListener("resize", room);
+      view?.removeEventListener("scroll", scrolled);
+      sheet.removeEventListener("focusin", room);
+      sheet.removeEventListener("focusout", soon);
+      sheet.removeEventListener("scroll", scrolled, true);
+    };
+  }, [ref, on]);
+  return { height, fieldTop };
+}
+
+/** While the sheet is open: a turn that begins gets its controls a moment before they take taps, and Escape closes the sheet from anywhere. */
+function useSheetGuards(ref: RefObject<HTMLElement | null>, on: boolean, myTurn: boolean, onClose: () => void): void {
+  const arrived = useRef(Number.NEGATIVE_INFINITY);
+  const openNow = useRef(on);
+  useLayoutEffect(() => {
+    openNow.current = on;
+  }, [on]);
+  useLayoutEffect(() => {
+    if (myTurn && openNow.current) arrived.current = Date.now();
+  }, [myTurn]);
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    if (!on) return;
+    const tap = (event: Event): void => {
+      if (Date.now() - arrived.current >= TAP_GUARD_MS || !(event.target instanceof Element) || !event.target.closest('[data-testid="action-band"]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const key = (event: globalThis.KeyboardEvent): void => {
+      // Inside the sheet its own handler closes it; an open panel over the page takes Escape for itself.
+      if (event.key !== "Escape" || event.defaultPrevented || ref.current?.contains(event.target as Node) || document.querySelector('[role="dialog"][data-testid$="-panel"]')) return;
+      close.current();
+    };
+    document.addEventListener("click", tap, true);
+    document.addEventListener("keydown", key);
+    return () => {
+      document.removeEventListener("click", tap, true);
+      document.removeEventListener("keydown", key);
+    };
+  }, [ref, on]);
 }
 
 export interface DrawerProps {
@@ -36,13 +145,25 @@ export interface DrawerProps {
   notice?: ReactNode;
   /** The drawer's accessible name, where it holds other tabs. */
   label?: string;
+  /** Set on an upright phone. */
+  sheet?: DrawerSheet | null;
+  /** Beside Close: the button that trades the menu for the chat and back, where the sheet covers the table's own two. */
+  swap?: ReactNode;
   /** A tab without a panel is not offered: a server without a chat or without votes gives none. */
   panels: Record<Exclude<DrawerTab, "chat" | "votes">, ReactNode> & { chat?: ReactNode; votes?: ReactNode };
 }
 
-/** The side drawer: docked beside the room on a wide window, on a narrow one a sheet that unfolds over the room, under the page head and above the action area. Every panel stays mounted, so a typed amount or a deck verdict survives a tab change. */
-export function Drawer({ open, tab, onTab, onClose, status = null, notice = null, label = "Cashier, chat, receipt, votes, settings and help", panels }: DrawerProps) {
-  const tabs = TABS.filter((t) => panels[t.id] !== undefined);
+/** The side drawer: docked beside the room on a wide window, on a narrow one a sheet that unfolds over the room, under the page head and above the action area. It shows either the menu with its tabs or the chat alone. Every panel stays mounted, so a typed amount, a draft or a deck verdict survives a change. */
+export function Drawer({ open, tab, onTab, onClose, status = null, notice = null, label = "Cashier, receipt, votes, settings and help", sheet = null, swap = null, panels }: DrawerProps) {
+  const offered = TABS.filter((t) => panels[t.id] !== undefined);
+  const chat = tab === "chat";
+  // The chat is not one of the menu's tabs: it has its own button.
+  const tabs = offered.filter((t) => t.id !== "chat");
+  const ref = useRef<HTMLElement>(null);
+  const on = open && sheet !== null;
+  const deadline = sheet?.turnDeadlineMs ?? null;
+  const { height, fieldTop } = useSheetRoom(ref, on);
+  useSheetGuards(ref, on, deadline !== null, onClose);
   function onTabKey(event: KeyboardEvent<HTMLDivElement>): void {
     const next = tabs[nextIndex(event.key, tabs.findIndex((t) => t.id === tab), tabs.length) ?? -1];
     if (next === undefined) return;
@@ -52,9 +173,11 @@ export function Drawer({ open, tab, onTab, onClose, status = null, notice = null
   }
   return (
     <aside
+      ref={ref}
       id="table-drawer"
       className={`${styles.drawer} ${open ? "" : styles.drawerClosed}`}
-      aria-label={label}
+      style={height === null ? undefined : { height }}
+      aria-label={chat ? "Chat" : label}
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === "Escape") onClose();
@@ -65,13 +188,18 @@ export function Drawer({ open, tab, onTab, onClose, status = null, notice = null
       <div className={styles.drawerHead}>
         {status ? <div className={styles.drawerStatus}>{status}</div> : null}
         <div className={styles.drawerTabs}>
-          <div className="tp-tabs" role="tablist" aria-label="Table drawer" onKeyDown={onTabKey}>
-            {tabs.map((t) => (
-              <button key={t.id} id={tabId(t.id)} type="button" role="tab" className={t.id === tab ? "on" : ""} aria-selected={t.id === tab} aria-controls={panelId(t.id)} tabIndex={t.id === tab ? 0 : -1} data-hotkeys={t.id === "chat" ? "off" : undefined} onClick={() => onTab(t.id)} data-testid={tabId(t.id)}>
-                {t.label}
-              </button>
-            ))}
-          </div>
+          {chat ? (
+            <h2 className={styles.drawerTitle}>Chat</h2>
+          ) : (
+            <div className="tp-tabs" role="tablist" aria-label="Table drawer" onKeyDown={onTabKey}>
+              {tabs.map((t) => (
+                <button key={t.id} id={tabId(t.id)} type="button" role="tab" className={t.id === tab ? "on" : ""} aria-selected={t.id === tab} aria-controls={panelId(t.id)} tabIndex={t.id === tab ? 0 : -1} onClick={() => onTab(t.id)} data-testid={tabId(t.id)}>
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {swap}
           <button type="button" className={styles.drawerClose} onClick={onClose} aria-label="Close" data-testid="drawer-close">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
               <path d="M6 6l12 12M18 6L6 18" />
@@ -79,14 +207,25 @@ export function Drawer({ open, tab, onTab, onClose, status = null, notice = null
           </button>
         </div>
       </div>
-      <div className={styles.drawerBody}>
-        {tabs.map((t) => (
-          <div key={t.id} id={panelId(t.id)} role="tabpanel" aria-labelledby={tabId(t.id)} className={styles.drawerPanel} hidden={t.id !== tab} data-testid={panelId(t.id)}>
+      <div className={`${styles.drawerBody} ${chat ? styles.drawerBodyChat : ""}`}>
+        {offered.map((t) => (
+          <div key={t.id} id={panelId(t.id)} role={t.id === "chat" ? "region" : "tabpanel"} aria-label={t.id === "chat" ? "Chat" : undefined} aria-labelledby={t.id === "chat" ? undefined : tabId(t.id)} className={styles.drawerPanel} hidden={t.id !== tab} data-testid={panelId(t.id)}>
             {panels[t.id]}
           </div>
         ))}
       </div>
       {notice ? <div className={styles.drawerNotice}>{notice}</div> : null}
+      {sheet ? (
+        <p className={styles.drawerLine} aria-live="polite" data-testid="drawer-action">
+          {sheet.line}
+        </p>
+      ) : null}
+      {on && deadline !== null && fieldTop !== null ? (
+        // Pressing it must not move the focus before the click: the click itself closes the keyboard.
+        <button type="button" className={styles.turnOverField} style={{ top: fieldTop - TURN_BAR_PX }} onPointerDown={(e) => e.preventDefault()} onClick={() => (document.activeElement as HTMLElement | null)?.blur()} data-testid="turn-over-field">
+          <Ticker everyMs={250}>{(nowMs) => `Your turn · ${Math.ceil(Math.max(0, deadline - nowMs) / 1000)} s`}</Ticker>
+        </button>
+      ) : null}
     </aside>
   );
 }

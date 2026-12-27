@@ -1,0 +1,176 @@
+// The bubble at a seat on a phone: three lines at most, inside the screen, and never on the viewer's cards, the pot, the board or the
+// action controls. The game channel and the chat channel are scripted, so that any seat can speak.
+import { type PublicTableState, type TableServiceConfig } from "@telcoinpoker/shared";
+import { expect, test, type BrowserContext, type Page, type WebSocketRoute } from "@playwright/test";
+import { WEB_PORT } from "./ports";
+import { installWallet } from "./wallet";
+
+const PHONES = [{ width: 390, height: 844 }, { width: 393, height: 675 }, { width: 320, height: 568 }] as const;
+const TEXTS = [
+  { name: "sentence", text: "that river card was unbelievable, well played all of you, see you next hand" },
+  { name: "one-word", text: "W".repeat(200) },
+];
+const TOLERANCE_PX = 0.5;
+/** Three lines of the phone bubble's text and its padding, as drawn. */
+const MAX_HEIGHT_PX = 62;
+const SHOTS = process.env.TABLE_SHOTS;
+
+const LEDGER = "0x00000000000000000000000000000000000000a1";
+const wei = (n: number): string => (BigInt(n) * 10n ** 15n).toString();
+const rules: PublicTableState["rules"] = { smallBlind: wei(1), bigBlind: wei(2), minBuyIn: wei(40), maxBuyIn: wei(200), maxSeats: 6, rakeBps: 0, rakeCap: "0", actionSeconds: 45 };
+const CONFIG: TableServiceConfig = {
+  chainId: 2017,
+  contracts: { complianceRegistry: "0x00000000000000000000000000000000000000c3", playerVault: "0x00000000000000000000000000000000000000b2", handLedger: LEDGER },
+  tables: [{ table: 1, rules }],
+  wsUrl: `ws://localhost:${WEB_PORT}/scripted-table`,
+  explorerUrl: null,
+};
+
+const me = `e2e_${Math.random().toString(36).slice(2, 10)}`;
+const names = [me, "bob", "cy", "dee", "eve", "fay"];
+const HAND = "1798334590143";
+const state = (): PublicTableState => ({
+  table: 1, status: "running", haltReason: null, rules, houseBots: 0, pending: [], lastResult: null, handsPlayed: 1,
+  seats: names.map((username, seat) => ({ seat, username, country: "NL", stack: wei(1000), leaving: false, inHand: true, folded: false, allIn: false, streetBet: wei(4), committed: wei(4), bot: false })),
+  hand: {
+    handId: HAND, stage: "betting", buttonSeat: 1, street: 1, board: [0, 14, 28], pot: wei(24), betToMatch: wei(8), actions: [],
+    turn: { seat: 0, seq: 3, legal: { fold: true, check: false, call: wei(4), raiseMin: wei(16), raiseMax: wei(1000) }, deadlineMs: Date.now() + 10 * 60 * 1000 },
+  },
+});
+
+let context: BrowserContext;
+let page: Page;
+let chat: WebSocketRoute | null = null;
+let nextId = 1_000_000;
+
+test.beforeAll(async ({ browser }) => {
+  context = await browser.newContext({ viewport: PHONES[0], hasTouch: true });
+  page = await context.newPage();
+  await installWallet(page);
+  await page.goto("/login");
+  await page.getByTestId("login-button").click();
+  await page.waitForURL("**/welcome");
+  await page.getByTestId("username-input").fill(me);
+  await expect(page.getByTestId("username-availability")).toContainText("Available");
+  await page.getByTestId("country-select").selectOption("NL");
+  await page.getByTestId("welcome-submit").click();
+  await page.waitForURL((url) => url.pathname === "/");
+  await page.route("**/api/table/config", (route) => route.fulfill({ json: { success: true, data: CONFIG } }));
+  await page.routeWebSocket("**/scripted-table", (ws) => {
+    ws.onMessage(() => undefined);
+    ws.send(JSON.stringify({ type: "hello", nonce: "ab", chainId: 2017, handLedger: LEDGER, authMessage: "x" }));
+    ws.send(JSON.stringify({ type: "state", state: state() }));
+    ws.send(JSON.stringify({ type: "hole", table: 1, handId: HAND, seat: 0, cards: [12, 25], salt: `0x${"11".repeat(32)}` }));
+  });
+  await page.routeWebSocket(/\/ws\/chat$/, (ws) => {
+    chat = ws;
+    ws.onMessage(() => undefined);
+  });
+});
+
+test.afterAll(async () => {
+  await context?.close();
+});
+
+const say = (seat: number, text: string): void =>
+  chat!.send(JSON.stringify({ type: "message", message: { id: nextId++, username: names[seat], country: "NL", bot: false, text, sentAt: new Date().toISOString() } }));
+
+/** A bubble grows in from a smaller size: boxes are read once that has ended. */
+const grown = (): Promise<unknown> => page.evaluate(() => Promise.all([...document.querySelectorAll('[data-testid$="-speech"]')].flatMap((e) => e.getAnimations().map((a) => a.finished))));
+
+for (const phone of PHONES) {
+  test(`a bubble at every seat leaves the cards, the pot, the board and the controls free at ${phone.width}x${phone.height}`, async () => {
+    await page.setViewportSize(phone);
+    await page.goto("/table/1");
+    await expect(page.getByTestId("own-hole")).toBeVisible();
+    await expect(page.getByTestId("action-bar")).toBeVisible();
+    await expect.poll(() => chat !== null).toBe(true);
+    for (const { name, text } of TEXTS) {
+      // The history is in by the time a message counts as new.
+      await expect(async () => {
+        say(1, text);
+        await expect(page.getByTestId("seat-1-speech")).toBeVisible({ timeout: 500 });
+      }).toPass();
+      for (const seat of names.keys()) say(seat, text);
+      for (const seat of names.keys()) await expect(page.getByTestId(`seat-${seat}-speech`)).toBeVisible();
+      await grown();
+      const found = await page.evaluate(() => {
+        const box = (e: Element) => e.getBoundingClientRect();
+        const taken = [...document.querySelectorAll('[data-testid="own-hole"] [data-card], [data-testid="pot"], [data-testid="board"], [data-testid="action-band"]')];
+        return [...document.querySelectorAll<HTMLElement>('[data-testid$="-speech"]')].map((bubble) => {
+          const b = box(bubble);
+          const span = bubble.firstElementChild as HTMLElement;
+          return {
+            id: bubble.dataset.testid!, x: b.x, y: b.y, w: b.width, h: b.height, shown: [...span.textContent!].length, clipped: span.scrollHeight > span.clientHeight + 1,
+            over: taken.filter((e) => Math.min(b.right, box(e).right) - Math.max(b.left, box(e).left) > 0.5 && Math.min(b.bottom, box(e).bottom) - Math.max(b.top, box(e).top) > 0.5).map((e) => e.getAttribute("data-testid") ?? "own card"),
+          };
+        });
+      });
+      console.log(`${phone.width}x${phone.height} ${name}: ${found.map((f) => `${f.id.split("-")[1]}:${Math.round(f.w)}x${Math.round(f.h)} ${f.shown} chars${f.clipped ? " clipped" : ""}`).join(", ")}`);
+      expect(found).toHaveLength(names.length);
+      for (const f of found) {
+        const where = `${f.id}, ${name}`;
+        expect.soft(f.over, `${where} covers nothing that must stay free`).toEqual([]);
+        expect.soft(f.x >= -TOLERANCE_PX && f.y >= -TOLERANCE_PX && f.x + f.w <= phone.width + TOLERANCE_PX && f.y + f.h <= phone.height + TOLERANCE_PX, `${where} is on the screen ${JSON.stringify(f)}`).toBe(true);
+        expect.soft(f.h, `${where} is three lines at most`).toBeLessThanOrEqual(MAX_HEIGHT_PX);
+      }
+      // A picture with a left, a top and a right seat speaking: a reload clears the others.
+      await page.reload();
+      await expect(page.getByTestId("own-hole")).toBeVisible();
+      await expect(async () => {
+        say(2, text);
+        await expect(page.getByTestId("seat-2-speech")).toBeVisible({ timeout: 500 });
+      }).toPass();
+      say(3, text);
+      say(5, text);
+      await expect(page.getByTestId("seat-5-speech")).toBeVisible();
+      await grown();
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/bubble-${name}-${phone.width}x${phone.height}.png` });
+    }
+  });
+}
+
+for (const size of [PHONES[1], { width: 1440, height: 900 }]) {
+  test(`on my turn the chat opens alone and so does the menu, with the controls free, at ${size.width}x${size.height}`, async () => {
+    await page.setViewportSize(size);
+    await page.goto("/table/1");
+    await expect(page.getByTestId("action-bar")).toBeVisible();
+    const drawer = page.getByTestId("table-drawer");
+    const controlsFree = async (): Promise<void> => {
+      for (const id of ["act-fold", "act-call"]) await page.getByTestId(id).click({ trial: true, timeout: 5000 });
+    };
+    const picture = async (name: string): Promise<void> => {
+      await page.waitForTimeout(400);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/alone-${name}-${size.width}x${size.height}.png` });
+    };
+
+    await page.getByTestId("open-chat").click();
+    await expect(page.getByTestId("chat-input")).toBeInViewport({ ratio: 1 });
+    await expect(drawer.getByRole("tablist", { name: "Table drawer" })).toHaveCount(0);
+    await page.getByTestId("chat-input").fill("half a line");
+    say(1, "nice hand, well played");
+    await expect(page.getByTestId("chat-message").filter({ hasText: "nice hand, well played" }).last()).toBeInViewport();
+    await controlsFree();
+    await picture("chat");
+    const chatSheet = (await drawer.boundingBox())!;
+
+    // The other one takes its place: by the sheet's own button on a phone, by the bar's on a desktop.
+    await page.getByTestId(size.width < 900 ? "drawer-menu" : "toggle-drawer").click();
+    await expect(drawer.getByRole("tablist", { name: "Table drawer" })).toBeVisible();
+    await expect(page.getByTestId("drawer-tab-chat")).toHaveCount(0);
+    await expect(page.getByTestId("drawer-panel-chat")).toBeHidden();
+    await controlsFree();
+    await picture("menu");
+    const menuSheet = (await drawer.boundingBox())!;
+    if (size.width < 900) {
+      for (const sheet of [chatSheet, menuSheet]) expect(sheet.y + sheet.height).toBeLessThanOrEqual(size.height * 0.55 + TOLERANCE_PX);
+    }
+
+    await page.getByTestId(size.width < 900 ? "drawer-chat" : "open-chat").click();
+    await expect(page.getByTestId("chat-input")).toHaveValue("half a line");
+    await page.getByTestId("chat-input").focus();
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(page.getByTestId("open-chat")).toBeFocused();
+  });
+}

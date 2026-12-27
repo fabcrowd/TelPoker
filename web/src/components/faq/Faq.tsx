@@ -183,7 +183,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
         q: "Where are the cashier, chat and settings?",
         a: (
           <>
-            <p>In the table&apos;s drawer, opened by the Cashier or menu button.</p>
+            <p>Chat has its own button. The rest is in the table&apos;s menu, opened by the Cashier or menu button.</p>
             <ul>
               <li>
                 <strong>Cashier:</strong> add and withdraw chips.

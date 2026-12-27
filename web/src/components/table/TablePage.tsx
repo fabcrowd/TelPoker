@@ -9,7 +9,9 @@ import { eventAnnouncements, announcement } from "../../lib/table/announce";
 import { networkForChain, publicChain } from "../../lib/table/readClient";
 import { missingFor } from "../../lib/table/funds";
 import { claimOnItsWay, claimOpen, useFaucet } from "../../lib/onboarding/useFaucet";
-import { emptyTracker, trackState, withoutFreshStreets, type ActionTag } from "../../lib/table/actionLog";
+import { emptyTracker, tagLabel, trackState, withoutFreshStreets, type ActionTag } from "../../lib/table/actionLog";
+import { turnDeadlineMs } from "../../lib/table/fee";
+import { keyChip } from "../../lib/table/topBarInfo";
 import { ownPending } from "../../lib/table/ownPending";
 import { resultLines, resultSeatOf } from "../../lib/table/resultLines";
 import { handName, handTitle } from "../../lib/table/handName";
@@ -19,7 +21,7 @@ import { useHeldTable } from "../../lib/table/useHeldTable";
 import { useTurnTitle } from "../../lib/table/useTurnTitle";
 import { useWakeLock } from "../../lib/table/useWakeLock";
 import { renewSessionKey } from "../../lib/table/renewKey";
-import { exactLabel } from "../../lib/table/amounts";
+import { amountText, exactLabel } from "../../lib/table/amounts";
 import { needsRenewal } from "../../lib/table/sessionKey";
 import { displayChainKnown, setDisplayChain, unitName } from "../../lib/unit";
 import { useTableSettings } from "../../lib/table/settings";
@@ -41,6 +43,7 @@ import { anyOpenSend, useSilentWallet, WAITING_LABEL, WALLET_SILENT_TEXT, watchO
 import { verifyDeckOnChain } from "../../lib/table/verifyDeck";
 import chatStyles from "../chat/Chat.module.css";
 import { ChatPanel } from "../chat/ChatPanel";
+import { ChatBadge, ChatIcon } from "../chat/ChatGlance";
 import { connectedText } from "../chat/connectedText";
 import { useChatRoom } from "../chat/useChatRoom";
 import { useSpeech } from "../../lib/chat/useSpeech";
@@ -67,7 +70,7 @@ import { Stage } from "./Stage";
 import styles from "./Table.module.css";
 import { TableLoading } from "./TableLoading";
 import { Ticker } from "./Ticker";
-import { PhoneCorners, TopBar } from "./TopBar";
+import { chatLabel, MenuIcon, PhoneCorners, TopBar } from "./TopBar";
 import { TopUpBar, TopUpPanel } from "./TopUp";
 import { TxList } from "./TxList";
 import { useSeatClaim } from "./useSeatClaim";
@@ -78,6 +81,8 @@ import { allVotes, BotMenu, SeatMenu, VoteBar, VotesPanel, type BotMenuAt, type 
 const CLOCK_TICK_MS = 200;
 /** The session key chip counts days, hours and minutes, so it needs no faster clock. */
 const KEY_CLOCK_TICK_MS = 10_000;
+/** What on the table takes a tap of its own, so that it does not also close an upright phone's drawer. */
+const FELT_CONTROLS = 'button, a, input, select, textarea, label, summary, [role="button"], [role="dialog"], [role="menu"], [data-term], .tp-panel-raised';
 const DRAWER_WIDE = 1700;
 /** The free claim sends test TEL, so no other chain has it. */
 const ADIRI_CHAIN_ID = Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID);
@@ -455,6 +460,13 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const cashierOpen = drawerOpen && hasCashier;
   // The control that had the focus when the drawer opened gets it back when the player closes the drawer.
   const opener = useRef<HTMLElement | null>(null);
+  // The menu comes back on the tab the player left, and a closed drawer hands the focus to the button of what it showed.
+  const menuTab = useRef<DrawerTab>("cashier");
+  const shownTab = useRef<DrawerTab>("cashier");
+  useEffect(() => {
+    shownTab.current = drawerTab;
+    if (drawerTab !== "chat") menuTab.current = drawerTab;
+  }, [drawerTab]);
   const openDrawerAt = useCallback((tab: DrawerTab, focusOn: string = `drawer-tab-${tab}`, scrollTo: string | null = null): void => {
     const active = document.activeElement;
     if (active instanceof HTMLElement && active.closest("#table-drawer") === null) opener.current = active === document.body ? null : active;
@@ -477,7 +489,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
       opener.current = null;
       back?.focus();
       // The opener may be gone (the Receipt chip, a dismissed prompt) or never have had the focus: then the bar's own button takes it.
-      if (back === null || document.activeElement !== back) drawerPart("toggle-drawer")?.focus();
+      if (back === null || document.activeElement !== back) drawerPart(shownTab.current === "chat" ? "open-chat" : "toggle-drawer")?.focus();
     }, 0);
   }, []);
   // The free chips are offered where a new player finds out that they need them.
@@ -524,14 +536,14 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   // On a narrow screen the field does not take the focus: the phone's keyboard would cover the messages.
   // The table's room has no field for somebody without a seat.
   const chatFocus = chat.you === "ok" && fullBar && !(chatRooms?.tab === "table" && !chatRooms.seated) ? "chat-input" : undefined;
-  const openChat = useCallback((): void => openDrawerAt("chat", chatFocus), [openDrawerAt, chatFocus]);
+  const openChat = useCallback((): void => openDrawerAt("chat", chatFocus ?? "drawer-close"), [openDrawerAt, chatFocus]);
   const onToggleChat = useCallback((): void => (chatOpen ? closeDrawer() : openChat()), [chatOpen, closeDrawer, openChat]);
   const chatGlance = chat.phase === "on" ? { messages: chatShown, unread, onOpen: openChat, labelGlobal: chatRooms !== null } : null;
   const openReceipt = useCallback(() => openDrawerAt("receipt"), [openDrawerAt]);
   const openTrustFacts = useCallback(() => openDrawerAt("help", undefined, "trust-note"), [openDrawerAt]);
   const openHandRanks = useCallback(() => openDrawerAt("help", undefined, "hand-ranks"), [openDrawerAt]);
   // The bar's button is the cashier's; on a narrow screen it is the menu, which comes back on the tab the player left.
-  const onToggleDrawer = useCallback((open: boolean): void => (open ? openDrawerAt(fullBar ? "cashier" : drawerTab) : closeDrawer()), [openDrawerAt, closeDrawer, fullBar, drawerTab]);
+  const onToggleDrawer = useCallback((open: boolean): void => (open ? openDrawerAt(fullBar ? "cashier" : menuTab.current) : closeDrawer()), [openDrawerAt, closeDrawer, fullBar]);
   const profilePrompt = useMemo(
     () =>
       needsProfile ? (
@@ -739,7 +751,48 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
       How this table works
     </button>
   );
-  const drawerShown = drawerOpen && (!fullBar || drawerTab === "cashier");
+  // An upright phone's drawer leaves the table in view: a tap on bare felt closes it, one on a control of the table works at once.
+  const onFeltTap = (event: { target: EventTarget }): void => {
+    if (!upright || !drawerOpen || (event.target as Element).closest(FELT_CONTROLS)) return;
+    closeDrawer();
+  };
+  const newest = upright && !myTurn && state?.hand ? spoken.entries.findLast((e) => e.type === "action") : undefined;
+  const newestLine = newest?.type === "action" ? `${newest.username} ${logAmounts?.units === "bb" ? tagLabel(newest.tag, (wei) => amountText(wei, logAmounts).text) : newest.tag.text}` : "";
+  const turn = state?.hand?.turn;
+  const sheet = upright ? { turnDeadlineMs: myTurn && turn ? turnDeadlineMs(turn) : null, line: newestLine } : null;
+  // On an upright phone the account row is in Settings, unless the session key is about to end: then it stays at the drawer's top.
+  const phoneStatus = (place: "top" | "settings") => (
+    <Ticker everyMs={KEY_CLOCK_TICK_MS}>
+      {(nowMs) => {
+        const nowSeconds = Math.floor(nowMs / 1000);
+        const tone = keyChip(barStatus.decision, barStatus.keyExpiry, nowSeconds)?.tone;
+        const here = (tone === "amber" || tone === "renew") === (place === "top");
+        const row = here ? <BarStatus {...barStatus} nowSeconds={nowSeconds} /> : null;
+        if (place === "top") return row;
+        return (
+          <div className={styles.drawerStatus}>
+            {row}
+            <MuteButton muted={muted} onToggle={toggleMuted} />
+          </div>
+        );
+      }}
+    </Ticker>
+  );
+  const drawerShown = drawerOpen && (fullBar ? drawerTab === "cashier" : drawerTab !== "chat");
+  // An upright phone's sheet lies over the felt's Chat and Menu buttons, so its head holds the one that leads to the other.
+  const swap =
+    !upright || chat.phase !== "on" ? null : chatOpen ? (
+      <button type="button" className={styles.drawerSwap} onClick={() => { opener.current = drawerPart("toggle-drawer"); openDrawerAt(menuTab.current); }} aria-label="Table menu" data-testid="drawer-menu">
+        <MenuIcon />
+      </button>
+    ) : (
+      <button type="button" className={styles.drawerSwap} onClick={() => { opener.current = drawerPart("open-chat"); openChat(); }} aria-label={chatLabel(unread)} data-hotkeys="off" data-testid="drawer-chat">
+        <span className={styles.chatIcon}>
+          <ChatIcon size={18} />
+          <ChatBadge count={unread} />
+        </span>
+      </button>
+    );
   const barChat = chat.phase === "on" ? { open: chatOpen, unread, onToggle: onToggleChat } : null;
   const roomNotice = halted ? (
     <p className={`${styles.notice} ${styles.noticeWarn}`} role="alert" data-testid="table-halted">
@@ -833,7 +886,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
             </div>
           ) : null}
         </div>
-        <div className={styles.roomWrap} data-testid={state ? "table-view" : undefined} data-status={state?.status}>
+        <div className={styles.roomWrap} data-testid={state ? "table-view" : undefined} data-status={state?.status} onClick={onFeltTap}>
           {noTable ? (
             <NoSuchTable tableId={tableId} />
           ) : state ? (
@@ -944,12 +997,15 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         onTab={setDrawerTab}
         onClose={closeDrawer}
         notice={noticeInSheet ? roomNotice : null}
+        sheet={sheet}
+        swap={swap}
         status={
-          fullBar ? null : (
+          fullBar || (chatOpen && !upright) ? null : upright ? (
+            phoneStatus("top")
+          ) : (
             <>
               <Ticker everyMs={KEY_CLOCK_TICK_MS}>{(nowMs) => <BarStatus {...barStatus} nowSeconds={Math.floor(nowMs / 1000)} />}</Ticker>
               <MuteButton muted={muted} onToggle={toggleMuted} />
-              {upright ? howButton(`${styles.howLink} ${styles.drawerHow}`) : null}
             </>
           )
         }
@@ -981,9 +1037,15 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
             </>
           ),
           votes: rawState !== null && votes !== null ? <VotesPanel state={rawState} votes={votes} seated={mySeat !== null} onStart={onStartVote} /> : undefined,
-          settings: <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} autoTopUpOffered={rawState?.holds !== undefined} />,
+          settings: (
+            <>
+              {upright ? phoneStatus("settings") : null}
+              <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} autoTopUpOffered={rawState?.holds !== undefined} />
+            </>
+          ),
           help: (
             <>
+              {upright ? howButton(`${styles.howLink} ${styles.drawerHow}`) : null}
               {mySeat !== null || (chain !== null && account !== null) ? (
                 <LiveExits chain={chain} tableId={tableId} serverSeated={state === null ? null : mySeat !== null} seedTimeout={state?.rules.seedTimeout ?? null} settleTimeout={state?.rules.settleTimeout ?? null} activity={rawState} onLeaveDirect={onLeaveDirect} onVoid={onVoid} onForceExit={onForceExit} />
               ) : null}

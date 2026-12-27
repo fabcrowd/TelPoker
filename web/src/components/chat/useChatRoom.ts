@@ -117,7 +117,13 @@ export function useChatRoom(username: string | null, open: boolean, at?: { table
   const [picked, pick] = usePickedTab();
   const table = chat.table ?? null;
   const seated = at?.seated === true;
-  const tab: RoomTab = table === null ? "global" : (picked ?? (seated ? "table" : "global"));
+  const byDefault: RoomTab = seated ? "table" : "global";
+  // The default is decided when the chat opens: a seat that comes or goes must not move somebody away from what they are writing.
+  const [opened, setOpened] = useState<RoomTab | null>(null);
+  useEffect(() => {
+    setOpened((was) => (open && table !== null ? (was ?? byDefault) : null));
+  }, [open, table, byDefault]);
+  const tab: RoomTab = table === null ? "global" : (picked ?? (open ? opened : null) ?? byDefault);
   const loaded = chat.phase === "on";
   const global = useMemo(() => chat.messages.filter((m) => m.table === undefined), [chat.messages]);
   const local = useMemo(() => chat.messages.filter((m) => m.table !== undefined && m.table === table), [chat.messages, table]);

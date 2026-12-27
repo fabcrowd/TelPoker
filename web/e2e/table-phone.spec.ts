@@ -577,6 +577,91 @@ test.describe("signed in", () => {
     expect(box.x + box.width).toBeLessThanOrEqual(size.width + TOLERANCE_PX);
   });
 
+  test("upright, the menu ends at 55 % of the screen, and a turn is seen and played under it", async () => {
+    await page.goto("/table/1");
+    await expect(page.getByTestId("seat-1-plate")).toBeVisible();
+    // An on-screen keyboard is played by shortening the visible area.
+    await page.evaluate(() => {
+      const view = window.visualViewport!;
+      const real = Object.getOwnPropertyDescriptor(VisualViewport.prototype, "height")!.get!;
+      Object.defineProperty(view, "height", { get: () => (window as unknown as { seen?: number }).seen ?? (real.call(view) as number) });
+    });
+    const keyboard = (height: number | null): Promise<void> =>
+      page.evaluate((seen) => {
+        Object.assign(window, { seen: seen ?? undefined });
+        window.visualViewport!.dispatchEvent(new Event("resize"));
+      }, height);
+    for (const size of [PORTRAIT[0]!, PORTRAIT[1]!, PORTRAIT[3]!]) {
+      for (const tab of ["chat", "cashier", "settings"]) {
+        if (tab === "chat" && (await page.getByTestId("open-chat").count()) === 0) continue;
+        const where = `${tab} at ${size.width}x${size.height}`;
+        push(stateFor(me, 1));
+        await resize(page, size);
+        const felt = await boxOf(page, FELT);
+        if (tab === "chat") await page.getByTestId("open-chat").tap();
+        else {
+          await page.locator('button[aria-label="Table menu"]').tap();
+          await page.getByTestId(`drawer-tab-${tab}`).tap();
+        }
+        const sheet = await boxOf(page, '[data-testid="table-drawer"]');
+        const view = await boxOf(page, '[data-testid="table-view"]');
+        expect.soft(sheet.y + sheet.height, `the menu's lower edge, ${where}`).toBeLessThanOrEqual(Math.max(size.height * 0.55, sheet.y + 200) + 1);
+        console.log(`${where}: menu ${Math.round(sheet.y)}-${Math.round(sheet.y + sheet.height)}, table shows ${Math.round((100 * (view.y + view.height - sheet.y - sheet.height)) / view.height)} % of its room`);
+        // The table is not rescaled or dimmed under it.
+        expect.soft((await boxOf(page, FELT)).height, where).toBeCloseTo(felt.height, 0);
+        await shot(page, `menu-${tab}-waiting`, size);
+        push(stateFor(me, 0));
+        await expect(page.getByTestId("action-bar")).toBeVisible();
+        // Under the open menu they take taps like without it (a trial tap waits until the button is enabled and uncovered).
+        for (const id of ["act-fold", "act-call"]) await page.getByTestId(id).tap({ trial: true, timeout: 5000 });
+        await page.waitForTimeout(400);
+        await shot(page, `menu-${tab}-my-turn`, size);
+        for (const id of ["act-fold", "act-call", "turn-seconds"]) {
+          const box = await boxOf(page, `[data-testid="${id}"]`);
+          const hit = await page.getByTestId(id).evaluate((e) => {
+            const r = e.getBoundingClientRect();
+            const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+            return at !== null && (e.contains(at) || at.contains(e));
+          });
+          expect.soft(hit, `${id} is uncovered, ${where}`).toBe(true);
+          expect.soft(inside(box, size), `${id} is on screen, ${where}`).toBe(true);
+        }
+        await page.getByTestId("drawer-close").tap();
+      }
+      // A draft under the keyboard: the turn stands over the field, and nothing is lost or sent.
+      const where = `at ${size.width}x${size.height}`;
+      push(stateFor(me, 1));
+      await page.locator('button[aria-label="Table menu"]').tap();
+      // The menu puts the focus on its tab a moment after it opens: typing starts after that.
+      await expect(page.locator('#table-drawer [role="tab"]:focus')).toHaveCount(1);
+      await page.getByTestId("drawer-tab-cashier").tap();
+      const field = page.getByTestId("add-tel-amount");
+      await field.fill("12");
+      await keyboard(Math.round(size.height * 0.55));
+      push(stateFor(me, 0));
+      const bar = page.getByTestId("turn-over-field");
+      await expect(bar, where).toContainText("Your turn");
+      await expect.soft(field, `the focus stays ${where}`).toBeFocused();
+      const [over, input] = [await boxOf(page, '[data-testid="turn-over-field"]'), await boxOf(page, '[data-testid="add-tel-amount"]')];
+      expect.soft(over.y + over.height, `the bar stands over the field ${where}`).toBeLessThanOrEqual(input.y + TOLERANCE_PX);
+      expect.soft(input.y + input.height, `the field is above the keyboard ${where}`).toBeLessThanOrEqual(size.height * 0.55 + TOLERANCE_PX);
+      await shot(page, "menu-keyboard-my-turn", size);
+      await bar.tap();
+      await expect.soft(field, where).not.toBeFocused();
+      await keyboard(null);
+      await expect.soft(field, `the draft is kept ${where}`).toHaveValue("12");
+      await expect.soft(page.getByTestId("action-bar"), where).toBeVisible();
+      await page.getByTestId("drawer-close").tap();
+    }
+    // A tap on the bare felt closes the menu.
+    push(stateFor(me, 1));
+    await resize(page, PORTRAIT[0]!);
+    await page.locator('button[aria-label="Table menu"]').tap();
+    const [sheet, view] = [await boxOf(page, '[data-testid="table-drawer"]'), await boxOf(page, '[data-testid="table-view"]')];
+    await page.touchscreen.tap(8, (sheet.y + sheet.height + view.y + view.height) / 2);
+    await expect(page.getByTestId("table-drawer")).toBeHidden();
+  });
+
   test("sideways, Fold, Call and Raise are on screen with and without a vote", async () => {
     await page.goto("/table/1");
     const vote: NonNullable<PublicTableState["votes"]> = {
@@ -640,6 +725,8 @@ test("upright, the blinds, the hand fee and the link each take their own taps", 
     }
     console.log(`with a hand fee the chrome is ${Math.round((await boxOf(page, '[data-testid="table-view"]')).y)} px at ${size.width}x${size.height}`);
     await page.getByTestId("toggle-drawer").tap();
+    // Upright, the link stands in the Help tab.
+    await page.getByTestId("drawer-tab-help").tap();
     const how = page.getByTestId("how-it-works");
     await expect(how).toBeVisible();
     expect((await how.boundingBox())!.height).toBeGreaterThanOrEqual(MIN_HIT_PX - TOLERANCE_PX);

@@ -23,7 +23,8 @@ import { ChatPanel } from "./ChatPanel";
 import { useChatRoom } from "./useChatRoom";
 
 const msg = (id: number, table?: number): ChatMessageView => ({ id, username: "bob", country: "NL", bot: false, text: `m${id}`, sentAt: new Date().toISOString(), ...(table === undefined ? {} : { table }) });
-const view = (messages: ChatMessageView[], table?: number): ChatView => ({ messages, connected: 1, you: "ok", moderator: false, wsUrl: "ws://x/ws/chat", ...(table === undefined ? {} : { table }) });
+let you: ChatView["you"] = "ok";
+const view = (messages: ChatMessageView[], table?: number): ChatView => ({ messages, connected: 1, you, moderator: false, wsUrl: "ws://x/ws/chat", ...(table === undefined ? {} : { table }) });
 
 const sockets: FakeSocket[] = [];
 class FakeSocket {
@@ -43,6 +44,7 @@ beforeEach(() => {
   localStorage.clear();
   sockets.length = 0;
   hasRoom = true;
+  you = "ok";
   vi.stubGlobal("WebSocket", FakeSocket);
   api.request.mockReset();
   api.request.mockImplementation(async (path: string, options?: { body?: { text: string; table?: number } }) => {
@@ -104,6 +106,64 @@ describe("the two rooms at a table", () => {
     expect(input()).toBeNull();
     expect(screen.getByTestId("chat-closed").textContent).toBe("Take a seat to write to the table.");
     expect(texts()).toEqual(["m2"]);
+  });
+
+  it("does not move somebody who is typing when they get a seat, and follows the seat at the next opening", async () => {
+    const page = render(<Page seated={false} />);
+    await settle();
+    input()!.focus();
+    fireEvent.change(input()!, { target: { value: "half a senten" } });
+    page.rerender(<Page seated />);
+    await settle();
+    expect(tab(/^Global/).getAttribute("aria-selected")).toBe("true");
+    expect(input()?.value).toBe("half a senten");
+    expect(document.activeElement).toBe(input());
+    page.rerender(<Page seated open={false} />);
+    await settle();
+    page.rerender(<Page seated />);
+    await settle();
+    expect(tab(/^Table/).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("stays on Table under an open chat when a held seat runs out, and keeps the draft", async () => {
+    const page = render(<Page seated />);
+    await settle();
+    fireEvent.change(input()!, { target: { value: "gg" } });
+    page.rerender(<Page seated={false} />);
+    await settle();
+    expect(tab(/^Table/).getAttribute("aria-selected")).toBe("true");
+    page.rerender(<Page seated />);
+    await settle();
+    expect(input()?.value).toBe("gg");
+  });
+
+  it("keeps one draft for each room and posts it only there", async () => {
+    render(<Page seated />);
+    await settle();
+    const type = (value: string) => fireEvent.change(input()!, { target: { value } });
+    type("for the table");
+    fireEvent.click(tab(/^Global/));
+    expect(input()?.value).toBe("");
+    type("for everyone");
+    fireEvent.click(tab(/^Table/));
+    expect(input()?.value).toBe("for the table");
+    fireEvent.submit(input()!.closest("form")!);
+    await settle();
+    expect(api.request).toHaveBeenLastCalledWith("/api/chat", { method: "POST", body: { text: "for the table", table: 3 } });
+    expect(input()?.value).toBe("");
+    fireEvent.click(tab(/^Global/));
+    expect(input()?.value).toBe("for everyone");
+  });
+
+  it.each([
+    ["signed-out", "Sign in to write", "/login?next=%2Ftable%2F3"],
+    ["no-profile", "Pick a username to write", "/welcome?next=%2Ftable%2F3"],
+  ] as const)("gives a %s visitor the same link on Table as on Global", async (standing, name, href) => {
+    you = standing;
+    render(<Page seated={false} />);
+    await settle();
+    fireEvent.click(tab(/^Table/));
+    expect(screen.getByRole("link", { name }).getAttribute("href")).toBe(href);
   });
 
   it("keeps the picked tab for the browser", async () => {

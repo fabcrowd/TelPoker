@@ -588,33 +588,96 @@ export interface BubblePlace {
   centered?: boolean;
   tail: "bl" | "br";
   maxWidth: number;
+  /** How many lines of text its place holds. */
+  lines: number;
 }
 
-const BUBBLE_MAX_W = { land: 200, port: 94, short: 94 } as const;
+/** A bubble's width on the wide stage. */
+const BUBBLE_LAND_W = 240;
+/**
+ * The shapes a phone's bubble may take, width by lines, the best first. A lower seat beside the viewer's cards has no room for three
+ * wide lines, so two wide ones come before three narrow ones. The second group is taken only where none of the first has a place.
+ */
+const BUBBLE_SHAPES = [[[200, 3], [170, 3], [200, 2], [140, 3]], [[120, 3], [100, 3]]] as const;
+export const BUBBLE_LINES = 3;
+/** The most a phone's bubble stands off its speaker's plate, and the room a felt corner's button takes, in stage px. */
+const BUBBLE_FAR = 30;
+const CORNER = { w: 52, h: 46 } as const;
+/** The font, line height and padding of .bubble in Chat.module.css, in stage px; the width of an average character in ems. */
+const BUBBLE_TEXT = { land: { min: 14, floor: 13, line: 1.35, padX: 20, padY: 8 }, narrow: { min: 11, floor: 11.1, line: 1.3, padX: 14, padY: 6 } } as const;
+const BUBBLE_CHAR_EM = 0.52;
+const bubbleText = (layout: Pick<Layout, "w">, fit: number) => {
+  const t = stageName(layout) === "land" ? BUBBLE_TEXT.land : BUBBLE_TEXT.narrow;
+  return { ...t, font: Math.max(t.min, t.floor / fit) };
+};
+export const bubbleHeight = (layout: Pick<Layout, "w">, fit: number, lines: number = BUBBLE_LINES): number => {
+  const t = bubbleText(layout, fit);
+  return Math.ceil(lines * t.font * t.line + t.padY);
+};
+/** About how many characters a bubble of this width shows in its lines. */
+export const bubbleChars = (layout: Pick<Layout, "w">, maxWidth: number, fit: number, lines: number = BUBBLE_LINES): number => {
+  const t = bubbleText(layout, fit);
+  return Math.floor((lines * (maxWidth - t.padX)) / (t.font * BUBBLE_CHAR_EM));
+};
 
-/** At the portrait, on the side where the seat has neither cards nor tags. A phone's side seats have no such side, so there it covers the top of the portrait. */
-export function bubblePlace(layout: Pick<Layout, "w">, at: Point, side: Side, isHero: boolean, fit: number): BubblePlace {
+/**
+ * At the speaker's portrait. It may cover a neighbor's plate, tags or bet for the seconds it is up, and never the viewer's cards, the pot
+ * or the board. The wide stage has such a side at every seat. A phone's stage is crowded, so there the first free place of a few is taken,
+ * the widest first.
+ */
+export function bubblePlace(layout: Layout, at: Point, side: Side, isHero: boolean, fit: number): BubblePlace {
   const name = stageName(layout);
-  const port = name !== "land";
-  const maxWidth = BUBBLE_MAX_W[name];
   const seat = seatPlateBox(layout, at, isHero, fit);
-  // Left of the viewer's plate on the short stage: the note lies over it and the board right over that.
-  if (isHero && name === "short") return { right: seat.x - 4, bottom: seat.y + 40, tail: "br", maxWidth };
-  if (isHero) return port ? { right: seat.x + 28, bottom: seat.y + 14, tail: "br", maxWidth } : { right: seat.x + 10, bottom: at[1] - 30, tail: "br", maxWidth };
-  if (side === "c") return { right: at[0] - (port ? 16 : 26), top: seat.y, tail: "br", maxWidth };
-  if (side === "t") return port ? { right: at[0] - 16, top: Math.max(2, seat.y), tail: "br", maxWidth } : { left: at[0] + 26, top: Math.max(2, seat.y - 4), tail: "bl", maxWidth };
-  if (!port) return { left: at[0], centered: true, bottom: seat.y - 2, tail: side === "l" ? "bl" : "br", maxWidth };
-  return side === "l" ? { left: Math.max(STAGE_MARGIN, seat.x), top: seat.y - 7, tail: "bl", maxWidth } : { right: Math.min(layout.w - STAGE_MARGIN, seat.x + seat.w), top: seat.y - 7, tail: "br", maxWidth };
+  if (name === "land") {
+    const size = { maxWidth: BUBBLE_LAND_W, lines: BUBBLE_LINES };
+    const maxWidth = BUBBLE_LAND_W;
+    if (isHero) return { right: seat.x + 10, bottom: at[1] - 30, tail: "br", ...size };
+    if (side === "c") return { right: at[0] - 26, top: seat.y, tail: "br", ...size };
+    if (side === "t") return { left: at[0] + 26, top: Math.max(2, seat.y - 4), tail: "bl", ...size };
+    // Over a high seat there is not the height for three lines: it then hangs under the plate's top, toward the felt's edge.
+    if (seat.y - 2 < bubbleHeight(layout, fit)) return side === "l" ? { right: Math.max(maxWidth + 2, seat.x + 10), top: 2, tail: "br", ...size } : { left: Math.min(layout.w - maxWidth - 2, seat.x + seat.w - 10), top: 2, tail: "bl", ...size };
+    // Centered over the portrait, and pulled in from the stage's edge at a seat near it.
+    return { left: Math.max(maxWidth / 2 + 2, Math.min(layout.w - maxWidth / 2 - 2, at[0])), centered: true, bottom: seat.y - 2, tail: side === "l" ? "bl" : "br", ...size };
+  }
+  const cs: CardSize = isLowPort(layout) ? "s" : "l";
+  const own = heroCardsBox(layout, cs);
+  const board = boardBox(layout, cs);
+  // The felt's top corners hold the upright phone's Chat and Menu buttons.
+  const corners = name === "port" ? [0, layout.w - CORNER.w].map((x) => ({ x, y: 0, ...CORNER })) : [];
+  const taken = [potBox(layout), potSplitBox(layout), board, own, ...corners];
+  // Where it may stand for a height, nearest the speaker first: each with the edge that stays at the seat when the text is short.
+  const heights = (h: number): { y: number; edge: "top" | "bottom" }[] =>
+    isHero
+      ? [{ y: own.y + own.h + 2, edge: "top" }, { y: seat.y + seat.h - h, edge: "bottom" }, { y: seat.y - h - 2, edge: "bottom" }, { y: layout.h - h - 2, edge: "bottom" }]
+      : [{ y: seat.y - h - 2, edge: "bottom" }, { y: seat.y + seat.h + 2, edge: "top" }, { y: board.y + board.h + 1, edge: "top" }, { y: seat.y, edge: "top" }, { y: seat.y + seat.h - h, edge: "bottom" }, { y: 2, edge: "top" }];
+  const within = (x: number, w: number): number => Math.max(2, Math.min(layout.w - 2 - w, x));
+  for (const shapes of BUBBLE_SHAPES) {
+    for (const [maxWidth, lines] of shapes) {
+      const h = bubbleHeight(layout, fit, lines);
+      const beside = [seat.x - maxWidth - 2, seat.x + seat.w + 2];
+      const xs = side === "l" ? [within(seat.x, maxWidth), 2] : side === "r" ? [within(seat.x + seat.w - maxWidth, maxWidth), layout.w - 2 - maxWidth] : [within(at[0] - maxWidth / 2, maxWidth), ...beside];
+      for (const { y, edge } of heights(h)) {
+        for (const x of xs) {
+          const box = { x, y, w: maxWidth, h };
+          const apart = Math.max(seat.y - (y + h), y - (seat.y + seat.h), seat.x - (x + maxWidth), x - (seat.x + seat.w));
+          if (apart > BUBBLE_FAR || !insideStage(box, layout) || taken.some((other) => boxesIntersect(box, other))) continue;
+          const across = side === "r" ? { right: x + maxWidth } : side === "l" ? { left: x } : { left: x + maxWidth / 2, centered: true };
+          return { ...across, ...(edge === "top" ? { top: y } : { bottom: y + h }), tail: side === "r" ? "br" : "bl", maxWidth, lines };
+        }
+      }
+    }
+  }
+  return { left: CORNER.w, top: 2, tail: "bl", maxWidth: 100, lines: BUBBLE_LINES };
 }
 
-/** A bubble at its widest: one line of text and its padding, as .bubble in Chat.module.css draws it. */
-export function bubbleBox(layout: Pick<Layout, "w">, at: Point, side: Side, isHero: boolean, fit: number): Box {
+/** A bubble at its widest and highest, as .bubble in Chat.module.css draws it. */
+export function bubbleBox(layout: Layout, at: Point, side: Side, isHero: boolean, fit: number): Box {
   const p = bubblePlace(layout, at, side, isHero, fit);
   const w = p.maxWidth;
-  const h = stageName(layout) === "land" ? Math.max(14, 13 / fit) * 1.4 + 8 : 22;
+  const h = bubbleHeight(layout, fit, p.lines);
   return { x: p.right !== undefined ? p.right - w : (p.left ?? 0) - (p.centered ? w / 2 : 0), y: p.bottom !== undefined ? p.bottom - h : (p.top ?? 0), w, h };
 }
 
 /** Whether a bubble would cover the cards the seat has just shown. It then stays away: the cards matter more, and the message is in the chat beside the felt. */
-export const bubbleOverRevealed = (layout: Pick<Layout, "w" | "h">, at: Point, side: Side, cs: CardSize, fit: number): boolean =>
+export const bubbleOverRevealed = (layout: Layout, at: Point, side: Side, cs: CardSize, fit: number): boolean =>
   revealedCards(layout, at, side, cs, fit).some((card) => boxesIntersect(card, bubbleBox(layout, at, side, false, fit)));

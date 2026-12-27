@@ -3,6 +3,7 @@ import { playerVaultAbi, type HandResultView, type PublicTableState } from "@tel
 import { encodeFunctionResult } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIG, tableState } from "../../lib/table/fixtures";
+import { PHONE_QUERY, UPRIGHT_QUERY } from "../../lib/table/layout";
 import type { TableSocket } from "../../lib/table/useTableSocket";
 import type { WalletSession } from "../../lib/table/useWalletSession";
 
@@ -419,6 +420,131 @@ describe("a narrow screen", () => {
     press("drawer-close");
     press("toggle-drawer");
     expect(openTab()).toBe("Help");
+  });
+});
+
+describe("an upright phone's menu", () => {
+  const turnOf = (seat: number): PublicTableState =>
+    tableState({
+      hand: {
+        handId: "7", stage: "betting", buttonSeat: 1, street: 0, board: [], pot: "3000000000000000000", betToMatch: "2000000000000000000",
+        actions: [{ seq: 1, seat: 1, street: 0, kind: "call", amount: "1000000000000000000", to: "2000000000000000000" }],
+        turn: { seat, seq: 2, legal: { fold: true, check: false, call: "1000000000000000000", raiseMin: "4000000000000000000", raiseMax: "100000000000000000000" }, deadlineMs: Date.now() + 60_000 },
+      } as never,
+    });
+  let view: { height: number; offsetTop: number; listeners: (() => void)[] };
+
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === PHONE_QUERY || query === UPRIGHT_QUERY, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    vi.stubGlobal("innerWidth", 390);
+    vi.stubGlobal("innerHeight", 844);
+    view = { height: 844, offsetTop: 0, listeners: [] };
+    vi.stubGlobal("visualViewport", { get height() { return view.height; }, offsetTop: 0, addEventListener: (_: string, on: () => void) => view.listeners.push(on), removeEventListener: () => undefined });
+    mocks.socket = socketOf(turnOf(1));
+  });
+
+  it("keeps the account row in Settings and the link in Help, not at its top", async () => {
+    await show();
+    press("toggle-drawer");
+    const under = (id: string): string | undefined => byId(id).closest<HTMLElement>("[role=tabpanel]")?.dataset.testid;
+    for (const id of ["header-account", "key-chip", "topbar-lobby-balance", "mute-toggle"]) expect(under(id), id).toBe("drawer-panel-settings");
+    expect(under("how-it-works")).toBe("drawer-panel-help");
+  });
+
+  it("keeps the warning of a key about to end at its top", async () => {
+    mocks.session = { ...seated, keyExpiry: BigInt(Math.floor(Date.now() / 1000) + 600) };
+    await show();
+    press("toggle-drawer");
+    expect(byId("key-chip").closest("[role=tabpanel]")).toBeNull();
+    expect(byId("table-drawer").contains(byId("key-chip"))).toBe(true);
+  });
+
+  it("says the newest action at its lower edge, and not on my turn", async () => {
+    const { rerender } = await show();
+    press("toggle-drawer");
+    expect(byId("drawer-action").textContent).toContain("bob");
+    expect(byId("drawer-action").textContent).toContain("Call");
+    expect(byId("drawer-action").getAttribute("aria-live")).toBe("polite");
+    mocks.socket = socketOf(turnOf(0));
+    rerender(<TablePage tableId={1} />);
+    later();
+    expect(byId("drawer-action").textContent).toBe("");
+    expect(openTab()).toBe("Cashier");
+  });
+
+  it("offers the invite panel as a sheet that is no dialog trap: Escape and a tap on the felt close it", async () => {
+    await show();
+    press("toggle-drawer");
+    fireEvent.click(byId("drawer-tab-help"));
+    press("invite-friend");
+    const panel = byId("invite-panel");
+    expect(panel.getAttribute("aria-modal")).toBeNull();
+    expect(panel.contains(document.activeElement)).toBe(true);
+    // Tab is left to the browser, so the focus may leave the panel.
+    expect(fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey: true })).toBe(true);
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    later();
+    expect(screen.queryByTestId("invite-panel")).toBeNull();
+    expect(document.activeElement).toBe(byId("invite-friend"));
+    expect(openTab()).not.toBeNull();
+    press("invite-friend");
+    fireEvent.click(byId("table-view"));
+    later();
+    expect(screen.queryByTestId("invite-panel")).toBeNull();
+  });
+
+  it("closes on a tap on the bare felt and on Escape from outside, not on a tap on a control", async () => {
+    mocks.socket = socketOf(tableState({ lastResult: result }), { result });
+    await show();
+    press("toggle-drawer");
+    fireEvent.click(byId("receipt-chip"));
+    later();
+    expect(openTab()).toBe("Receipt");
+    fireEvent.click(byId("table-view"));
+    later();
+    expect(openTab()).toBeNull();
+    press("toggle-drawer");
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    later();
+    expect(openTab()).toBeNull();
+    expect(document.activeElement).toBe(byId("toggle-drawer"));
+  });
+
+  it("ignores a tap on the controls for the first moment after they come in under an open menu", async () => {
+    const socket = socketOf(turnOf(1));
+    mocks.socket = socket;
+    const { rerender } = await show();
+    press("toggle-drawer");
+    mocks.socket = { ...socket, state: turnOf(0) };
+    rerender(<TablePage tableId={1} />);
+    act(() => void vi.advanceTimersByTime(50));
+    // A refused click is a cancelled one.
+    expect(fireEvent.click(byId("act-fold"))).toBe(false);
+    act(() => void vi.advanceTimersByTime(400));
+    expect(fireEvent.click(byId("act-fold"))).toBe(true);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(openTab()).not.toBeNull();
+  });
+
+  it("with the keyboard up, puts my turn over the text field; a tap closes the keyboard and sends nothing", async () => {
+    const socket = socketOf(turnOf(0));
+    mocks.socket = socket;
+    await show();
+    press("toggle-drawer");
+    const field = byId("add-tel-amount") as HTMLInputElement;
+    fireEvent.change(field, { target: { value: "12" } });
+    act(() => field.focus());
+    expect(screen.queryByTestId("turn-over-field")).toBeNull();
+    view.height = 500;
+    act(() => view.listeners.forEach((on) => on()));
+    expect(byId("turn-over-field").textContent).toContain("Your turn");
+    expect(document.activeElement).toBe(field);
+    fireEvent.click(byId("turn-over-field"));
+    later();
+    expect(document.activeElement).not.toBe(field);
+    expect(field.value).toBe("12");
+    expect(socket.send).not.toHaveBeenCalled();
+    expect(openTab()).toBe("Cashier");
   });
 });
 
