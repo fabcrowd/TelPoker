@@ -160,6 +160,31 @@ describe("leaderboard page", () => {
     expect(screen.queryByRole("table")).toBeNull();
   });
 
+  it("says that bot chips do not count, and that the list starts from the reset", async () => {
+    await show(ROWS, { total: 4 });
+    expect(fold("How it is computed").textContent).toContain("Winnings count only chips won from and lost to other players. Chips won from or lost to bots do not count.");
+    expect(fold("How it is computed").textContent).toContain("per 100 hands with another player. Each hand counts");
+    for (const period of ["7d", "30d"]) {
+      cleanup();
+      await show([], { total: 0 }, null, { period });
+      expect(screen.getByTestId("leaderboard-empty").textContent).toContain("No player has a settled hand to rank in this period (");
+      expect(screen.getByTestId("leaderboard-empty").textContent).not.toContain("since the reset");
+    }
+    cleanup();
+    await show([], { total: 0 }, null, { period: "all" });
+    const empty = screen.getByTestId("leaderboard-empty");
+    expect(empty.textContent).toContain("No player to rank since the reset yet.");
+    expect(within(empty).getByRole("link", { name: "Back to the lobby" }).getAttribute("href")).toBe("/");
+  });
+
+  it("says when the leaderboard started over, only when the answer says so", async () => {
+    await show(ROWS, { total: 4, since: "2026-12-26T23:30:00.000Z" });
+    expect(fold("How it is computed").textContent).toContain("The leaderboard started over on December 26, 2026.");
+    cleanup();
+    await show(ROWS, { total: 4 });
+    expect(fold("How it is computed").textContent).not.toContain("started over");
+  });
+
   it("states the real minimum exactly once, and shows the sample banner only for sample data", async () => {
     await show(ROWS, { total: 4, sampleData: true });
     expect(screen.getAllByText(new RegExp(`at least ${MIN_HANDS_FOR_WINRATE} hands`))).toHaveLength(1);

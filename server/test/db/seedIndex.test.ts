@@ -13,7 +13,7 @@ it("finds out that there is no sample data from an index, not by reading every h
     const plan = await db.query("explain select exists (select 1 from hands where source = 'seed') as found");
     expect(JSON.stringify(plan)).toContain("hands_seed_idx");
     expect(JSON.stringify(plan)).not.toContain("Seq Scan");
-    expect(await statsRepo(db).hasSampleData()).toBe(false);
+    expect(await statsRepo(db, new Set()).hasSampleData()).toBe(false);
   } finally {
     await db.close();
   }

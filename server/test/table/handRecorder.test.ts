@@ -72,7 +72,7 @@ afterEach(async () => {
 
 async function play(specs: PlayerSpec[], options: SetupOptions, sink?: SettledHandSink): Promise<{ s: Scenario; recorder: HandRecorder; lines: LogLine[] }> {
   const { lines, log } = memoryLog();
-  const recorder = new HandRecorder({ store: statsRepo(db), scope: SCOPE, logger: log, retryDelaysMs: [1, 1] });
+  const recorder = new HandRecorder({ store: statsRepo(db, new Set()), scope: SCOPE, logger: log, retryDelaysMs: [1, 1] });
   const s = (current = setup(specs, options, new FakeLedger(), log, sink ?? recorder));
   for (const p of s.players) await playersRepo(db).createProfile(p.address, p.name, "US");
   await s.loop.start();
@@ -84,7 +84,7 @@ async function expectNetMatches(s: Scenario, result: HandResultView): Promise<vo
   let sum = 0n;
   for (const seat of result.seats) {
     const player = s.players.find((p) => p.spec.seat === seat.seat);
-    const sums = await statsRepo(db).playerSums(player?.address as string, "all");
+    const sums = await statsRepo(db, new Set()).playerSums(player?.address as string, "all");
     expect(sums.hands).toBe(1);
     expect(sums.netWei).toBe(BigInt(seat.payout) - BigInt(seat.committed));
     sum += sums.netWei;
@@ -108,7 +108,7 @@ describe("recording what the table played", () => {
     const { s, result } = await oneHand([{ seat: 0, stack: 500n }, { seat: 1, stack: 500n }, { seat: 2, stack: 500n }], { config: { handFee: 3n } });
     expect(result.handFeeTotal).toBe("9");
     expect(BigInt(result.rake)).toBeGreaterThan(0n);
-    const sums = await Promise.all(s.players.map((p) => statsRepo(db).playerSums(p.address, "all")));
+    const sums = await Promise.all(s.players.map((p) => statsRepo(db, new Set()).playerSums(p.address, "all")));
     expect(sums.map((x) => [x.sawFlop, x.wentToShowdown, x.pfr])).toEqual([[1, 1, 0], [1, 1, 0], [1, 1, 0]]);
     expect(sums.reduce((n, x) => n + x.wonAtShowdown, 0)).toBeGreaterThanOrEqual(1);
     // The button and the small blind call before the flop; the big blind only checks its option.
@@ -119,7 +119,7 @@ describe("recording what the table played", () => {
     const { s, result } = await oneHand([{ seat: 0, stack: 500n, strategy: folder }, { seat: 1, stack: 500n, strategy: folder }]);
     expect(result.board).toEqual([]);
     for (const p of s.players) {
-      expect(await statsRepo(db).playerSums(p.address, "all")).toMatchObject({ vpip: 0, sawFlop: 0, wentToShowdown: 0, wonAtShowdown: 0 });
+      expect(await statsRepo(db, new Set()).playerSums(p.address, "all")).toMatchObject({ vpip: 0, sawFlop: 0, wentToShowdown: 0, wonAtShowdown: 0 });
     }
   });
 
@@ -127,7 +127,7 @@ describe("recording what the table played", () => {
     ties.on = true;
     const { s, result } = await oneHand([{ seat: 0, stack: 500n }, { seat: 1, stack: 500n }]);
     expect(result.pots?.[0]?.winners).toHaveLength(2);
-    for (const p of s.players) expect((await statsRepo(db).playerSums(p.address, "all")).wonAtShowdown).toBe(1);
+    for (const p of s.players) expect((await statsRepo(db, new Set()).playerSums(p.address, "all")).wonAtShowdown).toBe(1);
   });
 
   it("records a side-pot hand; chips that nobody called are not winnings", async () => {
@@ -140,7 +140,7 @@ describe("recording what the table played", () => {
     expect(result.uncalled).toBe("700");
     for (const p of s.players) {
       const won = (result.pots ?? []).some((pot) => pot.winners.some((w) => w.seat === p.spec.seat));
-      expect((await statsRepo(db).playerSums(p.address, "all")).wonAtShowdown).toBe(won ? 1 : 0);
+      expect((await statsRepo(db, new Set()).playerSums(p.address, "all")).wonAtShowdown).toBe(won ? 1 : 0);
     }
   });
 
@@ -220,7 +220,9 @@ describe("recording what the table played", () => {
     await s.loop.stop();
     expect(await recorder.flush(2_000)).toBe(true);
     const results = s.sink.results();
-    const rows = await statsRepo(db).leaderboard("net", "all", 50);
+    // A hand's time comes in whole seconds, so these can lie a moment before the migration's reset.
+    await db.query("update leaderboard_reset set since = '-infinity'");
+    const rows = await statsRepo(db, new Set()).leaderboard("net", "all", 50);
     expect(rows.map((r) => r.username).sort()).toEqual(["alice", "bob"]);
     for (const p of s.players) {
       const mine = results.flatMap((r) => r.seats.filter((x) => x.seat === p.spec.seat));
@@ -257,7 +259,7 @@ describe("a store that fails never holds the table", () => {
 
   it("records the hand when a retry succeeds", async () => {
     const { lines, log } = memoryLog();
-    const real = statsRepo(db);
+    const real = statsRepo(db, new Set());
     let failures = 2;
     const store: HandStore = { ingestHand: (h, source) => (failures-- > 0 ? refuses.ingestHand(h, source) : real.ingestHand(h, source)) };
     const recorder = new HandRecorder({ store, scope: SCOPE, logger: log, retryDelaysMs: [1, 1] });
@@ -270,7 +272,7 @@ describe("a store that fails never holds the table", () => {
 
   it("gives up on a write that hangs, retries it, and stores the hands behind it", async () => {
     const { lines, log } = memoryLog();
-    const real = statsRepo(db);
+    const real = statsRepo(db, new Set());
     let calls = 0;
     const store: HandStore = { ingestHand: (h, source) => (++calls === 1 ? never.ingestHand(h, source) : real.ingestHand(h, source)) };
     const recorder = new HandRecorder({ store, scope: SCOPE, logger: log, retryDelaysMs: [1], attemptLimitMs: 500 });
@@ -282,7 +284,7 @@ describe("a store that fails never holds the table", () => {
   });
 
   it("counts a hand once when the attempt that timed out finishes after all, before or after its retry", async () => {
-    const real = statsRepo(db);
+    const real = statsRepo(db, new Set());
     for (const [id, lateFirst] of [["81", true], ["82", false]] as const) {
       const { log } = memoryLog();
       let finishLate = (): void => undefined;
@@ -334,7 +336,7 @@ describe("a store that fails never holds the table", () => {
     const empty = createDb("pglite:memory");
     try {
       const { lines, log } = memoryLog();
-      const recorder = new HandRecorder({ store: statsRepo(empty), scope: SCOPE, logger: log, retryDelaysMs: [60_000] });
+      const recorder = new HandRecorder({ store: statsRepo(empty, new Set()), scope: SCOPE, logger: log, retryDelaysMs: [60_000] });
       recorder.record(coveredShove("61"));
       recorder.record(coveredShove("62"));
       expect(await recorder.flush(5_000)).toBe(true);
@@ -349,7 +351,7 @@ describe("a store that fails never holds the table", () => {
 describe("the hand record", () => {
   it("records the same hand once, also after a restart, and keeps another deployment's hand of the same id apart", async () => {
     const { log } = memoryLog();
-    const store = statsRepo(db);
+    const store = statsRepo(db, new Set());
     for (const scope of [SCOPE, SCOPE, "2017:0xother"]) {
       const recorder = new HandRecorder({ store, scope, logger: log });
       recorder.record(coveredShove());
@@ -419,7 +421,7 @@ describe("the hand record", () => {
 
   it("never marks real hands as sample data, and still says so when seeded hands are present", async () => {
     const { log } = memoryLog();
-    const store = statsRepo(db);
+    const store = statsRepo(db, new Set());
     const recorder = new HandRecorder({ store, scope: SCOPE, logger: log });
     recorder.record(coveredShove());
     expect(await recorder.flush(2_000)).toBe(true);

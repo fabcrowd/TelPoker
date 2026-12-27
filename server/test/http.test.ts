@@ -293,7 +293,7 @@ describe("http api", () => {
     const account = privateKeyToAccount(generatePrivateKey());
     const { token } = await signIn(account);
     await post("/api/me/profile", { username: "Public_Pat", country: "CA" }, withCookie(token));
-    const stats = statsRepo(db);
+    const stats = statsRepo(db, new Set());
     const rng = createRng(5);
     for (let i = 0; i < 3; i++) {
       await stats.ingestHand(
@@ -311,7 +311,7 @@ describe("http api", () => {
 
     const board = await app.inject({ method: "GET", url: "/api/leaderboard?metric=hands&period=all&limit=5" });
     expect(board.statusCode).toBe(200);
-    expect(json(board).meta).toEqual({ metric: "hands", period: "all", limit: 5, total: 1, sampleData: true });
+    expect(json(board).meta).toEqual({ metric: "hands", period: "all", limit: 5, total: 1, sampleData: true, since: expect.stringMatching(/^\d{4}-\d\d-\d\dT/) });
     expect(json(board).data[0]).toMatchObject({ rank: 1, username: "Public_Pat", hands: 3 });
     expect(board.body).not.toMatch(/0x[0-9a-fA-F]{40}/);
 
@@ -324,7 +324,7 @@ describe("http api", () => {
     const account = privateKeyToAccount(generatePrivateKey());
     const { token } = await signIn(account);
     await post("/api/me/profile", { username: "Real_Rita", country: "CA" }, withCookie(token));
-    const stats = statsRepo(db);
+    const stats = statsRepo(db, new Set());
     const rng = createRng(6);
     const hand = (handId: string, players: `0x${string}`[]) =>
       generateHand(rng, { handId, tableId: "t", endedAt: new Date(), bigBlindWei: 10n ** 18n, players });

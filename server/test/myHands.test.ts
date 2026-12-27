@@ -69,7 +69,7 @@ describe("GET /api/me/hands", () => {
     expect(empty).toEqual({ success: true, data: [], meta: { nextBefore: null } });
 
     const rng = createRng(7);
-    const stats = statsRepo(db);
+    const stats = statsRepo(db, new Set());
     for (let n = 1; n <= 23; n++) {
       const endedAt = new Date(Date.UTC(2026, 0, 1, 0, 0, n));
       await stats.ingestHand(
@@ -109,7 +109,7 @@ describe("GET /api/me/hands", () => {
       players: [one.address, two.address],
     });
     const seatOf = (address: string): number => hand.seats.find((s) => s.player === address)!.seat;
-    await statsRepo(db).ingestHand(
+    await statsRepo(db, new Set()).ingestHand(
       {
         ...hand,
         holes: new Map([

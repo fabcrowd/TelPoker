@@ -210,7 +210,7 @@ describe("profile page", () => {
     const number = (v: number | null): string => (v === null ? "–" : String(v));
     const hands: number[] = [];
     for (const period of ["7d", "30d", "all"] as const) {
-      const expected = await statsRepo(db).playerStats(ALICE, period);
+      const expected = await statsRepo(db, new Set()).playerStats(ALICE, period);
       const stats = part(await profile(ALICE, {}, [], `?period=${period}`), "Statistics");
       const shown = ["Hands", "Net result (chips)", "BB/100", "VPIP", "PFR", "3-bet", "C-bet", "WTSD", "W$SD", "WWSF", "AF"].map((name) => fact(stats, name));
       expect(shown).toEqual([
