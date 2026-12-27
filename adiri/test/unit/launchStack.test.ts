@@ -56,6 +56,16 @@ describe("the web app in the stack", () => {
   });
 });
 
+describe("the hosts of the tables", () => {
+  it("come from the same pass contract in the table server as in the dashboard", () => {
+    const compose = readFileSync(join(REPO_ROOT, "infra/docker-compose.yml"), "utf8").replaceAll("\r\n", "\n");
+    for (const name of ["server", "admin"]) {
+      expect(new RegExp(`\\n {2}${name}:\\n([\\s\\S]*?)\\n\\n`).exec(compose)?.[1], name).toContain("\n      ADMIN_PASS_ADDRESS: ${ADMIN_PASS_ADDRESS:-}\n");
+    }
+    expect(readFileSync(join(REPO_ROOT, "server/.env.example"), "utf8")).toContain("# ADMIN_PASS_ADDRESS=");
+  });
+});
+
 describe("a turn that a timeout ended", () => {
   it("is explained by a leave during the hand, however short the wait", () => {
     const [turn] = timedOutTurns([log("HandOpened", 100), leave(103, 1), timeout(104, 1)], 45);

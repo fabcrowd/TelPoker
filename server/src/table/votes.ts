@@ -47,6 +47,8 @@ export class TableVotes {
   #timer: ReturnType<typeof setTimeout> | null = null;
   #nextId = 1;
   readonly #failedAt = new Map<string, number>();
+  /** The same starters by name, for the page. */
+  readonly #names = new Map<string, string>();
 
   constructor(private readonly deps: TableVotesDeps) {}
 
@@ -98,6 +100,14 @@ export class TableVotes {
     this.#open = null;
   }
 
+  /** Who may not start a vote yet, and from when they may. */
+  waits(): { username: string; untilMs: number }[] {
+    const now = this.deps.now();
+    return [...this.#failedAt]
+      .filter(([, at]) => now - at < VOTE_COOLDOWN_MS)
+      .map(([who, at]) => ({ username: this.#names.get(who) ?? "", untilMs: at + VOTE_COOLDOWN_MS }));
+  }
+
   view(): { open: VoteView | null; last: LastVoteView | null } {
     const vote = this.#open;
     if (vote === null) return { open: null, last: this.#last };
@@ -134,10 +144,14 @@ export class TableVotes {
     if (vote === null) return;
     this.cancel();
     const { motion, bot } = vote;
+    const ballots = [...vote.roll.values()];
     const done = passed && this.deps.passed({ motion, bot }) !== false;
-    this.#last = { id: vote.id, motion, bot: bot?.username ?? null, passed: done, endedAtMs: this.deps.now() };
+    this.#last = { id: vote.id, motion, bot: bot?.username ?? null, passed: done, endedAtMs: this.deps.now(), yes: ballots.filter((v) => v.yes === true).length, needed: votesNeeded(ballots.length) };
     // The wait is for a vote the players turned down, not for one that came too late.
-    if (!passed) this.#failedAt.set(vote.starter, this.deps.now());
+    if (!passed) {
+      this.#failedAt.set(vote.starter, this.deps.now());
+      this.#names.set(vote.starter, vote.startedBy);
+    }
     this.deps.changed();
   }
 

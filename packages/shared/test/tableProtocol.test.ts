@@ -69,6 +69,12 @@ describe("client message schemas", () => {
     }
   });
 
+  it("takes the host's actions, and nothing else under that name", () => {
+    const host = (act: object) => clientMessageSchema.safeParse({ type: "hostAct", table: 1, act }).success;
+    for (const act of [{ kind: "removeBot", seat: 2 }, { kind: "addBot" }, { kind: "addBot", seat: 8 }, { kind: "raiseBlinds" }, { kind: "lowerBlinds" }, { kind: "resetBlinds" }]) expect(host(act), act.kind).toBe(true);
+    for (const act of [{ kind: "removeBot" }, { kind: "addBot", seat: 9 }, { kind: "removeSeat", seat: 1 }, { kind: "sweep" }]) expect(host(act), act.kind).toBe(false);
+  });
+
   it("binds the sign-in text to the chain, the contract and the nonce", () => {
     const base = { chainId: 2017, handLedger: "0x00000000000000000000000000000000000000A1" as const, nonce: "n1" };
     const text = tableAuthMessage(base);

@@ -140,9 +140,15 @@ describe("TableLoop faults", () => {
       handIds: createHandIdGenerator(),
       options: { ...TEST_LOOP_OPTIONS, seedWaitMs: 100 },
     });
+    const before = Date.now();
     await second.start();
+    // The table says why nothing moves, and about when it goes on.
+    await until(() => second.state().recovering !== undefined, "the table to say it is recovering");
+    expect(second.state().recovering!.untilMs).toBeGreaterThan(before);
+    expect(second.status).toBe("running");
     await until(() => s.ledger.core.hands.get(oldId)?.done === Phase.Voided, "the old hand to be voided");
     expect(s.ledger.core.sent).toContain("timeout");
+    await until(() => second.state().recovering === undefined, "the interrupted hand to be over");
     await until(() => s.ledger.core.hands.size >= 2, "a new hand");
     expect([...s.ledger.core.hands.keys()].every((id, i, all) => all.indexOf(id) === i)).toBe(true);
     expect([...s.ledger.core.hands.keys()].filter((id) => id !== oldId).every((id) => id > oldId)).toBe(true);

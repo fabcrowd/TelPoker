@@ -6,12 +6,14 @@ import {
   MAX_CLIENT_FRAME_BYTES,
   clientMessageSchema,
   tableAuthMessage,
+  type ClientHostActMessage,
   type ClientMessage,
   type ServerMessage,
   type TableErrorCode,
 } from "@telcoinpoker/shared";
 import { recoverMessageAddress, type Address } from "viem";
 import type { Reply } from "./handPlay";
+import type { TableHosts } from "./host";
 import type { TableLoop } from "./tableLoop";
 import type { ChainAdapter, IdentityResolver, TableSink } from "./types";
 
@@ -30,7 +32,11 @@ export interface HubDeps {
   loops: ReadonlyMap<number, TableLoop>;
   identity: IdentityResolver;
   now?: () => number;
+  /** Who holds an admin pass. Absent: nobody is a host. */
+  hosts?: TableHosts;
 }
+
+const NOT_HOST = "Only the host, who holds the admin pass, can do that.";
 
 interface ConnState {
   conn: Connection;
@@ -233,7 +239,29 @@ export class TableHub implements TableSink {
         return this.#reply(state, loop.releaseSeat(owner), msg.table);
       case "claimSeat":
         return this.#reply(state, await loop.requestClaim(owner, msg), msg.table);
+      case "hostAct":
+        return this.#hostAct(state, loop, owner, msg);
     }
+  }
+
+  async #hostAct(state: ConnState, loop: TableLoop, owner: Address, msg: ClientHostActMessage): Promise<void> {
+    const { hosts } = this.deps;
+    if (hosts !== undefined && !hosts.allow(owner)) return this.#error(state, "RATE_LIMITED", "Too many host actions. Wait a few seconds.", msg.table);
+    const host = (await hosts?.isHost(owner)) === true;
+    // Signed out, or signed in as another account, while the pass was read.
+    if (state.owner !== owner) return this.#error(state, "NOT_AUTHENTICATED", "Prove your session key first.", msg.table);
+    if (!host) {
+      state.conn.send({ type: "host", host: false });
+      return this.#error(state, "REJECTED", NOT_HOST, msg.table);
+    }
+    this.#reply(state, loop.hostAct(owner, msg), msg.table);
+  }
+
+  /** Not waited for: the proof is answered at once, and the page learns a moment later that it is the host's. */
+  #tellHost(state: ConnState, owner: Address): void {
+    void this.deps.hosts?.isHost(owner).then((host) => {
+      if (host && state.owner === owner && this.#conns.has(state)) state.conn.send({ type: "host", host: true });
+    });
   }
 
   /** One proof at a time per connection, and none for a client that has failed too many lately. */
@@ -278,6 +306,7 @@ export class TableHub implements TableSink {
     // Signed out while the name was read: the owner's cards are not replayed to this connection.
     if (state.key !== key) return void (await read);
     state.conn.send({ type: "authed", owner, username, bot: [...loops.values()].some((loop) => loop.isBot(owner)) });
+    this.#tellHost(state, owner);
     for (const table of state.watching) {
       const loop = loops.get(table);
       if (loop === undefined) continue;

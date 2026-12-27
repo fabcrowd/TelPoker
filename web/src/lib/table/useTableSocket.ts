@@ -21,6 +21,8 @@ export interface TableSocket {
   // While connected it falls to 0 at the server's hello, not at the open.
   attempts: number;
   authed: boolean;
+  /** True once the table service says that this account is a host (it holds an admin pass). */
+  host?: boolean;
   /** True while a proof of the session key is under way on this connection: at most PROVE_WAIT_MS after the `auth` message. */
   proving: boolean;
   state: PublicTableState | null;
@@ -77,6 +79,7 @@ export function useTableSocket(input: {
   const [connected, setConnected] = useState(false);
   const [authed, setAuthed] = useState(false);
   const [proving, setProving] = useState(false);
+  const [host, setHost] = useState(false);
   const [state, setState] = useState<PublicTableState | null>(null);
   const [hole, setHole] = useState<OwnHole | null>(null);
   const [result, setResult] = useState<HandResultView | null>(null);
@@ -157,6 +160,7 @@ export function useTableSocket(input: {
       setAttempts(failures);
       setConnected(false);
       setAuthed(false);
+      setHost(false);
       timer = setTimeout(connect, reconnectDelayMs(failures));
     };
 
@@ -221,6 +225,9 @@ export function useTableSocket(input: {
           stopProving();
           setAuthed(true);
           return;
+        case "host":
+          setHost(message.host);
+          return;
         case "state":
           setState(message.state);
           return;
@@ -274,6 +281,7 @@ export function useTableSocket(input: {
       setAttempts(0);
       setConnected(false);
       setAuthed(false);
+      setHost(false);
     };
   }, [wsUrl, table, owner, sessionKey, attempt]);
 
@@ -282,5 +290,5 @@ export function useTableSocket(input: {
     setAttempt((n) => n + 1);
   }, [report]);
 
-  return { connected, attempts, authed, proving, state, hole, result, notice, noticeCode, noticeSeq, send, reconnect };
+  return { connected, attempts, authed, host, proving, state, hole, result, notice, noticeCode, noticeSeq, send, reconnect };
 }

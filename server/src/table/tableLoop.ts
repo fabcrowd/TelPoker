@@ -7,6 +7,8 @@ import {
   type ClientBuyInMessage,
   type ClientCastVoteMessage,
   type ClientClaimSeatMessage,
+  type ClientHostActMessage,
+  type HostActView,
   type ClientLeaveMessage,
   type ClientShowCardsMessage,
   type ClientSeedMessage,
@@ -196,11 +198,16 @@ export class TableLoop {
   readonly #botKeeps: BotKeeps;
   /** The level still to be set: one more after a passed vote, 0 once no person was seated. Kept until it is on the chain. */
   #agreedLevel: number | null = null;
+  /** What the host did last, for the line everybody sees. */
+  #hostLine: HostActView | null = null;
+  #nextHostAct = 1;
   /** The level the chain has; null when this table's contract cannot change its blinds. */
   #blindLevel: number | null = null;
   /** The last change this process made: a read from a node that has not seen it yet must not bring the old blinds back. */
   #blindsSet: Blinds | null = null;
   #blindsRetryAt = 0;
+  /** While an earlier process's open hand is waited out: the estimate of its end, for the page. */
+  #recoveringUntilMs: number | null = null;
   #play: HandPlay | null = null;
   #status: TableStatus = "starting";
   #haltReason: string | null = null;
@@ -375,6 +382,7 @@ export class TableLoop {
       hand: this.#play?.publicView() ?? null,
       lastResult: this.#lastResult,
       handsPlayed: this.#handsPlayed,
+      ...(this.#recoveringUntilMs !== null && this.#status === "running" ? { recovering: { untilMs: this.#recoveringUntilMs } } : {}),
       votes: this.#votesView(),
     };
   }
@@ -747,6 +755,75 @@ export class TableLoop {
     return OK;
   }
 
+  // ------------------------------------------------------------------ the host
+
+  /** The one place that says whether the host may act at this table now: a tournament or a closed table refuses here. */
+  #hostClosed(): Reply | null {
+    return this.#closedReply();
+  }
+
+  /**
+   * What a passed vote does, at once and without one, by the same paths: between two hands, with the contract's limits. The hub has
+   * checked the admin pass. It ends a running vote. It touches no person's seat, chips or cards, and no hand in play.
+   */
+  hostAct(host: Address, { act }: ClientHostActMessage): Reply {
+    const closed = this.#hostClosed();
+    if (closed !== null) return closed;
+    let bot: ChainSeat | null = null;
+    if (act.kind === "removeBot") {
+      const seat = this.#seats.get(act.seat);
+      const why = this.#removeBotRefusal(seat);
+      if (seat === undefined || why !== null) return refuse("REJECTED", why ?? "There is no bot in that seat.");
+      bot = seat;
+      this.#removeBot(seat.owner);
+    } else if (act.kind === "addBot") {
+      // With nobody there the wish is forgotten at once and no bot sits.
+      if (this.#peopleSeats().size === 0) return refuse("REJECTED", "Bots join when a person sits down.");
+      const why = this.#addBotRefusal(act.seat);
+      if (why !== null) return refuse("REJECTED", why);
+      this.#addBot(act.seat);
+    } else {
+      const why = this.#setHostBlinds(act.kind);
+      if (why !== null) return refuse("REJECTED", why);
+    }
+    this.#votes.cancel();
+    const name = bot === null ? null : this.#voter(bot).username;
+    this.#hostLine = { id: `${this.#now()}-${this.#nextHostAct++}`, act: act.kind, bot: name };
+    const line = { table: this.table, host, act: act.kind, bot: name };
+    if (this.#log?.info !== undefined) this.#log.info(line, "host action");
+    else this.#log?.warn(line, "host action");
+    this.#publish();
+    this.#poke();
+    return OK;
+  }
+
+  /** Null once the new level is wanted; the main loop sets it on the chain between two hands. */
+  #setHostBlinds(kind: "raiseBlinds" | "lowerBlinds" | "resetBlinds"): string | null {
+    const level = this.#nextLevel();
+    if (level === null) return "The blinds of this table cannot change.";
+    // The blinds go back to the start level whenever no person is seated (#reload), so a change would not last.
+    if (![...this.#seats.values()].some((s) => !this.isBot(s.owner))) return "Nobody is seated, so the blinds stay at the start level.";
+    if (kind === "raiseBlinds" && !this.#canDouble()) return "The blinds are at their highest.";
+    if (kind !== "raiseBlinds" && level === 0) return "The blinds are already at the start level.";
+    this.#agreedLevel = kind === "raiseBlinds" ? level + 1 : kind === "lowerBlinds" ? level - 1 : 0;
+    this.#blindsRetryAt = 0;
+    return null;
+  }
+
+  /** The level in force with the next hand; null when the blinds cannot change. */
+  #nextLevel(): number | null {
+    return this.#blindLevel === null ? null : (this.#agreedLevel ?? this.#blindLevel);
+  }
+
+  #canDouble(): boolean {
+    const level = this.#nextLevel();
+    if (level === null) return false;
+    const c = this.#config as OnChainTableConfig;
+    const up = level + 1 - (this.#blindLevel as number);
+    const big = up >= 0 ? c.bigBlind << BigInt(up) : c.bigBlind >> BigInt(-up);
+    return big * MIN_BIG_BLINDS <= c.maxBuyIn;
+  }
+
   // ------------------------------------------------------------------ votes
 
   startVote(owner: Address, msg: ClientStartVoteMessage): Reply {
@@ -758,8 +835,8 @@ export class TableLoop {
     let bot: Voter | null = null;
     if (motion.kind === "removeBot") {
       const seat = this.#seats.get(motion.seat);
-      if (seat === undefined || !this.isBot(seat.owner)) return refuse("REJECTED", "There is no bot in that seat.");
-      if (seat.leaving || this.#votedOut.has(lower(seat.owner))) return refuse("REJECTED", "That bot is already leaving.");
+      const why = this.#removeBotRefusal(seat);
+      if (seat === undefined || why !== null) return refuse("REJECTED", why ?? "There is no bot in that seat.");
       bot = this.#voter(seat);
     } else if (motion.kind === "addBot") {
       const why = this.#addBotRefusal(motion.seat);
@@ -791,6 +868,8 @@ export class TableLoop {
     const next = { smallBlind: (c.smallBlind * 2n).toString(), bigBlind: (c.bigBlind * 2n).toString() };
     const blinds = this.#blindLevel === null ? "fixed" : (this.#agreedLevel ?? 0) > this.#blindLevel ? "agreed" : c.bigBlind * 2n * MIN_BIG_BLINDS > c.maxBuyIn ? "max" : "open";
     const { open, last } = this.#votes.view();
+    const level = this.#nextLevel();
+    const waits = this.#votes.waits();
     // An add vote travels in its own fields, which an older page does not read (VotesView).
     const addOpen = open?.motion.kind === "addBot" ? open : null;
     const addLast = last?.motion.kind === "addBot" ? last : null;
@@ -802,16 +881,28 @@ export class TableLoop {
       blinds,
       nextBlinds: blinds === "open" || blinds === "agreed" ? next : null,
       botsOut: [],
+      ...(level === null ? {} : { level, canDouble: this.#canDouble() }),
+      ...(waits.length === 0 ? {} : { waits }),
+      ...(this.#hostLine === null ? {} : { hostAct: this.#hostLine }),
     };
+  }
+
+  #removeBotRefusal(seat: ChainSeat | undefined): string | null {
+    if (seat === undefined || !this.isBot(seat.owner)) return "There is no bot in that seat.";
+    return seat.leaving || this.#votedOut.has(lower(seat.owner)) ? "That bot is already leaving." : null;
+  }
+
+  /** One bot fewer is wanted, and this one is removed between two hands. */
+  #removeBot(owner: Address): void {
+    this.#botTarget = Math.max(0, this.#botsWanted() - 1);
+    this.#votedOut.add(lower(owner));
   }
 
   /** A vote passed. The main loop carries it out as soon as no hand is open. */
   #agreed({ motion, bot }: MotionFacts): boolean {
     let done = true;
-    if (bot !== null) {
-      this.#botTarget = Math.max(0, this.#botsWanted() - 1);
-      this.#votedOut.add(lower(bot.owner));
-    } else if (motion.kind === "addBot") done = this.#addBot(motion.seat);
+    if (bot !== null) this.#removeBot(bot.owner);
+    else if (motion.kind === "addBot") done = this.#addBot(motion.seat);
     else if (this.#blindLevel !== null) this.#agreedLevel = this.#blindLevel + 1;
     this.#poke();
     return done;
@@ -1304,14 +1395,22 @@ export class TableLoop {
     let contradictions = 0;
     while (!this.#stopping) {
       const open =(await this.#chain.loadTable(this.table)).openHandId;
-      if (open === 0n) return;
+      if (open === 0n) {
+        if (this.#recoveringUntilMs === null) return;
+        this.#recoveringUntilMs = null;
+        return this.#publish();
+      }
       const config = this.#config as OnChainTableConfig;
       const status = await this.#chain.handStatus(open);
       if (this.#halted()) return; // a halt during the read above is terminal
       this.#status = "running";
-      this.#publish();
       // Deadlines are on the chain's clock, which stands still while no transaction waits: wait on ours, then send.
       const margin = (): number => this.#options.timeoutMarginMs + this.#chain.clockSkewMs();
+      // An estimate for the page only. A hand in betting is first timed out and then voided; further turns can add to it.
+      const due = (timeout: number): number => dueAtMs(status.lastProgress, timeout, margin());
+      this.#recoveringUntilMs =
+        status.phase === Phase.Betting ? due(config.actTimeout) + config.settleTimeout * 1000 : due(status.phase === Phase.Opened ? config.seedTimeout : config.settleTimeout);
+      this.#publish();
       // A call fits only while the hand is as it was read: someone else may have acted, timed out or voided it meanwhile.
       // NotVoidable is ambiguous (too early, or the hand is over), so a refusal re-reads the hand; a hand that moved on is
       // looked at again from the top of this loop. A hand in Betting is never voided: it is timed out.
