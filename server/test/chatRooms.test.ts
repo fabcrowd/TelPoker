@@ -16,10 +16,12 @@ const BOB = addr(0xb0b); // watches
 const HELD = addr(0x4e1d); // a seat of table 3 is held for them
 const MOD = addr(0xd00d);
 
+let left = false; // Alice has left table 3
+
 const state = (table: number): PublicTableState =>
   ({
     table,
-    seats: table === 3 ? [{ username: "Alice" }] : [],
+    seats: table === 3 && !left ? [{ username: "Alice" }] : [],
     holds: table === 3 ? [{ seat: 4, username: "Holder" }] : [],
     pending: table === 4 ? [{ kind: "buyIn", username: "Bobby" }] : [],
   }) as unknown as PublicTableState;
@@ -38,14 +40,15 @@ describe("table chat", () => {
   let app: FastifyInstance;
   let sockets: WebSocket[] = [];
 
-  const start = (withTables = true) =>
+  const start = (withTables = true, env: Record<string, string> = {}) =>
     buildApp({
-      config: loadConfig({ DATABASE_URL: "pglite:memory", WEB_ORIGIN: TEST_ORIGIN, TELCOIN_NETWORK: "mainnet", CHAT_MODERATORS: MOD }),
+      config: loadConfig({ DATABASE_URL: "pglite:memory", WEB_ORIGIN: TEST_ORIGIN, TELCOIN_NETWORK: "mainnet", CHAT_MODERATORS: MOD, ...env }),
       db,
       ...(withTables ? { tables: tables() } : {}),
     });
 
   beforeEach(async () => {
+    left = false;
     db = await freshDb();
     const players = playersRepo(db);
     await players.createProfile(ALICE, "Alice", "US");
@@ -96,6 +99,28 @@ describe("table chat", () => {
     expect(refusal(await post(ALICE, { text: "psst", table: 4 }))).toEqual(NOT_SEATED);
     expect(await texts("?table=3")).toEqual(["my seat is held"]);
     await said(BOB, "watchers still have Global");
+  });
+
+  it("refuses a house bot of HOUSE_BOTS though it has a seat", async () => {
+    await app.close();
+    app = await start(true, {
+      TELCOIN_NETWORK: "adiri",
+      TABLE_IDS: "3,4",
+      HAND_LEDGER_ADDRESS: addr(0x11),
+      PLAYER_VAULT_ADDRESS: addr(0x12),
+      COMPLIANCE_REGISTRY_ADDRESS: addr(0x13),
+      RELAYER_PRIVATE_KEY: `0x${"11".repeat(32)}`,
+      HOUSE_BOTS: `3:${ALICE}`,
+    });
+    expect(refusal(await post(ALICE, { text: "beep", table: 3 }))).toEqual(NOT_SEATED);
+    await said(HELD, "a person", 3);
+  });
+
+  it("refuses the next message of a player who left the table", async () => {
+    await said(ALICE, "still here", 3);
+    left = true;
+    expect(refusal(await post(ALICE, { text: "from the rail", table: 3 }))).toEqual(NOT_SEATED);
+    expect(await texts("?table=3")).toEqual(["still here"]);
   });
 
   it("refuses an unknown table", async () => {

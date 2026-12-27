@@ -81,7 +81,7 @@ describe("the practice table's props", () => {
 
   it("names the drawer as before unless told another name", () => {
     drawer();
-    expect(screen.getByTestId("table-drawer").getAttribute("aria-label")).toBe("Cashier, chat, receipt, votes, settings and help");
+    expect(screen.getByTestId("table-drawer").getAttribute("aria-label")).toBe("Cashier, receipt, votes, settings and help");
     cleanup();
     drawer("Settings and help");
     expect(screen.getByTestId("table-drawer").getAttribute("aria-label")).toBe("Settings and help");

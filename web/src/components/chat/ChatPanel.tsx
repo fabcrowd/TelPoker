@@ -44,6 +44,12 @@ export function ChatPanel({ chat, me, hidden, onHide, onShowAll, returnTo, rooms
   const [openId, setOpenId] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const tab = rooms?.tab ?? "global";
+  /** What is being written, for each room apart. */
+  const [drafts, setDrafts] = useState<Record<RoomTab, string>>({ table: "", global: "" });
+  const setDraft = (next: (now: string) => string): void => setDrafts((all) => ({ ...all, [tab]: next(all[tab]) }));
+  // So are a send on its way and its refusal: they are still there when the player comes back to the room.
+  const [sending, setSending] = useState<Record<RoomTab, boolean>>({ table: false, global: false });
+  const [refusals, setRefusals] = useState<Record<RoomTab, string | null>>({ table: null, global: null });
   /** The table whose room is shown; undefined: Global. */
   const room = rooms !== null && tab === "table" ? rooms.table : undefined;
   const shown = useMemo(() => chat.messages.filter((m) => m.table === room && !hidden.has(m.username)), [chat.messages, room, hidden]);
@@ -133,11 +139,11 @@ export function ChatPanel({ chat, me, hidden, onHide, onShowAll, returnTo, rooms
       ) : null}
       {chat.phase === "on" && !chat.live ? <p className={styles.note}>Connecting to the chat. New messages may be missing.</p> : null}
       {chat.phase !== "on" ? null : chat.you === "ok" && !spectating ? (
-        // Keyed by room, so that words typed for one room are never sent to the other.
-        <Composer key={tab} send={room === undefined ? chat.send : (text) => chat.send(text, room)} label={rooms !== null && tab === "table" ? "Message the table" : rooms !== null ? "Message everyone" : "Message to everyone"} />
+        // Keyed by room, so that each has a field of its own.
+        <Composer key={tab} text={drafts[tab]} setText={setDraft} sending={sending[tab]} setSending={(now) => setSending((all) => ({ ...all, [tab]: now }))} problem={refusals[tab]} setProblem={(now) => setRefusals((all) => ({ ...all, [tab]: now }))}send={room === undefined ? chat.send : (text) => chat.send(text, room)} label={rooms !== null && tab === "table" ? "Message the table" : rooms !== null ? "Message everyone" : "Message to everyone"} />
       ) : (
         <p className={styles.note} data-testid="chat-closed">
-          {spectating && chat.you !== "muted" && chat.you !== "blocked" ? (
+          {chat.you === "ok" ? (
             "Take a seat to write to the table."
           ) : chat.you === "signed-out" ? (
             <Link href={`/login?next=${encodeURIComponent(returnTo)}`} className={styles.join}>
@@ -147,7 +153,7 @@ export function ChatPanel({ chat, me, hidden, onHide, onShowAll, returnTo, rooms
             <Link href={`/welcome?next=${encodeURIComponent(returnTo)}`} className={styles.join}>
               Pick a username to write
             </Link>
-          ) : chat.you === "ok" ? null : (
+          ) : (
             CLOSED[chat.you]
           )}
         </p>
@@ -155,7 +161,11 @@ export function ChatPanel({ chat, me, hidden, onHide, onShowAll, returnTo, rooms
       <p role="alert" className={styles.problem}>
         {problem}
       </p>
-      <p className={styles.rule}>Everyone can read this. Do not talk about a hand that is still being played, and never share a key or recovery phrase.</p>
+      {/* A low phone shows the one-line form (Chat.module.css). */}
+      <p className={styles.rule}>
+        <span className={styles.ruleLong}>Everyone can read this. Do not talk about a hand that is still being played, and never share a key or recovery phrase.</span>
+        <span className={styles.ruleShort}>Never share a key or talk about a live hand.</span>
+      </p>
     </div>
   );
 }
@@ -223,11 +233,19 @@ function Message({ message, mine, open, onToggle, children }: { message: ChatMes
   );
 }
 
-function Composer({ send, label }: { send: (text: string) => Promise<string | null>; label: string }) {
+interface ComposerProps {
+  text: string;
+  setText: (next: (now: string) => string) => void;
+  send: (text: string) => Promise<string | null>;
+  label: string;
+  sending: boolean;
+  setSending: (now: boolean) => void;
+  problem: string | null;
+  setProblem: (now: string | null) => void;
+}
+
+function Composer({ text, setText, send, label, sending, setSending, problem, setProblem }: ComposerProps) {
   const id = useId();
-  const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const length = [...text].length;
 
@@ -259,7 +277,8 @@ function Composer({ send, label }: { send: (text: string) => Promise<string | nu
           className={styles.input}
           value={text}
           onChange={(e) => {
-            setText(e.target.value);
+            const typed = e.target.value;
+            setText(() => typed);
             setProblem(null);
           }}
           placeholder={label}

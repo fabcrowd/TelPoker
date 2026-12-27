@@ -81,7 +81,7 @@ describe("the chat at a table", () => {
     await settle();
     expect(document.querySelectorAll('[data-testid$="-speech"]')).toHaveLength(1);
     fireEvent.click(screen.getByTestId(`seat-${seated.seat}-speech`));
-    expect(screen.getByTestId(`seat-${seated.seat}-speech`).textContent).toBe("nice hand well...");
+    expect(screen.getByTestId(`seat-${seated.seat}-speech`).textContent).toBe("nice hand well played");
     await settle();
     expect(screen.getByTestId("drawer-panel-chat").hidden).toBe(false);
   });
@@ -99,6 +99,37 @@ describe("the chat at a table", () => {
     page.rerender(<TablePage tableId={1} />);
     await settle();
     expect(screen.getByTestId(`seat-${seated.seat}-speech`).textContent).toBe("m3");
+  });
+
+  it("shows the chat alone, and the menu without it, one at a time, keeping the draft", async () => {
+    mocks.chat = { ...chat([1]), you: "ok", table: 1 };
+    render(<TablePage tableId={1} />);
+    await settle();
+    const drawer = screen.getByTestId("table-drawer");
+    const press = async (testId: string): Promise<void> => {
+      fireEvent.click(screen.getByTestId(testId));
+      await settle();
+    };
+    await press("open-chat");
+    expect(drawer.getAttribute("aria-label")).toBe("Chat");
+    expect(screen.queryByRole("tablist", { name: "Table drawer" })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("chat-input"));
+    fireEvent.click(screen.getByTestId("chat-room-global"));
+    fireEvent.change(screen.getByTestId("chat-input"), { target: { value: "half a line" } });
+
+    await press("toggle-drawer");
+    expect(drawer.dataset.open).toBe("true");
+    expect(screen.getByRole("tablist", { name: "Table drawer" })).toBeTruthy();
+    expect(screen.queryByTestId("drawer-tab-chat")).toBeNull();
+    expect(screen.getByTestId("drawer-panel-chat").hidden).toBe(true);
+
+    await press("open-chat");
+    expect((screen.getByTestId("chat-input") as HTMLInputElement).value).toBe("half a line");
+    screen.getByTestId("open-chat").focus();
+    fireEvent.keyDown(screen.getByTestId("chat-input"), { key: "Escape" });
+    await settle();
+    expect(drawer.dataset.open).toBe("false");
+    expect(document.activeElement).toBe(screen.getByTestId("open-chat"));
   });
 
   it.each(["off", "loading"] as const)("has no tab, no button and no panel while the chat is %s", async (phase) => {

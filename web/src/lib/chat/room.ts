@@ -20,16 +20,16 @@ export function unreadCount(messages: readonly ChatMessageView[], seenId: number
 const BADGE_MAX = 99;
 export const badgeText = (count: number): string => (count > BADGE_MAX ? `${BADGE_MAX}+` : String(count));
 
-const PREVIEW_WORDS = 3;
-/** The characters a bubble has room for on the wide and on the narrow stage. */
-export const PREVIEW_CHARS = { land: 22, port: 12 } as const;
+/** The most characters a bubble shows. */
+export const PREVIEW_CHARS = 80;
 
-/** What a speech bubble shows: the first three words, or as many of them as fit, and "..." for the rest. A long first word is cut. */
-export function speechPreview(text: string, room: number = PREVIEW_CHARS.land): string {
+/** What a speech bubble shows: the text, or as many whole words of it as fit, and "..." for the rest. A long first word is cut. */
+export function speechPreview(text: string, room: number = PREVIEW_CHARS): string {
+  if ([...text].length <= room) return text;
   const [first = "", ...rest] = text.split(" ");
   let head = [...first].slice(0, room).join("");
   if (head === first) {
-    for (const word of rest.slice(0, PREVIEW_WORDS - 1)) {
+    for (const word of rest) {
       if ([...head, ...word].length + 1 > room) break;
       head = `${head} ${word}`;
     }
