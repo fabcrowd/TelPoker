@@ -62,7 +62,7 @@ import { NoSuchTable } from "./NoSuchTable";
 import { NoWalletStep } from "./NoWallet";
 import { SessionKeyPrompt } from "./SessionKeyPrompt";
 import { ResultPanel } from "./ResultPanel";
-import { ShowCards, useAutoShow } from "./ShowCards";
+import { choiceOpen, ShowCards, useAutoMuck, useAutoShow } from "./ShowCards";
 import { SettingsPanel } from "./SettingsPanel";
 import { KEY_WAIT_TEXT, SitPanel } from "./SitPanel";
 import { Stage } from "./Stage";
@@ -232,7 +232,12 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const rawResult = laterResult(rawState?.lastResult ?? null, socket.result);
   const rawTurn = rawState?.hand?.turn ?? null;
   const myTurnNow = rawTurn !== null && session.me?.profile != null && rawState?.seats.find((x) => x.seat === rawTurn.seat)?.username === session.me.profile.username;
-  const held = useHeldTable(rawState, socket.hole, rawResult, undefined, myTurnNow);
+  // While I may still show or muck the hand that just ended, its picture stays longer.
+  const [muckedHand, setMuckedHand] = useState<string | null>(null);
+  const myName = session.me?.profile?.username ?? null;
+  const seated = myName !== null && rawState?.seats.some((x) => x.username === myName) === true;
+  const choosing = seated && socket.authed && muckedHand !== rawResult?.handId && choiceOpen(rawResult, resultSeatOf(rawResult, myName), settings.afterHand);
+  const held = useHeldTable(rawState, socket.hole, rawResult, undefined, myTurnNow, choosing);
   const state = held.state;
   const trackerRef = useRef(emptyTracker());
   const tracker = useMemo(() => {
@@ -370,7 +375,10 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   }, [sitSeatKept, closeSit]);
   const onForceExit = useCallback((): void => leaveByWallet(actRef.current.forceExit), [leaveByWallet]);
 
-  const onShowCards = useCallback((handId: string, cards: [boolean, boolean]): boolean => actRef.current.showCards(handId, cards), []);
+  const onShowCards = useCallback((handId: string, cards: [boolean, boolean]): boolean => {
+    if (!cards[0] && !cards[1]) setMuckedHand(handId);
+    return actRef.current.showCards(handId, cards);
+  }, []);
 
   // While an all-in hand's last cards still turn over, its result waits and the one before it stays.
   const lastShownResult = useRef<HandResultView | null>(null);
@@ -382,6 +390,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   // My row of the result, which may be another seat than mine now. Showing still needs a seat.
   const myResultSeat = resultSeatOf(result, username);
   useAutoShow(result, mySeat === null ? null : myResultSeat, settings.afterHand === "show" && socket.authed, onShowCards);
+  useAutoMuck(result, mySeat === null ? null : myResultSeat, settings.afterHand === "muck" && socket.authed, onShowCards);
   const readChain = useMemo(() => chain ?? (config ? publicChain(config) : null), [chain, config]);
   // The newest notice wins: one from the server ends a local one raised before it.
   useEffect(() => {

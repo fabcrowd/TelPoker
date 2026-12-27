@@ -327,6 +327,12 @@ export function safeReason(error: unknown): string {
   return line.replace(LONG_HEX, "[hex]").replace(BARE_LONG_HEX, "[hex]").slice(0, MAX_REASON);
 }
 
+/**
+ * While a person at the table may still show or muck a live hand, the next hand waits until they have, at most this many
+ * `handGapMs` after the settle: 8 s with the usual 4 s, and short on a table that runs with a short pause.
+ */
+export const CHOICE_GAPS = 2;
+
 /** Timing of a table loop. Every duration is in milliseconds. */
 export interface LoopOptions {
   /** How long to wait for the signed seeds after openHand before the hand is voided. */

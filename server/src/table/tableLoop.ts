@@ -29,6 +29,7 @@ import { BotKeeps, CLAIM_BLOCKED, SeatClaims, type SeatClaim } from "./seatClaim
 import { SeatHolds } from "./seatHolds";
 import { TableVotes, type MotionFacts, type Voter } from "./votes";
 import {
+  CHOICE_GAPS,
   DEFAULT_LOOP_OPTIONS,
   CallRevertedError,
   HaltedError,
@@ -97,6 +98,8 @@ const LEAVE_FROM_WALLET = "Leave from your own wallet: open Table menu, If the t
 const HALTED_LEAVE_MESSAGE = `This table is halted. ${LEAVE_FROM_WALLET}`;
 const MAX_PENDING_PER_TABLE = 64;
 const PENDING_POLL_MS = 20;
+/** How often the wait for show or muck looks whether it is over. */
+const CHOICE_POLL_MS = 50;
 /** Buy-ins and claims that may wait for their turn: one per seat of the contract's largest table (9), more than a full table can seat. */
 const MAX_QUEUED_JOINS = 9;
 const STILL_HANDLING_MESSAGE = "Your earlier request is still being handled.";
@@ -225,6 +228,10 @@ export class TableLoop {
   #endGap: (() => void) | null = null;
   /** No openHand before this time: the last settle plus the hand gap. */
   #openNotBeforeMs = 0;
+  /** While a choice to show or muck is open, no openHand before this time either. */
+  #choiceUntilMs = 0;
+  /** Owners (lower case) who mucked their hand of `#lastResult`. Kept here only: the public state does not say it. */
+  readonly #mucked = new Set<string>();
   #nextPendingId = 1;
 
   constructor(deps: TableLoopDeps) {
@@ -714,18 +721,28 @@ export class TableLoop {
     }
   }
 
-  /** Turns cards of the last settled hand face up. Folded and mucked hands stay down unless their player asks for this. */
+  /** Turns cards of the last settled hand face up. Folded and mucked hands stay down unless their player asks for this. No card named: the player mucks. */
   showCards(owner: Address, msg: ClientShowCardsMessage): Reply {
     const result = this.#lastResult;
-    if (result === null || result.voided || result.handId !== msg.handId) return refuse("STALE", "That hand is over. Its cards stay mucked.");
+    const muck = !msg.cards[0] && !msg.cards[1];
+    // A muck about another hand says nothing the table needs, and needs no answer.
+    if (result === null || result.voided || result.handId !== msg.handId) return muck ? OK : refuse("STALE", "That hand is over. Its cards stay mucked.");
     const row = result.seats.find((s) => lower(this.#lastOwners.get(s.seat) ?? "") === lower(owner));
     if (row === undefined || row.hole === null) return refuse("NOT_SEATED", "You were not dealt into that hand.");
+    if (muck) {
+      this.#mucked.add(lower(owner));
+      return OK;
+    }
     const before = row.shown ?? [false, false];
     const shown: [boolean, boolean] = [before[0] || msg.cards[0], before[1] || msg.cards[1]];
     if (shown[0] === before[0] && shown[1] === before[1]) return OK;
     this.#lastResult = { ...result, seats: result.seats.map((s) => (s === row ? { ...s, shown } : s)) };
-    // The table gets time to read them, but nobody can hold the next hand back for longer than this.
-    this.#openNotBeforeMs = Math.max(this.#openNotBeforeMs, Math.min(this.#now() + this.#options.showCardsMs, this.#showUntilMs));
+    // The table gets time to read them, but nobody can hold the next hand back for longer than this. A card shown while its
+    // player could still choose stays up its whole time, so the cap counts from the end of the choice.
+    const now = this.#now();
+    const chosen = !row.folded && !this.#mucked.has(lower(owner)) && now < this.#choiceUntilMs;
+    const cap = chosen ? Math.max(this.#showUntilMs, this.#choiceUntilMs + this.#options.showCardsMs) : this.#showUntilMs;
+    this.#openNotBeforeMs = Math.max(this.#openNotBeforeMs, Math.min(now + this.#options.showCardsMs, cap));
     this.#publish();
     return OK;
   }
@@ -1185,7 +1202,9 @@ export class TableLoop {
     } else {
       this.#lastResult = outcome.result;
       this.#lastOwners = new Map(outcome.kind === "settled" ? outcome.hand.seats.map((s) => [s.seat, s.owner]) : []);
+      this.#mucked.clear();
       if (outcome.kind === "settled") {
+        this.#choiceUntilMs = outcome.settledAtMs + CHOICE_GAPS * this.#options.handGapMs;
         // Before the reload, so the first state that shows the seat free also shows it held.
         for (const { seat, owner } of outcome.busted) this.#holdSeat(seat, owner);
         // Counted from the settle, so the reload (which shows paid-out leavers), the sweep and the checks for the next hand
@@ -1225,12 +1244,29 @@ export class TableLoop {
     else log.warn(line, "hand timing");
   }
 
-  /** Waits for what is left of the gap after the last settled hand. False when nothing was left. */
+  /** True while a seated, connected person has not yet shown or mucked a live hand of the last result. A house bot, a folded hand and a player who is leaving hold nothing. */
+  #choosing(): boolean {
+    const result = this.#lastResult;
+    if (result === null || result.voided) return false;
+    return result.seats.some((row) => {
+      if (row.folded || row.hole === null || row.shown === undefined || row.shown[0] || row.shown[1]) return false;
+      const owner = this.#lastOwners.get(row.seat);
+      const seat = this.#seats.get(row.seat);
+      if (owner === undefined || seat === undefined || lower(seat.owner) !== lower(owner)) return false;
+      return !this.isBot(owner) && !this.#mucked.has(lower(owner)) && !this.#askedToLeave(row.seat, owner) && this.#sink.isWatching(owner, this.table);
+    });
+  }
+
+  /** Waits for what is left of the gap after the last settled hand, and longer while a choice is open. False when nothing was left. */
   async #waitForGap(): Promise<boolean> {
     let waited = false;
-    while (!this.#stopping && !this.#halted() && this.#now() < this.#openNotBeforeMs) {
+    while (!this.#stopping && !this.#halted()) {
+      // Nothing tells the loop that a choice ended (a muck, a closed page, a leave), so it looks again often.
+      const choosing = this.#choosing() && this.#now() < this.#choiceUntilMs;
+      const until = choosing ? Math.max(this.#openNotBeforeMs, this.#choiceUntilMs) : this.#openNotBeforeMs;
+      if (this.#now() >= until) break;
       waited = true;
-      await this.#pauseBetweenHands(this.#openNotBeforeMs - this.#now());
+      await this.#pauseBetweenHands(choosing ? Math.min(until - this.#now(), CHOICE_POLL_MS) : until - this.#now());
     }
     return waited;
   }

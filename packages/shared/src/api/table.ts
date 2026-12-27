@@ -76,8 +76,8 @@ export const showCardsMessageSchema = z.object({
   type: z.literal("showCards"),
   table: tableId,
   handId: handIdString,
-  /** Which of the two cards to show, in the order of the player's own hand. */
-  cards: z.tuple([z.boolean(), z.boolean()]).refine(([a, b]) => a || b, { message: "name at least one card" }),
+  /** Which of the two cards to show, in the order of the player's own hand. Neither: the player mucks, and the table stops waiting for them. */
+  cards: z.tuple([z.boolean(), z.boolean()]),
 });
 /** What a table can vote on: sending a house bot away, bringing one in (into `seat`, or any free seat), or doubling the blinds. */
 export const motionSchema = z.discriminatedUnion("kind", [

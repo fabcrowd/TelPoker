@@ -12,6 +12,7 @@ const valid = [
   { type: "buyIn", table: 1, seat: 0, amount: "100000000000000000000", nonce: "7", deadline: 1767225600, signature: sig },
   { type: "leave", table: 1, nonce: "8", deadline: 1767225600, signature: sig },
   { type: "showCards", table: 1, handId: "5", cards: [true, false] },
+  { type: "showCards", table: 1, handId: "5", cards: [false, false] },
   { type: "ping" },
 ];
 
@@ -40,7 +41,6 @@ describe("client message schemas", () => {
       { ...valid[0], signature: "0x00" },
       { ...valid[0], owner: "0x123" },
       { ...valid[4], nonce: "1".repeat(79) },
-      { type: "showCards", table: 1, handId: "5", cards: [false, false] },
       { type: "showCards", table: 1, handId: "5", cards: [true] },
       {},
     ];
