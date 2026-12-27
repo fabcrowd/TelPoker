@@ -139,7 +139,7 @@ function SeatRow({ seat, number, replaced, i, owner, reader, txs, press, setPres
         </strong>{" "}
         {unitName()}
       </dd>
-      <dd className="t-small c-3">{replaced ? "Leaving moves this stack to your lobby balance, where Withdraw in the cashier sends it to your wallet." : "Leaving moves this stack to your balance in that earlier vault, where Withdraw sends it to your wallet."}</dd>
+      <dd className="t-small c-3">{replaced ? "Leaving moves this stack to your lobby balance; once signed in, you can withdraw it in the cashier." : "Leaving moves this stack to your balance in that earlier vault, where Withdraw sends it to your wallet."}</dd>
       {seat.stale ? (
         <dd className="t-small c-amber" data-testid={`earlier-seat-stale-${i}`}>
           Not updated: the last read failed.
