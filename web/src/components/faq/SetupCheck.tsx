@@ -7,6 +7,7 @@ import { diagnose, type Diagnosis } from "../../lib/onboarding/diagnose";
 import { WALLET_SILENT_TEXT } from "../../lib/walletWait";
 import { amountLabel, shortAddress } from "../../lib/table/amounts";
 import { unitName } from "../../lib/unit";
+import { useConnectsHere } from "../../lib/useWalletHandoff";
 import { LoginButton } from "../LoginButton";
 import { ClaimTel } from "../onboarding/ClaimTel";
 import steps from "../onboarding/GetStarted.module.css";
@@ -58,6 +59,7 @@ function Facts({ onboarding, me, checking }: SharedOnboarding & { me: MyAccount 
 }
 
 function Fix({ found, onboarding, network, me, chainId }: SetupCheckProps & SharedOnboarding & { found: Diagnosis }) {
+  const connectsHere = useConnectsHere(chainId);
   const say = (words: string, action: ReactNode = null) => (
     <>
       <p role="status" className={styles.finding}>
@@ -70,6 +72,9 @@ function Fix({ found, onboarding, network, me, chainId }: SetupCheckProps & Shar
     case "checking":
       return say("Checking your wallet and balances…");
     case "wallet":
+      if (connectsHere) {
+        return say("Sign in with MetaMask from this browser: the app opens, you approve, and you come back.", <LoginButton chainId={chainId} signedIn={me !== null} />);
+      }
       return say(
         "This browser has no wallet. Install one, then reload this page.",
         <>

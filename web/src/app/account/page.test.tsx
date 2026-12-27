@@ -63,6 +63,21 @@ describe.each([
   });
 });
 
+describe("the welcome page keeps the page to return to", () => {
+  const welcome = (next: string | undefined) => WelcomePage({ searchParams: Promise.resolve(next === undefined ? {} : { next }) });
+
+  it.each<[string | undefined, string, string]>([
+    ["/table/3", "/login?next=%2Ftable%2F3", "/table/3"],
+    ["//evil.example", "/login", "/"],
+    [undefined, "/login", "/"],
+  ])("with next %s", async (next, signedOut, finished) => {
+    api(fail(401, "UNAUTHENTICATED"));
+    await expect(welcome(next)).rejects.toThrow(new Error(`redirect:${signedOut}`));
+    api(ok(signedIn));
+    await expect(welcome(next)).rejects.toThrow(new Error(`redirect:${finished}`));
+  });
+});
+
 describe("the account page of a signed-in player", () => {
   it("shows the wallet, the settings and the statistics", async () => {
     api(ok(signedIn));

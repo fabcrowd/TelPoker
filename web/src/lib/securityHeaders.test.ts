@@ -15,8 +15,8 @@ const directives = (csp: string): Record<string, string> =>
 describe("contentSecurityPolicy", () => {
   const csp = directives(contentSecurityPolicy("abc", "https://api.example"));
 
-  it("lets the page reach itself, the API over https and wss, and the Adiri RPC, and nothing else", () => {
-    expect(csp["connect-src"]).toBe("'self' https://api.example wss://api.example https://rpc.adiri.tel");
+  it("lets the page reach itself, the API over https and wss, the Adiri RPC, MetaMask's relay, and nothing else", () => {
+    expect(csp["connect-src"]).toBe("'self' https://api.example wss://api.example https://rpc.adiri.tel wss://mm-sdk-relay.api.cx.metamask.io");
   });
 
   it("uses ws for a plain http API origin", () => {

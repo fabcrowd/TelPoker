@@ -101,7 +101,7 @@ const SECTIONS: readonly InfoSection[] = [
     title: "The code",
     body: (
       <p>
-        The project is <a href={PROJECT_URL}>on GitHub</a>, where you can read the contracts and report a problem.
+        The code is <a href={PROJECT_URL}>on GitHub</a>. Phone sign-in uses MetaMask Connect, © ConsenSys Software Inc., under its non-commercial license.
       </p>
     ),
   },

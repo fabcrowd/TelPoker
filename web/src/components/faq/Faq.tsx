@@ -136,7 +136,7 @@ const GROUPS: readonly { title: string; questions: readonly Question[] }[] = [
       {
         id: "q-friend",
         q: "How do I play with a friend?",
-        a: <p>Open a table and its drawer (the Cashier or menu button). In the Help tab, Invite a friend shares the link. Your friend watches at once and picks a seat after the get-started steps.</p>,
+        a: <p>Open a table, press Invite, then Copy link, and send it. Your friend watches at once and picks a seat after the get-started steps.</p>,
       },
       {
         id: "q-hand-ranks",

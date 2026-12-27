@@ -51,6 +51,15 @@ const check = () => within(screen.getByTestId("setup-check"));
 const found = (): string | null => screen.getByTestId("setup-check").getAttribute("data-found");
 
 describe("the setup check", () => {
+  it("on a phone without a wallet, offers sign-in from this browser", async () => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Linux; Android 14; Pixel 8) Mobile");
+    vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] });
+    await show(null);
+    expect(check().getByRole("button", { name: "Sign in with your wallet" })).toBeTruthy();
+    expect(check().queryByRole("link", { name: "Open this site in MetaMask" })).toBeNull();
+    vi.restoreAllMocks();
+  });
+
   it("without a wallet, leads to one", async () => {
     vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] });
     await show(null);
@@ -259,7 +268,7 @@ describe("the common questions", () => {
     const friend = answer("How do I play with a friend?");
     expect(answer("How do I pick a table?").nextElementSibling).toBe(friend);
     expect(friend.querySelector("div")?.textContent).toBe(
-      "Open a table and its drawer (the Cashier or menu button). In the Help tab, Invite a friend shares the link. Your friend watches at once and picks a seat after the get-started steps.",
+      "Open a table, press Invite, then Copy link, and send it. Your friend watches at once and picks a seat after the get-started steps.",
     );
   });
 

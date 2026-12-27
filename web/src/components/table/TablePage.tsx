@@ -4,7 +4,7 @@ import type { HandResultView, Motion, MyAccount } from "@telcoinpoker/shared";
 import { ADIRI_PRESET_ENV, parseWeiString } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { eventAnnouncements, announcement } from "../../lib/table/announce";
 import { networkForChain, publicChain } from "../../lib/table/readClient";
 import { missingFor } from "../../lib/table/funds";
@@ -33,10 +33,11 @@ import { useTableSocket } from "../../lib/table/useTableSocket";
 import { useTxList } from "../../lib/table/useTxList";
 import { useWalletSession } from "../../lib/table/useWalletSession";
 import { useAutoSignIn } from "../../lib/useAutoSignIn";
-import { useAppLink, useWalletHandoff } from "../../lib/useWalletHandoff";
-import { resolveWallet } from "../../lib/wallet";
+import { isRemoteProvider, reconnectRemoteWallet, remoteWalletUsable, walletStalled, watchAppLink } from "../../lib/remoteWallet";
+import { useAppLink, useWalletHandoff, walletForSignIn } from "../../lib/useWalletHandoff";
+import { walletErrorText } from "../../lib/wallet";
 import { WalletHandoff } from "../WalletHandoff";
-import { useSilentWallet, WAITING_LABEL, WALLET_SILENT_TEXT } from "../../lib/walletWait";
+import { anyOpenSend, useSilentWallet, WAITING_LABEL, WALLET_SILENT_TEXT, watchOpenSends } from "../../lib/walletWait";
 import { verifyDeckOnChain } from "../../lib/table/verifyDeck";
 import chatStyles from "../chat/Chat.module.css";
 import { ChatPanel } from "../chat/ChatPanel";
@@ -51,7 +52,8 @@ import { ConnectionCard, connectionPhase } from "./ConnectionCard";
 import { Drawer, type DrawerTab } from "./Drawer";
 import { LiveExits } from "./Exits";
 import { HandRanks } from "./HandRanks";
-import { InviteFriend } from "./InviteFriend";
+import { InviteAction, InviteFriend } from "./InviteFriend";
+import { InviteSeats } from "./InvitePanel";
 import { ActionLog } from "./ActionLog";
 import { WatchLog, WatchStep } from "./Watching";
 import { MuteButton, useMuted } from "./MuteButton";
@@ -92,6 +94,15 @@ function useMounted(): boolean {
   useEffect(() => setMounted(true), []);
   return mounted;
 }
+
+const watchOpenSendsAndTime = (changed: () => void): (() => void) => {
+  const stop = watchOpenSends(changed);
+  const timer = setInterval(changed, 1000);
+  return () => {
+    stop();
+    clearInterval(timer);
+  };
+};
 
 /** One button's wallet request: numbered while it is open, so that a second press sends nothing and each request is timed afresh. */
 function useButtonRequest() {
@@ -383,10 +394,15 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   // Numbers the finished sign-in and network presses: a second press that ends in the same words as the first shows them again.
   const [walletPresses, setWalletPresses] = useState(0);
   const walletHandoff = useWalletHandoff();
-  const { appLink, takeLateWallet } = useAppLink();
+  const { appLink, takeLateWallet, holding } = useAppLink({ connectsHere: true, chainId: config?.chainId ?? null, chainPending: config === null });
   const askToSignIn = async (onWallet: (waiting: boolean) => void): Promise<void> => {
     walletHandoff.clear();
-    if (!session.provider && !(await resolveWallet()).provider) return walletHandoff.handOff();
+    try {
+      if (!(await walletForSignIn(session.provider, walletHandoff.connect)).provider) return walletHandoff.handOff();
+    } catch (cause) {
+      notify(walletErrorText(cause, "Could not connect to MetaMask. Please try again."));
+      return;
+    }
     await session.signIn(onWallet);
     setWalletPresses((n) => n + 1);
   };
@@ -468,6 +484,13 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const tableFull = state !== null && state.seats.length + keptSeats >= state.rules.maxSeats && botSeats.length === 0;
   const canSit = ready && username !== null && mySeat === null && !myPendingBuyIn && !topUp.busy;
   const takeSeats = canSit && sitting === null && !seatClaim.busy ? botSeats : [];
+  // For the invite panel: the seats a friend could take, and whether the turn is mine (the panel then closes).
+  // Taken: a seat with someone in it, one kept for a bot or held for someone else, and one a buy-in is on its way to (named or not).
+  const joins = state?.pending.filter((p) => p.kind === "buyIn") ?? [];
+  const takenSeats = new Set([...(state?.seats.map((s) => s.seat) ?? []), ...joins.flatMap((p) => (p.seat === null ? [] : [p.seat])), ...(rawState?.bots?.seats ?? []), ...heldForOthers(rawState, username)]);
+  botSeats.forEach((n) => takenSeats.delete(n));
+  const freeSeats = state === null ? null : Math.max(0, state.rules.maxSeats - takenSeats.size - joins.filter((p) => p.seat === null).length);
+  const myTurn = mySeat !== null && state?.hand?.turn?.seat === mySeat;
   const claimFirst = missing > 0n && claim !== null && claimOpen(claim);
   // On a narrow screen the amount field does not take the focus: the phone's keyboard would cover the Add button.
   const addFocus = fullBar ? "add-tel-amount" : "add-tel-button";
@@ -576,7 +599,11 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   );
   const signInButton = (idle: string) => (
     <>
-      {appLink !== null && !session.provider ? (
+      {holding && !session.provider ? (
+        <button type="button" className="tp-btn primary" disabled data-testid="connect-button">
+          {idle}
+        </button>
+      ) : appLink !== null && !session.provider ? (
         <a
           className="tp-btn primary"
           href={appLink}
@@ -596,19 +623,35 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
       <WalletHandoff handoff={walletHandoff.handoff} />
     </>
   );
+  const stalled = useSyncExternalStore(watchAppLink, walletStalled, () => false);
+  // The question the reconnect itself asks, about any account's request. Asked again each second too: a lock also ends by time.
+  const requestOpen = useSyncExternalStore(watchOpenSendsAndTime, anyOpenSend, () => false);
+  const reconnect = async (): Promise<void> => {
+    try {
+      await reconnectRemoteWallet();
+    } catch (cause) {
+      notify(walletErrorText(cause, "Could not connect to MetaMask. Please try again."));
+    }
+  };
   const askToSwitch = async (): Promise<void> => {
     await session.switchChain(switching.done);
     setWalletPresses((n) => n + 1);
   };
   const switchButton = () => walletButton(switching, askToSwitch, "switch-network", "tp-btn chain", "Switch network");
+  // A phone that connects from this browser can be signed in with the connection gone: then it is the wallet that is missing, not the network.
+  // The words and the button apart: each place lays them out itself.
+  const walletStep =
+    session.me !== null && !session.provider && remoteWalletUsable()
+      ? { text: "Your wallet is not connected in this browser.", button: walletButton(switching, askToSwitch, "reconnect-wallet", "tp-btn primary", "Reconnect MetaMask") }
+      : { text: `Your wallet is not on ${session.networkName}.`, button: switchButton() };
   const stepPrompt = !session.me ? (
     <WatchStep botsWait={botsWait} className={styles.pickBar!} button={signInButton("Sign in to play")}>
       {session.provider ? null : <Link href="/practice">Try a practice hand</Link>}
     </WatchStep>
   ) :session.me.profile && !session.chainOk ? (
     <span className={styles.pickBar}>
-      Your wallet is not on {session.networkName}.
-      {switchButton()}
+      {walletStep.text}
+      {walletStep.button}
     </span>
   ) : null;
   // Until the first deposit no seat can be taken. This stays in view after the prompt is dismissed, on every screen size.
@@ -659,20 +702,24 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
       <WatchStep botsWait={botsWait} className={styles.signInBar!} button={signInButton("Sign in to play")} />
     ) : !session.me.profile ? (
       <p data-testid="needs-profile">
-        Pick a username and country to sit at a table. <Link href="/welcome">Finish setup</Link>
+        Pick a username and country to sit at a table. <Link href={welcomeUrl}>Finish setup</Link>
       </p>
     ) : (
       <span className={styles.pickBar}>
-        Your wallet is not on {session.networkName}.
-        {switchButton()}
+        {walletStep.text}
+        {walletStep.button}
+        {/* Here the invite shares the button's row, so the band does not grow by a line. */}
+        <InviteAction table={tableId} testId="band-invite" className="tp-btn small quiet" />
       </span>
     );
+  // In the action area the invite is for a signed-in viewer of whom nothing else is asked. The wrong network does not count.
+  const bandInvite = session.me !== null && profilePrompt === null && !topUp.bar && depositPrompt === null && accountStep === null;
   // A signed-out visitor on an upright phone follows the hand under the felt: the log has no column there.
   const watchLog = stepInBand && !flat && needsAccountStep && !session.me && !remembered ? <WatchLog tracker={spoken} amounts={logAmounts} /> : null;
   // On a bot's seat the sit panel asks for the seat, so it says that instead of "sit".
   const claimingSeat = sitSeat !== null && rawState?.claims !== undefined && rawState.seats.some((s) => s.seat === sitSeat && s.bot);
   const connectionText =`${socket.connected ? "Connected to the table." : "Connecting to the table..."} ${account ? `Wallet connected${socket.authed ? " and session key proven" : ""}.` : "Watching as a spectator."}`;
-  const barStatus = { me: session.me, lobby: session.lobby, decision: session.decision, keyExpiry: session.keyExpiry ?? null, onRenewKey: askForKey };
+  const barStatus = { me: session.me, lobby: session.lobby, decision: session.decision, keyExpiry: session.keyExpiry ?? null, onRenewKey: askForKey, returnTo: `/table/${tableId}` };
   const upright = portrait && !flat;
   // A seated player on an upright phone can still act, so the account step is a strip over the felt's room, never a card on the felt.
   const stepStrip = upright && mySeat !== null && needsAccountStep;
@@ -683,14 +730,47 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   );
   const drawerShown = drawerOpen && (!fullBar || drawerTab === "cashier");
   const barChat = chat.phase === "on" ? { open: chatOpen, unread, onToggle: onToggleChat } : null;
+  const roomNotice = halted ? (
+    <p className={`${styles.notice} ${styles.noticeWarn}`} role="alert" data-testid="table-halted">
+      This table is halted{state?.haltReason ? `: ${state.haltReason}` : ""}. You can still leave from your wallet or void a stalled hand. {walletLeave}
+    </p>
+  ) : notice && !noTable ? (
+    <p className={styles.notice} role="alert" data-testid="table-notice">
+      {notice} {walletLeave}
+      {socketShown !== null && notice === socketShown && socket.noticeCode === "NO_PROFILE" ? (
+        <Link href={welcomeUrl} className="tp-btn small primary" data-testid="notice-pick-username">
+          Pick a username
+        </Link>
+      ) : null}
+      {socketShown !== null && notice === socketShown && socket.noticeCode === "REMOVED" ? (
+        <button type="button" className="tp-btn small" onClick={() => setDismissedSeq(socket.noticeSeq)} data-testid="notice-dismiss" aria-label="Close this notice">
+          OK
+        </button>
+      ) : null}
+      {socketShown !== null && notice === socketShown && (socket.noticeCode === "NOT_AUTHENTICATED" || socket.noticeCode === "AUTH_FAILED") ? (
+        session.decision !== null && session.decision !== "ready" ? (
+          <button type="button" className="tp-btn small primary" onClick={askForKey} data-testid="notice-renew-key">
+            {needsRenewal(session.decision) ? "Renew session key" : `Add ${unitName()} to start`}
+          </button>
+        ) : (
+          <button type="button" className="tp-btn small primary" onClick={socket.reconnect} data-testid="notice-reprove">
+            Prove session key again
+          </button>
+        )
+      ) : null}
+    </p>
+  ) : null;
+  // On a narrow window the open drawer covers the room, so the room's notice goes into the drawer.
+  const noticeInSheet = drawerOpen && !fullBar;
 
   return (
-    <>
+    <InviteSeats.Provider value={{ free: freeSeats, myTurn, halted }}>
       <Ticker everyMs={KEY_CLOCK_TICK_MS}>
         {(nowMs) => (
           <TopBar
             {...barStatus}
             tableId={tableId}
+            invite={!noTable}
             state={state}
             seated={mySeat !== null}
             resultShowing={result !== null && state?.hand != null && state.hand.handId === result.handId}
@@ -716,13 +796,29 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
           />
         )}
       </Ticker>
-      <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`} data-testid="table-main">
+      <div className={`${styles.main} felt-${settings.felt} ${settings.deck === "2c" ? "deck-2c" : ""} ${settings.motion === "off" ? "mode-off" : ""} motion-${settings.motion}`} data-testid="table-main" tabIndex={-1}>
         <div className={styles.mainHead}>
           {votes !== null && !noTable ? <VoteBar votes={votes} me={username} onCast={onCastVote} /> : null}
+          {stalled && session.provider !== null && isRemoteProvider(session.provider) ? (
+            // In the flow of the page, so that it covers no way out of the table. Only the player's press ends the old connection.
+            <div className={styles.netStrip} data-testid="reconnect-strip">
+              {/* A request that may still be approved keeps its connection: no new one until its lock ends. */}
+              {requestOpen ? (
+                <span>MetaMask is not answering. Reconnect waits for a request still open there: answer or decline it in MetaMask.</span>
+              ) : (
+                <>
+                  <span>MetaMask is not answering.</span>
+                  <button type="button" className="tp-btn small" onClick={() => void reconnect()}>
+                    Reconnect MetaMask
+                  </button>
+                </>
+              )}
+            </div>
+          ) : null}
           {stepStrip ? (
             <div className={styles.netStrip} data-testid="network-strip">
-              <span>Your wallet is not on {session.networkName}.</span>
-              {switchButton()}
+              <span>{walletStep.text}</span>
+              {walletStep.button}
             </div>
           ) : null}
         </div>
@@ -768,36 +864,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
           )}
           {upright ? <PhoneCorners drawerOpen={drawerShown} onToggleDrawer={onToggleDrawer} chat={barChat} /> : null}
           {noTable ? null : <ConnectionCard phase={phase} seated={mySeat !== null} configError={configError} onRetry={configError !== null ? reloadConfig : socket.reconnect} />}
-          {halted ? (
-            <p className={`${styles.notice} ${styles.noticeWarn}`} role="alert" data-testid="table-halted">
-              This table is halted{state?.haltReason ? `: ${state.haltReason}` : ""}. You can still leave from your wallet or void a stalled hand. {walletLeave}
-            </p>
-          ) : notice && !noTable ? (
-            <p className={styles.notice} role="alert" data-testid="table-notice">
-              {notice} {walletLeave}
-              {socketShown !== null && notice === socketShown && socket.noticeCode === "NO_PROFILE" ? (
-                <Link href={welcomeUrl} className="tp-btn small primary" data-testid="notice-pick-username">
-                  Pick a username
-                </Link>
-              ) : null}
-              {socketShown !== null && notice === socketShown && socket.noticeCode === "REMOVED" ? (
-                <button type="button" className="tp-btn small" onClick={() => setDismissedSeq(socket.noticeSeq)} data-testid="notice-dismiss" aria-label="Close this notice">
-                  OK
-                </button>
-              ) : null}
-              {socketShown !== null && notice === socketShown && (socket.noticeCode === "NOT_AUTHENTICATED" || socket.noticeCode === "AUTH_FAILED") ? (
-                session.decision !== null && session.decision !== "ready" ? (
-                  <button type="button" className="tp-btn small primary" onClick={askForKey} data-testid="notice-renew-key">
-                    {needsRenewal(session.decision) ? "Renew session key" : `Add ${unitName()} to start`}
-                  </button>
-                ) : (
-                  <button type="button" className="tp-btn small primary" onClick={socket.reconnect} data-testid="notice-reprove">
-                    Prove session key again
-                  </button>
-                )
-              ) : null}
-            </p>
-          ) : null}
+          {noticeInSheet ? null : roomNotice}
           {!noTable && keyDecision !== null && keyDecision !== "ready" ? (
             <SessionKeyPrompt
               decision={keyDecision}
@@ -808,6 +875,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
               }}
               waiting={renewing.waiting}
               onItsWay={renewalOnItsWay}
+              locked={txs.txs.some((t) => t.open)}
               slow={renewing.slow}
               onOpenCashier={openCashier}
               onDismiss={dismissKeyPrompt}
@@ -828,16 +896,16 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
                 <>
                   <p>Sign in with your wallet to take a seat.</p>
                   {signInButton("Sign in with your wallet")}
-                  <Link href="/login">Sign-in page</Link>
+                  <Link href={`/login?next=${encodeURIComponent(`/table/${tableId}`)}`}>Sign-in page</Link>
                 </>
               ) : !session.me.profile ? (
                 <p data-testid="needs-profile">
-                  Pick a username and country to sit at a table. <Link href="/welcome">Finish setup</Link>
+                  Pick a username and country to sit at a table. <Link href={welcomeUrl}>Finish setup</Link>
                 </p>
               ) : (
                 <>
-                  <p>Your wallet is not on {session.networkName}.</p>
-                  {switchButton()}
+                  <p>{walletStep.text}</p>
+                  {walletStep.button}
                 </>
               )}
             </div>
@@ -845,7 +913,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         </div>
         {state ? (
           <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
-            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} watchLog={watchLog} onAct={onAct} />}
+            {(nowMs) => <ActionArea state={state} mySeat={mySeat} nowMs={nowMs} hint={hint} prompt={claimBar ?? (promptInBand ? stepPrompt : null) ??profilePrompt ?? (topUp.bar ? <TopUpBar topUp={topUp} /> : null) ?? accountStep ?? depositPrompt} refusal={local.last?.text ?? socket.notice} refusalSeq={socket.noticeSeq} blocked={blocked} ownHandName={ownHandTitle} onHandRanks={openHandRanks} resultShowing={feltResult !== null && (state.hand == null || state.hand.handId === feltResult.handId)} resultVoided={feltResult?.voided === true} result={feltResult} afterHand={result !== null && mySeat !== null && socket.authed ? <ShowCards key={result.handId} result={result} mySeat={myResultSeat} mode={settings.afterHand} onShow={onShowCards} /> : null} units={settings.units} explain={settings.explainOptions} onHideTips={hideTips} log={log} watchLog={watchLog} invite={bandInvite} onAct={onAct} />}
           </Ticker>
         ) : (
           <footer className={styles.actionArea} data-testid={accountStep === null ? undefined : "action-band"}>
@@ -864,6 +932,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         tab={drawerTab}
         onTab={setDrawerTab}
         onClose={closeDrawer}
+        notice={noticeInSheet ? roomNotice : null}
         status={
           fullBar ? null : (
             <>
@@ -922,6 +991,6 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         </SitPanel>
       ) : null}
       {rawState && topUp.popup ? <TopUpPanel topUp={topUp} rules={rawState.rules} lobby={session.lobby} onOpenCashier={openCashier} /> : null}
-    </>
+    </InviteSeats.Provider>
   );
 }

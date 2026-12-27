@@ -57,6 +57,12 @@ describe("/about", () => {
     expect(screen.getByRole("link", { name: "how to get chips" }).getAttribute("href")).toBe("/help#q-get-chips");
   });
 
+  it("gives the notice that MetaMask Connect's license asks for", () => {
+    render(<AboutPage />);
+    expect(text()).toContain("MetaMask Connect, © ConsenSys Software Inc.");
+    expect(text()).toContain("under its non-commercial license.");
+  });
+
   it("claims no fairness proof and names no contract address", () => {
     render(<AboutPage />);
     expect(text()).not.toMatch(/provably|trustless|licen[cs]ed|0x[0-9a-f]{6}/i);

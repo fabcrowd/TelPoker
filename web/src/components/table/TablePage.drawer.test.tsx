@@ -228,7 +228,104 @@ describe("the invite in the Help tab", () => {
     expect(byId("invite-friend").closest<HTMLElement>("[role=tabpanel]")?.dataset.testid).toBe("drawer-panel-help");
     expect(byId("exits").compareDocumentPosition(byId("invite-friend")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await act(async () => void fireEvent.click(byId("invite-friend")));
+    await act(async () => void fireEvent.click(byId("invite-share")));
     expect(share.mock.calls[0]?.[0].url).toBe(`${window.location.origin}/table/3`);
+  });
+
+  it("says how many seats are free, and closes when my turn comes", async () => {
+    const view = await show();
+    press("how-it-works");
+    press("invite-friend");
+    expect(byId("invite-seats").textContent).toBe("1 seat is free now.");
+    const turn = { seat: 0, seq: 1, deadlineMs: Date.now() + 30_000, legal: { fold: true, check: true, call: null, raiseMin: null, raiseMax: null } };
+    mocks.socket = socketOf(tableState({ hand: { handId: "5", stage: "betting", buttonSeat: 0, street: 0, board: [], pot: "0", betToMatch: "0", turn } }));
+    await act(async () => {
+      view.rerender(<TablePage tableId={1} />);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.queryByTestId("invite-panel")).toBeNull();
+  });
+});
+
+describe("the invite on the table page", () => {
+  const idle = tableState({ status: "running" });
+  const wrongChain = (session: WalletSession): WalletSession => ({ ...session, chainOk: false });
+  const upright = (): void => {
+    vi.stubGlobal("innerWidth", 390);
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("orientation: portrait"), addEventListener: () => undefined, removeEventListener: () => undefined }));
+  };
+  const freeLine = async (state: PublicTableState): Promise<string> => {
+    mocks.session = unseated;
+    mocks.socket = socketOf(state);
+    await show();
+    press("how-it-works");
+    press("invite-friend");
+    return byId("invite-seats").textContent ?? "";
+  };
+
+  it.each([
+    ["a seated player between hands on a wide window", seated, false],
+    ["a seated player between hands on an upright phone", seated, true],
+    ["a signed-in spectator on a wide window", unseated, false],
+    ["a signed-in spectator on an upright phone", unseated, true],
+  ])("has the button in the action area for %s on the wrong network", async (_name, session, phone) => {
+    if (phone) upright();
+    mocks.session = wrongChain(session);
+    mocks.socket = socketOf(idle);
+    await show();
+    expect(within(byId("action-band")).getAllByTestId("band-invite")).toHaveLength(1);
+  });
+
+  it.each([
+    ["a wide window", false],
+    ["an upright phone", true],
+  ])("has no button in the action area for a signed-out visitor on %s", async (_name, phone) => {
+    if (phone) upright();
+    mocks.session = { ...seated, me: null, account: null, decision: null, sessionKey: null, chainOk: false };
+    mocks.socket = socketOf(idle);
+    await show();
+    expect(screen.queryByTestId("band-invite")).toBeNull();
+  });
+
+  const BOT = { seat: 2, username: "bot_1", country: "NL", stack: "1", leaving: false, inHand: false, folded: false, allIn: false, streetBet: "0", committed: "0", bot: true };
+  const FULL = "The table is full; your friend can watch until a seat is free.";
+
+  it.each<[string, Partial<PublicTableState>, string]>([
+    ["nothing on the third", {}, "1 seat is free now."],
+    ["a seat held for someone else", { holds: [{ seat: 2, username: "dave", untilMs: 9e12 }] }, FULL],
+    ["a join on its way", { pending: [{ id: "1", kind: "buyIn", username: "dave", seat: 2, amount: "1" } as never] }, FULL],
+    ["a join with no seat named yet", { pending: [{ id: "1", kind: "buyIn", username: "dave", seat: null, amount: "1" } as never] }, FULL],
+    ["a seat kept for a bot", { bots: { max: 1, wanted: 1, seats: [2] } }, FULL],
+    ["a bot whose seat can be taken", { seats: [...tableState().seats, BOT], claims: [] }, "1 seat is free now."],
+  ])("counts the free seats with %s", async (_name, patch, line) => {
+    expect(await freeLine(tableState(patch))).toBe(line);
+  });
+
+  it("says that a halted table is halted, and keeps the link", async () => {
+    expect(await freeLine(tableState({ status: "halted" }))).toBe("This table is halted right now.");
+    expect((byId("invite-link") as HTMLInputElement).value).toBe(`${window.location.origin}/table/1`);
+  });
+
+  it("offers none in the bar of a table that does not exist", async () => {
+    mocks.socket = socketOf(null, { noticeCode: "UNKNOWN_TABLE" });
+    await show();
+    expect(screen.queryByTestId("topbar-invite")).toBeNull();
+  });
+
+  it("puts the focus on the action area when the button that opened the panel is gone", async () => {
+    const view = await show();
+    mocks.socket = socketOf(idle);
+    await act(async () => void view.rerender(<TablePage tableId={1} />));
+    press("band-invite");
+    const turn = { seat: 0, seq: 1, deadlineMs: Date.now() + 30_000, legal: { fold: true, check: true, call: null, raiseMin: null, raiseMax: null } };
+    mocks.socket = socketOf(tableState({ hand: { handId: "5", stage: "betting", buttonSeat: 0, street: 0, board: [], pot: "0", betToMatch: "0", turn } }));
+    await act(async () => {
+      view.rerender(<TablePage tableId={1} />);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.queryByTestId("invite-panel")).toBeNull();
+    expect(screen.queryByTestId("band-invite-panel")).toBeNull();
+    expect(document.activeElement).toBe(byId("action-band"));
   });
 });
 

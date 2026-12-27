@@ -6,6 +6,7 @@ import { lobbyBalance, sessionKeyOf, walletBalance } from "./chain";
 import { CONFIG } from "./fixtures";
 import { decideSessionKey, refreshStoredKey } from "./sessionKey";
 import { useWalletSession } from "./useWalletSession";
+import { connectRemoteWallet, remoteWalletUsable } from "../remoteWallet";
 
 // The reads and the key decision pass through to the real code unless a test says otherwise.
 vi.mock("./chain", async (original) => {
@@ -22,6 +23,7 @@ vi.mock("../wallet", async (original) => {
   return { ...real, resolveWallet: vi.fn(), signInWithWallet: vi.fn(real.signInWithWallet) };
 });
 vi.mock("./readClient", async (original) => ({ ...(await original<object>()), watchPublicContracts: () => () => undefined }));
+vi.mock("../remoteWallet", async (original) => ({ ...(await original<object>()), remoteWalletUsable: vi.fn(() => false), connectRemoteWallet: vi.fn() }));
 
 const ME = { address: "0x1111111111111111111111111111111111111111", profile: null } as unknown as MyAccount;
 
@@ -300,5 +302,19 @@ describe("useWalletSession sign-in", () => {
     const { result } = renderHook(() => useWalletSession(CONFIG, null));
     await act(() => result.current.signIn());
     expect(result.current.error).toMatch(/^Install a wallet/);
+  });
+});
+
+describe("useWalletSession for a signed-in player on a phone whose connection to MetaMask is gone", () => {
+  it("connects again when the network control is pressed", async () => {
+    vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] });
+    vi.mocked(remoteWalletUsable).mockReturnValue(true);
+    const wallet = sharingWallet([ME.address]);
+    vi.mocked(connectRemoteWallet).mockResolvedValue(wallet);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ success: true, data: {} }))));
+    const { result } = renderHook(() => useWalletSession(CONFIG, ME));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 0))));
+    await act(() => result.current.switchChain());
+    expect(result.current.provider).toBe(wallet);
   });
 });

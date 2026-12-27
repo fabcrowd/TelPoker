@@ -1,8 +1,10 @@
 import { discoverWallets, type ChallengeResponse, type DiscoveredWallet, type MyAccount } from "@telcoinpoker/shared";
 import { stringToHex } from "viem";
 import { apiRequest } from "./api";
+import { isRemoteProvider, restoreRemoteWallet } from "./remoteWallet";
 import { chooseProvider, WALLET_CHOICE_KEY } from "./table/pickProvider";
 import { switchWalletToTable } from "./table/readClient";
+import { APP_TIMEOUT_TEXT, isAppTimeout, isConnectionError } from "./walletWait";
 
 export interface Eip1193Provider {
   request(args: { method: string; params?: unknown[] }): Promise<unknown>;
@@ -38,7 +40,8 @@ export async function resolveWallet(
 ): Promise<ResolvedWallet> {
   const wallets = await discoverWallets(win).catch(() => [] as DiscoveredWallet[]);
   const stored = store?.getItem(WALLET_CHOICE_KEY) ?? null;
-  return { provider: chooseProvider(wallets, getInjectedProvider(), stored), wallets };
+  // With no wallet in the page, a phone may hold a connection to the MetaMask app from earlier.
+  return { provider: chooseProvider(wallets, getInjectedProvider(), stored) ?? (await restoreRemoteWallet()), wallets };
 }
 
 export function rememberWalletChoice(rdns: string, store: WalletChoiceStore = localStorage): void {
@@ -57,6 +60,9 @@ const MAX_WALLET_REASON = 160;
  */
 export function walletErrorText(cause: unknown, fallback: string): string {
   if (isUserRejection(cause)) return REJECTED_MESSAGE;
+  if (isAppTimeout(cause)) return APP_TIMEOUT_TEXT;
+  // The connection library's own words ("RPCErr53: …") tell a player nothing.
+  if (isConnectionError(cause)) return fallback;
   if (cause instanceof Error && cause.message) return cause.message;
   if (typeof cause !== "object" || cause === null) return fallback;
   const { code, message } = cause as { code?: unknown; message?: unknown };
@@ -71,6 +77,8 @@ const UNPERMITTED_TEXT = /must provide an Ethereum address/i;
 const CHAIN_DISCONNECTED = 4901;
 const NO_ACCOUNT_MESSAGE = "Your wallet did not share an account.";
 export const WRONG_NETWORK_MESSAGE = "Your wallet reconnected on another network, so nothing was sent. Switch your wallet back to the table's network and try again.";
+export const APP_ACCOUNT_MESSAGE =
+  "MetaMask did not allow this account for this site, so nothing was sent. In MetaMask, pick the account you signed in with for this site, then try again.";
 export const UNPERMITTED_MESSAGE =
   "Your wallet has not allowed your account on this network for this site. In your wallet, open this site's connection settings, disconnect the site, then come back and try again.";
 
@@ -162,6 +170,8 @@ export async function withPermittedAccount<T>(
   } catch (cause) {
     if (!isUnpermittedAccount(cause)) throw cause;
   }
+  // Over the app connection a revocation ends the connection, a request still open in MetaMask included, so nothing is revoked there.
+  if (isRemoteProvider(provider)) throw Object.assign(new Error(APP_ACCOUNT_MESSAGE), { code: INVALID_PARAMS });
   const { accounts, restoreNetwork } = await reconnectWallet(provider).catch((cause: unknown) => {
     // Nothing was signed or sent, and the error has to say so: a failure without a code reads as "may have been sent".
     throw isUserRejection(cause) ? cause : unpermittedError();

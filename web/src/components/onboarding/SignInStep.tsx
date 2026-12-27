@@ -1,6 +1,7 @@
 import type { MyAccount } from "@telcoinpoker/shared";
 import type { StepState, WalletFact } from "../../lib/onboarding/steps";
 import { shortAddress } from "../../lib/table/amounts";
+import { useConnectsHere } from "../../lib/useWalletHandoff";
 import { LoginButton } from "../LoginButton";
 import styles from "./GetStarted.module.css";
 import { Step } from "./Step";
@@ -16,9 +17,11 @@ export interface SignInStepProps {
 }
 
 export function SignInStep({ state, wallet, me, chainId, signInHere, open }: SignInStepProps) {
-  // Signing in also adds the network, so its button shows while the network step is the open one.
+  const connectsHere = useConnectsHere(chainId);
+  // Signing in also adds the network, so its button shows while the network step is the open one. A phone without a wallet that can
+  // connect from this browser has it too.
   const button =
-    me === null && signInHere && wallet.kind === "found" ? (
+    me === null && signInHere && (wallet.kind === "found" || (wallet.kind === "none" && connectsHere)) ? (
       <div className={styles.actions}>
         <LoginButton chainId={chainId} />
       </div>

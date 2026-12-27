@@ -12,6 +12,7 @@ import { chooseReader, networkForChain, watchPublicContracts } from "./readClien
 import { decideSessionKey, refreshStoredKey, hasFreshPendingKey, KEY_PENDING_NOTICE, type SessionKeyDecision } from "./sessionKey";
 import { isRequestPending, WALLET_PENDING_TEXT } from "../walletWait";
 import { accountLeft, endSession } from "../walletAccount";
+import { connectRemoteWallet, remoteWalletUsable } from "../remoteWallet";
 
 export interface WalletSession {
   provider: Eip1193Provider | null;
@@ -258,10 +259,19 @@ export function useWalletSession(config: TableServiceConfig | null, initialMe: M
   const ensureChain = useCallback((): Promise<boolean> => moveToTableChain(provider), [moveToTableChain, provider]);
 
   const switchChain = useCallback(async (onWallet?: (waiting: boolean) => void): Promise<void> => {
+    // A signed-in player on a phone whose connection to the MetaMask app is gone: this control connects again.
+    if (!provider && remoteWalletUsable()) {
+      try {
+        setProvider((await resolveWallet()).provider ?? (await connectRemoteWallet()));
+      } catch (cause) {
+        setError(walletErrorText(cause, "Could not connect to MetaMask. Please try again."));
+      }
+      return onWallet?.(false);
+    }
     const switched = await ensureChain();
     onWallet?.(false);
     if (switched) await refresh();
-  }, [ensureChain, refresh]);
+  }, [provider, ensureChain, refresh]);
 
   const signIn = useCallback(async (onWallet?: (waiting: boolean) => void): Promise<void> => {
     // A press right after the page loaded comes before the search for wallets has ended: wait for its result instead of saying there is none.

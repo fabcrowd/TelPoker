@@ -60,6 +60,37 @@ describe("the one bar", () => {
   });
 });
 
+describe("the bar's sign-in on a table page", () => {
+  it.each([
+    ["a visitor", { me: null }, "header-sign-in", "/login?next=%2Ftable%2F7"],
+    ["a player with no username", { me: { ...me, profile: null } as MyAccount }, null, "/welcome?next=%2Ftable%2F7"],
+  ])("keeps the table for %s", (_name, props, id, href) => {
+    render(bar({ ...props, returnTo: "/table/7" }));
+    const link = id === null ? screen.getByRole("link", { name: "Finish setup" }) : screen.getByTestId(id);
+    expect(link.getAttribute("href")).toBe(href);
+  });
+});
+
+describe("the invite in the bar", () => {
+  it("stands quietly beside the other tools on a wide window, also for a visitor", () => {
+    render(bar({ me: null, lobby: null, seated: false }));
+    const button = screen.getByTestId("topbar-invite");
+    expect(button.textContent).toBe("Invite");
+    expect(button.className).toContain("quiet");
+    fireEvent.click(button);
+    expect(screen.getByRole("dialog", { name: "Invite a friend to Table 1" })).toBeTruthy();
+  });
+
+  it.each([
+    ["a narrow window", 390, {}],
+    ["an upright phone", 1440, { phone: true }],
+  ])("is not in the bar of %s", (_name, width, props) => {
+    vi.stubGlobal("innerWidth", width);
+    render(bar(props));
+    expect(screen.queryByTestId("topbar-invite")).toBeNull();
+  });
+});
+
 describe("the bar of an upright phone", () => {
   beforeEach(() => vi.stubGlobal("innerWidth", 390));
 

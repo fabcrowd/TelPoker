@@ -3,6 +3,7 @@ import type { Viewport } from "next";
 import type { ReactNode } from "react";
 import { DisplayChain } from "../components/DisplayChain";
 import { TabBar } from "../components/nav/TabBar";
+import { OpenWalletBar } from "../components/OpenWalletBar";
 import { SignInMarkerSweep } from "../components/SignInMarkerSweep";
 import { WalletAccountGuard } from "../components/WalletAccountGuard";
 import { getTableChainId } from "../lib/network";
@@ -44,6 +45,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <HideAtTable>
           <TabBar />
         </HideAtTable>
+        <OpenWalletBar />
         </DisplayChain>
       </body>
     </html>
