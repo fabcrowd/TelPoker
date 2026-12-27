@@ -2,6 +2,7 @@
 
 import { ADIRI_FAUCET_URL, parseWeiString, type TelcoinNetwork } from "@telcoinpoker/shared";
 import { CLAIM_FAILED, NETWORK_OUT_FOR_TODAY, onItsWay, OUT_FOR_TODAY, STILL_ON_ITS_WAY } from "../../lib/onboarding/claim";
+import { signedKeyWords } from "../../lib/onboarding/directClaim";
 import { claimOpen, type Faucet } from "../../lib/onboarding/useFaucet";
 import { exactLabel, walletNote, withWalletNote } from "../../lib/table/amounts";
 import { explorerTxUrl } from "../../lib/table/tx";
@@ -53,7 +54,7 @@ export function ClaimTel({ faucet, busy, watch, sent, refusal, claim, signedIn, 
           </a>
         ) : null}
       </div>
-      {oneSignature ? <p>Sign one message in your wallet. No fee.</p> : null}
+      {oneSignature ? <p>{`Sign one message in your wallet. No fee. ${signedKeyWords(faucet.direct!.maxExpirySeconds)}`}</p> : null}
       {silent ? <p role="status">{WALLET_SILENT_TEXT}</p> : null}
       {faucet !== null && faucet.enabled && (out || failed || refusal !== null || (!pending && stuck)) ? (
         <p>

@@ -1,7 +1,7 @@
 // The claim that pays straight into the lobby balance: one signed message, no transaction from the player's wallet.
-import { playerVaultAbi, type FaucetDirectView, type MyAccount } from "@telcoinpoker/shared";
+import { handLedgerAbi, playerVaultAbi, type FaucetDirectView, type MyAccount } from "@telcoinpoker/shared";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { encodeFunctionResult, zeroAddress, type Address } from "viem";
+import { decodeFunctionData, encodeFunctionResult, zeroAddress, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DirectNote } from "../../app/about/DirectNote";
@@ -38,12 +38,17 @@ const MAX_EXPIRY = 7 * 24 * 60 * 60;
 const DIRECT = { vault: VAULT as Address, toWalletWei: "1000", maxExpirySeconds: MAX_EXPIRY };
 const OFFER: FaucetDirectView = { enabled: true, amountWei: AMOUNT_WEI.toString(), available: true, claim: null, direct: DIRECT };
 const NOW = Date.parse("2026-12-26T12:00:00.000Z");
-const SILENT_LINE = "No request on your screen? Open your wallet app and look for it there.";
+const SIGN_LINE = "Sign one message in your wallet. No fee. It lets this browser play your lobby balance for up to 7 days. It cannot withdraw it.";
+const SILENT_LINE ="No request on your screen? Open your wallet app and look for it there.";
 
 let view: FaucetDirectView;
 let configChain: number;
 let code: string;
 let chainKey: Address;
+let chainExpiry: bigint;
+/** The vault cannot be read. */
+let chainDown: boolean;
+let seat: "none" | "seated" | "unreadable";
 let sign: () => Promise<unknown>;
 let post: (body: unknown) => Promise<unknown>;
 let posts: unknown[];
@@ -100,16 +105,26 @@ beforeEach(() => {
   signed = [];
   storedAtSign = 0;
   shared.ensure.mockResolvedValue(undefined);
-  shared.reader.request.mockImplementation(async ({ method }: { method: string }) => {
+  chainExpiry = BigInt(NOW / 1000 + MAX_EXPIRY);
+  chainDown = false;
+  seat = "none";
+  shared.reader.request.mockImplementation(async ({ method, params }: { method: string; params?: unknown[] }) => {
     if (method === "eth_getCode") return code;
-    if (method === "eth_call") return encodeFunctionResult({ abi: playerVaultAbi, functionName: "sessionKeyOf", result: [chainKey, 0n] });
+    if (method === "eth_call") {
+      const [{ to, data }] = params as [{ to: string; data: Hex }];
+      if (chainDown) throw new Error("unreadable");
+      if (to === VAULT) return encodeFunctionResult({ abi: playerVaultAbi, functionName: "sessionKeyOf", result: [chainKey, chainExpiry] });
+      expect(decodeFunctionData({ abi: handLedgerAbi, data }).functionName).toBe("seatOfOwner");
+      if (seat === "unreadable") throw new Error("unreadable");
+      return encodeFunctionResult({ abi: handLedgerAbi, functionName: "seatOfOwner", result: [seat === "seated", 0] });
+    }
     throw new Error(`unexpected ${method}`);
   });
   vi.mocked(resolveWallet).mockResolvedValue({ provider, wallets: [] });
   vi.mocked(apiRequest).mockImplementation(async (path, options) => {
     if (path === "/api/faucet") return { data: view, meta: undefined } as never;
     if (path === "/api/table/config")
-      return { data: { chainId: configChain, contracts: { playerVault: VAULT, handLedger: OTHER_VAULT, complianceRegistry: OTHER_VAULT }, tables: [], wsUrl: "ws://x", explorerUrl: null }, meta: undefined } as never;
+      return { data: { chainId: configChain, contracts: { playerVault: VAULT, handLedger: OTHER_VAULT, complianceRegistry: OTHER_VAULT }, tables: [{ table: 1, rules: {} }],wsUrl: "ws://x", explorerUrl: null }, meta: undefined } as never;
     if (path === "/api/faucet/claim") {
       posts.push(options?.body);
       return { data: await post(options?.body), meta: undefined } as never;
@@ -127,8 +142,99 @@ describe("the claim that needs one signature", () => {
   it("offers Get free chips and says that it costs no fee", async () => {
     await show();
     expect(direct()).toBeTruthy();
-    expect(screen.getByText("Sign one message in your wallet. No fee.")).toBeTruthy();
+    expect(screen.getByText(SIGN_LINE)).toBeTruthy();
     expect(plain()).toBeNull();
+  });
+
+  const storedKey = (): string | null => {
+    const stored = loadSessionKey(localStorage, OWNER, 2017, VAULT);
+    return stored === null ? null : privateKeyToAccount(stored).address.toLowerCase();
+  };
+
+  it("offers the claim again and keeps the key when a copied signature set it and the deposit never landed", async () => {
+    post = async (body) => {
+      chainKey = (body as { authorization: { key: Address } }).authorization.key;
+      throw new ApiError("NETWORK", "lost", 0);
+    };
+    await show();
+    await press();
+    expect(direct()).toBeNull();
+    await settle(25 * 60 * 1000);
+    expect(direct()).toBeTruthy();
+    expect(storedKey()).toBe(keyOfPost(0).toLowerCase());
+    expect(pendingSlots()).toEqual([]);
+  });
+
+  it("keeps the key of a refused deposit that the chain names", async () => {
+    post = async (body) => {
+      chainKey = (body as { authorization: { key: Address } }).authorization.key;
+      throw new ApiError("FAUCET_DIRECT_REFUSED", "refused", 409);
+    };
+    await show();
+    await press();
+    expect(storedKey()).toBe(keyOfPost(0).toLowerCase());
+    expect(direct()).toBeTruthy();
+    await settle(25 * 60 * 1000);
+    expect(storedKey()).toBe(keyOfPost(0).toLowerCase());
+  });
+
+  it("keeps a refused claim pending while the chain cannot be read", async () => {
+    post = async () => {
+      chainDown = true;
+      throw new ApiError("FAUCET_DIRECT_REFUSED", "refused", 409);
+    };
+    await show();
+    await press();
+    expect(pendingSlots()).toHaveLength(1);
+    expect(direct()).toBeNull();
+  });
+
+  const holdKey = (secret: Hex): Address => {
+    localStorage.setItem(sessionKeyStorageKey(OWNER, 2017, VAULT), secret);
+    return privateKeyToAccount(secret).address;
+  };
+  const SECRET: Hex = `0x${"07".repeat(32)}`;
+
+  it("signs for the key this browser already holds, so that nothing is replaced", async () => {
+    chainKey = holdKey(SECRET);
+    seat = "seated";
+    await show();
+    await press();
+    expect(signed[0]!.data.message.key!.toLowerCase()).toBe(chainKey.toLowerCase());
+    expect(Number(signed[0]!.data.message.expiry)).toBeGreaterThan(NOW / 1000);
+    expect(pendingSlots()).toEqual([]);
+    expect(storedKey()).toBe(chainKey.toLowerCase());
+  });
+
+  it.each(["seated", "unreadable"] as const)("goes today's way when another browser's key is live and the seat is %s", async (where) => {
+    chainKey = privateKeyToAccount(SECRET).address;
+    seat = where;
+    await show();
+    await press();
+    expect(signed).toEqual([]);
+    expect(posts).toEqual([undefined]);
+    expect(pendingSlots()).toEqual([]);
+  });
+
+  it.each([
+    ["the account sits nowhere", () => undefined],
+    ["the other key has expired", () => ((chainExpiry = BigInt(NOW / 1000 - 1)), (seat = "seated"))],
+  ])("signs for a new key when %s", async (_why, arrange) => {
+    chainKey = privateKeyToAccount(SECRET).address;
+    arrange();
+    await show();
+    await press();
+    expect(signed).toHaveLength(1);
+    expect(signed[0]!.data.message.key).not.toBe(chainKey);
+  });
+
+  it.each([
+    [MAX_EXPIRY, "7 days"],
+    [3600, "1 day"],
+  ])("says what the signed key may do, for as long as it lasts (%s s)", async (maxExpirySeconds, days) => {
+    view = { ...OFFER, direct: { ...DIRECT, maxExpirySeconds } };
+    await show();
+    expect(screen.getByText(`Sign one message in your wallet. No fee. It lets this browser play your lobby balance for up to ${days}. It cannot withdraw it.`)).toBeTruthy();
   });
 
   it("stores the key before the signature, signs for the table's vault and sends only the key's address", async () => {
@@ -176,7 +282,7 @@ describe("the claim that needs one signature", () => {
     arrange();
     await show();
     expect(direct()).toBeNull();
-    expect(screen.queryByText("Sign one message in your wallet. No fee.")).toBeNull();
+    expect(screen.queryByText(/Sign one message/)).toBeNull();
     fireEvent.click(plain()!);
     await settle();
     expect(signed).toEqual([]);
@@ -326,6 +432,12 @@ describe("the words around the one-signature claim", () => {
     render(place());
     await settle();
     expect(text()).not.toMatch(/no fee|one message/i);
+  });
+
+  it("say in the common questions what the signed key may do", async () => {
+    render(<HelpView initialTables={tables} me={null} chainId={2017} />);
+    await settle();
+    expect(text()).toContain("It lets this browser play your lobby balance for up to 7 days. It cannot withdraw it.");
   });
 
   it("lead straight from the claim to a free seat", async () => {

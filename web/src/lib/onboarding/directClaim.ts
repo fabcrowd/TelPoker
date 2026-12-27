@@ -11,13 +11,13 @@ import {
   type TableServiceConfig,
   type TelcoinNetwork,
 } from "@telcoinpoker/shared";
-import { bytesToHex, getTypesForEIP712Domain, isAddress, serializeTypedData, type Address, type EIP1193Provider, type Hex } from "viem";
+import { bytesToHex, getTypesForEIP712Domain, isAddress, serializeTypedData, zeroAddress, type Address, type EIP1193Provider, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { ApiError, apiRequest } from "../api";
-import { sessionKeyOf, walletChainId, type ChainContext } from "../table/chain";
+import { seatOfOwner, sessionKeyOf, walletChainId, type ChainContext } from "../table/chain";
 import { chooseReader, networkForChain, publicHasContracts } from "../table/readClient";
 import { parseTableConfig } from "../table/rememberedConfig";
-import { createSessionKey, discardPendingKey, finishCandidate, promotePendingKey, SESSION_KEY_TTL_SECONDS } from "../table/sessionKey";
+import { createSessionKey, discardPendingKey, finishCandidate, promotePendingKey, refreshStoredKey, SESSION_KEY_TTL_SECONDS } from "../table/sessionKey";
 import { isUserRejection, resolveWallet, walletErrorText, withPermittedAccount, type Eip1193Provider } from "../wallet";
 import { isRequestPending, WALLET_PENDING_TEXT } from "../walletWait";
 
@@ -122,6 +122,37 @@ export async function usableFaucet(view: FaucetDirectView, owner: string | null)
   return { view, target: { owner: owner as Address, provider, config, network } };
 }
 
+const keySeconds = (maxExpirySeconds: number): number => Math.min(SESSION_KEY_TTL_SECONDS, maxExpirySeconds - EXPIRY_MARGIN_SECONDS);
+
+/** What the signed key may do: PlayerVault and HandLedger let it buy in, act and leave, and only the owner can withdraw. */
+export function signedKeyWords(maxExpirySeconds: number): string {
+  const days = Math.ceil(keySeconds(maxExpirySeconds) / (24 * 60 * 60));
+  return `It lets this browser play your lobby balance for up to ${days} ${days === 1 ? "day" : "days"}. It cannot withdraw it.`;
+}
+
+/** Whether the account holds a seat on the chain. A seat that cannot be read counts as held. */
+async function seatedSomewhere(chain: ChainContext, owner: Address): Promise<boolean> {
+  const seats = await Promise.all(chain.config.tables.map(({ table }) => within(seatOfOwner(chain, table, owner).then((seat) => ({ seat })))));
+  return seats.some((read) => read === null || read.seat !== null);
+}
+
+/**
+ * The private key to sign for. The browser's own where the chain names it, so that nothing is replaced. Else a new one, unless
+ * that would take the key from a player who may be seated with it: then null, and the claim goes today's way. A new key is
+ * stored before the signature is asked for, so that no key the chain learns of can be lost.
+ */
+async function keyToSign({ owner, provider, config }: DirectTarget): Promise<Hex | null> {
+  const chain = await chainOf(provider, config);
+  const onChain = await within(sessionKeyOf(chain, owner));
+  if (onChain === null) return null;
+  const vault = config.contracts.playerVault;
+  const stored = refreshStoredKey(localStorage, owner, config.chainId, vault, onChain.key);
+  if (stored !== null && privateKeyToAccount(stored).address.toLowerCase() === onChain.key.toLowerCase()) return stored;
+  const live = onChain.key !== zeroAddress && onChain.expiry > BigInt(Math.floor(Date.now() / 1000));
+  if (live && (await seatedSomewhere(chain, owner))) return null;
+  return createSessionKey(localStorage, owner, config.chainId, vault);
+}
+
 const randomNonce = (): bigint => BigInt(bytesToHex(crypto.getRandomValues(new Uint8Array(32))));
 
 function walletFailure(cause: unknown, networkName: string): DirectOutcome {
@@ -140,12 +171,12 @@ export async function claimDirect(target: DirectTarget, maxExpirySeconds: number
   } catch (cause) {
     return walletFailure(cause, network.chainName);
   }
-  // Stored before the signature is asked for, so that no key the chain learns of can be lost.
-  const secret = createSessionKey(localStorage, owner, config.chainId, vault);
+  const secret = await keyToSign(target);
+  if (secret === null) return { kind: "today" };
   const key = privateKeyToAccount(secret).address;
   const discard = (): void => discardPendingKey(localStorage, owner, config.chainId, vault, key);
   const now = Math.floor(Date.now() / 1000);
-  const expiry = BigInt(now + Math.min(SESSION_KEY_TTL_SECONDS, maxExpirySeconds - EXPIRY_MARGIN_SECONDS));
+  const expiry = BigInt(now + keySeconds(maxExpirySeconds));
   const [nonce, deadline] = [randomNonce(), now + DEADLINE_SECONDS];
   const typed = authorizeSessionKeyTypedData(pokerDomain(config.chainId, vault), { owner, key, expiry, nonce, deadline: BigInt(deadline) });
   let signature: Hex;
@@ -175,7 +206,10 @@ export async function claimDirect(target: DirectTarget, maxExpirySeconds: number
   } catch (error) {
     // A lost or unreadable answer says nothing about what the server did.
     if (!(error instanceof ApiError) || error.code === "FAUCET_PENDING" || error.code === "NETWORK" || error.code === "INTERNAL") return { kind: "pending", sent };
-    discard();
+    // The signature has left this browser and anyone may have used it: the chain is asked before the key is let go.
+    const landed = await chainHasKey(owner, sent).catch(() => null);
+    if (landed === null) return { kind: "pending", sent };
+    if (!landed) discard();
     forgetSentClaim(owner);
     if (error.code === "FAUCET_DIRECT_OFF") return { kind: "today" };
     if (error.code === "FAUCET_AUTHORIZATION_INVALID") return { kind: "stopped", text: DIRECT_CLOCK };

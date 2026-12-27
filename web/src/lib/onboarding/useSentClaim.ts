@@ -11,7 +11,7 @@ export interface SentClaimHandlers {
   /** The server shows the claim; `inLobby` when the chain shows the signed key too. */
   onClaim: (claim: FaucetClaimView, inLobby: boolean) => void;
   onFailed: (view: FaucetView) => void;
-  /** The signature ran out and the chain never showed the key. */
+  /** The signature ran out and the server shows no claim. */
   onGone: () => void;
 }
 
@@ -61,8 +61,10 @@ export function useSentClaim(address: string | null, enabled: boolean, handlers:
         end(true);
         return on.current.onFailed(view);
       }
-      if (landed === false && view.enabled && signatureRanOut(sent)) {
-        end(true);
+      // A copied signature can set the key while the deposit reverts, so the key on the chain does not mean a claim is coming.
+      // `chainHasKey` has already kept and promoted such a key.
+      if (landed !== null && view.enabled && signatureRanOut(sent)) {
+        end(!landed);
         return on.current.onGone();
       }
       if (tries >= CLAIM_POLL_TRIES) setSlow(true);

@@ -4,6 +4,7 @@ import { ADIRI_FAUCET_URL } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { PROJECT_URL } from "../../lib/site";
+import { signedKeyWords } from "../../lib/onboarding/directClaim";
 import { onboardingNetwork, useSharedOnboarding } from "../onboarding/OnboardingScope";
 import { Fold } from "../Fold";
 import { HandRanks } from "../table/HandRanks";
@@ -20,14 +21,14 @@ const Key = ({ children }: { children: string }) => <kbd className={styles.key}>
 
 /** The way to chips as this server offers it: one signed message where it can pay the lobby balance, else the wallet and the Cashier. */
 function GetChips() {
-  const direct = useSharedOnboarding()?.onboarding.faucet?.direct !== undefined;
+  const direct = useSharedOnboarding()?.onboarding.faucet?.direct;
   return (
     <ol>
       <li>
         Start with <a href="#setup">Your setup</a> above.
       </li>
       {direct ? (
-        <li>Press Get free chips when it appears and sign one message in your wallet: no fee. This site puts the chips in your lobby balance, so you need no TEL of your own and no faucet. Each account can claim once, and each network a few times a day.</li>
+        <li>Press Get free chips when it appears and sign one message in your wallet: no fee. {signedKeyWords(direct.maxExpirySeconds)} This site puts the chips in your lobby balance, so you need no TEL of your own and no faucet. Each account can claim once, and each network a few times a day.</li>
       ) : (
         <>
           <li>Press the claim button when it appears. This site sends the chips to your wallet, so you need no TEL of your own and no faucet. Each account can claim once, and each network a few times a day.</li>
