@@ -1,9 +1,13 @@
+import { RPCInvokeMethodErr } from "@metamask/connect-multichain";
 import { metaMaskDeepLink, WalletRequestPendingError } from "@telcoinpoker/shared";
+import { setRemoteChain } from "../lib/remoteWallet";
+import { APP_TIMEOUT_TEXT } from "../lib/walletWait";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiRequest } from "../lib/api";
 import { leavePage } from "../lib/leavePage";
+import { REMOTE_LOAD_MESSAGE } from "../lib/remoteWallet";
 import { withSignInMarker } from "../lib/signIn";
 import { resolveWallet, type Eip1193Provider } from "../lib/wallet";
 import { LoginButton } from "./LoginButton";
@@ -12,6 +16,27 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refres
 vi.mock("../lib/leavePage", () => ({ leavePage: vi.fn() }));
 vi.mock("../lib/api", async (original) => ({ ...(await original<object>()), apiRequest: vi.fn() }));
 vi.mock("../lib/wallet", async (original) => ({ ...(await original<object>()), resolveWallet: vi.fn() }));
+
+/** A fake of MetaMask's library: nothing here reaches a network. Its provider is the wallet below. */
+const mm = vi.hoisted(() => {
+  const state = { accounts: [] as string[], inner: null as unknown, openLink: (_link: string): void => undefined };
+  const connect = vi.fn(async (_options: unknown): Promise<void> => void (state.accounts = ["0x00000000000000000000000000000000000000d4"]));
+  const disconnect = vi.fn(async () => void (state.accounts = []));
+  const client = {
+    get accounts() {
+      return state.accounts;
+    },
+    getProvider: () => state.inner,
+    connect,
+    disconnect,
+  };
+  const createEVMClient = vi.fn(async (options: unknown) => {
+    state.openLink = (options as { mobile: { preferredOpenLink(link: string): void } }).mobile.preferredOpenLink;
+    return client;
+  });
+  return Object.assign(state, { connect, disconnect, createEVMClient });
+});
+vi.mock("@metamask/connect-evm", () => ({ createEVMClient: mm.createEVMClient }));
 
 const ADDRESS = "0x00000000000000000000000000000000000000d4";
 const SILENT = "No request on your screen? Open your wallet app and look for it there.";
@@ -27,6 +52,8 @@ const provider: Eip1193Provider = {
     return answers[method]?.() ?? Promise.resolve(method === "eth_requestAccounts" ? [ADDRESS] : method === "personal_sign" ? "0xsigned" : null);
   },
 };
+
+mm.inner = { ...provider, on: () => undefined, removeListener: () => undefined };
 
 const later = (ms: number): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 const button = () => screen.getByTestId<HTMLButtonElement>("login-button");
@@ -53,12 +80,111 @@ afterEach(() => {
 const PHONE_AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148";
 const agent = (value: string): void => void vi.spyOn(navigator, "userAgent", "get").mockReturnValue(value);
 
-describe("LoginButton without a wallet, on a phone", () => {
+describe("LoginButton on a phone without a wallet, which connects from this browser", () => {
+  beforeEach(() => setRemoteChain(2017));
   beforeEach(() => {
     agent(PHONE_AGENT);
     vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] });
+    mm.accounts = [];
   });
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  const linksShown = (): void => {
+    expect(screen.getByRole("link", { name: "Open this site in MetaMask" }).getAttribute("href")).toBe(metaMaskDeepLink(withSignInMarker(window.location.href)));
+    expect(screen.getByRole("link", { name: "Get MetaMask" }).getAttribute("href")).toBe("https://metamask.io/download/");
+  };
+  const tap = async (): Promise<void> => {
+    fireEvent.click(button());
+    await later(10);
+  };
+
+  // First in this block: the library stays loaded once it has loaded.
+  it("loads the library ahead of the tap, and a load that fails is never a dead button", async () => {
+    mm.createEVMClient.mockRejectedValueOnce(new Error("chunk")).mockRejectedValueOnce(new Error("chunk"));
+    render(<LoginButton chainId={null} />);
+    await later(4_000);
+    expect(mm.createEVMClient).toHaveBeenCalledTimes(1);
+    expect(mm.connect).not.toHaveBeenCalled();
+    await tap();
+    expect(screen.getByTestId("login-error").textContent).toBe(REMOTE_LOAD_MESSAGE);
+    linksShown();
+    expect(button().disabled).toBe(false);
+    await tap();
+    expect(asked.filter((m) => m === "personal_sign")).toHaveLength(1);
+  });
+
+  it("is a button, and a tap connects and signs in without leaving the page", async () => {
+    render(<LoginButton chainId={null} />);
+    await later(10);
+    expect(button().tagName).toBe("BUTTON");
+    await tap();
+    expect(mm.connect).toHaveBeenCalledExactlyOnceWith({ chainIds: ["0x7e1"] });
+    expect(asked).toEqual(["personal_sign"]);
+    expect(leavePage).not.toHaveBeenCalled();
+    expect(screen.getByTestId("wallet-handoff").textContent).toContain("come back to this browser");
+    linksShown();
+  });
+
+  it("puts the link that approves first, ahead of the other ways in", async () => {
+    mm.connect.mockImplementationOnce(() => {
+      mm.openLink("metamask://connect/mwp?p=a&c=1");
+      return never();
+    });
+    await press();
+    const names = screen.getAllByRole("link").map((a) => a.textContent);
+    expect(names).toEqual(["Open MetaMask to approve", "Open this site in MetaMask", "Get MetaMask"]);
+    expect(screen.getByRole("link", { name: "Open MetaMask to approve" }).getAttribute("href")).toBe("metamask://connect/mwp?p=a&c=1");
+  });
+
+  it("says so when the connection is refused", async () => {
+    mm.connect.mockRejectedValueOnce({ code: 4001 });
+    await press();
+    expect(screen.getByTestId("login-error").textContent).toBe("You declined the request in your wallet. Nothing was signed.");
+    linksShown();
+    expect(button().disabled).toBe(false);
+  });
+
+  it("shows the ways out while MetaMask does not answer", async () => {
+    mm.connect.mockImplementationOnce(never);
+    await press();
+    linksShown();
+    await later(8_000);
+    expect(screen.getByText(SILENT)).toBeTruthy();
+  });
+
+  it("ends a connection that could not sign, so that the next tap makes a new one", async () => {
+    answers["personal_sign"] = () => Promise.reject(new RPCInvokeMethodErr("Transport request timed out"));
+    await press();
+    expect(screen.getByTestId("login-error").textContent).toBe(APP_TIMEOUT_TEXT);
+    expect(mm.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the connection when it is our own server that could not be reached", async () => {
+    answers["personal_sign"] = () => Promise.reject(new TypeError("Failed to fetch"));
+    await press();
+    expect(mm.disconnect).not.toHaveBeenCalled();
+  });
+
+  it("keeps the connection after a refused signature", async () => {
+    answers["personal_sign"] = () => Promise.reject({ code: 4001 });
+    await press();
+    expect(mm.disconnect).not.toHaveBeenCalled();
+  });
+});
+
+describe("LoginButton without a wallet, on an iPad that reports as a Mac", () => {
+  beforeEach(() => {
+    agent("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15");
+    Object.defineProperty(navigator, "maxTouchPoints", { configurable: true, value: 5 });
+    vi.mocked(resolveWallet).mockResolvedValue({ provider: null, wallets: [] });
+  });
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, "maxTouchPoints");
+    vi.restoreAllMocks();
+  });
 
   const marked = (): string => metaMaskDeepLink(withSignInMarker(window.location.href));
 

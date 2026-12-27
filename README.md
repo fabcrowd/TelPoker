@@ -109,3 +109,5 @@ These pages are private to their owner until shared.
 ## License
 
 All rights reserved. The code is public so that it can be read and checked; it is not open source. See `LICENSE`.
+
+The web app uses the program MetaMask Connect (`@metamask/connect-evm`), © ConsenSys Software Inc., under its license for non-commercial use, which includes use with no more than 10,000 monthly users. That limit has to be cleared before mainnet or growth past it.

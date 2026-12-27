@@ -7,6 +7,7 @@ import { useState } from "react";
 import { NavMenu } from "../components/nav/NavMenu";
 import { PlayerName } from "../components/PlayerName";
 import { apiRequest } from "../lib/api";
+import { disconnectRemoteWallet } from "../lib/remoteWallet";
 import { BrandLockup } from "./BrandMark";
 import styles from "./Header.module.css";
 
@@ -75,6 +76,8 @@ function AccountMenu({ profile, path }: { profile: NonNullable<MyAccount["profil
     setError(null);
     try {
       await apiRequest<Record<string, never>>("/api/auth/logout", { method: "POST" });
+      // A phone's connection to the MetaMask app ends with the sign-in; nothing waits for it.
+      void disconnectRemoteWallet();
       router.replace("/login");
       router.refresh();
     } catch (cause) {

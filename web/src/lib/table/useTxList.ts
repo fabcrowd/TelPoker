@@ -5,7 +5,9 @@ import type { Address, Hex } from "viem";
 import type { Eip1193Provider } from "../wallet";
 import type { CallData } from "./chain";
 import { forgetPending, loadPending, rememberNonce, rememberPending } from "./pendingStore";
-import { gasLimitFor, isMoneyIn, isWatchedExit, sendAndTrack, TRACK_MS, watchReceipt, type TxOutcome, type TxRecord } from "./tx";
+import { countOf, gasLimitFor, isMoneyIn, isWatchedExit, MAYBE_OPEN_TEXT, OPEN_SENT_TEXT, sendAndTrack, STILL_OPEN_TEXT, TRACK_MS, watchReceipt, type TxOutcome, type TxRecord } from "./tx";
+import { isRemoteProvider } from "../remoteWallet";
+import { isOpenSendLive, OPEN_SEND_MS, readOpenSend, releaseOpenSend, takeOpenSend, updateOpenSend, watchOpenSends, type OpenSend } from "../walletWait";
 import { offerNetworkUpdate } from "./readClient";
 import { targetProblem, type ViewProbes } from "./txGuard";
 
@@ -20,6 +22,8 @@ export interface TxList {
 // Named defaults: a new function or object on every render would change the returned list on every render.
 const NO_SWITCH = async (): Promise<boolean> => true;
 const NO_PROBES: ViewProbes = {};
+/** How often the nonce is read while a lock is live. */
+const OPEN_POLL_MS = 3000;
 
 export function useTxList(
   provider: Eip1193Provider | null,
@@ -43,6 +47,31 @@ export function useTxList(
   const watched = useRef(new Set<Hex>());
   const settledRef = useRef(onSettled);
   settledRef.current = onSettled;
+  // The lock on money in over the app connection (walletWait.ts): read afresh on every change, this tab's or another's.
+  const [, setLockChanges] = useState(0);
+  const changed = useCallback(() => setLockChanges((n) => n + 1), []);
+  useEffect(() => watchOpenSends(changed), [changed]);
+  const lock = remember && account !== null && expectedChainId !== null ? readOpenSend(expectedChainId, account) : null;
+  const live = isOpenSendLive(lock);
+  useEffect(() => {
+    if (lock === null || !live) return;
+    const timer = setTimeout(changed, lock.since + OPEN_SEND_MS - Date.now());
+    return () => clearTimeout(timer);
+  }, [lock?.id, live, changed]);
+  // A nonce that rises says that something was sent: the balances are read again and the words change. The lock stays.
+  useEffect(() => {
+    if (lock === null || !live || lock.sent || lock.nonce === null || !provider || !account || expectedChainId === null) return;
+    const timer = setInterval(() => {
+      void countOf({ request: (read) => (readerRef.current ?? provider).request(read) }, account, "latest").then((count) => {
+        if (count === null || count <= lock.nonce!) return;
+        updateOpenSend(expectedChainId, account, lock.id, { sent: true });
+        settledRef.current();
+      });
+    }, OPEN_POLL_MS);
+    return () => clearInterval(timer);
+  }, [lock?.id, lock?.nonce, lock?.sent, live, provider, account, expectedChainId]);
+  /** The row of a lock whose send this page does not hold: after a reload, or from another tab. */
+  const lockRows = useRef(new Map<string, number>());
 
   useEffect(() => {
     if (!remember || !provider || !account || expectedChainId === null) return;
@@ -79,21 +108,42 @@ export function useTxList(
   const runOutcome = useCallback(
     async (label: string, call: CallData, amount?: bigint): Promise<TxOutcome> => {
       if (!provider || !account) return "failed";
+      // Money in while a request is open in the MetaMask app is not sent, from any tab. Read at the press, not at the last render.
+      let held: OpenSend | null = null;
+      if (isMoneyIn(label) && expectedChainId !== null) {
+        const remote = isRemoteProvider(provider);
+        if (remote) held = await takeOpenSend(expectedChainId, account, label);
+        if (remote ? held === null : isOpenSendLive(readOpenSend(expectedChainId, account))) {
+          changed();
+          return "failed";
+        }
+      }
+      const release = (): void => {
+        if (held !== null) releaseOpenSend(expectedChainId!, account, held.id);
+      };
       // The wallet must be on the table chain before it is asked to sign anything.
-      if (!(await ensureChain())) return "failed";
+      if (!(await ensureChain())) {
+        release();
+        return "failed";
+      }
       const id = nextId.current++;
       const from = account.toLowerCase();
       const problem = await targetProblem(provider, expectedChainId, call.to, probes, readerRef.current, expectedChainId === null ? null : () => offerNetworkUpdate(provider, expectedChainId));
       if (problem !== null) {
+        release();
         setTxs((list) => [{ id, label, hash: null, status: "failed", message: problem, account: from }, ...list]);
         return "failed";
       }
-      setTxs((list) => [{ id, label, hash: null, status: "sent", message: null, call, account: from, amount }, ...list]);
+      setTxs((list) => [{ id, label, hash: null, status: "sent", message: null, call, account: from, amount, ...(held === null ? {} : { lockId: held.id }) }, ...list]);
       const keptOn = remember ? expectedChainId : null;
       let sent: Hex | null = null;
       // Only the public read client is asked: the wallet's own estimate is what can fail, and it is the reader when there is no public one.
       const publicReader = readerRef.current !== provider ? readerRef.current : null;
       const gas = call.gas === undefined && publicReader !== null ? await gasLimitFor(publicReader, account, call) : null;
+      if (held !== null) {
+        const nonce = await countOf({ request: (read) => (readerRef.current ?? provider).request(read) }, account, "pending");
+        updateOpenSend(expectedChainId!, account, held.id, { nonce });
+      }
       const outcome = await sendAndTrack(
         provider,
         account,
@@ -105,7 +155,10 @@ export function useTxList(
             sent = update.hash;
             watched.current.add(sent);
             if (keptOn !== null) rememberPending({ hash: sent, label, chainId: keptOn, account: from, sentAt: Date.now(), amount: amount?.toString() });
+            release();
           }
+          // Refused, or failed before the wallet showed it. A failure that leaves the outcome unknown reports "sent" and keeps the lock.
+          if (update.status === "failed") release();
           if (update.unwatched && keptOn !== null && sent !== null) forgetPending(keptOn, account, sent);
           setTxs((list) => list.map((t) => (t.id === id ? { ...t, ...update } : t)));
         },
@@ -124,14 +177,24 @@ export function useTxList(
       settledRef.current();
       return outcome;
     },
-    [provider, account, ensureChain, expectedChainId, probes, remember],
+    [provider, account, ensureChain, expectedChainId, probes, remember, changed],
   );
 
   const run = useCallback(async (label: string, call: CallData): Promise<boolean> => (await runOutcome(label, call)) === "included", [runOutcome]);
 
   // The wallet may move to another account on the same page: its list holds none of the earlier one's, which stay here for its return.
   const own = account?.toLowerCase();
-  const shown = useMemo(() => txs.filter((t) => t.account === own), [txs, own]);
+  const lockState = lock === null ? "" : `${lock.id}|${live}|${lock.sent === true}`;
+  const shown = useMemo(() => {
+    const mine = txs.filter((t) => t.account === own);
+    if (lock === null || own === undefined) return mine;
+    // The lock stands as the one row of its send, ahead of the rest, so the cashier holds its buttons by it.
+    let rowId = mine.find((t) => t.lockId === lock.id)?.id ?? lockRows.current.get(lock.id);
+    if (rowId === undefined) lockRows.current.set(lock.id, (rowId = nextId.current++));
+    const message = lock.sent ? OPEN_SENT_TEXT : live ? STILL_OPEN_TEXT : MAYBE_OPEN_TEXT;
+    const row: TxRecord = { id: rowId, label: lock.label, hash: null, status: "sent", message, open: live, account: own };
+    return [row, ...mine.filter((t) => t.lockId !== lock.id)];
+  }, [txs, own, lockState]);
 
   return useMemo(() => ({ txs: shown, run, runOutcome }), [shown, run, runOutcome]);
 }

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONFIG } from "../../lib/table/fixtures";
+import { MAYBE_OPEN_TEXT, STILL_OPEN_TEXT } from "../../lib/table/tx";
 import { useTxList } from "../../lib/table/useTxList";
 import type { WalletSession } from "../../lib/table/useWalletSession";
 import type { Eip1193Provider } from "../../lib/wallet";
@@ -106,6 +107,21 @@ describe("another account on the same page", () => {
     page.rerender(<Page />);
     expect(screen.getAllByTestId("tx-row")).toHaveLength(1);
     expect(addButton().disabled).toBe(true);
+  });
+});
+
+describe("a deposit still open in the MetaMask app when the page is loaded again", () => {
+  it("keeps Add off until 3 minutes from the press, and never sends it again", async () => {
+    localStorage.setItem(`tp-open-send:${CONFIG.chainId}:${ADDRESS}`, JSON.stringify({ id: "a", label: "Add TEL", nonce: 5, since: Date.now() - MINUTE }));
+    const request = vi.fn(async ({ method }: { method: string }) => (method === "eth_getTransactionCount" ? "0x5" : provider.request({ method })));
+    render(<Page wallet={{ request }} />);
+    await wait(1000);
+    expect(addButton().disabled).toBe(true);
+    expect(screen.getByTestId("add-tx-message").textContent).toBe(`Add TEL: ${STILL_OPEN_TEXT}`);
+    await wait(2 * MINUTE);
+    expect(addButton().disabled).toBe(false);
+    expect(screen.getByTestId("add-tx-message").textContent).toBe(`Add TEL: ${MAYBE_OPEN_TEXT}`);
+    expect(request.mock.calls.filter(([a]) => a.method === "eth_sendTransaction")).toEqual([]);
   });
 });
 
