@@ -8,7 +8,9 @@ import { withSignInMarker } from "../lib/signIn";
 import { resolveWallet, type Eip1193Provider } from "../lib/wallet";
 import { LoginButton } from "./LoginButton";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
+// `vi.resetAllMocks` clears what a `vi.fn` does, not the calls' home: the object stays the same one.
+const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("../lib/leavePage", () => ({ leavePage: vi.fn() }));
 vi.mock("../lib/api", async (original) => ({ ...(await original<object>()), apiRequest: vi.fn() }));
 vi.mock("../lib/wallet", async (original) => ({ ...(await original<object>()), resolveWallet: vi.fn() }));
@@ -52,6 +54,24 @@ afterEach(() => {
 
 const PHONE_AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148";
 const agent = (value: string): void => void vi.spyOn(navigator, "userAgent", "get").mockReturnValue(value);
+
+describe("LoginButton after the signature", () => {
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it.each([
+    ["/login?next=%2Ftable%2F3", { username: "bob" }, "/table/3"],
+    ["/login?next=%2Ftable%2F3", null, "/welcome?next=%2Ftable%2F3"],
+    ["/login?next=%2F%2Fevil.example", { username: "bob" }, "/"],
+    ["/login?next=https%3A%2F%2Fevil.example", { username: "bob" }, "/"],
+    ["/login", { username: "bob" }, "/"],
+    ["/login", null, "/welcome"],
+  ])("from %s with profile %j goes to %s", async (address, profile, to) => {
+    window.history.replaceState(null, "", address);
+    vi.mocked(apiRequest).mockImplementation(async (path) => ({ data: path === "/api/auth/challenge" ? { message: "sign me" } : { profile }, meta: undefined }) as never);
+    await press();
+    expect(router.replace).toHaveBeenCalledWith(to);
+  });
+});
 
 describe("LoginButton without a wallet, on a phone", () => {
   beforeEach(() => {

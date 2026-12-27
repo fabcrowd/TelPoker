@@ -5,15 +5,18 @@ import { Fold } from "../../components/Fold";
 import { LoginButton } from "../../components/LoginButton";
 import { GetStarted } from "../../components/onboarding/GetStarted";
 import { getTableChainId } from "../../lib/network";
+import { safeNextPath } from "../../lib/safeNext";
 import { getMe } from "../../lib/server-api";
 import { PAGE_DESCRIPTIONS } from "../../lib/site";
 import styles from "./Login.module.css";
 
 export const metadata: Metadata = { title: "Sign in", description: PAGE_DESCRIPTIONS.login };
 
-export default async function LoginPage() {
-  const [me, chainId] = await Promise.all([getMe(), getTableChainId()]);
-  if (me) redirect(me.profile ? "/" : "/welcome");
+export default async function LoginPage(props: { searchParams?: Promise<{ next?: string | string[] }> } = {}) {
+  const [me, chainId, query] = await Promise.all([getMe(), getTableChainId(), props.searchParams]);
+  // ?next= is the page that sent the player here, as on /welcome.
+  const next = typeof query?.next === "string" ? query.next : null;
+  if (me) redirect(me.profile ? safeNextPath(next, "/") : next ? `/welcome?next=${encodeURIComponent(next)}` : "/welcome");
   return (
     <div className="stack">
       <FeltPanel>

@@ -259,7 +259,7 @@ describe("the common questions", () => {
     const friend = answer("How do I play with a friend?");
     expect(answer("How do I pick a table?").nextElementSibling).toBe(friend);
     expect(friend.querySelector("div")?.textContent).toBe(
-      "Open a table and its drawer (the Cashier or menu button). In the Help tab, Invite a friend shares the link. Your friend watches at once and picks a seat after the get-started steps.",
+      "Open a table, press Invite, then Copy link, and send it. Your friend watches at once and picks a seat after the get-started steps.",
     );
   });
 
