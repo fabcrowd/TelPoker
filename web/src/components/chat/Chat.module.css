@@ -45,6 +45,7 @@
 .textButton { min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--brass-300); font: inherit; font-weight: 650; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .textButton:hover { color: var(--text); }
 .rule { font-size: 12px; line-height: 17px; color: var(--text-3); }
+.ruleShort { display: none; }
 
 /* In the drawer the list takes the height the window leaves, between a few messages and a long column. */
 .drawer .list { height: clamp(170px, calc(100dvh - 330px), 620px); }
@@ -61,9 +62,12 @@
   /* In a very low sheet the field stays at its lower edge. */
   .drawer .composer { position: sticky; bottom: 0; background: var(--ink-800); }
 }
-/* On a short screen the two standing lines give their room to the messages. */
+/* On a short screen the standing lines give their room to the messages; the warning stays, in one line, at the top where the low sheet
+   does not scroll it away. */
 @media (max-width: 899px) and (orientation: portrait) and (max-height: 760px) {
-  .drawer > p, .drawer .rule { display: none; }
+  .drawer > p, .drawer .ruleLong { display: none; }
+  .drawer .rule { order: -1; }
+  .drawer .ruleShort { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
 
 @media (max-width: 900px), (pointer: coarse) {

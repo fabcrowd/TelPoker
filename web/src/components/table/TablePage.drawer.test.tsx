@@ -471,8 +471,7 @@ describe("an upright phone's menu", () => {
     expect(strip.textContent).toContain("Pot");
     expect([...strip.querySelectorAll('[role="img"]')].map((e) => e.getAttribute("aria-label"))).toEqual(["two of clubs", "three of diamonds", "four of hearts"]);
     expect(strip.querySelectorAll("button, a, input")).toHaveLength(0);
-    expect(byId("drawer-action").textContent).toContain("bob");
-    expect(byId("drawer-action").textContent).toContain("Call");
+    expect(byId("drawer-action").textContent).toBe("bob's turn");
     expect(byId("drawer-action").getAttribute("aria-live")).toBe("polite");
     mocks.socket = socketOf(onBoard(0));
     rerender(<TablePage tableId={1} />);
@@ -485,6 +484,18 @@ describe("an upright phone's menu", () => {
     later();
     expect(byId("drawer-strip").dataset.on).toBe("false");
     expect(byId("drawer-strip").textContent).toBe("");
+  });
+
+  it("always names who is to act, with the last action before it where there is room", async () => {
+    await show();
+    press("toggle-drawer");
+    // 390 px wide: the turn alone.
+    expect(byId("drawer-action").textContent).toBe("bob's turn");
+    cleanup();
+    vi.stubGlobal("innerWidth", 393);
+    await show();
+    press("toggle-drawer");
+    expect(byId("drawer-action").textContent).toMatch(/^bob Call.* · bob's turn$/);
   });
 
   it("offers the invite panel as a sheet that is no dialog trap: Escape and a tap on the felt close it", async () => {

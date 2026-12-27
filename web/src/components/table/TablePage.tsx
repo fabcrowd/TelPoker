@@ -84,6 +84,8 @@ const KEY_CLOCK_TICK_MS = 10_000;
 /** What on the table takes a tap of its own, so that it does not also close an upright phone's drawer. */
 const FELT_CONTROLS = 'button, a, input, select, textarea, label, summary, [role="button"], [role="dialog"], [role="menu"], [data-term], .tp-panel-raised';
 const DRAWER_WIDE = 1700;
+/** The narrowest screen on which the sheet's strip says the last action before whose turn it is. */
+const STRIP_BOTH_PX = 393;
 /** The free claim sends test TEL, so no other chain has it. */
 const ADIRI_CHAIN_ID = Number(ADIRI_PRESET_ENV.TELCOIN_CHAIN_ID);
 const REMEMBERED_CONFIG_TEXT = "The table service is not answering. Your wallet exits and withdrawals still work.";
@@ -163,6 +165,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [drawerTab, setDrawerTab] = useState<DrawerTab>("cashier");
   const fullBar = useWindowAtLeast(FULL_BAR_PX);
+  const stripRoom = useWindowAtLeast(STRIP_BOTH_PX);
   const [portrait, setPortrait] = useState(false);
   // A phone on its side.
   const [flat, setFlat] = useState(false);
@@ -756,13 +759,32 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
     if (!upright || !drawerOpen || (event.target as Element).closest(FELT_CONTROLS)) return;
     closeDrawer();
   };
-  const newest = upright && !myTurn && state?.hand ? spoken.entries.findLast((e) => e.type === "action") : undefined;
+  const newest = upright && state?.hand ? spoken.entries.findLast((e) => e.type === "action") : undefined;
   const newestLine = newest?.type === "action" ? `${newest.username} ${logAmounts?.units === "bb" ? tagLabel(newest.tag, (wei) => amountText(wei, logAmounts).text) : newest.tag.text}` : "";
   const turn = state?.hand?.turn;
   // The strip under an upright phone's sheet: there while a hand is on, gone once its result shows.
   const stripHand = state?.hand && !(result !== null && state.hand.handId === result.handId) ? state.hand : null;
   const turnName = turn ? state?.seats.find((s) => s.seat === turn.seat)?.username : undefined;
-  const stripLine = myTurn && turn ? "Your turn" : newestLine || (turnName ? `${turnName}'s turn` : "");
+  // Who is to act is always there; the last action goes before it where the strip has the room beside five board cards.
+  const lastFirst = stripRoom && newestLine !== "";
+  const toAct =
+    myTurn && turn ? (
+      <span className={styles.stripTurn}>Your turn</span>
+    ) : turnName ? (
+      <span className={styles.stripTurn}>
+        <span className={styles.stripName}>{turnName}</span>
+        {"'s turn"}
+      </span>
+    ) : null;
+  const stripLine =
+    toAct === null ? (
+      newestLine
+    ) : (
+      <>
+        {lastFirst ? <span className={styles.stripLast}>{`${newestLine} · `}</span> : null}
+        {toAct}
+      </>
+    );
   const sheet = upright
     ? {
         turnDeadlineMs: myTurn && turn ? turnDeadlineMs(turn) : null,

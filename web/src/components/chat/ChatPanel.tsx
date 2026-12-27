@@ -47,6 +47,9 @@ export function ChatPanel({ chat, me, hidden, onHide, onShowAll, returnTo, rooms
   /** What is being written, for each room apart. */
   const [drafts, setDrafts] = useState<Record<RoomTab, string>>({ table: "", global: "" });
   const setDraft = (next: (now: string) => string): void => setDrafts((all) => ({ ...all, [tab]: next(all[tab]) }));
+  // So are a send on its way and its refusal: they are still there when the player comes back to the room.
+  const [sending, setSending] = useState<Record<RoomTab, boolean>>({ table: false, global: false });
+  const [refusals, setRefusals] = useState<Record<RoomTab, string | null>>({ table: null, global: null });
   /** The table whose room is shown; undefined: Global. */
   const room = rooms !== null && tab === "table" ? rooms.table : undefined;
   const shown = useMemo(() => chat.messages.filter((m) => m.table === room && !hidden.has(m.username)), [chat.messages, room, hidden]);
@@ -136,8 +139,8 @@ export function ChatPanel({ chat, me, hidden, onHide, onShowAll, returnTo, rooms
       ) : null}
       {chat.phase === "on" && !chat.live ? <p className={styles.note}>Connecting to the chat. New messages may be missing.</p> : null}
       {chat.phase !== "on" ? null : chat.you === "ok" && !spectating ? (
-        // Keyed by room, so that a refusal or a send on its way in one room is not shown in the other.
-        <Composer key={tab} text={drafts[tab]} setText={setDraft} send={room === undefined ? chat.send : (text) => chat.send(text, room)} label={rooms !== null && tab === "table" ? "Message the table" : rooms !== null ? "Message everyone" : "Message to everyone"} />
+        // Keyed by room, so that each has a field of its own.
+        <Composer key={tab} text={drafts[tab]} setText={setDraft} sending={sending[tab]} setSending={(now) => setSending((all) => ({ ...all, [tab]: now }))} problem={refusals[tab]} setProblem={(now) => setRefusals((all) => ({ ...all, [tab]: now }))}send={room === undefined ? chat.send : (text) => chat.send(text, room)} label={rooms !== null && tab === "table" ? "Message the table" : rooms !== null ? "Message everyone" : "Message to everyone"} />
       ) : (
         <p className={styles.note} data-testid="chat-closed">
           {chat.you === "ok" ? (
@@ -158,7 +161,11 @@ export function ChatPanel({ chat, me, hidden, onHide, onShowAll, returnTo, rooms
       <p role="alert" className={styles.problem}>
         {problem}
       </p>
-      <p className={styles.rule}>Everyone can read this. Do not talk about a hand that is still being played, and never share a key or recovery phrase.</p>
+      {/* A low phone shows the one-line form (Chat.module.css). */}
+      <p className={styles.rule}>
+        <span className={styles.ruleLong}>Everyone can read this. Do not talk about a hand that is still being played, and never share a key or recovery phrase.</span>
+        <span className={styles.ruleShort}>Never share a key or talk about a live hand.</span>
+      </p>
     </div>
   );
 }
@@ -231,12 +238,14 @@ interface ComposerProps {
   setText: (next: (now: string) => string) => void;
   send: (text: string) => Promise<string | null>;
   label: string;
+  sending: boolean;
+  setSending: (now: boolean) => void;
+  problem: string | null;
+  setProblem: (now: string | null) => void;
 }
 
-function Composer({ text, setText, send, label }: ComposerProps) {
+function Composer({ text, setText, send, label, sending, setSending, problem, setProblem }: ComposerProps) {
   const id = useId();
-  const [sending, setSending] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const length = [...text].length;
 

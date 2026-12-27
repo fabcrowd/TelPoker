@@ -97,6 +97,37 @@ describe("the two rooms at a table", () => {
     expect(api.request).toHaveBeenLastCalledWith("/api/chat", { method: "POST", body: { text: "yo" } });
   });
 
+  it("keeps a send on its way, its refusal and the draft with their room while the other is shown", async () => {
+    render(<Page seated />);
+    await settle();
+    let refuse!: (error: unknown) => void;
+    api.request.mockImplementationOnce(() => new Promise((_, reject) => (refuse = reject)));
+    const send = (): boolean => fireEvent.submit(input()!.closest("form")!);
+    const posts = (): number => api.request.mock.calls.filter((c) => c[1]?.body !== undefined).length;
+    fireEvent.change(input()!, { target: { value: "hi" } });
+    send();
+    fireEvent.click(tab(/^Global/));
+    expect(screen.getByTestId("chat-send").getAttribute("aria-disabled")).toBe("false");
+    fireEvent.click(tab(/^Table/));
+    expect(screen.getByTestId("chat-send").getAttribute("aria-disabled")).toBe("true");
+    send();
+    expect(posts()).toBe(1);
+    // The refusal comes while the other room is shown: it waits in its own.
+    fireEvent.click(tab(/^Global/));
+    await act(async () => refuse(new (ApiError as unknown as new (s: number, c: string, m: string) => Error)(429, "RATE_LIMITED", "Wait a moment.")));
+    expect(screen.getByTestId("chat-problem").textContent).toBe("");
+    fireEvent.click(tab(/^Table/));
+    expect(screen.getByTestId("chat-problem").textContent).not.toBe("");
+    expect(input()?.value).toBe("hi");
+  });
+
+  it("says never to share a key in a long form and in a one-line form for low screens", async () => {
+    render(<Page seated />);
+    await settle();
+    expect(screen.getByText("Never share a key or talk about a live hand.")).toBeTruthy();
+    expect(screen.getByText(/never share a key or recovery phrase/)).toBeTruthy();
+  });
+
   it("opens on Global for everybody else, and shows one line instead of the input on Table", async () => {
     render(<Page seated={false} />);
     await settle();

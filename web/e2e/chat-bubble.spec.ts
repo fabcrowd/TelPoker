@@ -44,6 +44,9 @@ const state = (): PublicTableState => ({
 let context: BrowserContext;
 let page: Page;
 let chat: WebSocketRoute | null = null;
+let game: WebSocketRoute | null = null;
+/** What the scripted table says when a page connects. */
+let shown = (): PublicTableState => state();
 let nextId = 1_000_000;
 
 test.beforeAll(async ({ browser }) => {
@@ -60,9 +63,10 @@ test.beforeAll(async ({ browser }) => {
   await page.waitForURL((url) => url.pathname === "/");
   await page.route("**/api/table/config", (route) => route.fulfill({ json: { success: true, data: CONFIG } }));
   await page.routeWebSocket("**/scripted-table", (ws) => {
+    game = ws;
     ws.onMessage(() => undefined);
     ws.send(JSON.stringify({ type: "hello", nonce: "ab", chainId: 2017, handLedger: LEDGER, authMessage: "x" }));
-    ws.send(JSON.stringify({ type: "state", state: state() }));
+    ws.send(JSON.stringify({ type: "state", state: shown() }));
     ws.send(JSON.stringify({ type: "hole", table: 1, handId: HAND, seat: 0, cards: [12, 25], salt: `0x${"11".repeat(32)}` }));
   });
   await page.routeWebSocket(/\/ws\/chat$/, (ws) => {
@@ -146,6 +150,44 @@ for (const phone of BUBBLE_SIZES) {
     }
   });
 }
+
+test("during another player's turn the strip names them, and the last action where there is room", async () => {
+  try {
+    for (const size of [PHONES[1], PHONES[2]]) {
+      await page.setViewportSize(size);
+      shown = state;
+      await page.goto("/table/1");
+      await expect(page.getByTestId("action-bar")).toBeVisible();
+      // cy is to act on the river, after bob's raise. A socket that connects again is told the same.
+      const base = state();
+      const hand = base.hand!;
+      shown = () => ({ ...base, hand: { ...hand, board: [0, 14, 28, 42, 51], actions: [{ seq: 3, seat: 1, street: 1, kind: "raise", amount: wei(12), to: wei(12) }], turn: { ...hand.turn!, seat: 2, seq: 4 } } });
+      game!.send(JSON.stringify({ type: "state", state: shown() }));
+      await page.getByTestId("open-chat").click();
+      const line = page.getByTestId("drawer-action");
+      await expect(line).toContainText("cy's turn");
+      await expect(page.getByTestId("drawer-strip").getByRole("img")).toHaveCount(5);
+      if (size.width >= 393) await expect(line).toContainText(/bob Raise to 120,000 · cy's turn/);
+      else await expect(line).toHaveText("cy's turn");
+      // The turn is drawn whole inside the strip.
+      const [strip, turn] = await Promise.all([page.getByTestId("drawer-strip").boundingBox(), line.getByText("cy", { exact: true }).boundingBox()]);
+      expect(turn!.y + turn!.height).toBeLessThanOrEqual(strip!.y + strip!.height + TOLERANCE_PX);
+      expect(turn!.x + turn!.width).toBeLessThanOrEqual(size.width);
+      // The warning about the key is on the screen, uncovered.
+      const rule = page.getByText("Never share a key or talk about a live hand.");
+      await expect(rule).toBeInViewport({ ratio: 1 });
+      expect(await rule.evaluate((e) => { const r = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(r.x + 4, r.y + r.height / 2)); })).toBe(true);
+      if (SHOTS && size.width === 393) await page.screenshot({ path: `${SHOTS}/strip-other-turn-v4.png` });
+      // Still so after the picture was taken.
+      await expect(line).toContainText("cy's turn");
+      await expect(page.getByTestId("drawer-strip").getByRole("img")).toHaveCount(5);
+      await page.getByTestId("drawer-close").click();
+    }
+  } finally {
+    shown = state;
+    await page.setViewportSize(PHONES[0]);
+  }
+});
 
 for (const size of [PHONES[1], { width: 390, height: 664 }, PHONES[2], { width: 1440, height: 900 }]) {
   test(`on my turn the chat opens alone and so does the menu, with the controls free, at ${size.width}x${size.height}`, async () => {

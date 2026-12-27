@@ -561,7 +561,11 @@
   .stripCard[data-suit="d"] { color: var(--suit-d); }
   .stripCard[data-suit="c"] { color: var(--suit-c); }
   .stripCard > span { gap: 0; }
-  .stripLine { flex: 1 1 0; min-width: 0; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-align: right; color: var(--text); }
+  /* Two lines at most: the last action, then who is to act; each is cut on its own, so the turn is never lost. */
+  .stripLine { flex: 1 1 0; min-width: 0; max-height: 32px; margin: 0; overflow: hidden; text-align: right; color: var(--text); }
+  .stripLast { display: inline-block; max-width: 100%; overflow: hidden; white-space: pre; text-overflow: ellipsis; vertical-align: top; }
+  .stripTurn { display: inline-flex; max-width: 100%; white-space: nowrap; vertical-align: top; }
+  .stripName { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* A low sheet scrolls as a whole: the strip stays at its lower edge, under a notice where there is one. */
   @media (max-height: 640px) {
     .drawerStrip { position: sticky; bottom: 0; z-index: 2; }
