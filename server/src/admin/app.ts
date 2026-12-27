@@ -11,6 +11,8 @@ import type { AdminActions } from "./actions";
 import { SCRIPT, STYLE } from "./assets";
 import type { BalanceReader } from "./balances";
 import type { AdminContext, PageModule } from "./context";
+import { nextGameLine } from "./events/page";
+import { readGames } from "./events/read";
 import { GiftError, type Gifts } from "./gifts";
 import { NAV_MORE, navMore } from "./layout";
 import { dashboard, giftPage, type GiftSummary, type Snapshot } from "./page";
@@ -213,9 +215,11 @@ export function buildAdminApp({ db, username = "", password, adminPass, serverUr
     const query = z.object({ q: z.string().trim().max(MAX_SEARCH).default(""), page: z.coerce.number().int().min(1).max(MAX_PAGE).default(1) }).safeParse(req.query);
     if (!query.success) return reply.code(400).type("text/plain").send("Invalid search.");
     const { q: search, page } = query.data;
+    const games = readGames(db, now(), (error) => app.log.error({ reason: error instanceof Error ? error.message : "unknown" }, "the dashboard could not read the games"));
     const [server, data, gifts] = await Promise.all([status(), readData(search, page), giftSummary(null)]);
     const held = (await balances?.((data?.players ?? []).map((p) => p.address))) ?? new Map();
-    return reply.type("text/html; charset=utf-8").send(dashboard({ at: new Date(), search, page, server, data, houseBots, held, gifts }));
+    const nextGame = nextGameLine(await games, now());
+    return reply.type("text/html; charset=utf-8").send(dashboard({ at: new Date(), search, page, server, data, houseBots, held, gifts, nextGame }));
   });
 
   if (gifting !== undefined) {

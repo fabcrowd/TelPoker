@@ -15,6 +15,8 @@ import { PREVIEW_OTHER, PREVIEW_PASS } from "./lib/passPreview";
 
 const PAGES: readonly string[] = [
   "/admin",
+  "/admin/events",
+  "/admin/events?kind=tournament",
   "/admin/players",
   "/admin/players?filter=muted&sort=name",
   "/admin/players?filter=claim-failed",
@@ -108,6 +110,26 @@ const ACTIONS: readonly ((page: Page) => Promise<void>)[] = [
     await support(page, "fold_equity", "Allow a new claim", "The failed claim is removed.");
     if ((await page.getByRole("button", { name: "Allow a new claim", exact: true }).count()) !== 0) throw new Error("the failed claim is still offered to remove");
     await logged(page, "claim-reset");
+  },
+  async function games(page) {
+    await page.goto("/admin/events", { waitUntil: "networkidle" });
+    const plan = page.locator(`form[action="/admin/events/plan"]`);
+    await plan.getByLabel("Name").fill("Check night");
+    await plan.getByRole("button", { name: "In 1 hour", exact: true }).click();
+    await says(page, "people already seated may stay");
+    await plan.getByRole("button", { name: "Plan the opening", exact: true }).click();
+    await says(page, "The game is planned.");
+    await logged(page, "game-plan");
+    await page.goto("/admin/events", { waitUntil: "networkidle" });
+    const card = page.locator("article").filter({ hasText: "Check night" });
+    await card.locator("summary").filter({ hasText: "Move" }).click();
+    await card.getByRole("button", { name: "Move it", exact: true }).click();
+    await says(page, "The game is moved.");
+    await card.locator("summary").filter({ hasText: "Call off" }).click();
+    await card.getByLabel("Reason").fill("only a check");
+    await card.getByRole("button", { name: "Confirm: call it off", exact: true }).click();
+    await says(page, "The game is called off.");
+    await logged(page, "game-call-off");
   },
   async function csv(page) {
     const response = await page.request.get("/admin/players.csv?filter=all&sort=name");

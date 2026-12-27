@@ -1,4 +1,5 @@
 // The page's two static files. The colors are the site's Lamplight tokens (web/src/app/globals.css).
+import { EVENTS_SCRIPT } from "./events/script";
 import { html } from "./html";
 
 // The two paths of the brand mark, the same drawing as web/src/app/BrandMark.tsx: the body, then the lid and the stem.
@@ -92,6 +93,19 @@ td.heat.h1 { background: rgba(51, 140, 237, 0.12); } td.heat.h2 { background: rg
 .choices:empty { display: none; }
 main.narrow { max-width: 560px; gap: 16px; }
 a.tap { display: inline-flex; align-items: center; min-height: 44px; }
+form.game { flex-direction: column; align-items: flex-start; margin: 12px 0 0; }
+form.game label { display: grid; gap: 2px; color: var(--text-2); font-size: 13px; max-width: 100%; }
+form.game .row { display: flex; flex-wrap: wrap; gap: 8px; }
+form.game p.bad, form.game p.note { max-width: 640px; }
+button.main { background: var(--brass); border-color: var(--brass-light); color: #1a1206; font-weight: 650; }
+[aria-invalid="true"] { border-color: var(--bad); }
+nav.tabs a[aria-current="true"] { background: var(--panel); color: var(--text); box-shadow: inset 0 -2px var(--brass); }
+.games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; align-items: start; }
+article.game { min-width: 0; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+article.game h3 { margin: 0; font-size: 16px; }
+article.game summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--blue); }
+ul.places { margin: 8px 0 0; padding: 0; list-style: none; color: var(--text-2); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 700px) { main { padding: 16px; } nav.top { padding: 12px 16px 0; } }
 @media (pointer: coarse) {
   nav.top a, nav.tabs a, form a, form button, form input, form select, form textarea { min-height: 44px; }
@@ -126,4 +140,4 @@ if (note && document.querySelector("[data-live]")) {
   setInterval(refresh, 15000);
   document.addEventListener("visibilitychange", refresh);
 }
-`;
+${EVENTS_SCRIPT}`;

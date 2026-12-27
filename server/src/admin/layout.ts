@@ -12,6 +12,7 @@ export interface NavEntry {
 /** The pages in the navigation, in its order. */
 export const NAV: readonly NavEntry[] = [
   { id: "overview", href: "/admin", label: "Overview" },
+  { id: "events", href: "/admin/events", label: "Games" },
   { id: "players", href: "/admin/players", label: "Players" },
   { id: "ecosystem", href: "/admin/ecosystem", label: "Ecosystem" },
   { id: "chain", href: "/admin/chain", label: "Chain" },

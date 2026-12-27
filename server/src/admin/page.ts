@@ -20,6 +20,8 @@ export interface Snapshot {
   held: ReadonlyMap<string, Held>;
   /** Null when giving chips is off. */
   gifts: GiftSummary | null;
+  /** The line with the next game (events/page.ts). */
+  nextGame: Html;
 }
 
 export interface GiftSummary {
@@ -187,6 +189,7 @@ export function dashboard(s: Snapshot): string {
 <header><h1>${LOCKUP} admin</h1><p class="muted" id="updated" data-live>Updated ${s.at.toISOString().slice(0, 19).replace("T", " ")} UTC, refreshes every 15 seconds.</p>
 <p class="bad" id="refresh" role="status"></p></header>
 <section id="alerts" data-live>${alertList(s)}</section>
+<section id="next" data-live>${s.nextGame}</section>
 <section id="tiles" data-live>${tiles(s)}</section>
 <section><h2>Tables now</h2><div id="tables" data-live>${tablesView(s.server.tables)}</div><p class="muted">Amounts in chips, as players see them.</p></section>
 <section><h2>Registered players</h2>

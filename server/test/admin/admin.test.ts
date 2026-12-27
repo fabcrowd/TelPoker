@@ -257,7 +257,7 @@ describe("layout", () => {
   });
 
   it("starts with the overview alone, and shows it on the overview", async () => {
-    expect(NAV.map((entry) => entry.href)).toEqual(["/admin", "/admin/players", "/admin/ecosystem", "/admin/chain", "/admin/chat", "/admin/actions"]);
+    expect(NAV.map((entry) => entry.href)).toEqual(["/admin", "/admin/events", "/admin/players","/admin/ecosystem", "/admin/chain", "/admin/chat", "/admin/actions"]);
     const app = buildAdminApp({ db, password: PASSWORD, serverUrl: "http://unused", houseBots: new Set(), serverStatus: async () => healthy });
     expect((await app.inject({ url: "/admin", headers: { authorization } })).body).toContain('<a href="/admin" aria-current="page">Overview</a>');
   });
@@ -459,7 +459,7 @@ describe("separation", () => {
   const mayImport = (file: string, specifier: string): boolean => {
     if (!specifier.startsWith(".")) return /^(fastify|zod|viem(\/(accounts|siwe))?|node:crypto|@telcoinpoker\/shared)$/.test(specifier);
     const target = posix.join(posix.dirname(file), specifier);
-    return target.startsWith("admin/") || ["db", "db/types", "faucet/wallet", "table/viemTransport", "stats/ratios"].includes(target);
+    return target.startsWith("admin/") || ["db", "db/types", "faucet/wallet", "table/viemTransport", "stats/ratios", "repos/events"].includes(target);
   };
 
   it("judges an import by where it leads", () => {
@@ -477,7 +477,7 @@ describe("separation", () => {
 
   it("writes to no table but its own and the few that its actions are about", () => {
     const writes = /\b(?:insert\s+into|delete\s+from|update(?=\s+(?:only\s+)?[\w."${}]+(?:\s+(?:as\s+)?\w+)?\s+set\b)(?:\s+only)?|(?:create|alter|drop)\s+table(?:\s+if(?:\s+not)?\s+exists)?|drop\s+(?:index|view|schema|type|function)(?:\s+if\s+exists)?|truncate(?:\s+table)?(?=\s+[a-z_$]))\s+([\w."${}]+)/gi;
-    const allowed = /^(admin_gifts|admin_actions|admin_sessions|chat_mutes|chat_messages|sessions|players|faucet_claims|admin_chain_\w*)$/;
+    const allowed = /^(admin_gifts|admin_actions|admin_sessions|chat_mutes|chat_messages|sessions|players|faucet_claims|table_events|admin_chain_\w*)$/;
     const tables = adminFiles().flatMap(({ file, text }) => [...text.matchAll(writes)].map((m) => ({ file, table: m[1] as string })));
     expect([...new Set(tables.map((t) => t.table))].sort()).toEqual(expect.arrayContaining(["admin_actions", "admin_gifts"]));
     expect(tables.filter((t) => !allowed.test(t.table))).toEqual([]);
