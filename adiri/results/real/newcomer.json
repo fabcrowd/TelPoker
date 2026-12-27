@@ -4,8 +4,8 @@
   "chainId": 2017,
   "rpcUrl": "https://rpc.adiri.tel",
   "clientVersion": "not read",
-  "startedAt": "2026-12-25T04:55:22.769Z",
-  "finishedAt": "2026-12-25T05:04:37.772Z",
+  "startedAt": "2026-12-27T02:07:01.487Z",
+  "finishedAt": "2026-12-27T02:11:53.730Z",
   "rateLimitPerSecond": 10,
   "entries": [
     {
@@ -16,7 +16,7 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-25T05:04:37.772Z"
+      "date": "2026-12-27T02:11:53.730Z"
     },
     {
       "id": "newcomer.check.2",
@@ -26,7 +26,7 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-25T05:04:37.772Z"
+      "date": "2026-12-27T02:11:53.730Z"
     },
     {
       "id": "newcomer.check.3",
@@ -36,7 +36,7 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-25T05:04:37.772Z"
+      "date": "2026-12-27T02:11:53.730Z"
     },
     {
       "id": "newcomer.check.4",
@@ -46,17 +46,17 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-25T05:04:37.772Z"
+      "date": "2026-12-27T02:11:53.730Z"
     },
     {
       "id": "newcomer.check.5",
       "label": "Passed check",
-      "value": "4. no claim made: the newcomer was funded from the test wallet with 1000000000000000000 wei (10,000,000 chips) and the step is done; pass --claim to make the site's claim",
+      "value": "4. claim: one signature, no transaction of the newcomer: 1000000000000000000 wei (10,000,000 chips) left the faucet (plus its gas), 990000000000000000 wei into the lobby balance and 10000000000000000 wei to the wallet; a second claim answered 409 FAUCET_CLAIMED and moved nothing; a reload still shows the claim",
       "unit": "text",
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-25T05:04:37.772Z"
+      "date": "2026-12-27T02:11:53.730Z"
     },
     {
       "id": "newcomer.check.6",
@@ -66,67 +66,47 @@
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-25T05:04:37.772Z"
+      "date": "2026-12-27T02:11:53.730Z"
     },
     {
       "id": "newcomer.check.7",
       "label": "Passed check",
-      "value": "6. table 5 (no bots): deposited 16,000 chips, sat with 2,000, no bot and no hand for 20 s, left and the stack is back in the lobby balance",
+      "value": "6. table 5 (no bots): claimed with no deposit, the wallet's nonce 0 when seated, 9,900,000 chips, sat with 2,000, no bot and no hand for 20 s, left and the stack is back in the lobby balance",
       "unit": "text",
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-25T05:04:37.772Z"
+      "date": "2026-12-27T02:11:53.730Z"
     },
     {
       "id": "newcomer.check.8",
       "label": "Passed check",
-      "value": "   votes at table 1: the blinds doubled on chain, a bot came by the Votes tab and another into seat 2, the bot at seat 1 left after a right-click and stayed away until a vote added a bot again, and hand 1798174863176 settled",
+      "value": "7. table 1: 2 bot(s) sat with the BOT tag, the newcomer's seat had none, hands 1798337272971, 1798337379422, 1798337397465 settled with the newcomer acting, it left, and the bots left 38 s later",
       "unit": "text",
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-25T05:04:37.772Z"
+      "date": "2026-12-27T02:11:53.730Z"
     },
     {
       "id": "newcomer.check.9",
       "label": "Passed check",
-      "value": "   table 1 heads-up after votes to remove:hands 1798174987329 settled with the newcomer acting against one bot",
+      "value": "9. cash out: withdrew 989983350000000000 wei; PlayerVault holds 0 for the newcomer; wallet 999983349999772409 wei = claim 1000000000000000000 - gas 227591 + hands -16650000000000 (1 wallet transactions)",
       "unit": "text",
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-25T05:04:37.772Z"
+      "date": "2026-12-27T02:11:53.730Z"
     },
     {
       "id": "newcomer.check.10",
-      "label": "Passed check",
-      "value": "7. table 1: 2 bot(s) sat with the BOT tag, the newcomer's seat had none, hands 1798174580216, 1798174652398, 1798174720596 settled with the newcomer acting, it left, and the bots left 34 s later",
-      "unit": "text",
-      "sampleSize": 1,
-      "method": "browser run",
-      "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-25T05:04:37.772Z"
-    },
-    {
-      "id": "newcomer.check.11",
-      "label": "Passed check",
-      "value": "9. cash out: withdrew 1269500000000000 wei; PlayerVault holds 0 for the newcomer; wallet 999669499999228208 wei = funding 1000000000000000000 - gas 771792 + hands -330500000000000 (2 wallet transactions)",
-      "unit": "text",
-      "sampleSize": 1,
-      "method": "browser run",
-      "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-25T05:04:37.772Z"
-    },
-    {
-      "id": "newcomer.check.12",
       "label": "Passed check",
       "value": "10. layout: lobby with the steps at 1440x900 and 390x844, table with chip figures and bot tags at 1440x900, 1280x1100 and 390x844 (touch): 0 problems",
       "unit": "text",
       "sampleSize": 1,
       "method": "browser run",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-25T05:04:37.772Z"
+      "date": "2026-12-27T02:11:53.730Z"
     },
     {
       "id": "newcomer.layout",
@@ -136,17 +116,17 @@
       "sampleSize": 5,
       "method": "[]",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-25T05:04:37.772Z"
+      "date": "2026-12-27T02:11:53.730Z"
     },
     {
       "id": "newcomer.notChecked",
       "label": "Checks not made",
-      "value": "1",
+      "value": "0",
       "unit": "text",
       "sampleSize": 1,
-      "method": "[\"step 4: the claim (not made: a hosted walk does not spend the site's claims; pass --claim to make it)\"]",
+      "method": "[]",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-25T05:04:37.772Z"
+      "date": "2026-12-27T02:11:53.730Z"
     },
     {
       "id": "newcomer.transactions",
@@ -156,7 +136,7 @@
       "sampleSize": 1,
       "method": "every transaction found on the chain",
       "conditions": "public RPC https://rpc.adiri.tel; a running site",
-      "date": "2026-12-25T05:04:37.772Z",
+      "date": "2026-12-27T02:11:53.730Z",
       "txs": []
     }
   ],

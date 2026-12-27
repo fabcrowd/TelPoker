@@ -1,15 +1,32 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WelcomeForm } from "./WelcomeForm";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }) }));
+const replace = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh: vi.fn() }) }));
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  replace.mockClear();
+  window.history.replaceState(null, "", "/");
 });
 
 describe("WelcomeForm", () => {
+  it.each([
+    ["/welcome", "/#tables"],
+    ["/welcome?next=%2F", "/#tables"],
+    ["/welcome?next=%2Ftable%2F3", "/table/3"],
+  ])("from %s a new player goes to %s", async (from, to) => {
+    window.history.replaceState(null, "", from);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ success: true, data: { available: true } })));
+    render(<WelcomeForm />);
+    fireEvent.change(screen.getByTestId("username-input"), { target: { value: "night_owl" } });
+    fireEvent.change(screen.getByTestId("country-select"), { target: { value: "NL" } });
+    fireEvent.submit(screen.getByTestId("welcome-submit").closest("form")!);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith(to));
+  });
+
   it("shows the reserved-name reason and never calls fetch for Telcoin_Fan", async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn();

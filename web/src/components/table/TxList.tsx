@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChainContext } from "../../lib/table/chain";
 import { handTxs, type HandTx } from "../../lib/table/explorer";
 import type { TxRecord } from "../../lib/table/tx";
@@ -7,6 +7,8 @@ import styles from "./Table.module.css";
 
 const PAST_HANDS_KEPT = 10;
 const HAND_DIGITS_SHOWN = 6;
+/** The waits before a past hand is read again while its settlement is missing; after the last one it is kept as it is. */
+const REREAD_PAUSES_MS = [2_000, 4_000, 8_000, 16_000];
 
 export interface HandLinksProps {
   chain: ChainContext | null;
@@ -40,18 +42,42 @@ export function HandLinks({ chain, table, explorerUrl, liveHandId, liveKey, resu
   if (resultHandId !== null && !seen.includes(resultHandId)) setSeen([resultHandId, ...seen].slice(0, PAST_HANDS_KEPT));
   const live = liveHandId !== null && !seen.includes(liveHandId) ? liveHandId : null;
 
+  /** Reads one hand and keeps what it found. */
+  const readHand = useCallback((ctx: ChainContext, id: string): Promise<void> => {
+    // A slower, older answer never takes back what a newer one found.
+    const keep = (txs: HandTx[]): void => setRead((was) => ((was[id]?.length ?? 0) > txs.length ? was : { ...was, [id]: txs }));
+    return Promise.resolve()
+      .then(() => handTxs(ctx, table, BigInt(id)))
+      .then(keep, () => keep([]));
+  }, [table]);
+
   useEffect(() => {
-    if (!active || chain === null || explorerUrl === null) return;
-    const wanted = seen.filter((id) => !readRef.current[id]?.some((t) => t.settles));
-    if (live !== null) wanted.push(live);
-    for (const id of wanted) {
-      // A slower, older answer never takes back what a newer one found.
-      const keep = (txs: HandTx[]): void => setRead((was) => ((was[id]?.length ?? 0) > txs.length ? was : { ...was, [id]: txs }));
-      void Promise.resolve()
-        .then(() => handTxs(chain, table, BigInt(id)))
-        .then(keep, () => keep([]));
+    if (!active || chain === null || explorerUrl === null || live === null) return;
+    void readHand(chain, live);
+  }, [active, chain, explorerUrl, readHand, live, liveKey]);
+
+  // Past hands, one read at a time. A settled hand is final; the others get a few more tries.
+  const tries = useRef<Record<string, { count: number; due: number }>>({});
+  const reading = useRef(false);
+  const [round, setRound] = useState(0);
+  useEffect(() => {
+    if (!active || chain === null || explorerUrl === null || reading.current) return;
+    const open = seen.filter((id) => !readRef.current[id]?.some((t) => t.settles) && (tries.current[id]?.count ?? 0) <= REREAD_PAUSES_MS.length);
+    if (open.length === 0) return;
+    const now = Date.now();
+    const id = open.find((hand) => (tries.current[hand]?.due ?? 0) <= now);
+    if (id === undefined) {
+      const timer = setTimeout(() => setRound((n) => n + 1), Math.min(...open.map((hand) => tries.current[hand]!.due)) - now);
+      return () => clearTimeout(timer);
     }
-  }, [active, chain, table, explorerUrl, seen, live, liveKey]);
+    reading.current = true;
+    const count = (tries.current[id]?.count ?? 0) + 1;
+    void readHand(chain, id).then(() => {
+      reading.current = false;
+      tries.current[id] = { count, due: Date.now() + (REREAD_PAUSES_MS[count - 1] ?? 0) };
+      setRound((n) => n + 1);
+    });
+  }, [active, chain, explorerUrl, readHand, seen, round]);
 
   if (explorerUrl === null || (live === null && seen.length === 0)) return null;
   const number = (id: string): string => `Hand #${id.slice(-HAND_DIGITS_SHOWN)}`;

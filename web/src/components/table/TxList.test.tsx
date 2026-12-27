@@ -1,5 +1,5 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChainContext } from "../../lib/table/chain";
 import type { TxRecord } from "../../lib/table/tx";
 
@@ -64,6 +64,71 @@ describe("the past hands of the table", () => {
   it("reads nothing while it is out of sight", () => {
     render(<HandLinks {...props} active={false} />);
     expect(mocks.handTxs).not.toHaveBeenCalled();
+  });
+});
+
+describe("how often the chain is asked about past hands", () => {
+  const props = { chain, table: 1, explorerUrl: EXPLORER, liveHandId: null, liveKey: "", resultHandId: "7", active: true };
+  const later = (ms: number): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const calls = (): number => mocks.handTxs.mock.calls.length;
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("asks again, with growing pauses, for a settlement a slow node lacks, at an idle table", async () => {
+    mocks.handTxs.mockResolvedValue([tx("1", "Hand opened")]);
+    render(<HandLinks {...props} />);
+    await later(1_000);
+    expect(calls()).toBe(1);
+    await later(2_000);
+    expect(calls()).toBe(2);
+    mocks.handTxs.mockResolvedValue([tx("1", "Hand opened"), tx("3", "Settled", true)]);
+    await later(5_000);
+    expect(calls()).toBe(3);
+    expect(screen.getByRole("link", { name: "View on explorer, hand 7" })).toBeTruthy();
+    await later(600_000);
+    expect(calls()).toBe(3);
+  });
+
+  it("gives up on a hand that stays unreadable after a few tries", async () => {
+    mocks.handTxs.mockResolvedValue([]);
+    const view = render(<HandLinks {...props} />);
+    for (let i = 0; i < 60; i += 1) await later(10_000);
+    expect(calls()).toBe(5);
+    view.rerender(<HandLinks {...props} active={false} />);
+    view.rerender(<HandLinks {...props} />);
+    await later(60_000);
+    expect(calls()).toBe(5);
+  });
+
+  it("reads a final hand once, over many hands, steps and openings of the tab", async () => {
+    mocks.handTxs.mockResolvedValue([tx("3", "Settled", true)]);
+    const view = render(<HandLinks {...props} />);
+    for (const id of ["7", "8", "9"]) {
+      for (let step = 0; step < 10; step += 1) view.rerender(<HandLinks {...props} resultHandId={id} liveKey={`${id}-${step}`} active={step % 3 !== 0} />);
+      view.rerender(<HandLinks {...props} resultHandId={id} />);
+      await later(60_000);
+    }
+    expect(calls()).toBe(3);
+  });
+
+  it("reads one past hand at a time", async () => {
+    const answers: ((txs: unknown[]) => void)[] = [];
+    mocks.handTxs.mockImplementation(() => new Promise((done) => answers.push(done)));
+    const view = render(<HandLinks {...props} />);
+    for (const id of ["8", "9"]) view.rerender(<HandLinks {...props} resultHandId={id} />);
+    await later(60_000);
+    expect(calls()).toBe(1);
+    await act(async () => answers[0]!([tx("3", "Settled", true)]));
+    expect(calls()).toBe(2);
+  });
+
+  it("asks nothing while the tab is closed", async () => {
+    mocks.handTxs.mockResolvedValue([]);
+    const view = render(<HandLinks {...props} />);
+    await later(10);
+    view.rerender(<HandLinks {...props} active={false} />);
+    await later(600_000);
+    expect(calls()).toBe(1);
   });
 });
 

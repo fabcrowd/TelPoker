@@ -23,7 +23,7 @@ interface Facts {
 function show(me: MyAccount | null, { lobby = 0n, claimed = false, tel = "todo", unread, seatedAt = null }: Facts = {}): void {
   mocks.shared = {
     network: {},
-    onboarding: { states: { tel }, seatedAt, balances: unread === "balances" ? null : { wallet: 0n, lobby }, faucet: unread === "faucet" ? null : { claim: claimed ? {} : null }, claiming: {} },
+    onboarding: { states: { tel }, seatedAt, balances: unread === "balances" ? null : { wallet: 0n, lobby }, faucet: unread === "faucet" ? null : { claim: claimed ? {} : null }, claiming: { watch: "idle", sent: false, busy: false } },
   };
   render(<GetStartedPlace chainId={2017} me={me} tables={[]} pickHref="#tables" />);
 }
@@ -43,6 +43,13 @@ describe("what stands in the steps' place", () => {
     expect(row()?.id).toBe("get-started");
     expect(screen.getByRole("button", { name: "Get free chips" })).toBeTruthy();
     expect(screen.queryByRole("list")).toBeNull();
+  });
+
+  it("is one short line for a signed-in player who has claimed and is short", () => {
+    show(ME, { claimed: true, tel: "attention", lobby: 1n });
+    expect(card()).toBeNull();
+    expect(row()).toBeNull();
+    expect(screen.getByTestId("chips-short").id).toBe("get-started");
   });
 
   it.each([

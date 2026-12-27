@@ -156,7 +156,7 @@ describe("leaderboard page", () => {
     await show([], { total: 0 }, null, { metric: "bb100", period: "30d" });
     const empty = screen.getByTestId("leaderboard-empty");
     expect(empty.textContent).toContain(`${MIN_HANDS_FOR_WINRATE} hands`);
-    expect(within(empty).getByRole("link", { name: "Back to the lobby" }).getAttribute("href")).toBe("/");
+    expect(within(empty).getByRole("link", { name: "Back to the lobby" }).getAttribute("href")).toBe("/#tables");
     expect(screen.queryByRole("table")).toBeNull();
   });
 
@@ -174,7 +174,7 @@ describe("leaderboard page", () => {
     await show([], { total: 0 }, null, { period: "all" });
     const empty = screen.getByTestId("leaderboard-empty");
     expect(empty.textContent).toContain("No player to rank since the reset yet.");
-    expect(within(empty).getByRole("link", { name: "Back to the lobby" }).getAttribute("href")).toBe("/");
+    expect(within(empty).getByRole("link", { name: "Back to the lobby" }).getAttribute("href")).toBe("/#tables");
   });
 
   it("says when the leaderboard started over, only when the answer says so", async () => {

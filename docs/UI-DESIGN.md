@@ -61,7 +61,7 @@ The values of the app live in `web/src/app/globals.css` as custom properties ("F
 | Text 2 | `--text-2` | `#d6cbb4` | Secondary text |
 | Text 3 | `--text-3` | `#bcb39f` | Labels |
 | Brass | `--brass-500` | `#e9b44c` | The one warm accent: the pot, the primary action (bet and raise), the seat whose turn it is, the edge of an ordinary button, and (as `--brass-300`) text links |
-| TEL blue | `--tel-600` / `--tel-400` | `#1c76b8` / `#4cc2ff` | Anything on chain, the call button. Never a text link |
+| TEL blue | `--tel-600` / `--tel-400` | `#1c76b8` / `#4cc2ff` | Marks of what is on chain and the "Call" mark at a seat. Never a control (a design decision of 2026-12-26 that the owner has not ruled on; the owner asked only that links are not blue) or a text link |
 | Final | `--mint-400` | `#5bd6a0` | A transaction that is final, success |
 | Warning | `--amber-400` | `#f2c14e` | Needs attention |
 | Danger | `--coral-400` | `#ff7a6b` | Errors, the last five seconds of the clock, all-in tags |
@@ -201,7 +201,7 @@ Optional lines the player can turn on: the HUD line under the plate (`VPIP 24 ·
 
 ### 5.4 The action bar
 
-Three buttons in fixed places that never move or resize: **Fold** on the left (quiet grey), **Check** or **Call** in the middle (TEL blue, with the amount), **Bet** or **Raise** on the right (brass, with the amount it raises to).
+Three buttons in fixed places that never move or resize: **Fold** on the left (quiet grey), **Check** or **Call** in the middle (an ordinary button, with the amount), **Bet** or **Raise** on the right (brass, with the amount it raises to).
 
 Above them is the sizing row:
 - Six preset buttons. Before the flop the defaults are 2.2×, 2.5×, 3×, 4×, Pot, All-in. After the flop they are 25%, 33%, 50%, 75%, Pot, All-in. Every preset is editable in Settings, per street, and stays as set.
@@ -226,7 +226,7 @@ The ring drains around the avatar of the seat to act and as a bar on the top edg
 
 Top bar, left to right: back to lobby, table name, game and stakes, hand number. Then on the right: session key time left, lobby balance, a Cashier button (this slice has no top-up at the table), a mute button, Sit out (a menu: next hand, next big blind, all tables; not in this slice), settings, and Leave table, separated from the rest.
 
-- **Table drawer** (right on a wide window; on a narrow one a sheet that unfolds downwards into the room's place, under the top bar and the vote bar and above the action area, or left of it on a phone on its side, so Leave table and the action controls stay uncovered; a notice of the room, such as a halted table, stands at the sheet's bottom edge), with six tabs. **Cashier**: balances, Add TEL, Withdraw and the session key. **Receipt**: the last hand's receipt with Verify deck; then the hands on the chain (2026-12-26, at the owner's request): the running hand's transactions as they come, and each past hand seen while the page is open with one "View on explorer" link to its settle transaction and the others folded under "Other transactions" (a hand older than the last 5,000 blocks gets no link); and the player's own wallet transactions. **Votes**: raise the blinds, add a bot or remove one (hidden when the server has no votes). **Settings**: the table's display and sound settings. **Help**: the exits (leave from the wallet, void a stalled hand, force exit) for a seated player, the trust facts, and one quiet line "Adiri testnet. Test TEL has no value." (the top bar carries no testnet notice since 2026-12-26, so the room goes to the table).
+- **Table drawer** (right on a wide window; on a narrow one a sheet that unfolds downwards into the room's place, under the top bar and the vote bar and above the action area, or left of it on a phone on its side, so Leave table and the action controls stay uncovered; a notice of the room, such as a halted table, stands at the sheet's bottom edge), with six tabs. **Cashier**: balances, Add TEL, Withdraw and the session key. **Receipt**: the last hand's receipt with Verify deck; then the hands on the chain (2026-12-26, at the owner's request): the running hand's transactions as they come, and each past hand seen while the page is open with one "View on explorer" link to its settle transaction and the others folded under "Other transactions" (a hand older than the last 5,000 blocks gets no link; a settlement not yet readable is asked for again four times with growing pauses, one hand at a time and only while the tab is open); and the player's own wallet transactions. **Votes**: raise the blinds, add a bot or remove one (hidden when the server has no votes). **Settings**: the table's display and sound settings. **Help**: the exits (leave from the wallet, void a stalled hand, force exit) for a seated player, the trust facts, and one quiet line "Adiri testnet. Test TEL has no value." (the top bar carries no testnet notice since 2026-12-26, so the room goes to the table).
 
 - **Votes** (PLAN §3.12). A right-click on a bot's seat opens a menu with one entry, "Vote to remove <name>"; the Votes tab does the same for keyboards and phones. A right-click on an empty seat offers "Vote to add a bot here". The tab's "Add a bot" section has "Vote to add a bot"; at a players-only table it says "This table is for players only." and has no button, and a server without the vote gets no section. A seat kept for a voted bot reads "Kept for a bot" and offers no sitting. A running vote is a bar in a row of its own above the table, so it never covers a card or a control: who asks for what, the count, the seconds left, and Yes and No for a player who has not voted. The result stays there for 8 seconds.
 
@@ -525,7 +525,7 @@ Notes on the list. Third-party trackers cannot be barred, because every hand is 
 ## 13. Accessibility
 
 - Text contrast is at least 4.5:1, and 3:1 for text of 24 px or more. The label grey passes on every surface it is used on.
-- Every control is a real button, link or input and is reachable by keyboard in a sensible order. Focus is a 2 px light-blue outline.
+- Every control is a real button, link or input and is reachable by keyboard in a sensible order. Focus is a 2 px light-gold outline (`--brass-300`). The lobby's list takes the focus on `/#tables` without one, as it is no control.
 - A polite live region announces table events in words: "Your turn. 400 to call. Pot 1,450." "Flop: ace of spades, nine of hearts, four of clubs." "Mika raises to 1,200."
 - Suits differ in shape. The four-colour deck is a second cue, not the only one. Seals differ in shape.
 - The reduced-motion setting of the system is honoured, and Off mode is one click away.
@@ -559,7 +559,7 @@ The footer's trust facts and testnet line, and the facts of 11.1 where 11.1 puts
 
 **What the menus hold is not repeated (2026-12-26, at the owner's request).** The landing is the headline, one line and two buttons. The lobby has no line under its title, no sign-in box, no "How a seat works" fold and no help links; the get-started steps have no links to How to play or the practice table; `/login` has no fold about signing in; the footer has no slogan.
 
-**The landing is the home page for everybody (2026-12-26, at the owner's request).** Signed in or out, the hero with the table stands above the lobby, and nothing in it asks a signed-in player to sign in. Its one brass action "Take a seat" does what "Quick seat" does for a signed-in player, and goes to the list otherwise. The logo leads to the top of this page. "Tables", "Cash games" and the ways back from a table, the practice table and My hands lead to the list itself, `/#tables`; signing in on `/` ends there too. A signed-in player sees no get-started card: without chips and without a claim one row with the claim stands in its place, and otherwise nothing does.
+**The landing is the home page for everybody (2026-12-26, at the owner's request).** Signed in or out, the hero with the table stands above the lobby, and nothing in it asks a signed-in player to sign in. Its one brass action "Take a seat" does what "Quick seat" does for a signed-in player, and goes to the list otherwise. The logo leads to the top of this page. "Tables", "Cash games" and the ways back from a table, the practice table and My hands lead to the list itself, `/#tables`; signing in on `/` ends there too. A signed-in player sees no get-started card: without chips and without a claim one row with the claim stands in its place. A claim made in this visit keeps the row, with what became of it, "Pick a table" and "Close". A player who has claimed and is short of every table gets one line with the public faucet. Otherwise nothing stands there.
 
 **When to fold.**
 - Fold what only some people need.

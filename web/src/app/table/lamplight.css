@@ -53,11 +53,9 @@
 }
 .tp-btn:hover { background: var(--wood-500); color: var(--text); }
 .tp-btn:active { transform: translateY(1px) scale(0.985); }
-.tp-btn:focus-visible { outline: 2px solid var(--tel-300); outline-offset: 2px; }
+.tp-btn:focus-visible { outline: 2px solid var(--brass-300); outline-offset: 2px; }
 .tp-btn.primary { background: var(--brass-500); border-color: var(--brass-300); color: var(--text-on-brass); }
 .tp-btn.primary:hover { background: var(--brass-400); color: var(--text-on-brass); }
-.tp-btn.chain { background: var(--tel-600); border-color: var(--tel-400); color: #fff; }
-.tp-btn.chain:hover { background: var(--tel-500); color: #fff; }
 .tp-btn.quiet { background: transparent; border-color: var(--felt-line); color: var(--text-2); }
 /* An offer, not the main action: several empty seats show it at once, so it is an outline until the pointer or focus is on it. */
 .tp-btn.sit { background: transparent; border-color: var(--brass-500); color: var(--brass-300); }
@@ -74,10 +72,10 @@
 /* ---------- Inputs ---------- */
 .tp-field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 .tp-input { min-height: 44px; padding: 0 12px; border-radius: var(--r-m); border: 1px solid var(--felt-line); background: var(--ink-850); color: var(--text); font-size: 15px; font-weight: 500; }
-.tp-input:focus-visible { outline: 2px solid var(--tel-300); outline-offset: 1px; }
+.tp-input:focus-visible { outline: 2px solid var(--brass-300); outline-offset: 1px; }
 .tp-toggle { width: 44px; height: 26px; border-radius: 13px; background: var(--ink-600); border: 1px solid var(--felt-line); position: relative; flex: none; }
 .tp-toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--text-2); transition: transform 120ms var(--ease-out); }
-.tp-toggle.on { background: var(--tel-600); border-color: var(--tel-400); }
+.tp-toggle.on { background: var(--ink-600); border-color: var(--brass-500); }
 .tp-toggle.on::after { transform: translateX(18px); background: #fff; }
 
 /* Segmented control and tabs: squared, never pill clusters. */
@@ -264,11 +262,11 @@
 .tp-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .tp-action { position: relative; min-height: 64px; border-radius: var(--r-l); border: 1px solid var(--line-strong); background: var(--ink-700); color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-weight: 800; font-size: 18px; font-stretch: 108%; letter-spacing: 0.02em; text-transform: uppercase; box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45); transition: transform var(--t-tap) var(--ease-out); }
 .tp-action:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45); }
-.tp-action:focus-visible { outline: 2px solid var(--tel-300); outline-offset: 2px; }
+.tp-action:focus-visible { outline: 2px solid var(--brass-300); outline-offset: 2px; }
 /* No opacity here: at 0.9 the amount on the blue Call button fell under 4.5:1 (axe, 2026-12-25). */
 .tp-action small { font-size: 14px; font-weight: 700; font-stretch: 88%; letter-spacing: 0; text-transform: none; }
 .tp-action.fold { background: var(--ink-850); color: var(--text-2); }
-.tp-action.call { background: var(--tel-600); border-color: var(--tel-400); color: #fff; }
+.tp-action.call { background: var(--wood-600); border-color: var(--brass-500); color: var(--text); }
 .tp-action.raise { background: var(--brass-500); border-color: var(--brass-300); color: var(--text-on-brass); }
 .tp .tp-action.confirm { line-height: 1.2; }
 .tp-key { position: absolute; top: 7px; right: 9px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 5px; border: 1px solid currentColor; opacity: 0.55; font-size: 11px; font-weight: 700; letter-spacing: 0; display: inline-flex; align-items: center; justify-content: center; }
@@ -289,8 +287,8 @@
 .tp-preact { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border-radius: var(--r-m); border: 1px solid var(--felt-line); background: var(--ink-800); color: var(--text-2); font-weight: 600; font-size: 14px; }
 .tp-preact[disabled] { opacity: 0.45; cursor: not-allowed; }
 .tp-preact .box { flex: none; width: 18px; height: 18px; border-radius: 4px; border: 2px solid var(--felt-line); }
-.tp-preact.on { border-color: var(--tel-400); color: var(--text); }
-.tp-preact.on .box { background: var(--tel-500); border-color: var(--tel-400); }
+.tp-preact.on { border-color: var(--brass-500); color: var(--text); }
+.tp-preact.on .box { background: var(--brass-500); border-color: var(--brass-500); }
 /* The action bar stands in felt, where a control's edge is the felt line, not the brass rim, and a step lighter than the tray. */
 .tp-actionbar { --line-strong: var(--felt-line); }
 .tp-actionbar .tp-preset, .tp-actionbar .tp-iconbtn { border-color: var(--line-strong); background: var(--ink-750); color: var(--text); }

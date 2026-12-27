@@ -222,7 +222,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
       {claim !== null ? <TableClaim claim={claim} short={missing > 0n} testId="cashier-claim" /> : null}
       {missing > 0n && !canClaim && !claimSent ? (
         <p className="t-small c-amber" role="status" data-testid="cashier-missing">
-          You need {exactLabel(missing)} more for this table. <Link href="/">See the other tables</Link>
+          You need {exactLabel(missing)} more for this table. <Link href="/#tables">See the other tables</Link>
         </p>
       ) : null}
       <dl className={styles.balances}>
