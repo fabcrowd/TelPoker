@@ -6,6 +6,11 @@ Notable changes, newest first. Each date lists what was added, changed, fixed an
 
 ### Added
 
+- Free chips without a network fee: a new player signs one message and the chips are in the lobby balance. Their wallet sends no transaction. This needed new contracts (revision 4); balances left in the earlier ones can be withdrawn in the table page's cashier (pull request 114).
+- Sign-in from Chrome on a phone: the site opens MetaMask for the signature and the player stays signed in in Chrome (pull request 114).
+- An Invite button at the table that copies a link to that table (pull request 113).
+- The phone's menu folds down from the top (pull request 111).
+- Telegram posts: the weekly leaderboard, large pots and a daily recap (pull request 110).
 - "How a hand is checked" page (`/how-a-hand-is-checked`): what the contract decides, what the operator can and cannot do, and how to check a hand yourself. Linked from the landing, the table banner, About, the FAQ and the header's help menu.
 - A bottom tab bar on phones, 520 px and narrower: Tables, Practice, Leaderboard, Account. Hidden on the table and practice pages.
 - Watching a table without signing in: "You are watching", one gold "Sign in to play" that signs in at the table, "Other tables", and on an upright phone the last three lines of the hand log. Running tables in the lobby have a "Watch" link.
