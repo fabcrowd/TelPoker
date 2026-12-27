@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { cardName, CardText, suitOf } from "./CardFace";
 import styles from "./Table.module.css";
 import { Ticker } from "./Ticker";
 
@@ -21,6 +22,9 @@ const panelId = (id: DrawerTab): string => `drawer-panel-${id}`;
 /** The share of the screen's height at which an upright phone's sheet ends, and the least height it keeps. */
 const SHEET_END = 0.55;
 const SHEET_MIN_PX = 200;
+/** The least height of a sheet that has given way to the viewer's cards, and the gap it leaves over them. */
+const SHEET_CARDS_MIN_PX = 140;
+const CARDS_GAP_PX = 2;
 /** A visible area this much shorter than the window means that the on-screen keyboard is up. */
 const KEYBOARD_PX = 150;
 /** How long the controls ignore taps after they come in under the sheet, so that a button never takes a tap meant for what stood there. */
@@ -32,8 +36,10 @@ const TEXT_FIELD = 'textarea, input:not([type="button"], [type="checkbox"], [typ
 export interface DrawerSheet {
   /** The deadline of the viewer's turn; null while it is not theirs. */
   turnDeadlineMs: number | null;
-  /** The newest action of the hand, at the sheet's lower edge; empty says nothing. */
+  /** The newest action of the hand, or whose turn it is; empty says nothing. */
   line: ReactNode;
+  /** The pot and the board for the strip at the sheet's lower edge; null between hands, when the strip is gone. */
+  hand: { pot: string; board: readonly number[]; twoColor: boolean } | null;
 }
 
 function nextIndex(key: string, at: number, count: number): number | null {
@@ -42,6 +48,12 @@ function nextIndex(key: string, at: number, count: number): number | null {
   if (key === "Home") return 0;
   if (key === "End") return count - 1;
   return null;
+}
+
+/** Where the viewer's own cards begin on the screen; null while there are none. */
+function ownCardsTop(): number | null {
+  const tops = [...document.querySelectorAll('[data-testid="own-hole"] [data-card]')].map((card) => card.getBoundingClientRect()).flatMap((r) => (r.height > 0 ? [r.top] : []));
+  return tops.length === 0 ? null : Math.min(...tops);
 }
 
 /** The sheet's height, and where the text field stands while the keyboard is up (null otherwise). Neither is set for the docked drawer. */
@@ -61,7 +73,10 @@ function useSheetRoom(ref: RefObject<HTMLElement | null>, on: boolean): { height
       const top = sheet.getBoundingClientRect().top;
       const field = document.activeElement;
       const keyboard = view != null && field instanceof HTMLElement && sheet.contains(field) && field.matches(TEXT_FIELD) && window.innerHeight - view.height > KEYBOARD_PX;
-      const full = Math.max(SHEET_MIN_PX, window.innerHeight * SHEET_END - top);
+      const share = Math.max(SHEET_MIN_PX, window.innerHeight * SHEET_END - top);
+      // The viewer's own cards stay in sight under the sheet: it gives way to them, down to a least height.
+      const cards = ownCardsTop();
+      const full = cards === null ? share : Math.min(share, Math.max(SHEET_CARDS_MIN_PX, cards - CARDS_GAP_PX - top));
       const next = keyboard ? Math.min(full, view.offsetTop + view.height - top) : full;
       setHeight(next);
       if (keyboard && reveal) {
@@ -80,6 +95,12 @@ function useSheetRoom(ref: RefObject<HTMLElement | null>, on: boolean): { height
       timer = setTimeout(room, 0);
     };
     room();
+    // The cards are dealt, move and are scaled with the table under the sheet: each such change is measured again.
+    const table = document.querySelector('[data-testid="table-view"]');
+    const watch = table !== null && typeof MutationObserver !== "undefined" ? new MutationObserver(scrolled) : null;
+    if (table !== null) watch?.observe(table, { subtree: true, childList: true, attributes: true, attributeFilter: ["style", "class"] });
+    table?.addEventListener("animationend", scrolled);
+    table?.addEventListener("transitionend", scrolled);
     window.addEventListener("resize", room);
     view?.addEventListener("resize", room);
     view?.addEventListener("scroll", scrolled);
@@ -88,6 +109,9 @@ function useSheetRoom(ref: RefObject<HTMLElement | null>, on: boolean): { height
     sheet.addEventListener("scroll", scrolled, true);
     return () => {
       clearTimeout(timer);
+      watch?.disconnect();
+      table?.removeEventListener("animationend", scrolled);
+      table?.removeEventListener("transitionend", scrolled);
       window.removeEventListener("resize", room);
       view?.removeEventListener("resize", room);
       view?.removeEventListener("scroll", scrolled);
@@ -216,9 +240,26 @@ export function Drawer({ open, tab, onTab, onClose, status = null, notice = null
       </div>
       {notice ? <div className={styles.drawerNotice}>{notice}</div> : null}
       {sheet ? (
-        <p className={styles.drawerLine} aria-live="polite" data-testid="drawer-action">
-          {sheet.line}
-        </p>
+        <div className={`${styles.drawerStrip} ${sheet.hand?.twoColor ? "deck-2c" : ""}`} data-on={sheet.hand !== null} data-testid="drawer-strip">
+          {sheet.hand ? (
+            <>
+              <span className={styles.stripPot}>
+                Pot <strong>{sheet.hand.pot}</strong>
+              </span>
+              <span className={styles.stripBoard}>
+                {sheet.hand.board.map((card) => (
+                  <span key={card} className={styles.stripCard} data-suit={suitOf(card)} role="img" aria-label={cardName(card)}>
+                    <CardText card={card} />
+                  </span>
+                ))}
+              </span>
+            </>
+          ) : null}
+          {/* Always there, so that a screen reader hears it change. */}
+          <p className={styles.stripLine} aria-live="polite" data-testid="drawer-action">
+            {sheet.hand ? sheet.line : null}
+          </p>
+        </div>
       ) : null}
       {on && deadline !== null && fieldTop !== null ? (
         // Pressing it must not move the focus before the click: the click itself closes the keyboard.

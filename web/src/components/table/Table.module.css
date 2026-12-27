@@ -550,14 +550,26 @@
   /* The chat alone does not scroll as a whole: its list takes what is left, so the field stays in sight. */
   .drawer .drawerBodyChat { flex: 1 1 0; min-height: 0; overflow: hidden auto; padding: 8px 14px; }
   .drawerBodyChat > .drawerPanel { flex: 1 1 0; min-height: 0; }
-  /* The newest action of the hand, one line. */
-  .drawerLine { flex: none; margin: 0; padding: 4px 14px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-top: 1px solid var(--line); background: var(--ink-800); font-size: 13px; line-height: 18px; color: var(--text-2); }
-  .drawerLine:empty { padding: 0; border-top: 0; }
-  /* A low sheet scrolls as a whole: the line stays at its lower edge, under a notice where there is one. */
+  /* While a hand is on: the pot, the board and the last action, at the sheet's lower edge. */
+  .drawerStrip { flex: none; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; overflow: hidden; border-top: 1px solid var(--line); background: var(--ink-800); font-size: 12px; line-height: 16px; color: var(--text-2); }
+  .drawerStrip[data-on="false"] { height: 0; padding: 0; border-top: 0; }
+  .stripPot { flex: none; white-space: nowrap; }
+  .stripPot strong { color: var(--text); font-variant-numeric: tabular-nums; }
+  .stripBoard { flex: none; display: flex; gap: 2px; }
+  .stripCard { padding: 0 2px; border-radius: 3px; background: #fff; color: var(--suit-s); font-size: 12px; line-height: 17px; }
+  .stripCard[data-suit="h"] { color: var(--suit-h); }
+  .stripCard[data-suit="d"] { color: var(--suit-d); }
+  .stripCard[data-suit="c"] { color: var(--suit-c); }
+  .stripCard > span { gap: 0; }
+  .stripLine { flex: 1 1 0; min-width: 0; margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; text-align: right; color: var(--text); }
+  /* A low sheet scrolls as a whole: the strip stays at its lower edge, under a notice where there is one. */
   @media (max-height: 640px) {
-    .drawerLine { position: sticky; bottom: 0; }
-    .drawerNotice { z-index: 2; }
+    .drawerStrip { position: sticky; bottom: 0; z-index: 2; }
+    .drawerNotice { bottom: 36px; }
   }
+  /* The cashier's deposit is the one gold action here, not a blue one; beside another gold button it stands down. */
+  .drawerPanel :global(.tp-btn.chain[data-testid="add-tel-button"]) { background: var(--brass-500); border-color: var(--brass-300); color: var(--text-on-brass); }
+  .drawerPanel :global(.tp-field):has(:global([data-testid="cashier-pick-seat"]), :global([data-testid="cashier-renew-next"])) :global(.tp-btn.chain[data-testid="add-tel-button"]) { background: transparent; border-color: var(--felt-line); color: var(--text); }
   /* The invite panel is such a sheet too: no dimming, and the taps beside it reach the table. */
   .backdrop.looseScrim.looseScrim { pointer-events: none; background: none; }
   .sheet.looseSheet.looseSheet { pointer-events: auto; max-height: 55dvh; }

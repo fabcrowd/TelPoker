@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  betBox, boardBox, bubbleBox, bubbleChars, bubblePlace, seatSlots,bubbleOverRevealed, chatDockBox, boxesIntersect, COMPACT_LOG_H, compactLogBox, compactLogRowsHeight, deckBox, fitStage, heroCardsBox, heroNoteBox, insideStage, LAYOUTS, MAX_STAGE_SCALE, MIN_TEXT_FIT, opponentCards,
+  betBox, boardBox, bubbleBox, bubbleChars, bubblePlace, bubblesUnder,seatSlots,bubbleOverRevealed, chatDockBox, boxesIntersect, COMPACT_LOG_H, compactLogBox, compactLogRowsHeight, deckBox, fitStage, heroCardsBox, heroNoteBox, insideStage, LAYOUTS, MAX_STAGE_SCALE, MIN_TEXT_FIT, opponentCards,
   isLowPort, LOW_PORT, LOW_PORT_MAX_W, widePort, portraitStage, portraitBand, potBox, potChipsBox, potSplitBox, remainingPotsBox, resultRowPlan, revealedCards, seatPlateBox, tagBox, tagPlace, textFit, WIN_LIFT, type Box, type Layout, type LayoutName,
 } from "./layout";
 
@@ -112,6 +112,31 @@ describe("speech bubbles", () => {
         });
       }
     }
+  });
+
+  it("never cover another seat's name and stack, and turn their tail to their own seat", () => {
+    for (const L of [LAYOUTS.port, LOW_PORT, widePort(LOW_PORT_MAX_W), LAYOUTS.land]) {
+      for (const fit of FITS[L.w === LAYOUTS.land.w ? "land" : "port"]) {
+        L.seats.forEach((at, k) => {
+          const box = bubbleBox(L, at, side(L, k), k === 0, fit);
+          const own = seatPlateBox(L, at, k === 0, fit);
+          const where = `${L.w}x${L.h} fit ${fit} seat ${k} ${JSON.stringify(box)}`;
+          L.seats.forEach((other, j) => {
+            if (j !== k) expect(boxesIntersect(box, seatPlateBox(L, other, j === 0, fit)), `${where} over seat ${j}`).toBe(false);
+          });
+          const tail = bubblePlace(L, at, side(L, k), k === 0, fit).tail;
+          const faces = { bottom: box.y + box.h / 2 < own.y + own.h / 2, top: box.y + box.h / 2 > own.y + own.h / 2, left: box.x + box.w / 2 > own.x + own.w / 2, right: box.x + box.w / 2 < own.x + own.w / 2 };
+          expect(faces[tail], `${where} tail ${tail} at ${JSON.stringify(own)}`).toBe(true);
+        });
+      }
+    }
+  });
+
+  it("drop an older one that a newer one would lie on", () => {
+    const at = (id: number, x: number) => ({ id, box: { x, y: 0, w: 100, h: 40 } });
+    expect([...bubblesUnder([at(1, 0), at(2, 50), at(3, 200)])]).toEqual([1]);
+    // The newest stays; what only touched the dropped one stays too.
+    expect([...bubblesUnder([at(5, 0), at(4, 80), at(3, 160)])]).toEqual([4]);
   });
 
   it("have room for 60 characters or more at the six seats of an upright phone and of a desktop", () => {

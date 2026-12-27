@@ -58,6 +58,8 @@
 @media (max-width: 899px) and (orientation: portrait), (max-width: 899px) and (min-height: 501px) {
   .drawer, .drawer .chat { flex: 1 1 0; min-height: 0; }
   .drawer .list { flex: 1 1 0; height: auto; min-height: 44px; }
+  /* In a very low sheet the field stays at its lower edge. */
+  .drawer .composer { position: sticky; bottom: 0; background: var(--ink-800); }
 }
 /* On a short screen the two standing lines give their room to the messages. */
 @media (max-width: 899px) and (orientation: portrait) and (max-height: 760px) {
@@ -113,9 +115,12 @@
 .bubble.bubble { position: absolute; z-index: 6; display: block; min-height: 0; margin: 0; padding: 4px 10px; border: 0; border-radius: 12px; background: #f4f1e8; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); color: #14181b; font: inherit; font-size: max(14px, calc(13px / var(--fit, 1))); line-height: 1.35; font-weight: 650; text-align: left; cursor: pointer; animation: chat-pop 200ms ease-out; }
 /* Three lines at most (BUBBLE_LINES in lib/table/layout.ts); a word without spaces is broken. */
 .bubble > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; }
-/* The square corner points at the portrait. */
-.bubble[data-tail="bl"] { border-bottom-left-radius: 2px; }
-.bubble[data-tail="br"] { border-bottom-right-radius: 2px; }
+/* The tail: a turned square on the edge that faces the speaker, where SpeechBubble.tsx puts it. */
+.bubble::before { content: ""; position: absolute; width: 8px; height: 8px; margin: -4px; background: #f4f1e8; rotate: 45deg; }
+.bubble[data-tail="bottom"]::before { bottom: 0; left: var(--tl, auto); right: var(--tr, auto); }
+.bubble[data-tail="top"]::before { top: 0; left: var(--tl, auto); right: var(--tr, auto); }
+.bubble[data-tail="left"]::before { left: 0; top: var(--tt, auto); bottom: var(--tb, auto); }
+.bubble[data-tail="right"]::before { right: 0; top: var(--tt, auto); bottom: var(--tb, auto); }
 .bubble::after { content: ""; position: absolute; inset: calc(-14px / var(--fit, 1)) 0; }
 :global(.tp-stage.portrait) .bubble { padding: 2px 7px; font-size: max(11px, calc(11.1px / var(--fit, 1))); line-height: 1.3; }
 @media (prefers-reduced-motion: reduce) { .badge, .bubble.bubble { animation: none; } }

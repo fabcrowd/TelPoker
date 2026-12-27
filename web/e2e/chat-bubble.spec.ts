@@ -92,7 +92,8 @@ for (const phone of PHONES) {
         await expect(page.getByTestId("seat-1-speech")).toBeVisible({ timeout: 500 });
       }).toPass();
       for (const seat of names.keys()) say(seat, text);
-      for (const seat of names.keys()) await expect(page.getByTestId(`seat-${seat}-speech`)).toBeVisible();
+      // The newest always shows; an older one that it would lie on is gone.
+      await expect(page.getByTestId("seat-5-speech")).toBeVisible();
       await grown();
       const found = await page.evaluate(() => {
         const box = (e: Element) => e.getBoundingClientRect();
@@ -100,16 +101,24 @@ for (const phone of PHONES) {
         return [...document.querySelectorAll<HTMLElement>('[data-testid$="-speech"]')].map((bubble) => {
           const b = box(bubble);
           const span = bubble.firstElementChild as HTMLElement;
+          const on = (e: Element) => Math.min(b.right, box(e).right) - Math.max(b.left, box(e).left) > 0.5 && Math.min(b.bottom, box(e).bottom) - Math.max(b.top, box(e).top) > 0.5;
+          const seat = bubble.dataset.testid!.split("-")[1]!;
+          const others = [...document.querySelectorAll('[data-testid^="seat-"][data-testid$="-plate"], [data-testid$="-speech"]')].filter((e) => e !== bubble && e.getAttribute("data-testid") !== `seat-${seat}-plate`);
+          const own = box(document.querySelector(`[data-testid="seat-${seat}-plate"]`)!);
+          const [cx, cy, ox, oy] = [b.x + b.width / 2, b.y + b.height / 2, own.x + own.width / 2, own.y + own.height / 2];
           return {
             id: bubble.dataset.testid!, x: b.x, y: b.y, w: b.width, h: b.height, shown: [...span.textContent!].length, clipped: span.scrollHeight > span.clientHeight + 1,
-            over: taken.filter((e) => Math.min(b.right, box(e).right) - Math.max(b.left, box(e).left) > 0.5 && Math.min(b.bottom, box(e).bottom) - Math.max(b.top, box(e).top) > 0.5).map((e) => e.getAttribute("data-testid") ?? "own card"),
+            faces: { bottom: cy < oy, top: cy > oy, left: cx > ox, right: cx < ox }[bubble.dataset.tail as "top"],
+            over: [...taken, ...others].filter(on).map((e) => e.getAttribute("data-testid") ?? "own card"),
           };
         });
       });
       console.log(`${phone.width}x${phone.height} ${name}: ${found.map((f) => `${f.id.split("-")[1]}:${Math.round(f.w)}x${Math.round(f.h)} ${f.shown} chars${f.clipped ? " clipped" : ""}`).join(", ")}`);
-      expect(found).toHaveLength(names.length);
+      expect(found.length).toBeGreaterThan(1);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/six-${name}-${phone.width}x${phone.height}-v2.png` });
       for (const f of found) {
         const where = `${f.id}, ${name}`;
+        expect.soft(f.faces, `${where} has its tail toward its seat`).toBe(true);
         expect.soft(f.over, `${where} covers nothing that must stay free`).toEqual([]);
         expect.soft(f.x >= -TOLERANCE_PX && f.y >= -TOLERANCE_PX && f.x + f.w <= phone.width + TOLERANCE_PX && f.y + f.h <= phone.height + TOLERANCE_PX, `${where} is on the screen ${JSON.stringify(f)}`).toBe(true);
         expect.soft(f.h, `${where} is three lines at most`).toBeLessThanOrEqual(MAX_HEIGHT_PX);
@@ -122,6 +131,7 @@ for (const phone of PHONES) {
         await expect(page.getByTestId("seat-2-speech")).toBeVisible({ timeout: 500 });
       }).toPass();
       say(3, text);
+      await expect(page.getByTestId("seat-3-speech")).toBeVisible();
       say(5, text);
       await expect(page.getByTestId("seat-5-speech")).toBeVisible();
       await grown();
@@ -130,7 +140,7 @@ for (const phone of PHONES) {
   });
 }
 
-for (const size of [PHONES[1], { width: 1440, height: 900 }]) {
+for (const size of [PHONES[1], { width: 390, height: 664 }, PHONES[2], { width: 1440, height: 900 }]) {
   test(`on my turn the chat opens alone and so does the menu, with the controls free, at ${size.width}x${size.height}`, async () => {
     await page.setViewportSize(size);
     await page.goto("/table/1");
@@ -141,7 +151,24 @@ for (const size of [PHONES[1], { width: 1440, height: 900 }]) {
     };
     const picture = async (name: string): Promise<void> => {
       await page.waitForTimeout(400);
-      if (SHOTS) await page.screenshot({ path: `${SHOTS}/alone-${name}-${size.width}x${size.height}.png` });
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/alone-${name}-${size.width}x${size.height}-v2.png` });
+    };
+    /** The strip at the sheet's lower edge, and the viewer's own cards under the sheet: their rank and suit are at the top. */
+    const stripAndCards = async (name: string): Promise<void> => {
+      const strip = page.getByTestId("drawer-strip");
+      if (size.width >= 900) return expect(strip).toHaveCount(0);
+      await expect(strip).toBeInViewport({ ratio: 1 });
+      await expect(strip).toContainText("Pot 240,000");
+      await expect(strip).toContainText("Your turn");
+      await expect(strip.getByRole("img")).toHaveCount(3);
+      await expect(strip.locator("button, a, input")).toHaveCount(0);
+      const [sheet, at] = [(await drawer.boundingBox())!, (await strip.boundingBox())!];
+      expect.soft(Math.abs(at.y + at.height - (sheet.y + sheet.height)), `${name}: the strip is the sheet's lower edge`).toBeLessThanOrEqual(1);
+      expect.soft(at.height).toBeLessThanOrEqual(37);
+      const tops = await page.locator('[data-testid="own-hole"] [data-card] .rk').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+      expect(tops).toHaveLength(2);
+      console.log(`${size.width}x${size.height} ${name}: sheet ${Math.round(sheet.y)}-${Math.round(sheet.y + sheet.height)}, own ranks from ${Math.round(Math.min(...tops))}`);
+      expect.soft(Math.min(...tops), `${name}: rank and suit under the sheet`).toBeGreaterThanOrEqual(sheet.y + sheet.height - TOLERANCE_PX);
     };
 
     await page.getByTestId("open-chat").click();
@@ -151,6 +178,9 @@ for (const size of [PHONES[1], { width: 1440, height: 900 }]) {
     say(1, "nice hand, well played");
     await expect(page.getByTestId("chat-message").filter({ hasText: "nice hand, well played" }).last()).toBeInViewport();
     await controlsFree();
+    await stripAndCards("chat");
+    await expect(page.getByTestId("chat-input")).toBeInViewport({ ratio: 1 });
+    await page.getByTestId("chat-input").click({ trial: true });
     await picture("chat");
     const chatSheet = (await drawer.boundingBox())!;
 
@@ -160,6 +190,14 @@ for (const size of [PHONES[1], { width: 1440, height: 900 }]) {
     await expect(page.getByTestId("drawer-tab-chat")).toHaveCount(0);
     await expect(page.getByTestId("drawer-panel-chat")).toBeHidden();
     await controlsFree();
+    await stripAndCards("menu");
+    // The deposit is gold in a phone's cashier, and Call stays blue.
+    if (size.width < 900) {
+      await page.getByTestId("drawer-tab-cashier").click();
+      const add = page.getByTestId("add-tel-button");
+      if ((await add.count()) === 1) expect(await add.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe(await page.getByTestId("act-call").evaluate((e) => getComputedStyle(e).backgroundColor));
+      await add.scrollIntoViewIfNeeded();
+    }
     await picture("menu");
     const menuSheet = (await drawer.boundingBox())!;
     if (size.width < 900) {

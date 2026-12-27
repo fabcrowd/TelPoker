@@ -759,7 +759,17 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const newest = upright && !myTurn && state?.hand ? spoken.entries.findLast((e) => e.type === "action") : undefined;
   const newestLine = newest?.type === "action" ? `${newest.username} ${logAmounts?.units === "bb" ? tagLabel(newest.tag, (wei) => amountText(wei, logAmounts).text) : newest.tag.text}` : "";
   const turn = state?.hand?.turn;
-  const sheet = upright ? { turnDeadlineMs: myTurn && turn ? turnDeadlineMs(turn) : null, line: newestLine } : null;
+  // The strip under an upright phone's sheet: there while a hand is on, gone once its result shows.
+  const stripHand = state?.hand && !(result !== null && state.hand.handId === result.handId) ? state.hand : null;
+  const turnName = turn ? state?.seats.find((s) => s.seat === turn.seat)?.username : undefined;
+  const stripLine = myTurn && turn ? "Your turn" : newestLine || (turnName ? `${turnName}'s turn` : "");
+  const sheet = upright
+    ? {
+        turnDeadlineMs: myTurn && turn ? turnDeadlineMs(turn) : null,
+        line: stripLine,
+        hand: stripHand ? { pot: logAmounts ? amountText(stripHand.pot, logAmounts).text : "", board: stripHand.board, twoColor: settings.deck === "2c" } : null,
+      }
+    : null;
   // On an upright phone the account row is in Settings, unless the session key is about to end: then it stays at the drawer's top.
   const phoneStatus = (place: "top" | "settings") => (
     <Ticker everyMs={KEY_CLOCK_TICK_MS}>

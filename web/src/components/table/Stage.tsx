@@ -17,7 +17,7 @@ import { ChipStack } from "./ChipStack";
 import { BrandLockup } from "../../app/BrandMark";
 import type { CommitmentCheck } from "../../lib/table/commitment";
 import { turnDeadlineMs } from "../../lib/table/fee";
-import { boardBox, bubbleOverRevealed,CHAT_DOCK_MAX_SEATS, chatDockBox, compactLogBox, feltMarkPx, remainingPotsBox, resultRowPlan, revealShift, fitStage, isLowPort, LAYOUTS, portraitStage, seatSlots, slotOf, tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
+import { boardBox, bubbleBox, bubbleOverRevealed, bubblesUnder,CHAT_DOCK_MAX_SEATS, chatDockBox, compactLogBox, feltMarkPx, remainingPotsBox, resultRowPlan, revealShift, fitStage, isLowPort, LAYOUTS, portraitStage, seatSlots, slotOf, tagAnchor, tagPlace, textFit, TIGHT_FIT, type LayoutName } from "../../lib/table/layout";
 import type { TableSettings } from "../../lib/table/settings";
 import type { OwnHole } from "../../lib/table/useTableSocket";
 import { CompactLog } from "./ActionLog";
@@ -158,6 +158,8 @@ export function Stage(props: StageProps) {
   // Action tags never show once the result starts (the street's tags are already cleared by the tracker).
   const tags = settled ? undefined : props.actions;
   const stageRef = useRef<HTMLDivElement>(null);
+  /** The messages whose bubble made way for a newer one. */
+  const gone = useRef(new Set<number>());
   // Once my action arrived there is no clock left to warn of.
   useChoreo(stageRef, props.tracker ?? EMPTY_TRACKER, result, mySeat, heroTurn && turn?.received !== true, settings, {
     seat: (n) => slots.seats[slot(n)] ?? L.pot,
@@ -393,14 +395,21 @@ export function Stage(props: StageProps) {
             <FeltChat {...props.chat} />
           </div>
         ) : null}
-        {state.seats.map((s) => {
-          const said = props.speech?.get(s.username);
-          if (!said || !props.onOpenChat) return null;
-          const at = slots.seats[slot(s.seat)] ?? L.pot;
-          const side = slots.side[slot(s.seat)] ?? "c";
-          if (!(settled && takenSince(settled, state.seats, s.seat)) && revealOf(state, settled, s.seat, mySeat, null) !== null && bubbleOverRevealed(L, at, side, cardSize, textScale)) return null;
-          return <SpeechBubble key={`speech${said.id}`} message={said} layout={L} at={at} side={side} isHero={mySeat === s.seat} seatNo={s.seat} fit={textScale} onOpen={props.onOpenChat} />;
-        })}
+        {(() => {
+          const open = props.onOpenChat;
+          if (!open) return null;
+          const bubbles = state.seats.flatMap((s) => {
+            const said = props.speech?.get(s.username);
+            if (!said || gone.current.has(said.id)) return [];
+            const at = slots.seats[slot(s.seat)] ?? L.pot;
+            const side = slots.side[slot(s.seat)] ?? "c";
+            if (!(settled && takenSince(settled, state.seats, s.seat)) && revealOf(state, settled, s.seat, mySeat, null) !== null && bubbleOverRevealed(L, at, side, cardSize, textScale, slots.seats, fit.s)) return [];
+            return [{ id: said.id, box: bubbleBox(L, at, side, mySeat === s.seat, textScale, slots.seats, [...said.text].length, fit.s), seat: s.seat, said, at, side }];
+          });
+          // Where two would lie on each other the older one goes, and stays gone: its line is in the chat.
+          bubblesUnder(bubbles).forEach((id) => gone.current.add(id));
+          return bubbles.map(({ id, seat, said, at, side }) => (gone.current.has(id) ? null : <SpeechBubble key={`speech${id}`} message={said} layout={L} at={at} side={side} isHero={mySeat === seat} seatNo={seat} fit={textScale} seats={slots.seats} read={fit.s} onOpen={open} />));
+        })()}
         {/* An upright phone's felt names the live hand while the viewer holds no cards (the Receipt tab has the number). A practice hand is on no chain, so it has no such line. */}
         {handLine !== null && !ownHole ? (
           <p className={`${styles.pos} ${styles.feltHand}`} style={place(L.hero)} data-testid="felt-hand">

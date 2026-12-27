@@ -459,17 +459,32 @@ describe("an upright phone's menu", () => {
     expect(byId("table-drawer").contains(byId("key-chip"))).toBe(true);
   });
 
-  it("says the newest action at its lower edge, and not on my turn", async () => {
+  it("keeps a strip at its lower edge while a hand is on: the pot, the board, the last action or my turn, and no control", async () => {
+    const onBoard = (seat: number): PublicTableState => {
+      const state = turnOf(seat);
+      return { ...state, hand: { ...state.hand!, board: [0, 14, 28] } };
+    };
+    mocks.socket = socketOf(onBoard(1));
     const { rerender } = await show();
     press("toggle-drawer");
+    const strip = byId("drawer-strip");
+    expect(strip.textContent).toContain("Pot");
+    expect([...strip.querySelectorAll('[role="img"]')].map((e) => e.getAttribute("aria-label"))).toEqual(["two of clubs", "three of diamonds", "four of hearts"]);
+    expect(strip.querySelectorAll("button, a, input")).toHaveLength(0);
     expect(byId("drawer-action").textContent).toContain("bob");
     expect(byId("drawer-action").textContent).toContain("Call");
     expect(byId("drawer-action").getAttribute("aria-live")).toBe("polite");
-    mocks.socket = socketOf(turnOf(0));
+    mocks.socket = socketOf(onBoard(0));
     rerender(<TablePage tableId={1} />);
     later();
-    expect(byId("drawer-action").textContent).toBe("");
+    expect(byId("drawer-action").textContent).toBe("Your turn");
     expect(openTab()).toBe("Cashier");
+    // Between hands it is gone.
+    mocks.socket = socketOf(tableState({ hand: null }));
+    rerender(<TablePage tableId={1} />);
+    later();
+    expect(byId("drawer-strip").dataset.on).toBe("false");
+    expect(byId("drawer-strip").textContent).toBe("");
   });
 
   it("offers the invite panel as a sheet that is no dialog trap: Escape and a tap on the felt close it", async () => {
