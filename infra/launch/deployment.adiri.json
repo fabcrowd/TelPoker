@@ -2,20 +2,20 @@
   "network": "adiri",
   "mode": "real",
   "chainId": 2017,
-  "revision": 3,
+  "revision": 4,
   "configHash": "0x2e406cea26e69edaa184510e7085d810e95e9ee3678c77ba2d8a71095898ccb5",
-  "deployedAt": "2026-12-25T04:32:44.043Z",
-  "deploymentBlock": "572934",
+  "deployedAt": "2026-12-27T02:03:36.551Z",
+  "deploymentBlock": "576105",
   "contracts": {
-    "registry": "0x35a36bf2e3fc7c58c755003d9db35b35128e88aa",
-    "vault": "0x6b7947489f6caa04674fd5a5523ab96ceafe7e38",
-    "ledger": "0x11176ee382eaba13d6d464287f5af5d353d98afc"
+    "registry": "0x23a6af5ba943c747694be6c70cad1a7a0efe2d46",
+    "vault": "0xa05725b2a90e404aa2bde46f9d76a9950f0a7535",
+    "ledger": "0x356fd50dbbfd56483084105913cf3096f8608bd2"
   },
   "roles": {
-    "operator": "0x24042c5F45d799183a3d838fe952b85806C0E79c",
-    "compliance": "0x9bbDDf2d0Da00CbC3Db67b673723FDba09640150",
-    "relayer": "0x68A6D09B684228d93EAf47Efec3bbb19EbF0198b",
-    "treasury": "0x7ba6Ab9379d18e1baA283764354f4A969AA3F284"
+    "operator": "0xa45e88bb2401b44b961E984df991f43869358D16",
+    "compliance": "0x87b8aF1eB37DdbFc0EfC17b041258bF556f49A2A",
+    "relayer": "0xFe4ba9AaD9Dc43f0bC77d030523DC1bA4193F077",
+    "treasury": "0xAA2Ee3F1854160121604965A5aA8304772D85476"
   },
   "tables": [
     {
@@ -154,75 +154,75 @@
   "transactions": [
     {
       "kind": "fund",
-      "hash": "0x683efcb1b5631f51adee5bdcab056479bd1fbd79c5265e92fc622df040e79fcb"
+      "hash": "0x53a25c00ba7d121297370b64d1cff286bcf51dcdb6a452b86afa140d45504a04"
     },
     {
       "kind": "deployComplianceRegistry",
-      "hash": "0x4011020324c0551f7f31721187120d964ee1ba4e350a9e95779f4d1e0138687a"
+      "hash": "0x60d6cde52e7776d10454a66b7700b74b9fd069a9a1eeea23ba944881a31ef5b7"
     },
     {
       "kind": "deployPlayerVault",
-      "hash": "0x9b65abd83223ba44a93b3a8ea482a9f94babf7b2d1760dc014f6167fc297ba76"
+      "hash": "0xa6b3544a0cd9871d8b52496f6fd34d9193b050782a0453f8d048a388ba298daa"
     },
     {
       "kind": "deployHandLedger",
-      "hash": "0xb0aecdfaf3383912ac42445e9cc31bb6eb2eb3e2519a1a05f27013cc451669fb"
+      "hash": "0x23eb59516142ae26a42fc05416ac8726facf59fe7250ac45867f2f8deabddf57"
     },
     {
       "kind": "setFlags",
-      "hash": "0x91c8bcb291a4aa5fd48608985aa38df31feab82ea4f680eeaef0d7ee69e51a80"
+      "hash": "0xaf55e7d5999be6438f6b4838b1e2ce018a484959882095560fd932756cf1a62e"
     },
     {
       "kind": "setFlags",
-      "hash": "0xc8c67f46e46a62a3feeb4bd38232261bf890072283a249f92329104727c5e8da"
+      "hash": "0x2c294e4ef331744d44118bea8389e1c650b1a9ee0a451fd274327e4083939249"
     },
     {
       "kind": "setFlags",
-      "hash": "0xd3eff36798f2e8c2c80f7b91c83606a7fa69a4265ae5a9190a76780545cf463a"
+      "hash": "0x155dbf1b829f63e31e8f9383d677b879ece596f1e33c4703aed0f442ba12bd3a"
     },
     {
       "kind": "setFlags",
-      "hash": "0x48c9125356534a8cd833b66939e777d581934c4a15ee100c5ac8752462480461"
+      "hash": "0x9a8d3032cf1ae7f968c91dd84fa0e3c8938eec0fedaa299b2aa4bcc4c3723945"
     },
     {
       "kind": "createTable",
-      "hash": "0x4363ec2088956233944a94274db63b1773812fc1e5cafa8d1b7f5da1e30fc743"
+      "hash": "0x9020b36a017d61041ce6cefc700f64760c0f8a3b8842011dece5cce28fbe861f"
     },
     {
       "kind": "createTable",
-      "hash": "0x636857fdb3ee0abb040d3e2bfc42b17665d2944c05caf23a892fe763b6bda2ba"
+      "hash": "0x0eab20380bb35f765383adb43f253355edf8dc4bbbc57a5e37a8ba26eecb6669"
     },
     {
       "kind": "createTable",
-      "hash": "0x8266be7de566910f1fc2b2a9537a4327806f85d29d44858b925c8cb33101b127"
+      "hash": "0x633bcebda369854eb293ed17c0dc43588f8c7a200b19d4f1f134cc3e434d669b"
     },
     {
       "kind": "createTable",
-      "hash": "0x3edc78c7b1d6d09a8fe1f971a2af6024f9c015dc81ab04953e7e4d94d90c58a7"
+      "hash": "0xf6885013f94f6c83f53db7ab858cdc3c84e79ad527a65ffa75e07d610a5ebfd5"
     },
     {
       "kind": "createTable",
-      "hash": "0x93a6af3d0776cd414ee23818742ad9b6d8baa5d3a8ce4a696b267d1082369876"
+      "hash": "0xabd844955805f047d70d2e828d458f4c25bf95100e62bbd4e6af712bc40f3087"
     },
     {
       "kind": "createTable",
-      "hash": "0xafd579aa8768dc611fbc67ce264bc3c9c7321c4f96e2f7821b8bd7b1999b12a3"
+      "hash": "0x9a5fcf32de66449a73d3262fe14fa26fb7b8e233b9b0b699a6d0ccdb32b6e350"
     },
     {
       "kind": "createTable",
-      "hash": "0x6deff7b18798b131216fe9925749d46644f3f84bfa16ce3afdb63e30894f8040"
+      "hash": "0x643cf48882054281826957d336e630bf8a05d1b35711b1a79036e5f6b499eb9d"
     },
     {
       "kind": "createTable",
-      "hash": "0xfb70fb44166caa68af1cb4987e28f83a2e0c98ce75cb31fb4f24fd3ed5d5aab1"
+      "hash": "0xddf3acb19e72603388729e7725bf3aafc28056c521bb408568dd3a65089efb49"
     },
     {
       "kind": "setTableVault",
-      "hash": "0xb4eea2cf320feb8c96781344a165121016f75e47dbc8f54440a214b9abad7cbb"
+      "hash": "0x52d7cb8837694de225aea05ce8e6cbb19e83eebb64f11eeb7518f1f13958f6bf"
     },
     {
       "kind": "fund",
-      "hash": "0x37f3ada6b5ba8e452c4932e69b3ddbe62b4b3b14b880bb51ad079dd77417eeb5"
+      "hash": "0xa79f17ae05939441337e9d39017cda39b00916c8124825ab6d408566752a2854"
     }
   ]
 }

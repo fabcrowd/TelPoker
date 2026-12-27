@@ -7,9 +7,9 @@ Phases from `docs/PLAN.md` §7. Each phase ends on its exit test.
 - [x] Buttons wood with a gold edge, links gold (pull request 107). Browser layout and brand suites: 124 passed, 6 skipped; web unit tests 2,213 passed.
 - [x] Bot answers by private chat, "More topics", table alerts, tap limit, welcome (pull request 106). 391 bot tests passed; four cold reviews.
 - [x] Moderation: admin commands, CAS check, scam and look-alike reports, raid mode (pull request 108). 595 bot tests passed; three cold reviews, each with faults that were fixed; the last fixes were checked by the main session, not by a fourth review.
-- [ ] Owner: put `TELEGRAM_CAS_KEY` into the local `telegram.env`. Until then nobody is checked against CAS. Then one check against the real service, whose answer format is not fully documented.
+- [ ] Owner: enter the CAS key on the host with `/root/tp-cas-key.sh` (the command is in `tasks/handoff.md`). Until then nobody is checked against CAS. Then one check against the real service, whose answer format is not fully documented.
 - [ ] Owner: try the bot in the real group with a second account (welcome, `/help`, "More topics", a table alert, `/warn`, `/mute 1m`). Everything so far ran against a simulated Telegram.
-- [ ] Owner decides: a weekly leaderboard post and a "big hand of the day" post. Neither is built.
+- [x] Weekly leaderboard post, large-pot alert and daily recap: ordered by the owner, built and live (pull request 110).
 
 ## Goal (owner, 2026-12-25): align the branding on the website with the branding package
 
@@ -1076,7 +1076,7 @@ Decision: a new `PlayerVault` lets one sponsor address (the test-TEL claim's key
 
 - [x] 1. Contracts: `PlayerVault.sol` and its tests. Gate result (2026-12-26): `forge test` 217 passed, 0 failed; runtime sizes 4,499 (`PlayerVault`) and 24,546 (`HandLedger`) of 24,576 bytes.
 - [x] 2. Shared and server: the signed message and the claim that funds and authorizes in one transaction. Gate result (2026-12-26): server 1,962 passed, shared 258 passed, both exit 0; typecheck exit 0.
-- [ ] 3. Web: one press after sign-in; the wallet's own deposit stays as the second way. Gate: web suite and the new-player run on the fork `PASS`.
+- [x] 3. Web: one press after sign-in; the wallet's own deposit stays as the second way. Gate result (2026-12-26): web 2,384 passed; `npm run adiri:newcomer:fork` printed `Layout: 0 problems` and `ADIRI newcomer fork: PASS`.
 - [x] 4. Deployment tools: revision 4. Gate result (2026-12-26): `npm run launch:rehearse:fork` printed `LAUNCH rehearsal fork: PASS`, with a visitor who sat down without having sent any transaction and the move from one deployment to the next.
 - [x] 5. Two cold reviews (money and keys). Gate result (2026-12-26): the first rejected (a claim that could hang, a key lost or taken from a seated player), all fixed; the second accepted, its three minor points are closed.
 - [ ] 6. Real deployment on Adiri, with the old balances still withdrawable. Gate: `launch:status` clean, new-player run on the live site.
