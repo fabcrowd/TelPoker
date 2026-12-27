@@ -1,7 +1,7 @@
 // The next hand waits for a seated, connected person who may still show or muck (PLAN 3.12 "Show and muck"). Times are the real
 // ones divided by ten: a 400 ms pause, and at most 800 ms in all while a choice is open.
 import { afterEach, describe, expect, it } from "vitest";
-import { DEFAULT_LOOP_OPTIONS } from "../../src/table/types";
+import { CHOICE_GAPS, DEFAULT_LOOP_OPTIONS } from "../../src/table/types";
 import { folder, setup, type PlayerSpec, type Scenario, until } from "./harness";
 
 let current: Scenario | null = null;
@@ -16,7 +16,7 @@ const two: PlayerSpec[] = [{ seat: 0, stack: 500n, strategy: folder }, { seat: 1
 
 /** Everyone folds: the winner is the one person with a live hand to show or muck. */
 async function settled(options: Parameters<typeof setup>[1] = {}) {
-  const s = (current = setup(two, { handGapMs: GAP, choiceMs: CHOICE, showCardsMs: 250, ...options }));
+  const s = (current = setup(two, { handGapMs: GAP, showCardsMs: 250, ...options }));
   await s.loop.start();
   await until(() => s.sink.results().length >= 1, "the first result");
   const { sent, sentAt } = s.ledger.core;
@@ -34,9 +34,45 @@ async function settled(options: Parameters<typeof setup>[1] = {}) {
 }
 
 describe("the wait for show or muck", () => {
-  it("is 8 s after the settle, and the pause stays 4 s", () => {
-    expect(DEFAULT_LOOP_OPTIONS.choiceMs).toBe(8_000);
+  it("is twice the pause after the settle, so 8 s with the usual 4 s", () => {
     expect(DEFAULT_LOOP_OPTIONS.handGapMs).toBe(4_000);
+    expect(CHOICE_GAPS * DEFAULT_LOOP_OPTIONS.handGapMs).toBe(8_000);
+  });
+
+  it("keeps a card shown late up for its whole time", async () => {
+    const { opened, at, say, winner } = await settled();
+    await at(700);
+    say(winner, [true, false]);
+    const ms = await opened();
+    expect(ms).toBeGreaterThanOrEqual(945);
+    expect(ms).toBeLessThan(CHOICE + 250 + 200);
+  });
+
+  it("never waits past the choice's end and one shown card's time, however the cards are shown", async () => {
+    const { opened, at, say, winner } = await settled({ showCardsMs: 300 });
+    await at(600);
+    say(winner, [true, false]);
+    await at(780);
+    say(winner, [false, true]);
+    const ms = await opened();
+    expect(ms).toBeGreaterThanOrEqual(1075);
+    expect(ms).toBeLessThan(CHOICE + 300 + 100);
+  });
+
+  it("gives a folded hand shown late no more than the usual cap", async () => {
+    const { opened, at, say, loser } = await settled();
+    await at(700);
+    say(loser, [true, false]);
+    expect(await opened()).toBeLessThan(CHOICE + 100);
+  });
+
+  it("holds nothing for a player who closed this table and watches another", async () => {
+    const { s, winner } = await settled();
+    const watching = s.sink.isWatching.bind(s.sink);
+    s.sink.isWatching = (owner, table) => owner.toLowerCase() !== winner.address.toLowerCase() && watching(owner, table);
+    const settledAt = s.ledger.core.sentAt[s.ledger.core.sent.indexOf("settle")] as number;
+    await until(() => s.sink.results().length >= 1 && s.ledger.core.sent.filter((k) => k === "openHand").length >= 2, "the second hand");
+    expect(Date.now() - settledAt).toBeLessThan(CHOICE - 50);
   });
 
   it("holds the next hand while a choice is open, and not longer than its limit", async () => {

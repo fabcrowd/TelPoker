@@ -55,6 +55,8 @@ describe("TableLoop hand gap", () => {
       reading -= 1;
       return realKey(owner);
     };
+    // Nobody has this table on screen, so nobody is waited for to show or muck: the gap alone is measured.
+    s.sink.isWatching = () => false;
     await s.loop.start();
     await until(() => opened(s) >= 2, "the second hand to open");
     const { sent } = ledger.core;

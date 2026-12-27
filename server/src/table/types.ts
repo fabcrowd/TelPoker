@@ -327,6 +327,12 @@ export function safeReason(error: unknown): string {
   return line.replace(LONG_HEX, "[hex]").replace(BARE_LONG_HEX, "[hex]").slice(0, MAX_REASON);
 }
 
+/**
+ * While a person at the table may still show or muck a live hand, the next hand waits until they have, at most this many
+ * `handGapMs` after the settle: 8 s with the usual 4 s, and short on a table that runs with a short pause.
+ */
+export const CHOICE_GAPS = 2;
+
 /** Timing of a table loop. Every duration is in milliseconds. */
 export interface LoopOptions {
   /** How long to wait for the signed seeds after openHand before the hand is voided. */
@@ -341,8 +347,6 @@ export interface LoopOptions {
   runoutStreetMs: number;
   /** After a player shows cards the next hand waits at least this long, at most once this long over the pause. */
   showCardsMs: number;
-  /** While a seated, connected person may still show or muck a live hand, the next hand waits until they have, at most this long after the settle. */
-  choiceMs: number;
   /** A signed action or relayed call must expire at least this many seconds from now, or it may expire in the queue. */
   minDeadlineSeconds: number;
   /** Rake and hand fees are swept and claimed after this many hands that earned either. */
@@ -382,7 +386,6 @@ export const DEFAULT_LOOP_OPTIONS: LoopOptions = {
   handGapMs: 4_000,
   runoutStreetMs: 1_000,
   showCardsMs: 2_500,
-  choiceMs: 8_000,
   minDeadlineSeconds: 600,
   sweepEveryRakedHands: 10,
   timeoutMarginMs: TIMEOUT_SAFETY_MARGIN_MS,

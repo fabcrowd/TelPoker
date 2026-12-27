@@ -29,6 +29,7 @@ import { BotKeeps, CLAIM_BLOCKED, SeatClaims, type SeatClaim } from "./seatClaim
 import { SeatHolds } from "./seatHolds";
 import { TableVotes, type MotionFacts, type Voter } from "./votes";
 import {
+  CHOICE_GAPS,
   DEFAULT_LOOP_OPTIONS,
   CallRevertedError,
   HaltedError,
@@ -736,8 +737,12 @@ export class TableLoop {
     const shown: [boolean, boolean] = [before[0] || msg.cards[0], before[1] || msg.cards[1]];
     if (shown[0] === before[0] && shown[1] === before[1]) return OK;
     this.#lastResult = { ...result, seats: result.seats.map((s) => (s === row ? { ...s, shown } : s)) };
-    // The table gets time to read them, but nobody can hold the next hand back for longer than this.
-    this.#openNotBeforeMs = Math.max(this.#openNotBeforeMs, Math.min(this.#now() + this.#options.showCardsMs, this.#showUntilMs));
+    // The table gets time to read them, but nobody can hold the next hand back for longer than this. A card shown while its
+    // player could still choose stays up its whole time, so the cap counts from the end of the choice.
+    const now = this.#now();
+    const chosen = !row.folded && !this.#mucked.has(lower(owner)) && now < this.#choiceUntilMs;
+    const cap = chosen ? Math.max(this.#showUntilMs, this.#choiceUntilMs + this.#options.showCardsMs) : this.#showUntilMs;
+    this.#openNotBeforeMs = Math.max(this.#openNotBeforeMs, Math.min(now + this.#options.showCardsMs, cap));
     this.#publish();
     return OK;
   }
@@ -1199,7 +1204,7 @@ export class TableLoop {
       this.#lastOwners = new Map(outcome.kind === "settled" ? outcome.hand.seats.map((s) => [s.seat, s.owner]) : []);
       this.#mucked.clear();
       if (outcome.kind === "settled") {
-        this.#choiceUntilMs = outcome.settledAtMs + this.#options.choiceMs;
+        this.#choiceUntilMs = outcome.settledAtMs + CHOICE_GAPS * this.#options.handGapMs;
         // Before the reload, so the first state that shows the seat free also shows it held.
         for (const { seat, owner } of outcome.busted) this.#holdSeat(seat, owner);
         // Counted from the settle, so the reload (which shows paid-out leavers), the sweep and the checks for the next hand
@@ -1248,7 +1253,7 @@ export class TableLoop {
       const owner = this.#lastOwners.get(row.seat);
       const seat = this.#seats.get(row.seat);
       if (owner === undefined || seat === undefined || lower(seat.owner) !== lower(owner)) return false;
-      return !this.isBot(owner) && !this.#mucked.has(lower(owner)) && !this.#askedToLeave(row.seat, owner) && this.#sink.isOnline(owner);
+      return !this.isBot(owner) && !this.#mucked.has(lower(owner)) && !this.#askedToLeave(row.seat, owner) && this.#sink.isWatching(owner, this.table);
     });
   }
 
