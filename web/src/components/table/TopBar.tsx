@@ -26,6 +26,8 @@ const statusWords = (status: TableStatus, handLive: boolean): string => (status 
 
 export interface TopBarProps extends BarStatusProps {
   tableId: number;
+  /** What people call the table, when that is not its id. */
+  number?: number;
   state: PublicTableState | null;
   seated: boolean;
   /** Whether what the drawer button opens is showing: the cashier, or on a narrow screen the drawer on any tab. */
@@ -90,12 +92,12 @@ export function PhoneCorners({ drawerOpen, onToggleDrawer, chat = null }: Pick<T
 }
 
 /** The one bar of the table page: back, table name and stakes on the left; account, key, balance, cashier, settings and Leave table on the right (UI-DESIGN 5.6). */
-export function TopBar({ tableId, state, seated, drawerOpen, onToggleDrawer, onLeave, onOpenSettings, chat = null, muted = false, onToggleMuted, notes = null, resultShowing = false, phone = false, onOpenCashier, invite = true, ...status }: TopBarProps) {
+export function TopBar({ tableId, number = tableId, state, seated, drawerOpen, onToggleDrawer, onLeave, onOpenSettings, chat = null, muted = false, onToggleMuted, notes = null, resultShowing = false, phone = false, onOpenCashier, invite = true, ...status }: TopBarProps) {
   const hand = state?.hand ?? null;
   const fee = feeText(state?.rules);
   const full = useWindowAtLeast(FULL_BAR_PX);
   const unread = chat?.unread ?? 0;
-  const name = <h1 className={styles.tableName}>Table {tableId}</h1>;
+  const name = <h1 className={styles.tableName}>Table {number}</h1>;
   // An upright phone's second line: the stakes while a hand is in play, and otherwise the status in words.
   const inPlay = state?.status === "running" && hand !== null && !resultShowing;
   const said = phone && state !== null && !inPlay;

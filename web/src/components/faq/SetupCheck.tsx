@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { diagnose, type Diagnosis } from "../../lib/onboarding/diagnose";
 import { networkApplies } from "../../lib/onboarding/steps";
+import { tableNumber } from "../../lib/tableNumbers";
 import { WALLET_SILENT_TEXT } from "../../lib/walletWait";
 import { amountLabel, shortAddress } from "../../lib/table/amounts";
 import { unitName } from "../../lib/unit";
@@ -62,7 +63,7 @@ function Facts({ onboarding, me, checking }: SharedOnboarding & { me: MyAccount 
   );
 }
 
-function Fix({ found, onboarding, network, me, chainId }: SetupCheckProps & SharedOnboarding & { found: Diagnosis }) {
+function Fix({ found, onboarding, network, me, chainId, tables }: SetupCheckProps & SharedOnboarding & { found: Diagnosis }) {
   const connectsHere = useConnectsHere(chainId);
   const say = (words: string, action: ReactNode = null) => (
     <>
@@ -151,7 +152,7 @@ function Fix({ found, onboarding, network, me, chainId }: SetupCheckProps & Shar
       return say(
         `You have enough ${unitName()}, but too few are in your lobby balance. Add them in the cashier of a table.`,
         <Link href={`/table/${found.tableId}`} className="btn">
-          Add {unitName()} at table {found.tableId}
+          Add {unitName()} at table {tableNumber(found.tableId, tables)}
         </Link>,
       );
     case "seated":
@@ -165,7 +166,7 @@ function Fix({ found, onboarding, network, me, chainId }: SetupCheckProps & Shar
       return say(
         found.botSeat ? "Everything is ready. Every seat is taken, but you can take a bot's seat." : "Everything is ready. Pick a free seat and choose your buy-in.",
         <Link href={`/table/${found.tableId}`} className="btn">
-          Go to table {found.tableId}
+          Go to table {tableNumber(found.tableId, tables)}
         </Link>,
       );
   }

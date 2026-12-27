@@ -38,6 +38,8 @@ import { useAutoSignIn } from "../../lib/useAutoSignIn";
 import { isRemoteProvider, reconnectRemoteWallet, remoteWalletUsable, walletStalled, watchAppLink } from "../../lib/remoteWallet";
 import { useAppLink, useWalletHandoff, walletForSignIn } from "../../lib/useWalletHandoff";
 import { useVisibleHeight } from "../../lib/visibleHeight";
+import { loadTables } from "../../lib/lobby/load";
+import { replacedBy } from "../../lib/tableNumbers";
 import { walletErrorText } from "../../lib/wallet";
 import { WalletHandoff } from "../WalletHandoff";
 import { anyOpenSend, useSilentWallet, WAITING_LABEL, WALLET_SILENT_TEXT, watchOpenSends } from "../../lib/walletWait";
@@ -48,6 +50,9 @@ import { ChatBadge, ChatIcon } from "../chat/ChatGlance";
 import { connectedText } from "../chat/connectedText";
 import { useChatRoom } from "../chat/useChatRoom";
 import { useSpeech } from "../../lib/chat/useSpeech";
+import { EventPanel, EventStrip, showsPanel } from "../events/TableEvent";
+import { TournamentBuyIn } from "../events/TournamentBuyIn";
+import { useTableEvent } from "../events/useTableEvent";
 import { ActionArea, type ActionAreaProps } from "./ActionArea";
 import { TestnetBanner, TrustFacts } from "./Banners";
 import { BarStatus, FULL_BAR_PX, useWindowAtLeast } from "./BarStatus";
@@ -170,17 +175,18 @@ function useButtonRequest() {
   return { waiting: request !== 0, slow: useSilentWallet(asked), run, done };
 }
 
-export function TablePage({ tableId, initialMe = null, meKnown = true }: { tableId: number; initialMe?: MyAccount | null; meKnown?: boolean }) {
+/** `initialNumber`: the number the server read for this table, shown until the table's own state is there. */
+export function TablePage({ tableId, initialMe = null, meKnown = true, initialNumber }: { tableId: number; initialMe?: MyAccount | null; meKnown?: boolean; initialNumber?: number }) {
   const mounted = useMounted();
   useVisibleHeight();
   return (
     <div className={`tp ${styles.shell}`} data-testid="table-page">
-      {mounted ? <LiveTable tableId={tableId} initialMe={initialMe} meKnown={meKnown} /> : <TableLoading bar />}
+      {mounted ? <LiveTable tableId={tableId} initialMe={initialMe} meKnown={meKnown} initialNumber={initialNumber} /> : <TableLoading bar />}
     </div>
   );
 }
 
-function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe: MyAccount | null; meKnown: boolean }) {
+function LiveTable({ tableId, initialMe, meKnown, initialNumber }: { tableId: number; initialMe: MyAccount | null; meKnown: boolean; initialNumber?: number }) {
   const reconnectRef = useRef<() => void>(() => undefined);
   const { config, error: configLoadError, remembered, reload: reloadConfig } = useTableConfig(tableId, () => reconnectRef.current());
   // The server may not have read the chain for this page load: set while rendering, so no child formats amounts before it.
@@ -329,7 +335,9 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   handRef.current = noticeHand ?? "";
   const hideTips = useCallback((): void => update({ explainOptions: false }), [update]);
   const saveAutoTopUp = useCallback((autoTopUp: boolean): void => update({ autoTopUp }), [update]);
-  const topUp = useTopUp({ tableId, state: rawState, username, ready: signer !== null && socket.authed, lobby: session.lobby, noticeSeq: socket.noticeSeq, auto: settings.autoTopUp, waiting: held.runout || held.holding || held.state?.hand?.handId !== rawState?.hand?.handId, left: choseToLeave, saveAuto: saveAutoTopUp, actions: actRef });
+  const game = useTableEvent(tableId, rawState, socket.notice, socket.noticeSeq);
+  // A tournament takes no top-up, so its table's holds are not looked at.
+  const topUp = useTopUp({ tableId, state: game.tournament ? null : rawState, username, ready: signer !== null && socket.authed, lobby: session.lobby, noticeSeq: socket.noticeSeq, auto: settings.autoTopUp, waiting: held.runout || held.holding || held.state?.hand?.handId !== rawState?.hand?.handId, left: choseToLeave, saveAuto: saveAutoTopUp, actions: actRef });
   const rememberAmount = topUp.remember;
   // One buy-in sheet at a time: the popup takes the place of an open sit sheet.
   useEffect(() => {
@@ -403,7 +411,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   // The menu is about one bot: when that bot has gone, so has the menu.
   const menuFor = botMenu !== null && "username" in botMenu && rawState?.seats.some((s) => s.seat === botMenu.seat && s.bot && s.username === botMenu.username) ? botMenu : null;
   // Votes are never held back with the finished hand: they run on the newest state.
-  const votes = rawState?.votes ? allVotes(rawState.votes) : null;
+  const votes = rawState?.votes && !game.tournament ? allVotes(rawState.votes) : null;
   const voteNote = useVoteNote(votes);
   const voteWaits = votes !== null && votes.open !== null && mineOf(votes.open, session.me?.profile?.username ?? null) === "open";
   // The house bots of the table; absent from an older table service. The menu of an empty seat goes when the seat is no longer free.
@@ -445,7 +453,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const removalResolved = useRemovalResolved(socket.noticeCode, socket.noticeSeq, mySeat !== null);
   // The player closed this removal notice; a later one has a new number and shows.
   const [dismissedSeq, setDismissedSeq] = useState<number | null>(null);
-  const socketNotice = authResolved || removalResolved || socket.noticeSeq === dismissedSeq ? null : socket.notice;
+  const socketNotice = authResolved || removalResolved || socket.noticeSeq === dismissedSeq || game.quiet(socket.notice) ? null : socket.notice;
   const socketShown = useExpiringNotice(socketNotice, socketNotice !== null && isStickyNotice(socketNotice, socket.noticeCode), noticeHand, NOTICE_MS, socket.noticeSeq);
   // Numbers the finished sign-in and network presses: a second press that ends in the same words as the first shows them again.
   const [walletPresses, setWalletPresses] = useState(0);
@@ -549,7 +557,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   // A seat kept for a bot is as taken as a seat with someone in it.
   const keptSeats = rawState?.bots?.seats.filter((n) => !rawState.seats.some((s) => s.seat === n)).length ?? 0;
   const tableFull = state !== null && state.seats.length + keptSeats >= state.rules.maxSeats && botSeats.length === 0;
-  const canSit = ready && username !== null && mySeat === null && !myPendingBuyIn && !topUp.busy;
+  const canSit = ready && username !== null && mySeat === null && !myPendingBuyIn && !topUp.busy && !game.noEntry;
   const takeSeats = canSit && sitting === null && !seatClaim.busy ? botSeats : [];
   // For the invite panel: the seats a friend could take, and whether the turn is mine (the panel then closes).
   // Taken: a seat with someone in it, one kept for a bot or held for someone else, and one a buy-in is on its way to (named or not).
@@ -644,12 +652,31 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const botsWait = state !== null && state.houseBots > 0 && mySeat === null;
   // The service refuses a buy-in until it has accepted the session key, so Sit waits for that.
   const keyPending = ready && username !== null && mySeat === null && !socket.authed;
-  const hint = keyPending ? KEY_WAIT_TEXT : session.me && mySeat === null && session.decision === "first-time" ? `Add ${unitName()} to take a seat.` : !session.me
+  const closedHint = game.noEntry && mySeat === null ? (session.me ? "Nobody new can sit down now. You are watching." : "You are watching.") : null;
+  const hint = closedHint ?? (keyPending ? KEY_WAIT_TEXT : session.me && mySeat === null && session.decision === "first-time" ? `Add ${unitName()} to take a seat.` : !session.me
     ? botsWait ? "Sign in to take a seat. Bots join when you sit." : "You are watching. Sign in with your wallet to take a seat."
-    : mySeat !== null ? "Waiting for your turn." : session.decision !== null && needsRenewal(session.decision) ? "Renew your session key to sit." : takeSeats.length > 0 ? "Pick a bot's seat to take." : tableFull && keptSeats > 0 ? "No seat is free right now." : botsWait ? "Pick an empty seat. Bots join when you sit." : "Pick an empty seat to sit.";
+    : mySeat !== null ? "Waiting for your turn." : session.decision !== null && needsRenewal(session.decision) ? "Renew your session key to sit." : takeSeats.length > 0 ? "Pick a bot's seat to take." : tableFull && keptSeats > 0 ? "No seat is free right now." : botsWait ? "Pick an empty seat. Bots join when you sit." : "Pick an empty seat to sit.");
+  const panelShown = showsPanel(game, mySeat !== null);
+  // The panel of a closed table holds the sign-in itself, so that there is one.
+  const panelSignsIn = panelShown && !session.me && !remembered;
   // The service says so itself, or its own table list already shows it. A remembered list may be old, so it does not count.
   const unlisted = !remembered && config !== null && config.tables.length > 0 && !config.tables.some((t) => t.table === tableId);
   const noTable = rawState === null && (unlisted || socket.noticeCode === "UNKNOWN_TABLE");
+  // What people call this table. Links and requests keep the id.
+  const number = rawState ? (rawState.number ?? tableId) : (initialNumber ?? tableId);
+  // An old link to a table that has been replaced leads to the one with its number. Asked once; an unread list changes nothing.
+  const askedForNumber = useRef(false);
+  useEffect(() => {
+    if (!noTable || askedForNumber.current) return;
+    askedForNumber.current = true;
+    void loadTables()
+      .then((tables) => {
+        const to = Array.isArray(tables) ? replacedBy(tableId, tables) : null;
+        if (to !== null) router.replace(`/table/${to}${window.location.search}`);
+      })
+      // The list cannot be read: the page goes on saying that there is no such table.
+      .catch(() => undefined);
+  }, [noTable, tableId, router]);
 
   // On the wide stage the corner belongs to the chat, so what the player must do first is asked where the action buttons are.
   const promptInBand = !portrait && state !== null && !remembered;
@@ -713,7 +740,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
     session.me !== null && !session.provider && remoteWalletUsable()
       ? { text: "Your wallet is not connected in this browser.", button: walletButton(switching, askToSwitch, "reconnect-wallet", "tp-btn primary", "Reconnect MetaMask") }
       : { text: `Your wallet is not on ${session.networkName}.`, button: switchButton() };
-  const stepPrompt = !session.me ? (
+  const stepPrompt = panelSignsIn ? null : !session.me ? (
     <WatchStep botsWait={botsWait} className={styles.pickBar!} button={signInButton("Sign in to play")}>
       {session.provider ? null : <Link href="/practice">Try a practice hand</Link>}
     </WatchStep>
@@ -756,7 +783,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         </button>
       </span>
     ) : null;
-  const needsAccountStep = !noTable && !walletOnly && (!session.me || !session.me.profile || needsNetwork);
+  const needsAccountStep = !noTable && !walletOnly && !panelSignsIn && (!session.me || !session.me.profile || needsNetwork);
   // The lobby balance and a session key play without a wallet; only when they do not reach a seat is one asked for.
   const noWalletStep =
     walletMissing && mySeat === null && session.decision !== null && (session.decision !== "ready" || (session.lobby !== null && minBuyIn !== undefined && session.lobby < parseWeiString(minBuyIn))) ? <NoWalletStep className={styles.pickBar} /> : null;
@@ -923,13 +950,17 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
   const voteNotice = <VoteNotice open={noTable ? null : (votes?.open ?? null)} note={noTable ? null : voteNote} me={username} onCast={onCastVote} />;
   const voteSaid = !noTable && (votes?.open != null || voteNote !== null);
 
+  // Over the room on a computer. On a phone it would lie over seats and cards there, so it stands above the room.
+  const eventCard = !noTable && state && panelShown ? <EventPanel view={game} rules={state.rules} signIn={panelSignsIn ? signInButton("Sign in to play") : null} compact={portrait} /> : null;
+
   return (
-    <InviteSeats.Provider value={{ free: freeSeats, myTurn, halted }}>
+    <InviteSeats.Provider value={{ free: freeSeats, myTurn, halted, number }}>
       <Ticker everyMs={KEY_CLOCK_TICK_MS}>
         {(nowMs) => (
           <TopBar
             {...barStatus}
             tableId={tableId}
+            number={number}
             invite={!noTable}
             state={state}
             seated={mySeat !== null}
@@ -974,6 +1005,8 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
               )}
             </div>
           ) : null}
+          {!noTable && state && game.event && !panelShown ? <EventStrip view={game} state={state} username={username} /> : null}
+          {portrait ? eventCard : null}
           {stepStrip ? (
             <div className={styles.netStrip} data-testid="network-strip">
               <span>{walletStep.text}</span>
@@ -983,7 +1016,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         </div>
         <div className={styles.roomWrap} data-testid={state ? "table-view" : undefined} data-status={state?.status} onClick={onFeltTap}>
           {noTable ? (
-            <NoSuchTable tableId={tableId} />
+            <NoSuchTable tableId={number} />
           ) : state ? (
             <Ticker everyMs={CLOCK_TICK_MS} active={turnRunning}>
               {(nowMs) => (
@@ -1001,7 +1034,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
                   nowMs={nowMs}
                   heldSeats={heldForOthers(rawState, username)}
                   onSit={setSitSeat}
-                  onEmptySeat={mySeat === null && !canSit && !myPendingBuyIn && !topUp.busy ? tapEmptySeat : undefined}
+                  onEmptySeat={mySeat === null && !canSit && !myPendingBuyIn && !topUp.busy && !game.noEntry ? tapEmptySeat : undefined}
                   onBotMenu={votes !== null ? onBotMenu : undefined}
                   onSeatMenu={votes !== null && (rawState?.bots?.max ?? 0) > 0 ? onSeatMenu : undefined}
                   actions={tracker.tags}
@@ -1025,6 +1058,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
           {upright ? <PhoneCorners drawerOpen={drawerShown} onToggleDrawer={onToggleDrawer} chat={barChat} /> : null}
           {noTable ? null : <ConnectionCard phase={phase} seated={mySeat !== null} configError={configError} onRetry={configError !== null ? reloadConfig : socket.reconnect} />}
           {noticeInSheet ? null : roomNotice}
+          {portrait ? null : eventCard}
           {!noTable && keyDecision !== null && keyDecision !== "ready" ? (
             <SessionKeyPrompt
               decision={keyDecision}
@@ -1083,6 +1117,9 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         <div className="sr-only" aria-live="polite" data-testid="live-region">
           {state ? announcement(state, mySeat) : ""}
         </div>
+        <div className="sr-only" aria-live="polite" data-testid="event-said">
+          {game.said}
+        </div>
         <div className="sr-only" aria-live="polite" data-testid="event-region">
           {[eventAnnouncements(spoken.fresh), resultText].filter((x) => x !== "").join(" ")}
         </div>
@@ -1109,7 +1146,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
         panels={{
           cashier:
             config && hasCashier ? (
-              <Cashier session={session} txs={txs} config={config} atTable={mySeatView ? parseWeiString(mySeatView.stack) : null} atTableUnknown={remembered && state === null} rules={state?.rules ?? null} claim={claim} onPickSeat={myPendingBuyIn || tableFull ? undefined : closeDrawer} />
+              <Cashier session={session} txs={txs} config={config} atTable={mySeatView ? parseWeiString(mySeatView.stack) : null} atTableUnknown={remembered && state === null} rules={state?.rules ?? null} claim={claim} tournament={game.tournament} onPickSeat={myPendingBuyIn || tableFull || game.noEntry ? undefined : closeDrawer} />
             ) : walletMissing ? (
               <p className="t-small c-2">
                 <NoWalletStep className={styles.pickBar} />
@@ -1142,7 +1179,7 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
           settings: (
             <>
               {upright ? phoneStatus("settings") : null}
-              <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} autoTopUpOffered={rawState?.holds !== undefined} />
+              <SettingsPanel settings={settings} onChange={update} wallets={session.wallets} activeRdns={activeRdns} onChooseWallet={session.chooseWallet} autoTopUpOffered={rawState?.holds !== undefined && !game.tournament} />
             </>
           ),
           help: (
@@ -1164,8 +1201,8 @@ function LiveTable({ tableId, initialMe, meKnown }: { tableId: number; initialMe
       />
       {menuFor !== null && votes !== null ? <BotMenu key={`${menuFor.seat}:${menuFor.x}:${menuFor.y}`} at={menuFor} votes={votes} seated={mySeat !== null} host={isHost} leaving={rawState?.seats.some((s) => s.seat === menuFor.seat && (s.leaving || s.votedOut === true)) === true} onStart={onMenuPick} onClose={closeBotMenu} /> : null}
       {seatMenuFor !== null && votes !== null && bots !== undefined ? <SeatMenu key={`${seatMenuFor.seat}:${seatMenuFor.x}:${seatMenuFor.y}`} at={seatMenuFor} votes={votes} seated={mySeat !== null} host={isHost} full={bots.wanted >= bots.max} onStart={onMenuPick} onClose={closeBotMenu} /> : null}
-      {state && sitSeat !== null && mySeat === null && !topUp.busy && !topUp.popup ? (
-        <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} keyPending={keyPending} onConfirm={onConfirmPanel} onCancel={closeSit} onOpenCashier={sitToCashier} {...(claimingSeat ? { title: `Take seat ${sitSeat + 1}`, confirmLabel: "Take this seat" } : {})}>
+      {state && sitSeat !== null && mySeat === null && !topUp.busy && !topUp.popup && !game.noEntry ? (
+        game.tournament ? <TournamentBuyIn seat={sitSeat} rules={state.rules} lobby={session.lobby} keyPending={keyPending} onConfirm={onConfirmPanel} onCancel={closeSit} onOpenCashier={sitToCashier} /> : <SitPanel seat={sitSeat} rules={state.rules} lobby={session.lobby} keyPending={keyPending} onConfirm={onConfirmPanel} onCancel={closeSit} onOpenCashier={sitToCashier} {...(claimingSeat ? { title: `Take seat ${sitSeat + 1}`, confirmLabel: "Take this seat" } : {})}>
           {claimingSeat ? <p className="t-small c-2">The bot leaves when this hand ends, and you join the next one.</p> : null}
         </SitPanel>
       ) : null}

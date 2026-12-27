@@ -1,7 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { LobbyTableView } from "@telcoinpoker/shared";
 import type { Address } from "viem";
+import { loadTables } from "../../lib/lobby/load";
+import { tableNumber } from "../../lib/tableNumbers";
 import { exactLabel, balanceText, shortAddress } from "../../lib/table/amounts";
 import { forceExitCall, requestLeaveDirectCall, turnTimeoutCall, voidHandCall, type CallData, type ChainContext } from "../../lib/table/chain";
 import { earlierSeatsAt, keepUnread, ledgerContext, type EarlierSeat } from "../../lib/table/earlierSeats";
@@ -61,7 +64,7 @@ interface RowProps {
   refresh: () => Promise<void>;
 }
 
-function SeatRow({ seat, i, owner, reader, txs, press, setPress, release, refresh }: RowProps) {
+function SeatRow({ seat, number, i, owner, reader, txs, press, setPress, release, refresh }: RowProps & { number: number }) {
   const at = useMemo(() => ledgerContext(reader, seat.ledger, owner), [reader, seat.ledger, owner]);
   const { readNow, lastHandId: _lastHandId, ...facts } = useExitFacts(at, seat.table, true);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -69,9 +72,11 @@ function SeatRow({ seat, i, owner, reader, txs, press, setPress, release, refres
   const leaving = facts.leaving ?? seat.leaving;
   // Names the seat in a transaction's label. The label is all that ties a record to its row once the row's own press is gone: after a
   // reload, or after the panel remounted for another account and back. The list is the account's own.
-  const which = `: table ${seat.table}, vault ${shortAddress(seat.vault)}`;
+  const which = `: table ${number}, vault ${shortAddress(seat.vault)}`;
+  // A record sent before the table list was read names the id.
+  const byId = `: table ${seat.table}, vault ${shortAddress(seat.vault)}`;
   // This seat's transaction waiting for a block. One canceled or replaced in the wallet (`unwatched`) gets no receipt and does not count.
-  const waiting = txs.txs.find((t) => t.status === "sent" && t.hash !== null && !t.unwatched && t.label.endsWith(which));
+  const waiting = txs.txs.find((t) => t.status === "sent" && t.hash !== null && !t.unwatched && (t.label.endsWith(which) || t.label.endsWith(byId)));
   const onChain = waiting !== undefined;
   // The withdrawal's rule: locked while it waits for a block or is being read back, and for a while on a wallet prompt that never answers.
   const isPending = (p: Press | undefined): boolean =>
@@ -127,7 +132,7 @@ function SeatRow({ seat, i, owner, reader, txs, press, setPress, release, refres
   };
   return (
     <div data-testid={`earlier-seat-row-${i}`}>
-      <dt className="t-micro">Seat at table {seat.table} of an earlier deployment</dt>
+      <dt className="t-micro">Seat at table {number} of an earlier deployment</dt>
       <dd>
         <strong className="t-num" data-testid={`earlier-seat-stack-${i}`} title={exactLabel(seat.stack)}>
           {balanceText(seat.stack)}
@@ -209,12 +214,29 @@ export function EarlierSeats({ owner, reader, vaults, txs, refreshMs, onChanged 
       return rest;
     });
 
+  // The numbers people know the tables by, asked for once there is a seat to name. Without the list a table goes by its id.
+  const [listed, setListed] = useState<readonly LobbyTableView[]>([]);
+  const found = seats.length > 0;
+  useEffect(() => {
+    if (!found) return;
+    let gone = false;
+    void loadTables().then(
+      (tables) => {
+        if (!gone) setListed(tables);
+      },
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+  }, [found]);
+
   if (seats.length === 0) return null;
   return (
     <div className={styles.balances} data-testid="earlier-seats">
       {seats.map((seat, i) => {
         const key = `${seat.vault}:${seat.table}`;
-        return <SeatRow key={key} seat={seat} i={i} owner={owner} reader={reader} txs={txs} press={presses[key]} setPress={(press) => setPress(key, press)} release={(since) => release(key, since)} refresh={refresh} />;
+        return <SeatRow key={key} seat={seat} number={tableNumber(seat.table, listed)} i={i} owner={owner} reader={reader} txs={txs} press={presses[key]} setPress={(press) => setPress(key, press)} release={(since) => release(key, since)} refresh={refresh} />;
       })}
     </div>
   );

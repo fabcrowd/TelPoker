@@ -1,6 +1,6 @@
 "use client";
 
-import { ADIRI_FAUCET_URL, parseWeiString, type TableRulesView, type TableServiceConfig } from "@telcoinpoker/shared";
+import { ADIRI_FAUCET_URL, parseWeiString, tournamentStartStack, type TableRulesView, type TableServiceConfig } from "@telcoinpoker/shared";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { privateKeyToAccount } from "viem/accounts";
@@ -39,6 +39,8 @@ export interface CashierProps {
   claim?: TableClaimState | null;
   /** Leads back to the empty seats, once the lobby balance covers a buy-in. */
   onPickSeat?: () => void;
+  /** A tournament's table: everybody pays the same one amount. */
+  tournament?: boolean;
 }
 
 interface WithdrawalInFlight {
@@ -65,11 +67,11 @@ const hasLeft = (w: WithdrawalInFlight, lobby: bigint): boolean => w.leftAt !== 
 
 const EARLIER_VAULTS =parseEarlierVaults(process.env.NEXT_PUBLIC_EARLIER_VAULTS);
 
-export function Cashier({ session, txs, config, atTable, atTableUnknown = false, rules = null, claim = null, onPickSeat }: CashierProps) {
+export function Cashier({ session, txs, config, atTable, atTableUnknown = false, rules = null, claim = null, onPickSeat, tournament = false }: CashierProps) {
   const [addText, setAddText] = useState("");
   const [touched, setTouched] = useState(false);
-  const maxBuyIn = rules ? parseWeiString(rules.maxBuyIn) : null;
-  const minBuyIn = rules ? parseWeiString(rules.minBuyIn) : null;
+  const minBuyIn = rules ? (tournament ? tournamentStartStack(parseWeiString(rules.minBuyIn)) : parseWeiString(rules.minBuyIn)) : null;
+  const maxBuyIn = rules ? (tournament ? minBuyIn : parseWeiString(rules.maxBuyIn)) : null;
   // Until the player types, the field holds an amount that suits the table and that the wallet can really send.
   const suggested = maxBuyIn === null ? null : suggestedDeposit(maxBuyIn, session.wallet);
   useEffect(() => {
@@ -302,7 +304,7 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
         {walletLine(addText, "add-wallet-note")}
         {minBuyIn !== null && maxBuyIn !== null ? (
           <span className="t-small c-2" data-testid="buy-in-range">
-            This table's buy-in is {exactText(minBuyIn)} to {exactText(maxBuyIn)} {unitName()}.
+            This table's buy-in is {exactText(minBuyIn)} {tournament ? `${unitName()}, the same for everyone` : `to ${exactText(maxBuyIn)} ${unitName()}`}.
           </span>
         ) : null}
         <span className="t-small c-3">

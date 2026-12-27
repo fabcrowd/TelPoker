@@ -28,6 +28,12 @@ export interface RequestOptions {
   timeoutMs?: number;
 }
 
+/**
+ * A HEAD of a small file of this page's own origin, read for its Date header (the countdowns' clock). Own origin also in
+ * split-origin mode: a script cannot read another origin's Date unless that server exposes it.
+ */
+export const pageHead = (): Promise<Response> => fetch("/robots.txt", { method: "HEAD", cache: "no-store" });
+
 /** Calls the API and unwraps the ApiResponse envelope. Throws ApiError on any failure. */
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<ApiResult<T>> {
   const crossOrigin = options.baseUrl === undefined ? browserApiOrigin() : null;
