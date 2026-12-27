@@ -225,6 +225,46 @@ describe("a send that fails", () => {
   });
 });
 
+describe("a send whose outcome is unknown", () => {
+  const lost: [string, Options][] = [
+    [
+      "the network fails",
+      {
+        during: (method) => {
+          if (method === "sendMessage") throw new Error("socket hang up");
+        },
+      },
+    ],
+    ["Telegram answers a server error", { answer: () => ({ ok: false, error_code: 502, description: "Bad Gateway" }) }],
+  ];
+  const four = (seats: Seat[]) => [1, 2, 3, 4].map((id) => table(seats, { id, name: `Table ${id}` }));
+
+  it.each(lost)("uses up the table's 30 minutes: %s", async (_what, options) => {
+    const r = await room([table()], options);
+    await r.now(table([person(0)]));
+    await r.now(table([person(0), person(1)]));
+    expect(r.h.sent()).toHaveLength(1);
+    // There is no message id, so there is nothing to edit.
+    expect(r.edits()).toEqual([]);
+    await r.wait(30 * MINUTE_MS);
+    await r.now(table([person(0), person(1), person(2)]));
+    expect(r.h.sent()).toHaveLength(2);
+  });
+
+  it.each(lost)("counts towards the group's hourly cap: %s", async (_what, options) => {
+    const r = await room(four([]), options);
+    await r.now(...four([person(0)]));
+    expect(r.h.sent()).toHaveLength(3);
+  });
+
+  it.each([400, 429])("is another thing than a refusal with %i, which uses up neither", async (code) => {
+    const r = await room(four([]), { answer: (method) => (method === "sendMessage" ? { ok: false, error_code: code, description: "no" } : undefined) });
+    await r.now(...four([person(0)]));
+    await r.now(...four([person(0), person(1)]));
+    expect(r.h.sent()).toHaveLength(8);
+  });
+});
+
 describe("the alert afterwards", () => {
   it("says that the table is full and drops the button", async () => {
     const r = await room();
@@ -406,7 +446,7 @@ describe("the reads", () => {
   });
 
   it.each([
-    ["the setting is off", { tableAlerts: false }],
+    ["both settings that read the tables are off", { tableAlerts: false, potAlerts: false }],
     ["there is no group", { groupId: null }],
   ])("does not happen when %s", async (_what, env) => {
     const r = await room([table()], { env });

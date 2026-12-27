@@ -15,6 +15,9 @@ const MAX_PEOPLE = 5_000;
 /** New alerts in the group, of every kind together. An edit or a deletion of one notifies nobody and is not counted. */
 export const ALERTS_PER_HOUR = 3;
 export const ALERTS_PER_DAY = 12;
+/** Large pots have a count of their own, apart from the one above. */
+export const POT_ALERTS_PER_HOUR = 1;
+export const POT_ALERTS_PER_DAY = 4;
 const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -25,13 +28,13 @@ export interface AlertCap {
   count(): void;
 }
 
-export function createAlertCap(clock: Clock): AlertCap {
+export function createAlertCap(clock: Clock, perHour: number = ALERTS_PER_HOUR, perDay: number = ALERTS_PER_DAY): AlertCap {
   let sent: number[] = [];
   return {
     allows() {
       const now = clock.now();
       sent = sent.filter((at) => now - at < DAY_MS);
-      return sent.length < ALERTS_PER_DAY && sent.filter((at) => now - at < HOUR_MS).length < ALERTS_PER_HOUR;
+      return sent.length < perDay && sent.filter((at) => now - at < HOUR_MS).length < perHour;
     },
     count: () => void sent.push(clock.now()),
   };

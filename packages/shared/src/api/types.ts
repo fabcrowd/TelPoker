@@ -29,6 +29,14 @@ export interface PlayerProfileView { player: PublicPlayer; stats: PlayerStats }
 export interface MyProfile extends PublicPlayer { showOnLeaderboards: boolean }
 export interface MyAccount { address: `0x${string}`; profile: MyProfile | null }
 export interface LeaderboardEntry { rank: number; username: string; country: CountryCode; hands: number; netWei: string; bb100: number | null; bot: boolean; /** As on `PublicPlayer`. */ portrait?: string | null }
+/** GET /api/recap: the last 24 hours of hands with at least one person dealt in. No name, address, hand id or card. */
+export interface RecapView {
+  hands: number;
+  /** Different people dealt in; house bots are not counted. */
+  players: number;
+  /** The largest pot in big blinds; null when no hand has a stored pot. Wei are decimal strings. */
+  largestPot: { tableNumber: number; potWei: string; bigBlindWei: string } | null;
+}
 export interface UsernameAvailability { available: boolean; reason?: "invalid" | "reserved" | "taken" }
 export interface ChallengeResponse { message: string }
 /** One settled hand of the signed-in player (GET /api/me/hands). Cards are the table protocol's numbers 0..51. */

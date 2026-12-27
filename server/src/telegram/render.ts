@@ -1,6 +1,6 @@
 // Turns the API's answers into message text. Every name from the API is escaped here.
 import { ADIRI_DISPLAY_UNIT, ADIRI_FAUCET_URL, formatUnitAmount, type TelcoinNetwork } from "@telcoinpoker/shared";
-import type { ApiFaucet, ApiLeader, ApiPlayer, ApiReady, ApiTable } from "./api";
+import type { ApiFaucet, ApiLeader, ApiPlayer, ApiReady, ApiRecap, ApiTable } from "./api";
 import { escapeHtml } from "./html";
 
 const MAX_TABLES = 20;
@@ -57,6 +57,28 @@ export function topText(leaders: ApiLeader[]): string {
   if (leaders.length === 0) return "Nobody is on the 7-day leaderboard yet.";
   const lines = leaders.slice(0, 5).map((l) => `${l.rank}. ${escapeHtml(l.username)}${l.bot ? " (bot)" : ""}: ${net(l.netWei)}, ${l.hands} hands`);
   return `<b>Top of the last 7 days</b>\n${lines.join("\n")}`;
+}
+
+/** A pot as "2,400 chips (240 big blinds)", in whole big blinds. */
+const potSize = (pot: bigint, bigBlind: bigint): string => {
+  const blinds = pot / bigBlind;
+  return `${chips(pot)} chips (${blinds.toLocaleString("en-US")} big ${blinds === 1n ? "blind" : "blinds"})`;
+};
+
+/** Plain text: the table's name is cleaned by the caller, and no player is named. */
+export function potAlertText(name: string, pot: bigint, bigBlind: bigint): string {
+  return `Big pot at ${name}: ${potSize(pot, bigBlind)}.\nTest chips have no value.`;
+}
+
+export function dailyText({ hands, players, largestPot }: ApiRecap): string {
+  const pot = largestPot === null ? [] : [`Largest pot: ${potSize(largestPot.potWei, largestPot.bigBlindWei)} at Table ${largestPot.tableNumber}`];
+  return ["Today at the tables", ...pot, `Hands played: ${hands.toLocaleString("en-US")}`, `Players: ${players.toLocaleString("en-US")}`, "Test chips have no value."].join("\n");
+}
+
+/** Sent as plain text, so a name needs no escaping and can carry no markup. */
+export function weeklyText(leaders: ApiLeader[]): string {
+  const lines = leaders.map((l, i) => `${i + 1}. ${l.username}: ${net(l.netWei)}, ${l.hands} ${l.hands === 1 ? "hand" : "hands"}`);
+  return `Top players of the last 7 days\n${lines.join("\n")}\nTest chips have no value.`;
 }
 
 export function playerText({ player, stats }: ApiPlayer): string {
