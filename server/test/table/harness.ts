@@ -176,6 +176,7 @@ export const TEST_LOOP_OPTIONS: LoopOptions = {
   handGapMs: 0,
   runoutStreetMs: 0,
   showCardsMs: 0,
+  choiceMs: 0,
   minDeadlineSeconds: 60,
   sweepEveryRakedHands: 10,
   timeoutMarginMs: 0,

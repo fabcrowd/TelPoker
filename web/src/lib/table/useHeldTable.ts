@@ -12,6 +12,8 @@ import { isTyping } from "./typing";
 const RESULT_BASE_MS = 1700;
 const POT_STEP_MS = 1040;
 const READ_MS = 1500;
+/** The hold while the player may still show or muck. */
+export const CHOICE_HOLD_MS = 7000;
 
 /** How long the finished hand stays on the felt before the next hand's picture replaces it. The motion setting scales the animation only: the time to read stays the same, also with motion off. */
 export function holdMs(result: HandResultView): number {
@@ -38,7 +40,7 @@ const KEEPS_RESULT = "[data-keeps-result]";
  * The cards of an all-in run-out are played the same way first, and nothing newer shows until the last one has turned; a press on the felt ends that.
  * The newest state is always kept; older ones that arrived during the hold are dropped because each state is a full snapshot.
  */
-export function useHeldTable(state: PublicTableState | null, hole: OwnHole | null, result: HandResultView | null, hold: (r: HandResultView) => number = holdMs, releaseNow = false): Held {
+export function useHeldTable(state: PublicTableState | null, hole: OwnHole | null, result: HandResultView | null, hold: (r: HandResultView) => number = holdMs, releaseNow = false, choosing = false): Held {
   const [shown, setShown] = useState<{ state: PublicTableState | null; hole: OwnHole | null }>({ state, hole });
   const [holding, setHolding] = useState(false);
   const [runout, setRunout] = useState(false);
@@ -46,6 +48,8 @@ export function useHeldTable(state: PublicTableState | null, hole: OwnHole | nul
   latest.current = { state, hole };
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const holdingRef = useRef(false);
+  // When the current hold began and its usual length; an open choice stretches it.
+  const heldFor = useRef({ since: 0, ms: 0 });
 
   // The effect below runs again when this turns false, and shows what came in meanwhile.
   const endRunout = useCallback((): void => {
@@ -70,7 +74,7 @@ export function useHeldTable(state: PublicTableState | null, hole: OwnHole | nul
       if (ms > 0) {
         holdingRef.current = true;
         setHolding(true);
-        timer.current = setTimeout(release, ms);
+        heldFor.current = { since: Date.now(), ms };
         return;
       }
     }
@@ -81,6 +85,15 @@ export function useHeldTable(state: PublicTableState | null, hole: OwnHole | nul
     }
     setShown((prev) => (prev.state === state && prev.hole === hole ? prev : { state, hole }));
   }, [state, hole, result, releaseNow, runout]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The hold's own timer. It is set again once I have chosen, and then ends the hold at its usual length, or at once if that has passed.
+  useEffect(() => {
+    if (!holding) return;
+    const { since, ms } = heldFor.current;
+    const total = choosing ? Math.max(ms, CHOICE_HOLD_MS) : ms;
+    const end = setTimeout(release, Math.max(0, since + total - Date.now()));
+    return () => clearTimeout(end);
+  }, [holding, choosing, release]);
 
   // My turn always wins over the picture: the hold never eats into my action clock.
   useEffect(() => {

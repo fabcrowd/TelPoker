@@ -12,7 +12,7 @@ import { holeDealt } from "../../lib/table/shownCards";
 import { sound } from "../../lib/table/sound";
 import { useHeldTable } from "../../lib/table/useHeldTable";
 import { ResultPanel } from "./ResultPanel";
-import { ShowCards, useAutoShow } from "./ShowCards";
+import { ShowCards, useAutoMuck, useAutoShow } from "./ShowCards";
 import { Stage, type StageProps } from "./Stage";
 import { TablePage } from "./TablePage";
 import type { TableSocket } from "../../lib/table/useTableSocket";
@@ -148,15 +148,41 @@ describe("my choice after a hand", () => {
     expect(screen.queryAllByRole("button")).toEqual([]);
   });
 
-  it("mucks without a message, and never asks a player who always mucks", () => {
+  it("says that it mucked, and never asks a player who always mucks", () => {
     const onShow = vi.fn();
     render(<ShowCards result={resultOf([false, false])} mySeat={0} mode="ask" onShow={onShow} />);
     fireEvent.click(screen.getByTestId("muck"));
     expect(screen.getByTestId("cards-mucked")).toBeTruthy();
+    expect(onShow.mock.calls).toEqual([["4", [false, false]]]);
     cleanup();
+    onShow.mockClear();
     render(<ShowCards result={resultOf([false, false])} mySeat={0} mode="muck" onShow={onShow} />);
     expect(screen.queryAllByRole("button")).toEqual([]);
     expect(onShow).not.toHaveBeenCalled();
+  });
+
+  it("tells the table once per hand with Always muck, but not for a folded hand", () => {
+    const onShow = vi.fn();
+    const open = resultOf([false, false]);
+    const { rerender } = renderHook(({ r }) => useAutoMuck(r, 0, true, onShow), { initialProps: { r: open } });
+    rerender({ r: { ...open } });
+    expect(onShow.mock.calls).toEqual([["4", [false, false]]]);
+    rerender({ r: { ...open, handId: "5", seats: open.seats.map((s) => ({ ...s, folded: true })) } });
+    expect(onShow).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks no question of a folded hand: it can still be shown, with no bar", () => {
+    const folded = resultOf([false, false]);
+    render(<ShowCards result={{ ...folded, seats: folded.seats.map((s) => ({ ...s, folded: true })) }} mySeat={0} mode="ask" onShow={vi.fn()} />);
+    expect(screen.getByTestId("show-both")).toBeTruthy();
+    expect(screen.queryByTestId("choice-bar")).toBeNull();
+  });
+
+  it("draws a shrinking bar only while the choice is open and asked for", () => {
+    const { rerender } = render(<ShowCards result={resultOf([false, false])} mySeat={0} mode="ask" onShow={vi.fn()} />);
+    expect(screen.getByTestId("choice-bar").style.getPropertyValue("--turn-ms")).toBe("7000ms");
+    rerender(<ShowCards result={resultOf([false, true])} mySeat={0} mode="ask" onShow={vi.fn()} />);
+    expect(screen.queryByTestId("choice-bar")).toBeNull();
   });
 
   it("offers nothing on a server that has no muck and show", () => {
@@ -246,6 +272,49 @@ describe("the last hand's result and whoever sits at its seats now", () => {
     expect(lines()).toMatch(/You win/);
     expect(plate(2)).not.toContain("Won");
     expect(plate(1)).not.toContain("Won");
+  });
+
+  describe("how long the finished hand is held for my choice", () => {
+    const seats = (): PublicTableState["seats"] => [seat(0, "me"), seat(1, "botty")];
+    const mine: HandResultView = { ...last([true, true]), seats: last([true, true]).seats.map((s) => (s.seat === 0 ? { ...s, username: "me" } : s)) };
+    /** Hand 4 is on the felt, then it settles and hand 5 is there at once: my buttons stay only as long as hand 4 is held. */
+    async function settle(): Promise<void> {
+      mocks.session = session;
+      const socket = { connected: true, attempts: 0, authed: true, proving: false, state: tableState({ seats: seats(), hand: handOf() }), hole: null, result: null, notice: null, noticeCode: null, noticeSeq: 0, send, reconnect: vi.fn() } satisfies TableSocket;
+      mocks.socket = socket;
+      const { rerender } = render(<TablePage tableId={1} />);
+      await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+      mocks.socket = { ...socket, state: tableState({ seats: seats(), hand: handOf({ handId: "5" }), lastResult: mine }) };
+      rerender(<TablePage tableId={1} />);
+    }
+    const wait = (ms: number): void => act(() => void vi.advanceTimersByTime(ms));
+
+    it("is 7 s while the choice is open", async () => {
+      await settle();
+      wait(6_900);
+      expect(screen.getByTestId("show-both")).toBeTruthy();
+      wait(200);
+      expect(screen.queryByTestId("show-cards")).toBeNull();
+    });
+
+    it("ends at the usual length once I mucked", async () => {
+      await settle();
+      wait(1_000);
+      fireEvent.click(screen.getByTestId("muck"));
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "showCards", handId: "4", cards: [false, false] }));
+      wait(2_100);
+      expect(screen.getByTestId("cards-mucked")).toBeTruthy();
+      wait(200);
+      expect(screen.queryByTestId("cards-mucked")).toBeNull();
+    });
+
+    it("is the usual length with Always muck", async () => {
+      localStorage.setItem("tp-table-settings", JSON.stringify({ afterHand: "muck" }));
+      await settle();
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "showCards", handId: "4", cards: [false, false] }));
+      wait(3_300);
+      expect(screen.queryByTestId("cards-mucked")).toBeNull();
+    });
   });
 
   it("changes nothing for a player who stayed", async () => {

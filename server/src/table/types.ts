@@ -341,6 +341,8 @@ export interface LoopOptions {
   runoutStreetMs: number;
   /** After a player shows cards the next hand waits at least this long, at most once this long over the pause. */
   showCardsMs: number;
+  /** While a seated, connected person may still show or muck a live hand, the next hand waits until they have, at most this long after the settle. */
+  choiceMs: number;
   /** A signed action or relayed call must expire at least this many seconds from now, or it may expire in the queue. */
   minDeadlineSeconds: number;
   /** Rake and hand fees are swept and claimed after this many hands that earned either. */
@@ -380,6 +382,7 @@ export const DEFAULT_LOOP_OPTIONS: LoopOptions = {
   handGapMs: 4_000,
   runoutStreetMs: 1_000,
   showCardsMs: 2_500,
+  choiceMs: 8_000,
   minDeadlineSeconds: 600,
   sweepEveryRakedHands: 10,
   timeoutMarginMs: TIMEOUT_SAFETY_MARGIN_MS,
