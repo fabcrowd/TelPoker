@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const replace = vi.hoisted(() => vi.fn());
@@ -12,13 +12,10 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-describe("the row of help links", () => {
-  it("links to the questions and the setup check", () => {
-    render(<HelpLinks />);
-    expect(screen.getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["Common questions", "/help#questions"],
-      ["Check my setup", "/help#setup"],
-    ]);
+describe("the old addresses of the home page", () => {
+  it("shows nothing: the header's menu links to the help page", () => {
+    const { container } = render(<HelpLinks />);
+    expect(container.innerHTML).toBe("");
   });
 
   it.each([

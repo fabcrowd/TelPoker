@@ -14,7 +14,11 @@ const PREFLOP: PresetKind[] = ["x2.2", "x2.5", "x3", "x4", "pot", "allin"];
 const POSTFLOP: PresetKind[] = ["p25", "p33", "p50", "p75", "pot", "allin"];
 const LABELS: Record<PresetKind, string> = { "x2.2": "2.2x", "x2.5": "2.5x", x3: "3x", x4: "4x", p25: "25%", p33: "33%", p50: "50%", p75: "75%", pot: "Pot", allin: "All-in" };
 
-export const presetsFor = (street: number): PresetKind[] => (street === 0 ? PREFLOP : POSTFLOP);
+// An upright phone has four of them, in one row.
+const UPRIGHT_PREFLOP: PresetKind[] = ["x2.5", "x3", "pot", "allin"];
+const UPRIGHT_POSTFLOP: PresetKind[] = ["p25", "p50", "pot", "allin"];
+
+export const presetsFor = (street: number, upright = false): PresetKind[] => (street === 0 ? (upright ? UPRIGHT_PREFLOP : PREFLOP) : upright ? UPRIGHT_POSTFLOP : POSTFLOP);
 export const presetLabel = (kind: PresetKind): string => LABELS[kind];
 
 const clamp = (v: bigint, min: bigint, max: bigint): bigint => (v < min ? min : v > max ? max : v);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import styles from "./Term.module.css";
 import { anchorOf, TERMS, type TermId } from "./terms";
 
@@ -21,6 +22,10 @@ export interface DisclosureProps {
   hit?: "up" | "down";
   /** The popover stands over the button, not under it. */
   above?: boolean;
+  /** Hovering or focusing the button opens it too; a press keeps it open until the next one. */
+  hover?: boolean;
+  /** Draws the popover on the page's body: inside a scaled parent (the felt) a fixed box would be misplaced. */
+  portal?: boolean;
 }
 
 export interface TermProps {
@@ -55,8 +60,11 @@ export function Term({ id, children, hit }: TermProps) {
 }
 
 /** A button that opens a short popover beside it. The popover is fixed, so no clipping parent cuts it. */
-export function Disclosure({ name, children, body, label, className, hit, above = false }: DisclosureProps) {
+export function Disclosure({ name, children, body, label, className, hit, above = false, hover = false, portal = false }: DisclosureProps) {
   const [open, setOpen] = useState(false);
+  /** Opened by a press, not only by the pointer or the focus resting on it. */
+  const pressed = useRef(false);
+  if (!open) pressed.current = false;
   const [place, setPlace] = useState<CSSProperties>({});
   const button = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLSpanElement>(null);
@@ -84,11 +92,40 @@ export function Disclosure({ name, children, body, label, className, hit, above 
     };
   }, [open]);
 
+  // A popover that the pointer alone opened has no focus inside, so the key handler below never hears Escape.
+  useEffect(() => {
+    if (!open || !hover) return;
+    const escape = (event: KeyboardEvent): void => {
+      const target = event.target as Node;
+      if (event.key !== "Escape" || button.current?.contains(target) || pop.current?.contains(target)) return;
+      event.stopPropagation();
+      setOpen(false);
+    };
+    window.addEventListener("keydown", escape, true);
+    return () => window.removeEventListener("keydown", escape, true);
+  }, [open, hover]);
+
+  // Empty while closed, so the words around it read as before.
+  const popover = (
+    <span ref={pop} id={popId} className={styles.pop} style={place} hidden={!open} tabIndex={-1}>
+      {open ? body : null}
+    </span>
+  );
+
   return (
     <span
       className={styles.wrap}
+      onMouseEnter={hover ? () => setOpen(true) : undefined}
+      onMouseLeave={
+        hover
+          ? () => {
+              if (!pressed.current) setOpen(false);
+            }
+          : undefined
+      }
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+        // A popover drawn on the body is outside this span in the page, and still part of it.
+        if (!event.currentTarget.contains(event.relatedTarget) && !pop.current?.contains(event.relatedTarget)) setOpen(false);
       }}
       onKeyDown={(event) => {
         if (event.key !== "Escape" || !open) return;
@@ -107,18 +144,19 @@ export function Disclosure({ name, children, body, label, className, hit, above 
         aria-label={label}
         aria-expanded={open}
         aria-controls={popId}
+        onFocus={hover ? () => setOpen(true) : undefined}
         onClick={(event) => {
           // Some browsers give a clicked button no focus, and then leaving it could never close the popover.
           event.currentTarget.focus();
-          setOpen(!open);
+          // With `hover` the pointer or the focus has opened it before the press lands: the press keeps it.
+          const next = hover ? !pressed.current : !open;
+          pressed.current = next;
+          setOpen(next);
         }}
       >
         {children}
       </button>
-      {/* Empty while closed, so the words around it read as before. */}
-      <span ref={pop} id={popId} className={styles.pop} style={place} hidden={!open} tabIndex={-1}>
-        {open ? body : null}
-      </span>
+      {portal ? (open ? createPortal(popover, document.body) : null) : popover}
     </span>
   );
 }

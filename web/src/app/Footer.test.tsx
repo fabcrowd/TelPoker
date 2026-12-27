@@ -64,9 +64,10 @@ describe("Footer", () => {
     expect(screen.getByRole("contentinfo").textContent).toContain("The operator can see live cards in v1. Every card becomes public after the hand settles. We never sell TEL.Adiri testnet. Test TEL has no value.");
   });
 
-  it("carries the name as text", () => {
+  it("carries the name as text, and no slogan", () => {
     render(<Footer chainId={null} />);
     expect(screen.getByRole("contentinfo").textContent).toContain("TelcoinPoker");
+    expect(screen.getByRole("contentinfo").textContent).not.toMatch(/public chain/i);
   });
 
   it("states the trust facts and claims nothing the product cannot back", () => {

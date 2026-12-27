@@ -1,5 +1,4 @@
 import { metaMaskDeepLink } from "@telcoinpoker/shared";
-import Link from "next/link";
 import type { StepState, WalletFact } from "../../lib/onboarding/steps";
 import styles from "./GetStarted.module.css";
 import { Step } from "./Step";
@@ -24,11 +23,6 @@ export function WalletStep({ state, wallet, open }: { state: StepState; wallet: 
               Open this page in MetaMask
             </a>
           </div>
-          <p>
-            <Link className={styles.link} href="/practice">
-              Try a practice hand first.
-            </Link>
-          </p>
         </>
       ) : null}
     </Step>

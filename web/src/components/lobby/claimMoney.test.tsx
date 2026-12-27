@@ -51,7 +51,7 @@ afterEach(() => {
 });
 
 async function claim(): Promise<void> {
-  render(<Lobby initialTables={[lobbyTable(1, 0)]} me={ME} networkName="Telcoin Adiri Testnet" chainId={2017} />);
+  render(<Lobby initialTables={[lobbyTable(1, 0)]} me={ME} chainId={2017} />);
   await later(10);
   expect(walletShown()).toContain("0 chips");
   fireEvent.click(within(screen.getByTestId("get-started")).getByRole("button", { name: "Claim 50,000 chips" }));

@@ -18,7 +18,7 @@ const settle = (ms = 0): Promise<void> => act(async () => void (await vi.advance
 /** Renders the page as the server sent it, with a server that keeps answering the same list. */
 async function show(tables: LobbyTableView[] | null, me: MyAccount | null = null): Promise<void> {
   if (tables !== null) vi.mocked(loadTables).mockResolvedValue(tables);
-  render(<Lobby initialTables={tables} me={me} networkName="Telcoin Adiri Testnet" chainId={2017} />);
+  render(<Lobby initialTables={tables} me={me} chainId={2017} />);
   await settle();
 }
 const aside = () => within(screen.getByTestId("lobby-preview"));
@@ -201,6 +201,36 @@ describe("Lobby with several tables", () => {
   });
 });
 
+// On a phone the list is tiles in two columns, so the preview is an item of the list, under the row of tiles that holds the picked table.
+describe("The preview inside the list", () => {
+  const list = () => screen.getByRole("region", { name: "Cash game tables" });
+  const items = () => [...list().querySelectorAll(":scope > ul > li")].map((li) => li.getAttribute("data-testid") ?? li.querySelector("[aria-label^='Preview of']")?.getAttribute("aria-label"));
+
+  it("is absent until a table is picked, then spans under that table's pair of tiles", async () => {
+    await show([lobbyTable(1, 2), lobbyTable(2, 3), lobbyTable(3, 0)]);
+    expect(items()).toEqual(["lobby-row-1", "lobby-row-2", "lobby-row-3"]);
+    fireEvent.click(row(1).getByRole("button", { name: "Table 1" }));
+    expect(items()).toEqual(["lobby-row-1", "lobby-row-2", "Preview of Table 1", "lobby-row-3"]);
+    expect(row(1).queryByRole("link", { name: "Open table" })).toBeNull();
+    fireEvent.click(row(3).getByRole("button", { name: "Table 3" }));
+    expect(items()).toEqual(["lobby-row-1", "lobby-row-2", "lobby-row-3", "Preview of Table 3"]);
+  });
+
+  it("opens for a lone table by its name too, a halted one included", async () => {
+    await show([lobbyTable(1, 2, { status: "halted" })]);
+    fireEvent.click(row(1).getByRole("button", { name: "Table 1" }));
+    expect(items()).toEqual(["lobby-row-1", "Preview of Table 1"]);
+  });
+
+  it("keeps the unit of the blinds and the buy-in apart from the short label", async () => {
+    await show([lobbyTable(1, 2)]);
+    for (const [cell, name] of [["lobby-blinds", "Blinds"], ["lobby-buyin", "Buy-in"]] as const) {
+      const unit = within(row(1).getByTestId(cell)).getByText("(TEL)", { exact: false });
+      expect(unit.parentElement?.firstChild?.textContent).toBe(name);
+    }
+  });
+});
+
 describe("Lobby without tables or without a connection", () => {
   it("says that no tables are open and links to the leaderboard", async () => {
     await show([], ME);
@@ -218,7 +248,7 @@ describe("Lobby without tables or without a connection", () => {
 
   it("points the cashier at the table it last saw listed, not at table 1", async () => {
     vi.mocked(loadTables).mockResolvedValue([]);
-    render(<Lobby initialTables={[lobbyTable(3, 0)]} me={ME} networkName={null} chainId={2017} />);
+    render(<Lobby initialTables={[lobbyTable(3, 0)]} me={ME} chainId={2017} />);
     await settle();
     expect(within(screen.getByTestId("lobby-cashier")).getByRole("link", { name: "Open the cashier" }).getAttribute("href")).toBe("/table/3");
   });
@@ -230,7 +260,7 @@ describe("Lobby without tables or without a connection", () => {
 
   it("marks the list as old when a refresh fails, and clears that when one works", async () => {
     vi.mocked(loadTables).mockRejectedValueOnce(new Error("down")).mockResolvedValue([lobbyTable(1, 3)]);
-    render(<Lobby initialTables={[lobbyTable(1, 2)]} me={null} networkName={null} chainId={null} />);
+    render(<Lobby initialTables={[lobbyTable(1, 2)]} me={null} chainId={null} />);
     await settle();
     expect(screen.getByTestId("lobby-connection").textContent).toContain("Connection lost, retrying");
     expect(screen.getByTestId("lobby-content").getAttribute("data-stale")).toBe("true");
@@ -291,9 +321,9 @@ describe("Helping a newcomer read the lobby", () => {
     expect(screen.getByTestId("get-started").compareDocumentPosition(screen.getByTestId("lobby-filters")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("says one sentence under the title, and describes each dash by the line under the list", async () => {
+  it("says no sentence under the title, and describes each dash by the line under the list", async () => {
     await show([lobbyTable(1, 2)]);
-    expect(screen.getByText("No-limit hold'em on Telcoin Adiri Testnet.")).toBeTruthy();
+    expect(screen.queryByText(/No-limit hold'em/)).toBeNull();
     const heads = [...document.querySelectorAll('[aria-hidden="true"] > span')].filter((span) => ["Avg pot", "Hands, last hour"].includes(span.textContent ?? ""));
     expect(heads.map((head) => head.getAttribute("title"))).toEqual([null, null]);
     for (const cell of ["lobby-avg-pot", "lobby-hands-per-hour"]) {
@@ -354,7 +384,7 @@ describe("Helping a newcomer read the lobby", () => {
   it("marks no row where the steps are not shown", async () => {
     const tables = [lobbyTable(1, 0), lobbyTable(2, 3)];
     vi.mocked(loadTables).mockResolvedValue(tables);
-    render(<Lobby initialTables={tables} me={null} networkName={null} chainId={2018} />);
+    render(<Lobby initialTables={tables} me={null} chainId={2018} />);
     await settle();
     expect(screen.queryByTestId("get-started")).toBeNull();
     expect(screen.getByTestId("lobby-quick-seat")).toBeTruthy();
@@ -362,37 +392,15 @@ describe("Helping a newcomer read the lobby", () => {
   });
 });
 
-describe("How a seat works", () => {
-  it("is folded, with its three parts inside, under the table list", async () => {
-    await show([lobbyTable(1, 0)]);
-    const region = screen.getByRole("region", { name: "How a seat works" });
-    const fold = region.querySelector("details")!;
-    expect(fold.open).toBe(false);
-    expect(fold.querySelector(":scope > summary")?.textContent).toBe("How a seat works");
-    expect([...fold.querySelectorAll("h3")].map((h) => h.textContent)).toEqual(["Pick a seat and an amount", "Buy in with one signature", "Leave when you like"]);
-    expect(screen.getByTestId("lobby-row-1").compareDocumentPosition(region) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-});
-
 describe("Help from the lobby", () => {
-  it("has no common questions and no setup check any more, only one row that links to them", async () => {
+  it("has no explanation and no help links: the header's menu has them", async () => {
     await show([lobbyTable(1, 2)]);
+    expect(screen.queryByRole("region", { name: "How a seat works" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Common questions" })).toBeNull();
     expect(screen.queryByTestId("setup-check")).toBeNull();
-    // The one fold left is "How a seat works".
-    expect([...document.querySelectorAll("summary")].map((s) => s.textContent)).toEqual(["How a seat works"]);
-    const links = within(screen.getByRole("navigation", { name: "Questions and setup" })).getAllByRole("link");
-    expect(links.map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
-      ["Common questions", "/help#questions"],
-      ["Check my setup", "/help#setup"],
-    ]);
-  });
-
-  it("has no such row for another chain, where the help page has nothing to show", async () => {
-    vi.mocked(loadTables).mockResolvedValue([]);
-    render(<Lobby initialTables={[]} me={null} networkName={null} chainId={2018} />);
-    await settle();
-    expect(screen.queryByRole("navigation", { name: "Questions and setup" })).toBeNull();
+    expect(document.querySelectorAll("summary")).toHaveLength(0);
+    expect(screen.queryByRole("link", { name: "Common questions" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Check my setup" })).toBeNull();
   });
 });
 
@@ -478,10 +486,11 @@ describe("Your money", () => {
     expect(money().getByRole("status").textContent).toContain("cannot be read");
   });
 
-  it("asks a visitor to sign in and reads no chain", async () => {
+  it("shows a visitor no money box and reads no chain", async () => {
     await show([lobbyTable(1, 2)]);
     expect(screen.queryByTestId("lobby-money")).toBeNull();
-    expect(within(screen.getByTestId("lobby-sign-in")).getByRole("link").getAttribute("href")).toBe("/login");
+    expect(screen.queryByTestId("lobby-sign-in")).toBeNull();
+    expect(screen.queryByText("Sign in to play")).toBeNull();
     expect(loadBalances).not.toHaveBeenCalled();
   });
 });

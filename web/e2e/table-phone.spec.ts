@@ -55,10 +55,13 @@ const CONFIG: TableServiceConfig = {
 const NAMES = ["ann", "bob", "cy", "dee", "eve", "fay"];
 const seatsFor = (me: string | null): PublicSeatView[] =>
   NAMES.map((name, seat) => ({ seat, username: seat === 0 && me !== null ? me : name, country: "NL", stack: wei(1000), leaving: false, inHand: true, folded: false, allIn: false, streetBet: wei(4), committed: wei(4), bot: false }));
+/** Real hand numbers have 13 digits. */
+const HAND = "1798334590143";
+const HAND_WORDS = "Hand 1,798,334,590,143";
 const stateFor = (me: string | null, turnSeat: number): PublicTableState => ({
   table: 1, status: "running", haltReason: null, rules, houseBots: 0, seats: seatsFor(me), pending: [], lastResult: null, handsPlayed: 1,
   hand: {
-    handId: "77", stage: "betting", buttonSeat: 1, street: 1, board: [0, 14, 28], pot: wei(24), betToMatch: wei(8), actions: [],
+    handId: HAND, stage: "betting", buttonSeat: 1, street: 1, board: [0, 14, 28], pot: wei(24), betToMatch: wei(8), actions: [],
     turn: { seat: turnSeat, seq: 3, legal: { fold: true, check: false, call: wei(4), raiseMin: wei(16), raiseMax: wei(1000) }, deadlineMs: Date.now() + 10 * 60 * 1000 },
   },
 });
@@ -74,7 +77,7 @@ async function scriptTable(page: Page, first: PublicTableState | null): Promise<
       if (state === null) return;
       ws.send(JSON.stringify({ type: "state", state }));
       // The viewer in seat 0 is dealt two aces, so the column has a hand name to hold.
-      if (state.seats[0]?.username !== NAMES[0]) ws.send(JSON.stringify({ type: "hole", table: 1, handId: "77", seat: 0, cards: [12, 25], salt: `0x${"11".repeat(32)}` }));
+      if (state.seats[0]?.username !== NAMES[0]) ws.send(JSON.stringify({ type: "hole", table: 1, handId: HAND, seat: 0, cards: [12, 25], salt: `0x${"11".repeat(32)}` }));
     };
     ws.onMessage(() => undefined);
     ws.send(JSON.stringify({ type: "hello", nonce: "ab", chainId: 2017, handLedger: LEDGER, authMessage: "x" }));
@@ -239,7 +242,7 @@ test("signed out, upright: three lines of the hand under the felt, one brass but
     const brass = await page.evaluate((fill) => [...document.querySelectorAll("a, button")].filter((e) => e.checkVisibility({ visibilityProperty: true }) && getComputedStyle(e).backgroundColor === fill).map((e) => e.textContent), BRASS);
     expect.soft(brass, `brass ${where}`).toEqual(["Sign in to play"]);
     await expectFelt(page, size);
-    await expect.soft(page.getByTestId("felt-hand"), `the hand number ${where}`).toHaveText("Hand 77 recorded on chain");
+    await expect.soft(page.getByTestId("felt-hand"), `the hand number ${where}`).toHaveText(`${HAND_WORDS} recorded on chain`);
     await expect.soft(page.getByTestId("felt-hand"), `the hand number ${where}`).toBeInViewport({ ratio: 0.99 });
     // The line lies on the felt clear of the board, the pot and the plates.
     const line = await boxOf(page, '[data-testid="felt-hand"]');
@@ -250,11 +253,11 @@ test("signed out, upright: three lines of the hand under the felt, one brass but
   await context.close();
 });
 
-/** The live state with hand 77 settled: the hand is still in the state while its result shows. Two seats show their cards. */
+/** The live state with its hand settled: the hand is still in the state while its result shows. Two seats show their cards. */
 const settledState = (state: PublicTableState): PublicTableState => ({
   ...state,
   lastResult: {
-    handId: "77", voided: false, board: [0, 14, 28, 42, 4], rake: "0", uncalled: "0",
+    handId: HAND, voided: false, board: [0, 14, 28, 42, 4], rake: "0", uncalled: "0",
     seats: state.seats.map((s) => ({ seat: s.seat, username: s.username, bot: false, folded: s.seat > 2, hole: s.seat > 2 ? null : [12 - s.seat, 25 - s.seat] as [number, number], committed: wei(4), payout: s.seat === 1 ? wei(24) : "0" })),
     pots: [{ amount: wei(24), winners: [{ seat: 1, amount: wei(24) }] }],
   },
@@ -267,7 +270,7 @@ async function expectHandNumberWithResult(page: Page, size: Size): Promise<void>
   const number = page.getByTestId("felt-hand").filter({ visible: true });
   await expect.soft(number, `the hand number ${where}`).toHaveCount(1, { timeout: 2000 });
   if ((await number.count()) !== 1) return;
-  await expect.soft(number, `the hand number ${where}`).toContainText("Hand 77");
+  await expect.soft(number, `the hand number ${where}`).toContainText(HAND_WORDS);
   await expect.soft(number, `the hand number ${where}`).toBeInViewport({ ratio: 0.99 });
   const line = (await number.boundingBox()) as Box;
   for (const part of ["pot", "result-line", ...[0, 1, 2, 3, 4].map((i) => `board-card-${i}`), ...NAMES.map((_, seat) => `seat-${seat}-plate`)]) {
@@ -365,7 +368,28 @@ test.describe("signed in", () => {
     }
   });
 
-  test("upright, a seated player keeps the hand number while the result shows", async () => {
+  test("upright, on their turn a player reads their whole name, four quick raises and no clock on their plate", async () => {
+    await page.goto("/table/1");
+    await expect(page.getByTestId("seat-1-plate")).toBeVisible();
+    for (const size of PORTRAIT) {
+      const where = `at ${size.width}x${size.height}`;
+      push(stateFor(me, 0));
+      await resize(page, size);
+      await expect(page.getByTestId("action-bar")).toBeVisible();
+      const name = page.locator('[data-testid="seat-0-plate"] .name');
+      expect.soft(await name.evaluate((e) => e.scrollWidth <= e.clientWidth), `the name is whole ${where}`).toBe(true);
+      await expect.soft(page.getByTestId("hero-turn"), where).toContainText("YOUR TURN");
+      await expect.soft(page.getByTestId("hero-clock"), where).toBeHidden();
+      await expect.soft(page.locator('[data-testid^="act-preset-"]'), where).toHaveCount(4);
+      await expect(page.getByTestId("own-hole")).toBeVisible();
+      await expect.soft(page.getByTestId("felt-hand"), `no hand number beside the cards ${where}`).toHaveCount(0);
+      // The mark, or the words when the chain could not be read, over no card and not over the plate.
+      const note = await boxOf(page, '[data-testid^="commitment-"]');
+      for (const part of ['[data-testid="seat-0-plate"]', '[data-testid="own-hole"] [data-card]']) expect.soft(overlap(note, await boxOf(page, part)), `the chain note over ${part} ${where}`).toBeLessThanOrEqual(TOLERANCE_PX);
+    }
+  });
+
+  test("upright, a seated player has the result and no hand number beside their cards", async () => {
     await page.goto("/table/1");
     await expect(page.getByTestId("seat-1-plate")).toBeVisible();
     push(stateFor(me, 2));
@@ -374,7 +398,8 @@ test.describe("signed in", () => {
     for (const size of [PORTRAIT[0]!, PORTRAIT[2]!]) {
       await resize(page, size);
       await shot(page, "result-seated", size);
-      await expectHandNumberWithResult(page, size);
+      await expect(page.getByTestId("result-line")).toBeVisible();
+      await expect.soft(page.getByTestId("felt-hand"), `no hand number at ${size.width}x${size.height}`).toHaveCount(0);
     }
   });
 
@@ -401,8 +426,7 @@ test.describe("signed in", () => {
         expect.soft(box.y >= view.y - TOLERANCE_PX && box.y + box.height <= view.y + view.height + TOLERANCE_PX, `${part} is whole ${where} ${JSON.stringify(box)}`).toBe(true);
       }
       expect.soft(view.y - strip.height, `the chrome's height ${where}`).toBeLessThanOrEqual(CHROME_MAX_PX);
-      await expect(page.getByTestId("felt-hand")).toContainText("Hand 77");
-      await expect.soft(page.getByTestId("felt-hand"), `the hand number ${where}`).toBeInViewport({ ratio: 0.99 });
+      await expect.soft(page.getByTestId("felt-hand"), `no hand number beside the cards ${where}`).toHaveCount(0);
       const withStrip = await stageFontPx(page);
       expect.soft(await collisions(page), `seated with the strip ${where}`).toEqual([]);
       expect.soft(await spilledStacks(page), `stacks in their plates with the strip ${where}`).toEqual([]);

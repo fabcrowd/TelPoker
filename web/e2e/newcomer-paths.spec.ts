@@ -40,13 +40,6 @@ for (const { name, viewport, hasTouch } of SCREENS) {
       await expect(page.getByRole("heading", { level: 1, name: "Practice table" })).toBeVisible();
     });
 
-    test("one press from the home page reaches How to play", async ({ page }) => {
-      await openHome(page);
-      await press(page, "New to poker? How to play", hasTouch);
-      await expect(page).toHaveURL(/\/learn$/);
-      await expect(page.getByRole("heading", { level: 1, name: "How to play" })).toBeVisible();
-    });
-
     test("the get-started steps come before the lobby's filters, with their count", async ({ page }) => {
       // The lobby shows its filters only when there is more than one table to choose from.
       await openHome(page, [lobbyTable(1, 0), lobbyTable(2, 3)]);

@@ -7,7 +7,6 @@ import { ApiError } from "../lib/api";
 import { tablesFrom } from "../lib/lobby/load";
 import { getMe, serverApi } from "../lib/server-api";
 import { PAGE_DESCRIPTIONS } from "../lib/site";
-import { networkForChain } from "../lib/table/readClient";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { description: PAGE_DESCRIPTIONS.home };
@@ -31,7 +30,7 @@ export default async function LobbyPage() {
     orNull(serverApi<TableServiceConfig>("/table/config")),
   ]);
   const chainId = config?.data.chainId ?? null;
-  // The landing says the chips are free and have no value, so like the get-started steps it is not shown for another chain.
+  // The landing speaks of free test chips, so like the get-started steps it is not shown for another chain.
   const showLanding = me === null && (chainId === null || chainId === ADIRI_CHAIN_ID);
   return (
     <>
@@ -40,7 +39,6 @@ export default async function LobbyPage() {
         initialTables={tables}
         me={me}
         chainId={chainId}
-        networkName={chainId === null ? null : (networkForChain(chainId)?.chainName ?? null)}
         titleLevel={showLanding ? 2 : 1}
       />
       <LobbyChat me={me} />

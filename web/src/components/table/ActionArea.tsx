@@ -237,7 +237,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
   // My turn with nothing sent yet.
   const hintFor = (form: NonNullable<TurnHintProps["form"]>): ReactNode => {
     if (!explain || !mine || !turn || !hand || received || autoChoice || (sentLock && sentLock.key === `${hand.handId}:${turn.seq}`)) return null;
-    const words = { legal: turn.legal, stack, betToMatch: parseWeiString(hand.betToMatch), amount: unitText, enabled: true, onHide: onHideTips, form };
+    const words = { legal: turn.legal, stack, betToMatch: parseWeiString(hand.betToMatch), amount: unitText, enabled: true, onHide: onHideTips, form, potOdds: callWei !== null ? potOddsPercent(callWei, potWei) : null };
     return practice ? <TurnHint {...words} timeLow={false} /> : <LiveTurnHint key={turnDeadlineMs(turn)} deadlineMs={turnDeadlineMs(turn)} totalMs={state.rules.actionSeconds * 1000} {...words} />;
   };
   const yourHand = ownHandName !== null || callWei !== null ? (
@@ -320,6 +320,7 @@ export function ActionArea({ state, mySeat, nowMs, hint, prompt = null, refusal 
             blocked={blocked}
             tip={column || portrait ? null : hintFor("line")}
             practice={practice}
+            upright={portrait && !flat}
             lockedText={autoChoice && blocked === null ? `${autoChoice.label} sent (queued), waiting for the chain` : sentLock && sentLock.key === `${hand.handId}:${turn.seq}` ? sentLock.text : received ? RECEIVED_TEXT : null}
           />
         ) : (
