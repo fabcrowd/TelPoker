@@ -47,6 +47,10 @@ const REFUSED: ReadonlyMap<string, { field: Field | null; text: string }> = new 
   ["past", { field: "time", text: "The time must be ahead." }],
   ["no-time", { field: "time", text: "Enter a date and a time." }],
   ["no-table", { field: "table", text: "Choose a table." }],
+  ["no-list", { field: "table", text: "The list of tables could not be read, so nothing was planned. Try again." }],
+  ["out-of-service", { field: "table", text: "That table is not in service. Choose another one." }],
+  // The words are made from TABLE_NUMBERS in refusalIn, which names the table to choose.
+  ["replaced", { field: "table", text: "That table has been replaced. Choose its replacement." }],
   ["kind-table", { field: "table", text: `Tournaments are played on tables ${TOURNAMENT_TABLES.join(" and ")}, and those take nothing else.` }],
   ["busy", { field: "table", text: "That table already has an event." }],
   ["level", { field: "levelMinutes", text: `The blinds double every ${LEVEL_MINUTES.join(", ")} minutes.` }],
@@ -131,9 +135,20 @@ const said = (query: Query, key: string): string => {
   return typeof value === "string" ? value : "";
 };
 
+/** The id of the table that now carries a number, when that is not the number itself. */
+const replacementOf = (numbers: TableNumbers, number: number): number | undefined => [...numbers].find(([id, carried]) => carried === number && id !== number)?.[0];
+
+/** The refusal the address names. A replaced table's also says which table to choose. */
+function refusalIn(query: Query, numbers: TableNumbers): { field: Field | null; text: string } | undefined {
+  const code = said(query, "refused");
+  const number = Number(said(query, "table"));
+  const id = code === "replaced" ? replacementOf(numbers, number) : undefined;
+  return id === undefined ? REFUSED.get(code) : { field: "table", text: `Table ${number} has been replaced. Choose ${tableInText(numbers, id)}.` };
+}
+
 /** A form's refusal: the message under its field, and what ties the field to it. */
-function problems(query: Query, prefix: string, mine: boolean): { note(field: Field): Html | false; mark(field: Field): Html | false } {
-  const refusal = mine ? REFUSED.get(said(query, "refused")) : undefined;
+function problems(query: Query, prefix: string, mine: boolean, numbers: TableNumbers = new Map()): { note(field: Field): Html | false; mark(field: Field): Html | false } {
+  const refusal = mine ? refusalIn(query, numbers) : undefined;
   const id = (field: Field): string => `${prefix}-${field}-error`;
   return {
     note: (field) => refusal?.field === field && html`<p class="bad" id="${id(field)}" role="alert">▲ ${refusal.text}</p>`,
@@ -163,7 +178,7 @@ function planSection(ctx: AdminContext, kind: EventKind, games: Games, tables: r
   if (ctx.actions === null) return html`<section><h2 id="plan">Plan a game</h2><p class="muted">Actions are off until WEB_ORIGIN is set.</p></section>`;
 
   const mine = said(query, "kind") === kind && said(query, "event") === "";
-  const { note, mark } = problems(query, "plan", mine || said(query, "kind") === "");
+  const { note, mark } = problems(query, "plan", mine || said(query, "kind") === "", ctx.tableNumbers);
   const typed = (key: string, or = ""): string => (said(query, "refused") !== "" && said(query, key) !== "" ? said(query, key) : or);
   const takenBy = (table: number): EventView | undefined => games.ahead.find((e) => e.table === table);
   // Without the server's list the cash tables are not known here, so the number is typed.
@@ -293,7 +308,7 @@ export const eventsPage: PageModule = (app, ctx) => {
     const [games, status] = await Promise.all([readGames(ctx.db, nowMs, failed), ctx.status()]);
     const kind: EventKind = said(query, "kind") === "tournament" ? "tournament" : "open";
     const done = DONE.get(said(query, "done"));
-    const refusal = REFUSED.get(said(query, "refused"));
+    const refusal = refusalIn(query, ctx.tableNumbers);
     const table = (id: number): LiveTable | undefined => status.tables?.find((t) => t.id === id);
 
     const body =
@@ -316,8 +331,13 @@ ${body}` }),
     path: `${BASE}/plan`,
     body: planForm,
     handle: async (req, { id, ...typed }) => {
+      // Only a table the game server has in service takes an event: an event on any other would never open.
+      const { tables } = await ctx.status();
       const code = await perform(ctx, req, id, "game-plan", async (tx) => {
         if (!/^[1-9]\d{0,8}$/.test(typed.table)) throw new Refused("no-table");
+        if (tables === null) throw new Refused("no-list");
+        if (replacementOf(ctx.tableNumbers, Number(typed.table)) !== undefined) throw new Refused("replaced");
+        if (!tables.some((t) => t.id === Number(typed.table))) throw new Refused("out-of-service");
         const event = await eventsRepo(tx).plan(
           {
             table: Number(typed.table),

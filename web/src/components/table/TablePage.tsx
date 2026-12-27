@@ -67,6 +67,7 @@ import { ActionLog } from "./ActionLog";
 import { WatchLog, WatchStep } from "./Watching";
 import { MuteButton, useMuted } from "./MuteButton";
 import { NoSuchTable } from "./NoSuchTable";
+import { ReplacedSeat } from "./EarlierSeats";
 import { NoWalletStep } from "./NoWallet";
 import { SessionKeyPrompt } from "./SessionKeyPrompt";
 import { ResultPanel } from "./ResultPanel";
@@ -1007,6 +1008,10 @@ function LiveTable({ tableId, initialMe, meKnown, initialNumber }: { tableId: nu
           ) : null}
           {!noTable && state && game.event && !panelShown ? <EventStrip view={game} state={state} username={username} /> : null}
           {portrait ? eventCard : null}
+          {/* A replacement's page: a seat still held at the old table keeps its ways out, as old links lead here. */}
+          {!noTable && number !== tableId && config && readChain && account ? (
+            <ReplacedSeat owner={account} reader={readChain.reader} vault={config.contracts.playerVault} ledger={config.contracts.handLedger} table={number} txs={txs} onChanged={session.refresh} />
+          ) : null}
           {stepStrip ? (
             <div className={styles.netStrip} data-testid="network-strip">
               <span>{walletStep.text}</span>

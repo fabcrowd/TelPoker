@@ -212,7 +212,7 @@ export async function syncedBalances(p: Player, r: ChainReader): Promise<void> {
 }
 
 /** Sits at the first empty seat the page offers, with the given buy-in, and waits until the seat is the player's own. */
-export async function sitDown(p: Player, wei: bigint, preferred: number, r: ChainReader): Promise<number> {
+export async function sitDown(p: Player, wei: bigint, preferred: number, r: ChainReader, fixedStack = false): Promise<number> {
   const seat = await waitUntil(`${p.label}: a seat to sit at`, chainWaitMs(p.mode, STEP_MS), async () => {
     const snap = await snapshotOf(p.page);
     const open = snap.seats.filter((s) => s.canSit);
@@ -224,7 +224,8 @@ export async function sitDown(p: Player, wei: bigint, preferred: number, r: Chai
   await dismissKeyPrompt(p);
   await dismissTopUp(p);
   await clickWhenEnabled(p, `sit-here-${seat}`, `the Sit button of seat ${seat}`);
-  await tid(p, "sit-amount").fill(typedAmount(wei));
+  // A tournament's dialog asks for no amount: everybody starts with the same stack.
+  if (!fixedStack) await tid(p, "sit-amount").fill(typedAmount(wei));
   // The fee has to be on the page before a player sits: in the buy-in dialog and in the top bar.
   const textOf = async (id: string): Promise<string | null> => (await tid(p, id).count()) > 0 ? await tid(p, id).first().textContent() : null;
   const feeProblems = feeTextProblems(p.label, handFee, await textOf("sit-hand-fee"), await textOf("hand-fee"));

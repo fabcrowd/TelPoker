@@ -84,7 +84,8 @@ export function TableList({ tables, listed, selected, picked, onSelect, username
                 {shortAmount(table.smallBlind)} / {shortAmount(table.bigBlind)}
               </Cell>
               <Cell area="buyin" label="Buy-in" unit={unitName()} testId="lobby-buyin">
-                {shortAmount(table.minBuyIn)} – {shortAmount(table.maxBuyIn)}
+                {/* A tournament has one buy-in, the starting stack (tournamentStartStack: the table's smallest). */}
+                {table.event?.kind === "tournament" ? shortAmount(table.minBuyIn) : `${shortAmount(table.minBuyIn)} – ${shortAmount(table.maxBuyIn)}`}
               </Cell>
               <Cell area="seats" label="Seats" testId="lobby-seats">
                 <span className={styles.marks} aria-hidden="true">

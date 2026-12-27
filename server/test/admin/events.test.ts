@@ -25,7 +25,7 @@ const live = (id: number, seats: LiveTable["seats"] = [], blinds: [string, strin
   seats, stats: { handsSettled: 0, handsPerHour: null },
 });
 const seat = (n: number, username: string, bot = false) => ({ seat: n, username, stack: "1000000000000000", bot });
-const status: ServerStatus = { ready: null, claimWei: null, tables: [live(1, [seat(0, "Alice"), seat(1, "Robo", true)]), live(2), live(8)] };
+const status: ServerStatus = { ready: null, claimWei: null, tables: [live(1, [seat(0, "Alice"), seat(1, "Robo", true)]), live(2), live(8), live(9), live(10)] };
 
 let db: Db;
 let now = NOW;
@@ -37,8 +37,9 @@ afterEach(async () => {
   await db.close();
 });
 
-const build = (change: { status?: ServerStatus; actions?: boolean; db?: Db } = {}) =>
+const build = (change: { status?: ServerStatus; actions?: boolean; db?: Db; tableNumbers?: Map<number, number> } = {}) =>
   buildAdminApp({
+    tableNumbers: change.tableNumbers,
     db: change.db ?? db,
     password: PASSWORD,
     serverUrl: "http://unused",
@@ -55,8 +56,8 @@ const get = async (url: string, change?: Parameters<typeof build>[0]): Promise<s
   return res.body;
 };
 
-const post = (path: string, fields: Record<string, string>, origin: string | null = ORIGIN) =>
-  build().inject({
+const post = (path: string, fields: Record<string, string>, origin: string | null = ORIGIN, change?: Parameters<typeof build>[0]) =>
+  build(change).inject({
     method: "POST",
     url: path,
     headers: { authorization, "content-type": "application/x-www-form-urlencoded", ...(origin === null ? {} : { origin }) },
@@ -153,6 +154,23 @@ describe("planning a game", () => {
     expect(body).toContain('value="15:00"');
     expect(await events()).toHaveLength(1);
     expect(await actions()).toHaveLength(1);
+  });
+
+  it.each<[string, NonNullable<Parameters<typeof build>[0]>, string, string]>([
+    ["a table that is not in service", { status }, "3", "That table is not in service. Choose another one."],
+    ["a number that a replacement carries", { status: { ...status, tables: [live(2), live(11)] }, tableNumbers: new Map([[11, 1]]) }, "1", "Table 1 has been replaced. Choose table 1 (id 11)."],
+    ["any table while the list cannot be read", { status: { ...status, tables: null } }, "1", "The list of tables could not be read, so nothing was planned. Try again."],
+  ])("plans nothing for %s", async (_name, change, table, text) => {
+    const to = await location(post("/admin/events/plan", { ...open, table }, ORIGIN, change));
+    expect(await events()).toEqual([]);
+    expect(await actions()).toEqual([]);
+    expect(await get(to, change)).toContain(`id="plan-table-error" role="alert">▲ ${text}</p>`);
+  });
+
+  it("plans on the replacement's own id", async () => {
+    const change = { status: { ...status, tables: [live(11)] }, tableNumbers: new Map([[11, 1]]) };
+    expect(await location(post("/admin/events/plan", { ...open, table: "11" }, ORIGIN, change))).toBe("/admin/events?done=game-plan");
+    expect(await events()).toMatchObject([{ table_id: 11 }]);
   });
 
   it("acts once on a form that is sent twice", async () => {

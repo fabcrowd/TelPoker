@@ -2,6 +2,7 @@ import { act, cleanup, render, screen } from "@testing-library/react";
 import type { LobbyTableView } from "@telcoinpoker/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MINUTE, openEvent, START, tournament } from "../../lib/events/fixtures";
+import { shortAmount } from "../../lib/lobby/tables";
 
 const mocks = vi.hoisted(() => ({ tables: [] as unknown[] }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, replace: () => undefined, push: () => undefined }), usePathname: () => "/" }));
@@ -58,6 +59,15 @@ describe("the lobby's scheduled games", () => {
     expect(strip.querySelector("a")?.textContent).toBe("See table");
     expect(screen.getByTestId("lobby-row-9").textContent).toContain("Tournament");
     expect(screen.queryByTestId("lobby-row-10")).toBeNull();
+  });
+
+  it("shows a tournament table's one fixed buy-in, and the range at every other table", async () => {
+    const buyIns = { minBuyIn: (4n * 10n ** 16n).toString(), maxBuyIn: (8n * 10n ** 17n).toString() };
+    await show([table(1, buyIns), table(3, { ...buyIns, event: openEvent() }), table(9, { ...buyIns, event: tournament() })]);
+    const buyIn = (id: number) => screen.getByTestId(`lobby-row-${id}`).querySelector('[data-testid="lobby-buyin"] > span:last-child')!.textContent;
+    expect(buyIn(9)).toBe(shortAmount(buyIns.minBuyIn));
+    expect(buyIn(1)).toBe(`${shortAmount(buyIns.minBuyIn)} – ${shortAmount(buyIns.maxBuyIn)}`);
+    expect(buyIn(3)).toBe(buyIn(1));
   });
 
   it("changes nothing for an older server", async () => {

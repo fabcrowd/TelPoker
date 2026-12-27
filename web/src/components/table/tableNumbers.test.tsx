@@ -1,7 +1,8 @@
 // A replacement table (ids 11 to 17) is known by the old number: people see the number, links and requests keep the id,
 // and an old link to a table that is no longer in service leads to the one with that number.
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { LobbyTableView, PublicTableState } from "@telcoinpoker/shared";
+import { handLedgerAbi, type LobbyTableView, type PublicTableState } from "@telcoinpoker/shared";
+import { decodeFunctionData, encodeFunctionResult, type Address, type Hex } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { lobbyTable } from "../../lib/lobby/fixtures";
 import { CONFIG, tableState } from "../../lib/table/fixtures";
@@ -78,6 +79,56 @@ describe("a replacement table is known by its number", () => {
     render(<TablePage tableId={11} initialNumber={1} />);
     await settle();
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Table 1");
+  });
+});
+
+const OWNER: Address = "0x00000000000000000000000000000000000000d4";
+
+/** A chain where the owner sits in seat 3 of table `at` (0: nowhere) of the deployment the page plays on, with no hand open. */
+function chainWith(at: number, broken = false): NonNullable<WalletSession["chain"]> {
+  const abi = handLedgerAbi;
+  const reader = {
+    request: async ({ method, params }: { method: string; params?: unknown[] | object }): Promise<unknown> => {
+      if (method === "eth_getBlockByNumber") return { timestamp: "0x6b49d200" };
+      if (method !== "eth_call" || broken) throw new Error("node down");
+      const [{ data }] = params as [{ data: Hex }];
+      const { functionName, args } = decodeFunctionData({ abi, data });
+      const mine = Number(args?.[0] ?? 0) === at;
+      if (functionName === "seatOfOwner") return encodeFunctionResult({ abi, functionName, result: [mine, mine ? 3 : 0] });
+      if (functionName === "seatOf") return encodeFunctionResult({ abi, functionName, result: [OWNER, 4n * 10n ** 18n, false] });
+      if (functionName === "openHandOf") return encodeFunctionResult({ abi, functionName, result: 0n });
+      throw new Error(`no ${functionName}`);
+    },
+  };
+  return { provider: reader, reader, owner: OWNER, config: CONFIG } as unknown as NonNullable<WalletSession["chain"]>;
+}
+
+const onReplacement = async (at: number, broken = false): Promise<void> => {
+  setup(tableState({ table: 11, number: 1 }));
+  mocks.session = { ...base, account: OWNER, chainOk: true, chain: chainWith(at, broken) };
+  render(<TablePage tableId={11} />);
+  await settle();
+  await settle();
+};
+
+describe("a seat left at the table that was replaced", () => {
+  it("is shown on the replacement's page with the exit, for the old id", async () => {
+    await onReplacement(1);
+    expect(screen.getByTestId("earlier-seat-row-0").textContent).toContain("Your seat at the old table 1");
+    expect(screen.getByTestId("earlier-seat-stack-0").textContent).toBe("4.0000");
+    expect(screen.getByTestId("earlier-seat-leave-0")).toBeTruthy();
+  });
+
+  it("shows no notice without a seat there", async () => {
+    await onReplacement(0);
+    expect(screen.queryByTestId("earlier-seats")).toBeNull();
+    expect(screen.queryByTestId("replaced-unread")).toBeNull();
+  });
+
+  it("says that it could not be checked when the chain cannot be read", async () => {
+    await onReplacement(1, true);
+    expect(screen.getByTestId("replaced-unread").textContent).toContain("could not check whether you still have a seat at the old table 1");
+    expect(screen.queryByTestId("earlier-seats")).toBeNull();
   });
 });
 

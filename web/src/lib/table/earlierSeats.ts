@@ -69,6 +69,16 @@ export async function earlierSeatsAt(reader: Eip1193Provider, vault: Address, ow
   }
 }
 
+/** The owner's seat at one table of a ledger still in use: a table that another one has replaced. It never throws. */
+export async function replacedSeatAt(reader: Eip1193Provider, vault: Address, ledger: Address, table: number, owner: Address): Promise<SeatScan> {
+  try {
+    const seat = await seatAt(ledgerContext(reader, ledger, owner), vault, table, owner);
+    return { vault, seats: seat === null ? [] : [seat], unread: [] };
+  } catch {
+    return { vault, seats: [], unread: [table] };
+  }
+}
+
 /** The seats to show after a scan: what it read, and the last known row of whatever it could not read. */
 export function keepUnread(scan: SeatScan, known: readonly EarlierSeat[]): EarlierSeat[] {
   const { unread } = scan;
