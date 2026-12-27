@@ -184,6 +184,7 @@ describe("TablePage", () => {
     render(<TablePage tableId={1} />);
     expect(screen.queryByTestId("result-line")).toBeNull();
     expect(screen.getAllByTestId("show-cards")).toHaveLength(1);
+    expect(screen.getByTestId("own-hole").contains(screen.getByTestId("show-cards"))).toBe(true);
   });
 
   it("offers it once when the result is on display", () => {
@@ -191,6 +192,8 @@ describe("TablePage", () => {
     render(<TablePage tableId={1} />);
     expect(screen.getByTestId("result-line")).toBeTruthy();
     expect(screen.getAllByTestId("show-cards")).toHaveLength(1);
+    expect(screen.getByTestId("own-hole").contains(screen.getByTestId("show-cards"))).toBe(true);
+    expect(screen.getByTestId("action-band").contains(screen.getByTestId("show-cards"))).toBe(false);
   });
 
   it("offers nothing to show for a stranger's old hand", () => {

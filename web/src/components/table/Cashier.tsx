@@ -312,17 +312,13 @@ export function Cashier({ session, txs, config, atTable, atTableUnknown = false,
         <span className="t-small c-3">
           {firstTime ? "The first deposit also registers your session key in the same transaction. " : ""}
           This room uses TEL on {session.networkName} only.
-          {testnet && (claim === null || (!canClaim && missing === 0n)) ? (
-            <>
-              {" "}
-              Out of test TEL?{" "}
-              <a href={ADIRI_FAUCET_URL} target="_blank" rel="noreferrer">
-                Telcoin&apos;s public Adiri faucet
-              </a>
-              , a separate site, sends more.
-            </>
-          ) : null}
+          {testnet && (claim === null || (!canClaim && missing === 0n)) ? <> Out of test TEL? A separate site sends more.</> : null}
         </span>
+        {testnet && (claim === null || (!canClaim && missing === 0n)) ? (
+          <a className="tp-btn" href={ADIRI_FAUCET_URL} target="_blank" rel="noreferrer" data-testid="adiri-faucet-button">
+            Adiri faucet
+          </a>
+        ) : null}
       </div>
       <div className="tp-field">
         <label htmlFor="withdraw-amount">Withdraw (lobby balance to your wallet)</label>

@@ -5,7 +5,7 @@ import { emptyTracker, type ActionTracker } from "../../lib/table/actionLog";
 import { buzz } from "../../lib/table/buzz";
 import { tableState } from "../../lib/table/fixtures";
 import { forceReducedMotion, setMotionMode } from "../../lib/table/motion";
-import { DEFAULT_SETTINGS } from "../../lib/table/settings";
+import { DEFAULT_SETTINGS, type TableSettings } from "../../lib/table/settings";
 import { sound } from "../../lib/table/sound";
 import { bettingClosed, runoutPlan } from "../../lib/table/runout";
 import { useChoreo } from "./useChoreo";
@@ -49,7 +49,8 @@ afterEach(() => {
 interface Props { tracker: ActionTracker; result: HandResultView | null; heroTurn: boolean }
 const start: Props = { tracker: { ...emptyTracker(), batch: 1 }, result: null, heroTurn: false };
 const from = (cards: number): Props => ({ ...start, tracker: boardOf(1, cards) });
-const mount = (mySeat: number | null = 0, settings = DEFAULT_SETTINGS, initialProps = start) =>
+const NORMAL: TableSettings = { ...DEFAULT_SETTINGS, motion: "normal" };
+const mount = (mySeat: number | null = 0, settings = NORMAL, initialProps = start) =>
   renderHook((p: Props) => useChoreo({ current: stage }, p.tracker, p.result, mySeat, p.heroTurn, settings, geo, 10n ** 15n), { initialProps });
 const BOARD = [1, 2, 3, 4, 5];
 /** A tracker whose last state has `cards` board cards; `closed` makes both seats all in, and `holes` tables their hands. */
@@ -72,7 +73,7 @@ describe("when no more betting is possible", () => {
 describe("the all-in run-out", () => {
   it("turns each card by itself: 700 ms face down, one street after the other, from before the flop", () => {
     const card = vi.spyOn(sound, "card");
-    const { rerender } = mount(0, DEFAULT_SETTINGS, from(0));
+    const { rerender } = mount(0, NORMAL, from(0));
     act(() => rerender({ ...start, tracker: boardOf(2, 5) }));
     expect(backs()).toBe(5);
     // The flop at 700, 860 and 1020; the turn 700 after the last flop card has turned (1280); the river after that.
@@ -95,7 +96,7 @@ describe("the all-in run-out", () => {
 
   it("does not wait on a normal street, but still turns every card by itself", () => {
     const card = vi.spyOn(sound, "card");
-    const { rerender } = mount(0, DEFAULT_SETTINGS, { ...start, tracker: boardOf(1, 0, false) });
+    const { rerender } = mount(0, NORMAL, { ...start, tracker: boardOf(1, 0, false) });
     act(() => rerender({ ...start, tracker: boardOf(2, 3, false), heroTurn: true }));
     expect(backs()).toBe(3);
     act(() => void vi.advanceTimersByTime(240));
@@ -112,7 +113,7 @@ describe("the all-in run-out", () => {
     act(() => off.rerender({ ...start, tracker: boardOf(2, 5) }));
     expect(backs()).toBe(0);
     cleanup();
-    mount(0, DEFAULT_SETTINGS, from(5));
+    mount(0, NORMAL, from(5));
     expect(backs()).toBe(0);
   });
 
@@ -124,7 +125,7 @@ describe("the all-in run-out", () => {
       (rerender: (p: Props) => void) => rerender({ ...waiting, heroTurn: true }),
       () => void stage.dispatchEvent(new Event("pointerdown")),
     ]) {
-      const { rerender } = mount(0, DEFAULT_SETTINGS, from(4));
+      const { rerender } = mount(0, NORMAL, from(4));
       act(() => rerender(waiting));
       expect(backs()).toBe(1);
       act(() => end(rerender));

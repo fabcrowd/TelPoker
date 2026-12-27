@@ -48,6 +48,8 @@ export interface SeatViewProps {
   take?: boolean;
   /** The free seat is kept for another player. */
   held?: boolean;
+  /** The player who ran out of chips and is still deciding: shown at the seat, not as leaving. */
+  heldName?: string;
   /** The free seat is kept for a house bot the players voted in. */
   kept?: boolean;
   keyPending?: boolean;
@@ -257,6 +259,24 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
             {leaving ? <span className={leavingHidden ? "sr-only" : "tp-act a-rise"}>Leaving<span className="sr-only"> after this hand</span></span> : null}
           </div>
         </>
+      ) : p.heldName ? (
+        <>
+          <div className="tp-avatar">
+            <Portrait name={p.heldName} />
+          </div>
+          <div className="tp-plate" data-testid={`seat-${p.seatNo}-plate`}>
+            <div className="name" data-testid={`seat-${p.seatNo}-held`}>
+              {p.heldName}
+              <span className="sr-only"> is still at the table, out of chips</span>
+            </div>
+            <div className="stack">
+              <span data-testid={`seat-${p.seatNo}-stack`} data-wei="0">
+                <CountText wei="0" format={shownAmount} />
+                {inBb ? null : <span className={styles.unit}> {unitName()}</span>}
+              </span>
+            </div>
+          </div>
+        </>
       ) : !p.sitting && !p.pendingBuyIn && !p.kept && !p.canSit ? (
         // Nothing to sit in here yet, so the seat is only a faint ring; it stands in for the plate in the layout check.
         p.onEmpty && !p.held ? (
@@ -282,6 +302,11 @@ export const SeatView = memo(function SeatView(p: SeatViewProps) {
             ) : p.kept ? (
               <div className={`name ${styles.keptText}`} data-testid={`seat-${p.seatNo}-kept`}>
                 Kept for a bot<span className="sr-only">, seat {p.seatNo + 1}</span>
+              </div>
+            ) : p.heldName ? (
+              <div className="name" data-testid={`seat-${p.seatNo}-held`}>
+                {p.heldName}
+                <span className="sr-only"> is still at the table, out of chips, seat {p.seatNo + 1}</span>
               </div>
             ) : p.held ? (
               <div className="name" data-testid={`seat-${p.seatNo}-held`}>

@@ -94,6 +94,8 @@ describe("holdMs", () => {
     expect(normal).toBe(3200);
     setMotionMode("fast");
     expect(holdMs(result)).toBe(reading + (normal - reading) / 2);
+    setMotionMode("cinematic");
+    expect(holdMs(result)).toBe(Math.round(1700 * 1.4) + 1500);
     forceReducedMotion(true);
     expect(holdMs(result)).toBe(reading);
     expect(holdMs({ ...result, voided: true })).toBe(0);

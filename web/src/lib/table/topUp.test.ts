@@ -2,7 +2,7 @@ import type { PublicTableState } from "@telcoinpoker/shared";
 import { describe, expect, it } from "vitest";
 import { tableState } from "./fixtures";
 import { myClaimHold } from "./seatClaim";
-import { clampBuyIn, clockText, heldForOthers, holdEndMs, myHold } from "./topUp";
+import { bustHeldForOthers, clampBuyIn, clockText, heldForOthers, holdEndMs, myHold } from "./topUp";
 
 const hold = { seat: 2, username: "carol", untilMs: 60_000 };
 const held = (over: Partial<PublicTableState> = {}): PublicTableState => tableState({ holds: [hold], ...over });
@@ -47,6 +47,8 @@ describe("heldForOthers", () => {
     expect(heldForOthers(held(), "dan")).toEqual([2]);
     expect(heldForOthers(held(), "carol")).toEqual([]);
     expect(heldForOthers(tableState(), "dan")).toEqual([]);
+    expect(bustHeldForOthers(held(), "dan")).toEqual([{ seat: 2, username: "carol" }]);
+    expect(bustHeldForOthers(held({ holds: [{ ...hold, claim: true }] }), "dan")).toEqual([]);
   });
 });
 

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadBalances, loadTables, type Balances } from "../../lib/lobby/load";
-import { filterTables, heldSeatNeedsChips, mySeat, quickSeat, summary, type LobbyFilter, type TableKind } from "../../lib/lobby/tables";
+import { filterTables, heldSeatNeedsChips, livePlayersFirst, mySeat, quickSeat, summary, type LobbyFilter, type TableKind } from "../../lib/lobby/tables";
 import { usePolled } from "../../lib/lobby/usePolled";
 import { reach } from "../../lib/table/funds";
 import { unitName } from "../../lib/unit";
@@ -96,7 +96,7 @@ export function Lobby({ initialTables, me, chainId, titleLevel = 1, showLanding 
   const lastListed = useRef(FALLBACK_TABLE);
   lastListed.current = all[0]?.id ?? lastListed.current;
   const canFilter = all.length > 1;
-  const visible = canFilter ? filterTables(all, filter, username) : all;
+  const visible = livePlayersFirst(canFilter ? filterTables(all, filter, username) : all);
   const selected = visible.find((t) => t.id === selectedId) ?? visible[0] ?? null;
   const owner = me?.address ?? null;
   // Who closed the row of their claim in this visit.

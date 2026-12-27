@@ -302,7 +302,7 @@ describe("the last hand's result and whoever sits at its seats now", () => {
       wait(1_000);
       fireEvent.click(screen.getByTestId("muck"));
       expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "showCards", handId: "4", cards: [false, false] }));
-      wait(2_100);
+      wait(2_780);
       expect(screen.getByTestId("cards-mucked")).toBeTruthy();
       wait(200);
       expect(screen.queryByTestId("cards-mucked")).toBeNull();
@@ -312,7 +312,7 @@ describe("the last hand's result and whoever sits at its seats now", () => {
       localStorage.setItem("tp-table-settings", JSON.stringify({ afterHand: "muck" }));
       await settle();
       expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "showCards", handId: "4", cards: [false, false] }));
-      wait(3_300);
+      wait(3_980);
       expect(screen.queryByTestId("cards-mucked")).toBeNull();
     });
   });
@@ -335,12 +335,12 @@ describe("the deal", () => {
     rerender(<Stage {...stageProps} mySeat={0} hole={hole} state={dealtState} tracker={trackState(before, dealtState)} result={null} />);
     const covered = (): number => document.querySelectorAll('[data-testid="own-hole"] .tp-sweat-card').length;
     expect(covered()).toBe(2);
-    // Bob, alice, bob, alice: 70 ms apart.
-    for (const [ms, dealt] of [[0, 1], [70, 2], [70, 3], [70, 4]] as const) {
+    // Bob, alice, bob, alice: 98 ms apart at the default Cinematic speed (70 ms at Normal).
+    for (const [ms, dealt] of [[0, 1], [98, 2], [98, 3], [98, 4]] as const) {
       act(() => void vi.advanceTimersByTime(ms));
       expect(card).toHaveBeenCalledTimes(dealt);
     }
-    act(() => void vi.advanceTimersByTime(370));
+    act(() => void vi.advanceTimersByTime(518));
     expect(covered()).toBe(0);
   });
 });

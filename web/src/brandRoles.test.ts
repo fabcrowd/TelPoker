@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
-type Role = "primary" | "edge" | "link" | "current" | "focus" | "drawing" | "logo";
+type Role = "primary" | "edge" | "link" | "current" | "focus" | "drawing" | "logo" | "live";
 
 const SRC = __dirname;
 /**
@@ -61,6 +61,8 @@ const ALLOWED_RULES: Readonly<Record<string, readonly { selector: string; role: 
     { selector: ".btn", role: "edge" },
     { selector: ".link", role: "link" },
     { selector: '.row[data-selected="true"]', role: "current" },
+    { selector: '.row[data-live="true"]', role: "live" },
+    { selector: '.row[data-live="true"], .row[data-live="true"][data-selected="true"]', role: "live" },
     { selector: ".switch input:checked + .track", role: "current" },
     { selector: ".choice input:checked + span", role: "current" },
     // The small table of the preview panel.

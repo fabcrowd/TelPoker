@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lobbyTable, TEL } from "./fixtures";
-import { avgPotText, botSeatsToTake, feltTel, filterTables, hasFreeSeat, hasSeatFor, heldSeatNeedsChips, isOpen, mySeat, quickSeat, seatSpot, seatsTaken, shortTel, stackAtTables, stakeTier, summary } from "./tables";
+import { avgPotText, botSeatsToTake, feltTel, filterTables, hasFreeSeat, hasLivePlayers, hasSeatFor, heldSeatNeedsChips, isOpen, livePlayersFirst, mySeat, quickSeat, seatSpot, seatsTaken, shortTel, stackAtTables, stakeTier, summary } from "./tables";
 
 describe("stakeTier", () => {
   const at = (id: number, bigBlind: bigint) => lobbyTable(id, 0, { bigBlind: bigBlind.toString() });
@@ -65,6 +65,15 @@ describe("lobby tables", () => {
   it("offers a bot's seat at a table that is full only through a held seat", () => {
     const table = lobbyTable(1, 1, { maxSeats: 2, claims: [], held: [{ seat: 1, username: null }] });
     expect(botSeatsToTake({ ...table, seats: [{ ...table.seats[0]!, bot: true }] })).toBe(1);
+  });
+
+  it("puts tables with a person seated, or a seat held for one, ahead of empty tables and tables of bots alone", () => {
+    const empty = lobbyTable(1, 0);
+    const botsOnly = lobbyTable(2, 0, { houseBots: 2, seats: [{ seat: 0, username: "bot_ada", country: "US", stack: TEL.toString(), bot: true }] });
+    const live = lobbyTable(3, 1);
+    const held = lobbyTable(4, 0, { held: [{ seat: 0, username: "zoe" }] });
+    expect([empty, botsOnly, live, held].map(hasLivePlayers)).toEqual([false, false, true, true]);
+    expect(livePlayersFirst([empty, live, botsOnly, held]).map((t) => t.id)).toEqual([3, 4, 1, 2]);
   });
 
   it("has a free seat only at an open table that is not full", () => {

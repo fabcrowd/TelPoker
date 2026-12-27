@@ -32,6 +32,11 @@ export function heldForOthers(state: PublicTableState | null, username: string |
   return state?.holds?.filter((h) => h.username !== username).map((h) => h.seat) ?? [];
 }
 
+/** Another player who ran out of chips and has not left: their seat still shows them, with no chips. */
+export function bustHeldForOthers(state: PublicTableState | null, username: string | null): { seat: number; username: string }[] {
+  return state?.holds?.filter((h) => h.username !== username && h.claim !== true).map((h) => ({ seat: h.seat, username: h.username })) ?? [];
+}
+
 /** "1:00", "0:07": the time left, never below zero. */
 export function clockText(ms: number): string {
   const seconds = Math.max(0, Math.ceil(ms / 1000));

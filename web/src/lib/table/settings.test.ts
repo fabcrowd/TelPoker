@@ -85,7 +85,10 @@ describe("parseSettings", () => {
   it("keeps sound off by default and accepts the prototype's four speeds", () => {
     expect(DEFAULT_SETTINGS.sound).toBe(false);
     for (const motion of ["off", "fast", "normal", "cinematic"]) expect(parseSettings(JSON.stringify({ motion })).motion).toBe(motion);
-    expect(parseSettings(JSON.stringify({ motion: "weird", sound: "yes" }))).toMatchObject({ motion: "normal", sound: false });
+    expect(DEFAULT_SETTINGS.motion).toBe("cinematic");
+    expect(parseSettings(null).motion).toBe("cinematic");
+    expect(parseSettings(JSON.stringify({ sound: true })).motion).toBe("cinematic");
+    expect(parseSettings(JSON.stringify({ motion: "weird", sound: "yes" }))).toMatchObject({ motion: "cinematic", sound: false });
     expect(parseSettings(JSON.stringify({ sound: true })).sound).toBe(true);
   });
 

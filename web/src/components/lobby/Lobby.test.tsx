@@ -125,12 +125,14 @@ describe("Lobby with one table", () => {
 
   it("draws a held seat as held in the preview, not as open", async () => {
     await show([lobbyTable(1, 1, { maxSeats: 3, held: [{ seat: 1, username: "zoe" }] })], ME);
-    expect(aside().getByText("Seat held")).toBeTruthy();
+    expect(aside().getByText("zoe")).toBeTruthy();
+    expect(aside().queryByText("Seat held")).toBeNull();
     expect(aside().getAllByText("Open seat")).toHaveLength(1);
     expect(aside().queryByText("Held for you")).toBeNull();
     cleanup();
     await show([lobbyTable(1, 1, { maxSeats: 2, held: [{ seat: 1, username: "bob" }] })], ME);
     expect(aside().getByText("Held for you")).toBeTruthy();
+    expect(aside().getByText("bob")).toBeTruthy();
     expect(aside().queryByText("Open seat")).toBeNull();
     cleanup();
     await show([lobbyTable(1, 1, { maxSeats: 2, held: [{ seat: 1, username: null }] })]);
