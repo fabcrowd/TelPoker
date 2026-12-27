@@ -70,6 +70,20 @@ describe("the lobby's scheduled games", () => {
     expect(buyIn(3)).toBe(buyIn(1));
   });
 
+  it("offers no seat at a tournament table whose winner still sits there, and keeps the winner's way back", async () => {
+    const winner = { seat: 0, username: "bob", country: "NL", stack: "80", bot: false };
+    const tables = [table(9, { event: null, seats: [winner] as never })];
+    await show(tables);
+    const row = screen.getByTestId("lobby-row-9");
+    expect(row.querySelector('[aria-label="Sit at Table 9"]')).toBeNull();
+    expect(row.querySelector('[aria-label="Watch Table 9"]')).not.toBeNull();
+    expect(screen.queryByTestId("lobby-quick-seat")).toBeNull();
+    cleanup();
+    render(<Lobby initialTables={tables} me={{ address: "0x00000000000000000000000000000000000000d4", profile: { username: "bob", country: "NL" } } as never} chainId={null} />);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(0)));
+    expect(screen.getByTestId("lobby-row-9").querySelector('[aria-label="Return to your seat at Table 9"]')).not.toBeNull();
+  });
+
   it("changes nothing for an older server", async () => {
     await show([table(1), table(9)]);
     expect(screen.queryByTestId("next-games")).toBeNull();

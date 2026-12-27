@@ -56,6 +56,13 @@ export function closedToNew(event: EventView | null | undefined, nowMs: number |
   return isAhead(event, nowMs) && !takesNewPlayers(event, nowMs);
 }
 
+/** A tournament's table with no game ahead or running: it may still be listed for who sits there, but nobody new is sent to it. */
+export function noGameAt(table: { id: number; event?: EventView | null }, nowMs: number | null): boolean {
+  // An older server sends no field: nothing changes.
+  if (table.event === undefined || !TOURNAMENT_TABLES.includes(table.id)) return false;
+  return table.event === null || (nowMs !== null && !isAhead(table.event, nowMs));
+}
+
 /** The server's words for a way in that its own clock does not open yet. */
 export const isNotYet = (message: string): boolean => /^This table (opens at|is kept for a tournament)/.test(message);
 

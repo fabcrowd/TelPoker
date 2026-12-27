@@ -9,7 +9,7 @@ import { filterTables, heldSeatNeedsChips, mySeat, quickSeat, summary, type Lobb
 import { usePolled } from "../../lib/lobby/usePolled";
 import { reach } from "../../lib/table/funds";
 import { unitName } from "../../lib/unit";
-import { closedToNew, lobbyListed } from "../../lib/events/model";
+import { closedToNew, lobbyListed, noGameAt } from "../../lib/events/model";
 import { NextGames } from "../events/LobbyEvents";
 import { useServerNow } from "../events/useServerNow";
 import { HelpLinks } from "../faq/HelpLinks";
@@ -91,7 +91,7 @@ export function Lobby({ initialTables, me, chainId, titleLevel = 1, showLanding 
   const username = me?.profile?.username ?? null;
   const all = (tables ?? []).filter((t) => lobbyListed(t, now));
   // A table that takes no new players is no place to send one.
-  const joinable = (list: LobbyTableView[]): LobbyTableView[] => list.filter((t) => !closedToNew(t.event, now) || mySeat(t, username) !== null);
+  const joinable = (list: LobbyTableView[]): LobbyTableView[] => list.filter((t) => !(closedToNew(t.event, now) || noGameAt(t, now)) || mySeat(t, username) !== null);
   // A lobby balance outlives the list, so the cashier keeps leading to a table that was really there.
   const lastListed = useRef(FALLBACK_TABLE);
   lastListed.current = all[0]?.id ?? lastListed.current;

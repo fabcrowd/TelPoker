@@ -1,8 +1,9 @@
 "use client";
 
 import type { LobbyTableView, MyAccount } from "@telcoinpoker/shared";
-import { lobbyListed } from "../../lib/events/model";
+import { lobbyListed, noGameAt } from "../../lib/events/model";
 import { loadTables } from "../../lib/lobby/load";
+import { mySeat } from "../../lib/lobby/tables";
 import { usePolled } from "../../lib/lobby/usePolled";
 import { useServerNow } from "../events/useServerNow";
 import { OnboardingScope } from "../onboarding/OnboardingScope";
@@ -22,8 +23,8 @@ interface HelpViewProps {
 export function HelpView({ initialTables, me, chainId }: HelpViewProps) {
   const { value } = usePolled<LobbyTableView[] | null>(loadTables, { initial: initialTables, intervalMs: REFRESH_MS });
   const now = useServerNow((value ?? []).some((t) => t.event != null));
-  // As in the lobby: a tournament's table with no game and nobody at it is no place to go.
-  const tables = (value ?? []).filter((t) => lobbyListed(t, now));
+  // As in the lobby: a tournament's table with no game is no place to send anybody but the reader who sits there.
+  const tables = (value ?? []).filter((t) => lobbyListed(t, now) && (!noGameAt(t, now) || mySeat(t, me?.profile?.username ?? null) !== null));
   return (
     <OnboardingScope chainId={chainId} me={me} tables={tables}>
       <SetupCheck chainId={chainId} me={me} tables={tables} />

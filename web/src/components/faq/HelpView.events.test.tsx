@@ -13,11 +13,14 @@ import { HelpView } from "./HelpView";
 afterEach(cleanup);
 
 describe("the tables the setup check can name", () => {
-  it("leaves out a tournament table with no game and nobody seated", () => {
+  it("names no tournament table with no game, unless the reader sits there", () => {
     const table = (id: number, extra: object) => ({ id, seats: [], ...extra }) as unknown as LobbyTableView;
     const tables = [table(1, { event: null }), table(9, { event: null }), table(10, { event: null, seats: [{ seat: 0, username: "bob" }] })];
     mocks.tables = tables;
     render(<HelpView initialTables={tables} me={null} chainId={null} />);
+    expect(screen.getByTestId("offered").textContent).toBe("1");
+    cleanup();
+    render(<HelpView initialTables={tables} me={{ address: "0x1", profile: { username: "bob" } } as never} chainId={null} />);
     expect(screen.getByTestId("offered").textContent).toBe("1,10");
   });
 });

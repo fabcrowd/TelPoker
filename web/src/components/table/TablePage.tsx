@@ -833,7 +833,7 @@ function LiveTable({ tableId, initialMe, meKnown, initialNumber }: { tableId: nu
   // A wrong network is still said: the cashier's Withdraw needs the right one.
   const noGameBar = noGame ? (
     <span className={portrait ? styles.signInBar : styles.pickBar}>
-      <span>No tournament is planned here.</span>
+      {game.unknown ? null : <span>No tournament is planned here.</span>}
       <Link href="/#tables" className="tp-btn primary" data-testid="other-tables">
         Other tables
       </Link>
@@ -845,7 +845,8 @@ function LiveTable({ tableId, initialMe, meKnown, initialNumber }: { tableId: nu
   // On a bot's seat the sit panel asks for the seat, so it says that instead of "sit".
   const claimingSeat = sitSeat !== null && rawState?.claims !== undefined && rawState.seats.some((s) => s.seat === sitSeat && s.bot);
   const connectionText =`${socket.connected ? "Connected to the table." : "Connecting to the table..."} ${account ? `Wallet connected${socket.authed ? " and session key proven" : ""}.` : "Watching as a spectator."}`;
-  const barStatus = { me: session.me, lobby: session.lobby, decision: session.decision, keyExpiry: session.keyExpiry ?? null, onRenewKey: askForKey, returnTo: `/table/${tableId}` };
+  // Where nobody can sit and no game is planned a key plays no part, and a withdrawal is the wallet's own transaction: no renewal is offered.
+  const barStatus = { me: session.me, lobby: session.lobby, decision: noGame && session.decision !== null && needsRenewal(session.decision) ? null : session.decision, keyExpiry: session.keyExpiry ?? null, onRenewKey: askForKey, returnTo: `/table/${tableId}` };
   const upright = portrait && !flat;
   // A seated player on an upright phone can still act, so the account step is a strip over the felt's room, never a card on the felt.
   const stepStrip = upright && mySeat !== null && needsAccountStep;
@@ -945,7 +946,7 @@ function LiveTable({ tableId, initialMe, meKnown, initialNumber }: { tableId: nu
       ) : null}
       {socketShown !== null && notice === socketShown && (socket.noticeCode === "NOT_AUTHENTICATED" || socket.noticeCode === "AUTH_FAILED") ? (
         session.decision !== null && session.decision !== "ready" ? (
-          <button type="button" className="tp-btn small primary" onClick={askForKey} data-testid="notice-renew-key">
+          noGame ? null : <button type="button" className="tp-btn small primary" onClick={askForKey} data-testid="notice-renew-key">
             {needsRenewal(session.decision) ? "Renew session key" : `Add ${unitName()} to start`}
           </button>
         ) : (

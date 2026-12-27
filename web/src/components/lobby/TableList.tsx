@@ -5,7 +5,7 @@ import { EMPTY_VALUE, formatCount } from "../../lib/format";
 import { avgPotText, botSeatsText, botSeatsToTake, botsJoinText, hasBots, hasSeatFor, isFull, isOpen, seatsTaken, shortAmount, stakeTier, type StakeTier } from "../../lib/lobby/tables";
 import { stepsShown } from "../../lib/onboarding/steps";
 import { unitName } from "../../lib/unit";
-import { closedToNew } from "../../lib/events/model";
+import { closedToNew, noGameAt } from "../../lib/events/model";
 import { TileEvent } from "../events/LobbyEvents";
 import { useSharedOnboarding } from "../onboarding/OnboardingScope";
 import { ChipsIcon } from "./icons";
@@ -102,7 +102,7 @@ export function TableList({ tables, listed, selected, picked, onSelect, username
                 {handsPerHour === null ? dash : formatCount(handsPerHour)}
               </Cell>
               <span className={styles.action}>
-                <RowAction table={table} seated={hasSeatFor(table, username)} closed={closedToNew(table.event, nowMs)} />
+                <RowAction table={table} seated={hasSeatFor(table, username)} closed={closedToNew(table.event, nowMs) || noGameAt(table, nowMs)} />
                 {/* Nothing to watch at a table that is not up; a seated player's Return leads to the same page. */}
                 {isOpen(table) && table.status !== "starting" && !hasSeatFor(table, username) ? (
                   <Link href={`/table/${table.id}`} className={`${styles.btn} ${styles.watch}`} aria-label={`Watch ${table.name}`}>
