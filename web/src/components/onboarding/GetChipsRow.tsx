@@ -2,7 +2,6 @@
 
 import { ADIRI_FAUCET_URL } from "@telcoinpoker/shared";
 import Link from "next/link";
-import { useState } from "react";
 import { unitName } from "../../lib/unit";
 import { ClaimTel } from "./ClaimTel";
 import { GetStarted, type GetStartedProps } from "./GetStarted";
@@ -15,13 +14,14 @@ import { useSharedOnboarding } from "./OnboardingScope";
  */
 export type StepsPlace = "card" | "row" | "short" | "none";
 
-export function useStepsPlace(signedIn: boolean): StepsPlace {
+/** `closed`: the player closed the row of this visit's claim, so the place follows the balance again. */
+export function useStepsPlace(signedIn: boolean, closed = false): StepsPlace {
   const shared = useSharedOnboarding();
   if (!signedIn) return "card";
   if (shared === null) return "none";
   const { seatedAt, seatHeld, balances, faucet, states, claiming } = shared.onboarding;
   // What the player pressed for stays in sight, with what became of it, until they leave the page.
-  if (claiming.sent || claiming.busy || claiming.watch !== "idle") return "row";
+  if (!closed && (claiming.sent || claiming.busy || claiming.watch !== "idle")) return "row";
   // Until the balances and the claim are known nothing is shown, so a player with chips never sees the row flash by. A seat that is
   // only held for the player still needs chips.
   if ((seatedAt !== null && !seatHeld) || balances === null || faucet === null) return "none";
@@ -29,12 +29,11 @@ export function useStepsPlace(signedIn: boolean): StepsPlace {
   return balances.lobby > 0n || states.tel === "done" ? "none" : "row";
 }
 
-export function GetStartedPlace(props: Omit<GetStartedProps, "signInHere">) {
+export function GetStartedPlace({ closed, onClose, ...props }: Omit<GetStartedProps, "signInHere"> & { closed: boolean; onClose: () => void }) {
   const shared = useSharedOnboarding();
-  const place = useStepsPlace(props.me !== null);
-  const [closed, setClosed] = useState(false);
+  const place = useStepsPlace(props.me !== null, closed);
   if (place === "card") return <GetStarted {...props} signInHere />;
-  if (place === "none" || shared === null || closed) return null;
+  if (place === "none" || shared === null) return null;
   if (place === "short") {
     return (
       <p id="get-started" className={styles.box} data-testid="chips-short">
@@ -57,7 +56,7 @@ export function GetStartedPlace(props: Omit<GetStartedProps, "signInHere">) {
               Pick a table
             </Link>
           ) : null}
-          <button type="button" className="btn btn-secondary" onClick={() => setClosed(true)}>
+          <button type="button" className="btn btn-secondary" onClick={onClose}>
             Close
           </button>
         </div>

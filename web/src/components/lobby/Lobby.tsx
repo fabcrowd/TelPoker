@@ -93,6 +93,14 @@ export function Lobby({ initialTables, me, chainId, titleLevel = 1, showLanding 
   const visible = canFilter ? filterTables(all, filter, username) : all;
   const selected = visible.find((t) => t.id === selectedId) ?? visible[0] ?? null;
   const owner = me?.address ?? null;
+  // Who closed the row of their claim in this visit.
+  const [closedBy, setClosedBy] = useState<string | null>(null);
+  const rowClosed = owner !== null && closedBy === owner;
+  const closeRow = (): void => {
+    setClosedBy(owner);
+    // The button goes with the row: the focus goes to the lobby, where the reading started.
+    top.current?.focus({ preventScroll: true });
+  };
   const money = useMoney(owner, all.length > 0, moneyRound);
   const reachWei = money.balances === null ? null : reach(money.balances);
   const quick = quickSeat(visible, username, reachWei);
@@ -123,7 +131,7 @@ export function Lobby({ initialTables, me, chainId, titleLevel = 1, showLanding 
                   Quick seat
                 </Link>
               ) : needsChips ? (
-                <GetChipsLink signedIn={me !== null} table={selected?.id ?? FALLBACK_TABLE} />
+                <GetChipsLink signedIn={me !== null} rowClosed={rowClosed} table={selected?.id ?? FALLBACK_TABLE} />
               ) : null}
             </div>
           ) : null}
@@ -136,7 +144,7 @@ export function Lobby({ initialTables, me, chainId, titleLevel = 1, showLanding 
         <div className={styles.layout} data-testid="lobby-content" data-stale={lost}>
           <div className={styles.main}>
             {/* The steps come first: a newcomer needs them before any way to sort the list. */}
-            <GetStartedPlace chainId={chainId} me={me} tables={all} pickHref={affordable === null ? "#table-list" : `/table/${affordable.id}`} />
+            <GetStartedPlace chainId={chainId} me={me} tables={all} pickHref={affordable === null ? "#table-list" : `/table/${affordable.id}`} closed={rowClosed} onClose={closeRow} />
             {canFilter ? <Filters filter={filter} onChange={setFilter} /> : null}
             {tables === null ? (
               <section className={`${styles.panel} ${styles.message}`} data-testid="lobby-unknown">
@@ -185,8 +193,8 @@ export function Lobby({ initialTables, me, chainId, titleLevel = 1, showLanding 
 }
 
 /** To where the free chips are: the steps or their one row on this page, else the cashier of a table. */
-function GetChipsLink({ signedIn, table }: { signedIn: boolean; table: number }) {
-  const place = useStepsPlace(signedIn);
+function GetChipsLink({ signedIn, rowClosed, table }: { signedIn: boolean; rowClosed: boolean; table: number }) {
+  const place = useStepsPlace(signedIn, rowClosed);
   return (
     <a href={place === "none" ? `/table/${table}` : "#get-started"} className={styles.btn} data-testid="lobby-get-chips">
       Get {unitName()} to play

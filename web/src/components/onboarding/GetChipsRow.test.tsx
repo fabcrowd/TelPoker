@@ -25,7 +25,7 @@ function show(me: MyAccount | null, { lobby = 0n, claimed = false, tel = "todo",
     network: {},
     onboarding: { states: { tel }, seatedAt, balances: unread === "balances" ? null : { wallet: 0n, lobby }, faucet: unread === "faucet" ? null : { claim: claimed ? {} : null }, claiming: { watch: "idle", sent: false, busy: false } },
   };
-  render(<GetStartedPlace chainId={2017} me={me} tables={[]} pickHref="#tables" />);
+  render(<GetStartedPlace chainId={2017} me={me} tables={[]} pickHref="#tables" closed={false} onClose={() => undefined} />);
 }
 const card = (): HTMLElement | null => screen.queryByTestId("get-started");
 const row = (): HTMLElement | null => screen.queryByTestId("get-chips-row");

@@ -90,6 +90,20 @@ describe("the row after a claim", () => {
     expect(within(row()!).getByRole("link", { name: "Pick a table" }).getAttribute("href")).toBe("/table/1");
     fireEvent.click(within(row()!).getByRole("button", { name: "Close" }));
     expect(row()).toBeNull();
+    // The button took itself away: the focus goes to the lobby, not to the top of the document.
+    expect(document.activeElement).toBe(document.getElementById("tables"));
+  });
+
+  it("closed after a claim too small for any table, leaves the explanation where Get chips points", async () => {
+    await claim();
+    await later(20_000);
+    fireEvent.click(within(row()!).getByRole("button", { name: "Close" }));
+    expect(row()).toBeNull();
+    expect(screen.getByTestId("lobby-get-chips").getAttribute("href")).toBe("#get-started");
+    const target = document.getElementById("get-started");
+    expect(target).toBe(screen.getByTestId("chips-short"));
+    expect(within(target!).getByRole("link", { name: "Telcoin's public Adiri faucet" })).toBeTruthy();
+    expect(document.activeElement).toBe(document.getElementById("tables"));
   });
 
   it("stays while the claim is on its way, and when it arrives", async () => {
