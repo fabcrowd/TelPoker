@@ -530,6 +530,46 @@ A possible scam text is **only reported**: the admins' group gets a copy and one
 - The bot keeps no message and logs no message text. Do not switch on grammY's `DEBUG` output on the host: it prints request addresses, and those contain the token.
 - At 100 members Telegram lets the owner hide the member list, and at 200 it lets the owner switch on its own "Aggressive Anti-Spam" (both in the group's settings; a bot cannot switch them). Switch both on then.
 
+## 9c. Holder Distribution's data host
+
+The host can also serve public data for the owner's other site, holderdistribution.com. It is no part of the poker room, and the room runs the same with or without it.
+
+**What runs.** The `hd-live` service, behind the profile `hd`: one file of the public repository `fabcrowd/holderdistribution` (`scripts/live/liveServer.js`; that repository's `docs/LIVE-HOST.md` describes it) on the stock `node:22-alpine` image. Every 3 minutes it copies that site's data files from GitHub, and every minute it reads a price and some token balances from public services. It keeps all of it in memory and answers with JSON. Caddy serves it under `HD_DATA_SITE_ADDRESS`.
+
+**What it can reach.** No more of the room than any visitor from the internet. It gets the commit, the SHA-256 and the allowed origin, and no other value of `infra/.env`. It has no volume and no published port, its file system is read-only, and it runs as an ordinary user without capabilities. Its network is its own and only Caddy shares it. So it cannot connect to the database at all, and it cannot connect to the table server, the web app or the dashboard directly: it can only ask Caddy for what Caddy serves to everybody. Like every container of the stack, it can also reach the host's own address, so what listens there (SSH) must not rely on being hidden. It holds no key and needs none. A test holds the compose file to this (`adiri/test/unit/launchStack.test.ts`).
+
+**What it costs the host.** At most 256 MB of memory, on a host that has little to spare (section 7a), and the processor only when the table server and the web app leave it free (`cpu_shares: 128`). Its answers count toward the VPS's traffic allowance: a first visit to holderdistribution.com reads about 0.3 MB from here. If the room ever needs the memory, stop it (below). holderdistribution.com then reads the same data from its own host by itself.
+
+**Which code runs.** The compose file names a commit of that repository and the SHA-256 of the file at that commit. The service downloads the file when it starts and refuses to start when the SHA-256 differs. So a change in that repository reaches this host only when the two values change here. To update, in a checkout of that repository on your own machine:
+
+```
+git fetch origin && git rev-parse origin/main
+git show origin/main:scripts/live/liveServer.js | sha256sum
+```
+
+Put both values into `infra/docker-compose.yml` through a pull request (or, to try a version first, into `infra/.env` as `HD_LIVE_COMMIT` and `HD_LIVE_SHA256`). On the host: `git pull`, then `dc --profile hd up -d hd-live`. Values in `infra/.env` win over the compose file for as long as they are there, so remove the two lines again once the pull request is merged.
+
+**First start.** The compose file gives Caddy one more network and one more value, so Caddy is created again once: open game channels drop and the pages connect again, as in section 7a. Pick a quiet moment. The same happens at the first `dc up -d` after the `git pull` even if the data host is never started.
+
+1. DNS: the records of holderdistribution.com are at Netlify, not at Spaceship. Add an A record `data` with the VPS's IPv4 address there, and no AAAA record. `nslookup data.holderdistribution.com` must answer with that address before step 5.
+2. On the host: `git pull`.
+3. Check the new Caddyfile before Caddy reads it. The running Caddy still holds the old file, so this starts a throwaway container of the same image, which opens no port. Run it from the repository folder, because it names the file by `$PWD`:
+
+   ```
+   docker run --rm -v "$PWD/infra/Caddyfile:/etc/caddy/Caddyfile:ro" -e API_SITE_ADDRESS=http://api.localhost -e ACME_EMAIL=check@example.com caddy:2.11-alpine caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+   ```
+
+   It must end with `Valid configuration`. If it does not, stop here: leave Caddy running as it is and report the output.
+4. `dc --profile hd pull hd-live`, then `dc --profile hd up -d --no-deps hd-live`. Within a few minutes `dc --profile hd ps hd-live` must say `healthy` (it answers only after its first full copy of the data files). If it does not, read `dc --profile hd logs hd-live`. This step touches no other service.
+5. In `infra/.env`, set `HD_DATA_SITE_ADDRESS=data.holderdistribution.com`. A bare host name makes Caddy ask for a certificate, so only do this once step 1 answers.
+6. `dc up -d --no-deps --force-recreate caddy`. `dc ps` must show every service of the room as before.
+7. From your own machine: `curl -s https://data.holderdistribution.com/healthz` answers `{"ok":true,...}`, and `curl -s https://data.holderdistribution.com/live/tel.json` shows a price with a time of the last few minutes.
+8. Only now tell the site to use it: in Netlify, for holderdistribution.com, set the environment variable `VITE_DATA_ORIGIN=https://data.holderdistribution.com` and start a deploy.
+
+**Day to day.** A command without `--profile hd` neither starts nor stops the service, and a restart of the host starts it again. Its log is short: one line when it starts listening, and a warning when a source could not be read (it then keeps the last reading).
+
+**Stop it or take it away.** `dc --profile hd stop hd-live` stops it and `dc --profile hd rm -f hd-live` removes its container. Nothing else needs a change: a page of holderdistribution.com that gets no answer within 8 seconds reads its own host's copy, and shows no live figures. To go back for good, also remove `VITE_DATA_ORIGIN` at Netlify and deploy, and remove the `data` DNS record.
+
 ## 10. When something goes wrong
 
 **The relayer key is lost.** A table's relayer is fixed when the table is created and cannot be changed. That table can never play again.

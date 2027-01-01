@@ -28,6 +28,8 @@ services:
       WEB_WWW_ADDRESS: ${WEB_WWW_ADDRESS:-http://www.web.localhost}
       # Where the www name redirects to.
       WEB_ORIGIN: ${WEB_ORIGIN:?set it in infra/.env}
+      # Holder Distribution's data host (docs/LAUNCH.md section 9c). The default asks for no certificate.
+      HD_DATA_SITE_ADDRESS: ${HD_DATA_SITE_ADDRESS:-http://hd.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
@@ -36,6 +38,8 @@ services:
       edge:
         # Named again in TRUSTED_PROXIES below. Change both together.
         ipv4_address: 172.30.57.10
+      # Shared with the data host only, which is on no network of the room.
+      hd: {}
     logging: *logging
 
   # One process, never more: each table sends its transactions from one relayer key in nonce order, and the table hub
@@ -277,6 +281,71 @@ services:
       - data
     logging: *logging
 
+  # Holder Distribution's data host (docs/LAUNCH.md section 9c): public JSON for holderdistribution.com, and no part of
+  # the poker room. Off unless the profile is named: docker compose -f infra/docker-compose.yml --profile hd up -d hd-live
+  # It gets the values named below and no other one of infra/.env, nothing of the host's disk and no network of the
+  # room. So it holds no wallet and cannot connect to the database, and it reaches the room's services only the way
+  # any visitor from the internet does, through Caddy's public names.
+  hd-live:
+    image: ${HD_LIVE_IMAGE:-node:22-alpine}
+    profiles:
+      - hd
+    restart: unless-stopped
+    # tini as process 1, so that a stop ends it at once.
+    init: true
+    user: node
+    # One file of the public repository fabcrowd/holderdistribution, at the commit named below and only with the
+    # SHA-256 named below. To update it, change both values together (docs/LAUNCH.md section 9c).
+    command:
+      - sh
+      - -c
+      - |
+        node --input-type=module -e '
+        import { createHash } from "node:crypto";
+        import { writeFileSync } from "node:fs";
+        const { HD_LIVE_COMMIT: commit, HD_LIVE_SHA256: want } = process.env;
+        const url = "https://raw.githubusercontent.com/fabcrowd/holderdistribution/" + commit + "/scripts/live/liveServer.js";
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(url + ": HTTP " + res.status);
+        const body = Buffer.from(await res.arrayBuffer());
+        const got = createHash("sha256").update(body).digest("hex");
+        if (got !== want) throw new Error("liveServer.js at " + commit + " has SHA-256 " + got + ", not " + want);
+        writeFileSync("/tmp/liveServer.mjs", body);
+        ' && exec node /tmp/liveServer.mjs
+    # No published port: only Caddy reaches it.
+    expose:
+      - "8080"
+    environment:
+      NODE_ENV: production
+      # Under the memory limit below, so that Node collects garbage before the kernel kills the container.
+      NODE_OPTIONS: --max-old-space-size=128
+      PORT: "8080"
+      HD_LIVE_COMMIT: ${HD_LIVE_COMMIT:-927af48fd9bd5c7f868010d010fecd75dcd08555}
+      HD_LIVE_SHA256: ${HD_LIVE_SHA256:-4750fa02eb6de54d4d196ad885cc97db34377b5cb9f104012bbd59881e7f7935}
+      # The one site whose pages may read it from a browser.
+      HD_SITE_ORIGINS: ${HD_SITE_ORIGINS:-https://holderdistribution.com}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 4
+      start_period: 90s
+    # It writes one file, the downloaded script, and that goes to memory.
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    # Half of the web app's share: on the one core, the table server (1024) and the web app (256) go first.
+    cpu_shares: 128
+    pids_limit: 64
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - hd
+    logging: *logging
+
 networks:
   edge:
     # A fixed subnet, so that Caddy can have a fixed address. If 172.30.57.0/24 is in use on the host, pick another
@@ -289,6 +358,9 @@ networks:
   data:
     # No way out to the internet for the database and the backup.
     internal: true
+  hd:
+    # Caddy and hd-live only: no service that holds a wallet or the room's data is on it. It has a way out to the
+    # internet, which hd-live needs.
 
 volumes:
   caddy-data:
