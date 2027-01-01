@@ -63,3 +63,21 @@
 	}
 	redir {$WEB_ORIGIN:http://web.localhost}{uri} permanent
 }
+
+# Holder Distribution's data host (docs/LAUNCH.md section 9c): public JSON from the hd-live service, and no part of the
+# poker room. The service sets its own CORS and cache headers and compresses its answers itself, so nothing is added
+# here. Without the `hd` profile nothing runs behind this name, and Caddy answers 502.
+{$HD_DATA_SITE_ADDRESS:http://hd.localhost} {
+	# It is read only: no request has a body worth keeping.
+	request_body {
+		max_size 1KB
+	}
+
+	header {
+		# This host only, as above.
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	reverse_proxy hd-live:8080
+}

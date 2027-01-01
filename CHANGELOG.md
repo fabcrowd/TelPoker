@@ -2,6 +2,12 @@
 
 Notable changes, newest first. Each date lists what was added, changed, fixed and removed. The live commit of each day is in `tasks/handoff.md`.
 
+## 2027-01-01
+
+### Added
+
+- An optional service of the Compose stack, `hd-live` behind the profile `hd`: public data for the owner's other site, holderdistribution.com, served under `HD_DATA_SITE_ADDRESS`. It is no part of the poker room: it has no key, no volume and no network of the room, and a test holds the compose file to that. Off until it is started by name (`docs/LAUNCH.md` section 9c). Not on the host yet.
+
 ## 2026-12-27
 
 ### Added

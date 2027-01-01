@@ -118,3 +118,67 @@ describe("the container stack", () => {
     });
   });
 });
+
+describe("the Holder Distribution data host in the stack", () => {
+  const file = (path: string): string => readFileSync(join(REPO_ROOT, path), "utf8").replaceAll("\r\n", "\n");
+  const compose = file("infra/docker-compose.yml");
+  const block = (name: string): string => new RegExp(`\\n {2}${name}:\\n([\\s\\S]*?)\\n\\n`).exec(compose)?.[1] ?? "";
+  // The whole text of the service, blank lines included: it is the last service, so it ends where the networks begin.
+  const service = compose.includes("\n  hd-live:\n") ? compose.slice(compose.indexOf("\n  hd-live:\n"), compose.indexOf("\nnetworks:\n")) : "";
+
+  it("starts only with its profile, from one file at a named commit with a named SHA-256", () => {
+    expect(service.match(/^ {2}[\w-]+:$/gm)).toEqual(["  hd-live:"]);
+    for (const part of [
+      "image: ${HD_LIVE_IMAGE:-node:22-alpine}",
+      "profiles:\n      - hd\n",
+      "user: node",
+      "read_only: true",
+      "tmpfs:\n      - /tmp\n",
+      "mem_limit: 256m",
+      "cpu_shares: 128",
+      "cap_drop:\n      - ALL",
+      "no-new-privileges:true",
+      '"https://raw.githubusercontent.com/fabcrowd/holderdistribution/" + commit + "/scripts/live/liveServer.js"',
+      "if (got !== want) throw",
+      "' && exec node /tmp/liveServer.mjs",
+    ]) {
+      expect(service, part).toContain(part);
+    }
+    // Compose would replace a $ in the script with a value of infra/.env.
+    expect(/command:\n([\s\S]*?)\n {4}#/.exec(service)?.[1]).not.toContain("$");
+  });
+
+  it("gets its own values and no other one of infra/.env", () => {
+    const values = (/environment:\n([\s\S]*?)\n {4}healthcheck/.exec(service)?.[1] ?? "").split("\n").filter((line) => !line.trim().startsWith("#"));
+    expect(values).toEqual([
+      "      NODE_ENV: production",
+      "      NODE_OPTIONS: --max-old-space-size=128",
+      '      PORT: "8080"',
+      expect.stringMatching(/^ {6}HD_LIVE_COMMIT: \$\{HD_LIVE_COMMIT:-[0-9a-f]{40}\}$/),
+      expect.stringMatching(/^ {6}HD_LIVE_SHA256: \$\{HD_LIVE_SHA256:-[0-9a-f]{64}\}$/),
+      "      HD_SITE_ORIGINS: ${HD_SITE_ORIGINS:-https://holderdistribution.com}",
+    ]);
+    expect(service.match(/\$\{\w+/g)).toEqual(["${HD_LIVE_IMAGE", "${HD_LIVE_COMMIT", "${HD_LIVE_SHA256", "${HD_SITE_ORIGINS"]);
+  });
+
+  it("has no disk, no port, no extra right, and a network that only Caddy shares", () => {
+    expect(service).not.toMatch(/ports:|env_file|volumes:|depends_on|privileged|cap_add|devices:|extra_hosts|network_mode|pid:|ipc:|- edge|- data|SERVER_IMAGE|POSTGRES|SECRET|KEY|PASSWORD/);
+    expect(service).toMatch(/\n {4}networks:\n {6}- hd\n {4}logging: \*logging\n$/);
+    const services = compose.slice(compose.indexOf("\nservices:\n"), compose.indexOf("\nnetworks:\n")).split("\n\n");
+    const onItsNetwork = services.filter((text) => /^ {6}(- )?hd\b/m.test(text)).map((text) => /^ {2}([\w-]+):$/m.exec(text)?.[1]);
+    expect(onItsNetwork).toEqual(["caddy", "hd-live"]);
+    // The room's network addresses stay as they were, and Caddy does not wait for this service.
+    expect(block("caddy")).toContain("      edge:\n        # Named again in TRUSTED_PROXIES below. Change both together.\n        ipv4_address: 172.30.57.10\n      # Shared with the data host only");
+    expect(block("caddy")).toContain("\n      hd: {}\n    logging: *logging");
+    expect(block("caddy")).not.toContain("hd-live");
+    expect(/\nnetworks:\n([\s\S]*?)\nvolumes:\n/.exec(compose)?.[1]).toMatch(/\n {2}hd:\n(?: {4}#.*\n)+$/);
+  });
+
+  it("is served by Caddy under its own name, which asks for no certificate until that name is set", () => {
+    const site = /\n\{\$HD_DATA_SITE_ADDRESS:http:\/\/hd\.localhost\} \{\n([\s\S]*?)\n\}/.exec(file("infra/Caddyfile"))?.[1] ?? "";
+    expect(site).toContain("\treverse_proxy hd-live:8080");
+    expect(site).not.toMatch(/server:4000|web:3000|:4300/);
+    expect(block("caddy")).toContain("      HD_DATA_SITE_ADDRESS: ${HD_DATA_SITE_ADDRESS:-http://hd.localhost}\n");
+    expect(file("infra/.env.example")).toContain("\n# HD_DATA_SITE_ADDRESS=data.holderdistribution.com\n");
+  });
+});
